@@ -386,7 +386,7 @@ const DesignatedActionDetailBase = () => {
                   )}
                   value={
                     action.recommendedCredits != null
-                      ? action.recommendedCredits.toLocaleString()
+                      ? action.recommendedCredits.toLocaleString('en-CA')
                       : null
                   }
                 />

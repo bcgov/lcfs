@@ -44,9 +44,37 @@ describe('DesignatedActionHistoryPanel', () => {
 
     const row = screen.getByTestId('history-entry-1')
     expect(row).toHaveTextContent('Alex Zorkin')
-    expect(row).toHaveTextContent('2026-08-26 10:14')
+    expect(row).toHaveTextContent('3:14 AM PT')
     expect(row).toHaveTextContent('history.events.statusChange')
     expect(row).toHaveTextContent('Approved')
+  })
+
+  test('shows the requested EOC alongside its activity title', ({
+    render,
+    app
+  }) => {
+    mockHistory.mockReturnValue({
+      data: [
+        entry({
+          designatedActionHistoryId: 3,
+          event: 'INFORMATION_REQUESTED',
+          status: null,
+          snapshot: {
+            requested_eocs: [{ requirement_number: 4 }],
+            comment: 'Send the signed permit.'
+          }
+        })
+      ],
+      isLoading: false
+    })
+    render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
+
+    expect(screen.getByTestId('history-entry-title-3')).toHaveTextContent(
+      'history.events.informationRequested · initiativeAgreement:history.eocNumber'
+    )
+    expect(screen.getByTestId('history-comment')).toHaveTextContent(
+      'Send the signed permit.'
+    )
   })
 
   test('uses a text label inside the accordion heading without a nested heading', ({
@@ -55,7 +83,9 @@ describe('DesignatedActionHistoryPanel', () => {
   }) => {
     render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
     const toggle = screen.getByTestId('history-toggle')
-    expect(toggle).toHaveAccessibleName('initiativeAgreement:history.title')
+    expect(toggle).toHaveAccessibleName(
+      'initiativeAgreement:history.sectionTitle'
+    )
     expect(toggle.querySelector('h1, h2, h3, h4, h5, h6')).toBeNull()
   })
 
@@ -251,107 +281,72 @@ describe('DesignatedActionHistoryPanel', () => {
     )
   })
 
-  test('groups entries by what kind of thing happened, in a fixed order', ({
+  test('groups transactions by Pacific date and preserves newest-first order', ({
     render,
     app
   }) => {
     mockHistory.mockReturnValue({
       data: [
-        entry({ designatedActionHistoryId: 10, event: 'ANALYST_ASSIGNED' }),
-        entry({ designatedActionHistoryId: 11, event: 'EVIDENCE_REVIEWED' }),
-        entry({ designatedActionHistoryId: 12, event: 'STATUS_CHANGE' }),
-        entry({ designatedActionHistoryId: 13, event: 'DETAILS_EDITED' }),
-        entry({ designatedActionHistoryId: 14, event: 'INFORMATION_REQUESTED' })
+        entry({
+          designatedActionHistoryId: 20,
+          createDate: '2026-08-27T07:30:00Z'
+        }),
+        entry({
+          designatedActionHistoryId: 19,
+          createDate: '2026-08-27T06:30:00Z'
+        })
       ],
       isLoading: false
     })
     render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
 
-    // Evidence review first: it is what a manager or director reads.
+    expect(
+      screen.getByTestId('history-group-count-2026-08-27')
+    ).toHaveTextContent('1')
+    expect(
+      screen.getByTestId('history-group-count-2026-08-26')
+    ).toHaveTextContent('1')
     const groups = screen
-      .getAllByTestId(/^history-group-(?!toggle|count|body)/)
+      .getAllByTestId(/^history-group-\d{4}-\d{2}-\d{2}$/)
       .map((node) => node.getAttribute('data-test'))
     expect(groups).toEqual([
-      'history-group-evidenceReview',
-      'history-group-informationRequests',
-      'history-group-workflow',
-      'history-group-assignment',
-      'history-group-recordChanges'
+      'history-group-2026-08-27',
+      'history-group-2026-08-26'
     ])
-    expect(
-      screen.getByTestId('history-group-count-evidenceReview')
-    ).toHaveTextContent('1')
-    expect(
-      screen.getByTestId('history-group-count-assignment')
-    ).toHaveTextContent('1')
-    // The API order (newest first) is kept within a group.
-    const review = screen.getByTestId('history-group-evidenceReview')
-    const ids = Array.from(
-      review.querySelectorAll('[data-test^="history-entry-"]')
+    expect(screen.getByTestId('history-transaction-count')).toHaveTextContent(
+      'initiativeAgreement:history.transactionCount {"count":2}'
     )
-      .map((node) => node.getAttribute('data-test'))
-      .filter((id) => /^history-entry-\d+$/.test(id))
-    expect(ids).toEqual(['history-entry-11'])
-    expect(
-      screen.getByTestId('history-group-informationRequests')
-    ).toContainElement(screen.getByTestId('history-entry-14'))
   })
 
-  test('shows only the groups that have entries', ({ render, app }) => {
-    mockHistory.mockReturnValue({
-      data: [entry({ designatedActionHistoryId: 20, event: 'STATUS_CHANGE' })],
-      isLoading: false
-    })
-    render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
-
-    expect(screen.getByTestId('history-group-workflow')).toBeInTheDocument()
-    expect(screen.queryByTestId('history-group-evidenceReview')).toBeNull()
-    expect(screen.queryByTestId('history-group-assignment')).toBeNull()
-    expect(screen.queryByTestId('history-group-recordChanges')).toBeNull()
-  })
-
-  test('groups similar events together and preserves independent toggles when the panel is reopened', ({
+  test('expand all and collapse all control each date group', ({
     render,
     app
   }) => {
     mockHistory.mockReturnValue({
       data: [
-        entry({ designatedActionHistoryId: 21, event: 'EVIDENCE_REVIEWED' }),
+        entry({ designatedActionHistoryId: 10 }),
         entry({
-          designatedActionHistoryId: 22,
-          event: 'INFORMATION_REQUESTED'
-        }),
-        entry({ designatedActionHistoryId: 23, event: 'EVIDENCE_REVIEWED' }),
-        entry({ designatedActionHistoryId: 24, event: 'CREDITS_RECOMMENDED' })
+          designatedActionHistoryId: 9,
+          createDate: '2026-08-25T10:14:00Z'
+        })
       ],
       isLoading: false
     })
     render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
-    const evaluations = screen.getByTestId('history-group-evidenceReview')
-    expect(evaluations).toContainElement(screen.getByTestId('history-entry-21'))
-    expect(evaluations).toContainElement(screen.getByTestId('history-entry-23'))
-    expect(evaluations).not.toContainElement(
-      screen.getByTestId('history-entry-22')
-    )
+    const dateToggle = screen.getByTestId('history-group-toggle-2026-08-26')
+    fireEvent.click(dateToggle)
+    expect(dateToggle).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.click(screen.getByTestId('history-expand-all'))
+    expect(dateToggle).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(screen.getByTestId('history-collapse-all'))
+    expect(dateToggle).toHaveAttribute('aria-expanded', 'false')
     expect(
-      screen.getByTestId('history-group-recommendations')
-    ).toContainElement(screen.getByTestId('history-entry-24'))
-    const evaluationToggle = screen.getByTestId(
-      'history-group-toggle-evidenceReview'
-    )
-    const requestToggle = screen.getByTestId(
-      'history-group-toggle-informationRequests'
-    )
-    fireEvent.click(evaluationToggle)
-    expect(evaluationToggle).toHaveAttribute('aria-expanded', 'false')
-    expect(requestToggle).toHaveAttribute('aria-expanded', 'true')
-    fireEvent.click(screen.getByTestId('history-toggle'))
-    fireEvent.click(screen.getByTestId('history-toggle'))
-    expect(evaluationToggle).toHaveAttribute('aria-expanded', 'false')
-    expect(requestToggle).toHaveAttribute('aria-expanded', 'true')
+      screen.getByTestId('history-group-toggle-2026-08-25')
+    ).toHaveAttribute('aria-expanded', 'false')
   })
 
-  test('supports keyboard expansion of the Activity accordion and its groups', async ({
+  test('supports keyboard expansion of the Activity accordion and date groups', async ({
     render,
     app
   }) => {
@@ -360,50 +355,33 @@ describe('DesignatedActionHistoryPanel', () => {
     const panel = screen.getByTestId('history-toggle')
     const content = document.getElementById(panel.getAttribute('aria-controls'))
     expect(content).toContainElement(
-      screen.getByTestId('history-group-workflow')
+      screen.getByTestId('history-group-2026-08-26')
     )
     panel.focus()
     await user.keyboard('{Enter}')
     expect(panel).toHaveAttribute('aria-expanded', 'false')
     await user.keyboard(' ')
     expect(panel).toHaveAttribute('aria-expanded', 'true')
-    const group = screen.getByTestId('history-group-toggle-workflow')
+    const group = screen.getByTestId('history-group-toggle-2026-08-26')
     group.focus()
     await user.keyboard('{Enter}')
     expect(group).toHaveAttribute('aria-expanded', 'false')
   })
 
-  test('puts an event it does not recognise under Other rather than dropping it', ({
-    render,
-    app
-  }) => {
-    mockHistory.mockReturnValue({
-      data: [entry({ designatedActionHistoryId: 21, event: 'SOMETHING_NEW' })],
-      isLoading: false
+  test('activity switch hides and restores the timeline', ({ render, app }) => {
+    render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
+    const activitySwitch = screen.getByRole('checkbox', {
+      name: 'initiativeAgreement:history.activity'
     })
-    render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
-
-    expect(screen.getByTestId('history-group-other')).toHaveTextContent(
-      'history.events.unknown'
+    expect(activitySwitch).toBeChecked()
+    fireEvent.click(activitySwitch)
+    expect(screen.getByTestId('history-activity-state')).toHaveTextContent(
+      'initiativeAgreement:history.off'
     )
-  })
+    expect(screen.queryByTestId('history-entry-1')).toBeNull()
 
-  test('a group collapses and expands from its heading', ({ render, app }) => {
-    render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
-
-    const toggle = screen.getByTestId('history-group-toggle-workflow')
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByTestId('history-entry-1')).toBeVisible()
-
-    fireEvent.click(toggle)
-
-    // The announced state is the contract; the collapse itself animates,
-    // so its visibility is not synchronous here.
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(toggle).toHaveAttribute(
-      'aria-controls',
-      'history-group-body-workflow'
-    )
+    fireEvent.click(activitySwitch)
+    expect(screen.getByTestId('history-entry-1')).toBeInTheDocument()
   })
 
   test('lists each requirement by number and title, falling back to the description', ({
