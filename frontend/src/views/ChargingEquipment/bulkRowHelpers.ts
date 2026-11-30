@@ -1,16 +1,43 @@
 import { v4 as uuid } from 'uuid'
 
-export const isRowValid = (row) =>
+export interface BulkChargingEquipmentRow extends Record<string, unknown> {
+  id?: string | number
+  chargingEquipmentId?: number | string | null
+  charging_equipment_id?: number | string
+  chargingSiteId?: number | string
+  serialNumber?: string
+  manufacturer?: string
+  model?: string
+  levelOfEquipmentId?: number | string
+  ports?: string
+  latitude?: number | string | null
+  longitude?: number | string | null
+  notes?: string | null
+  intendedUseIds?: Array<number | string>
+  intendedUserIds?: Array<number | string>
+  status?: string
+  registrationNumber?: string | null
+  modified?: boolean
+  isImportPending?: boolean
+  validationStatus?: string
+  validationMsg?: string
+  isNewSupplementalEntry?: boolean
+  actionType?: string
+}
+
+export const isRowValid = (row: BulkChargingEquipmentRow): boolean =>
   Boolean(
     row.chargingSiteId &&
     row.serialNumber &&
     row.manufacturer &&
     row.levelOfEquipmentId &&
-    row.intendedUseIds?.length > 0 &&
-    row.intendedUserIds?.length > 0
+    (row.intendedUseIds?.length ?? 0) > 0 &&
+    (row.intendedUserIds?.length ?? 0) > 0
   )
 
-const parseRegistrationNumber = (value) => {
+const parseRegistrationNumber = (
+  value: string | null | undefined
+): { prefix: string; number: number; width: number } | null => {
   if (typeof value !== 'string') return null
 
   const trimmedValue = value.trim()
@@ -27,9 +54,9 @@ const parseRegistrationNumber = (value) => {
 }
 
 export const getNextRegistrationNumber = (
-  registrationNumber,
-  existingRows = []
-) => {
+  registrationNumber: string | null | undefined,
+  existingRows: BulkChargingEquipmentRow[] = []
+): string => {
   const parsed = parseRegistrationNumber(registrationNumber)
   if (!parsed) return ''
 
@@ -48,10 +75,10 @@ export const getNextRegistrationNumber = (
 }
 
 export const createDuplicatedBulkRow = (
-  row = {},
-  existingRows = [],
-  idGenerator = uuid
-) => {
+  row: BulkChargingEquipmentRow = {},
+  existingRows: BulkChargingEquipmentRow[] = [],
+  idGenerator: () => string = uuid
+): BulkChargingEquipmentRow => {
   const duplicatedRow = {
     ...row,
     id: idGenerator(),

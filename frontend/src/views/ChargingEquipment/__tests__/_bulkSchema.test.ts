@@ -1,13 +1,46 @@
 import { describe, it, expect } from 'vite-plus/test'
+import type {
+  CellClassParams,
+  CellStyleFunc,
+  ColDef,
+  EditableCallback,
+  EditableCallbackParams
+} from 'ag-grid-community'
 import { bulkChargingEquipmentColDefs } from '../_bulkSchema'
+import type { BulkChargingEquipmentRow } from '../bulkRowHelpers'
 
-const chargingSiteId = (colDefs) =>
-  colDefs.find((col) => col.field === 'chargingSiteId')
+type ChargingSiteColumn = Omit<
+  ColDef<BulkChargingEquipmentRow>,
+  'editable' | 'cellStyle'
+> & {
+  editable: EditableCallback<BulkChargingEquipmentRow>
+  cellStyle: CellStyleFunc<BulkChargingEquipmentRow>
+}
 
-const makeParams = (data = {}, col = null) => ({
-  data,
-  colDef: col ?? { editable: () => true, field: 'chargingSiteId' }
-})
+const isChargingSiteColumn = (
+  col: ColDef<BulkChargingEquipmentRow>
+): col is ChargingSiteColumn =>
+  typeof col.editable === 'function' && typeof col.cellStyle === 'function'
+
+const chargingSiteId = (
+  colDefs: ColDef<BulkChargingEquipmentRow>[]
+): ChargingSiteColumn => {
+  const col = colDefs.find((column) => column.field === 'chargingSiteId')
+  if (!col || !isChargingSiteColumn(col)) {
+    throw new Error('Charging Site column is missing its callbacks')
+  }
+  return col
+}
+
+const makeParams = (
+  data: BulkChargingEquipmentRow = {},
+  col: ColDef<BulkChargingEquipmentRow> | null = null
+) =>
+  ({
+    data,
+    colDef: col ?? { editable: () => true, field: 'chargingSiteId' }
+  }) as EditableCallbackParams<BulkChargingEquipmentRow> &
+    CellClassParams<BulkChargingEquipmentRow>
 
 describe('bulkChargingEquipmentColDefs – chargingSiteId editability', () => {
   const sites = [

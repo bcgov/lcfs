@@ -1,8 +1,19 @@
-import BCModal from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
+import BCModal from '@/components/BCModal'
 import Box from '@mui/material/Box'
 import { useTranslation } from 'react-i18next'
 
+interface BulkActionModalsProps {
+  showSubmitModal: boolean
+  showDecommissionModal: boolean
+  selectedCount: number
+  onSubmitConfirm: () => void
+  onDecommissionConfirm: () => void
+  onSubmitCancel: () => void
+  onDecommissionCancel: () => void
+  isSubmitting: boolean
+  isDecommissioning: boolean
+}
 export const BulkActionModals = ({
   showSubmitModal,
   showDecommissionModal,
@@ -13,7 +24,7 @@ export const BulkActionModals = ({
   onDecommissionCancel,
   isSubmitting,
   isDecommissioning
-}) => {
+}: BulkActionModalsProps) => {
   const { t } = useTranslation(['chargingEquipment'])
 
   const submitModalData = {
@@ -64,35 +75,13 @@ export const BulkActionModals = ({
       <BCModal
         open={showSubmitModal}
         onClose={onSubmitCancel}
-        title={submitModalData.title}
         data={submitModalData}
-      >
-        {submitModalData.content}
-        <Box p={3} display="flex" gap={2}>
-          <button disabled={isSubmitting} onClick={onSubmitCancel}>
-            {t('common:cancel')}
-          </button>
-          <button disabled={isSubmitting} onClick={onSubmitConfirm}>
-            {t('chargingEquipment:submitSelected')}
-          </button>
-        </Box>
-      </BCModal>
+      />
       <BCModal
         open={showDecommissionModal}
         onClose={onDecommissionCancel}
-        title={decommissionModalData.title}
         data={decommissionModalData}
-      >
-        {decommissionModalData.content}
-        <Box p={3} display="flex" gap={2}>
-          <button disabled={isDecommissioning} onClick={onDecommissionCancel}>
-            {t('common:cancel')}
-          </button>
-          <button disabled={isDecommissioning} onClick={onDecommissionConfirm}>
-            {t('chargingEquipment:setToDecommissioned')}
-          </button>
-        </Box>
-      </BCModal>
+      />
     </>
   )
 }

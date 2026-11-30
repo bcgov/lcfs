@@ -126,7 +126,7 @@ export interface BCGridEditorProps<
         | null
         | Promise<RowDataTransaction<TData> | void | null>)
     | null
-  onAddRows?: (rows: TData[]) => void
+  onAddRows?: (numRows: number) => TData[]
   onCellEditingStopped?:
     | ((params: BCGridEditContext<TData>) => void | Promise<unknown>)
     | null

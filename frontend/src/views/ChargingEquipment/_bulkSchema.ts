@@ -8,27 +8,65 @@ import { StandardCellWarningAndErrors } from '@/utils/grid/errorRenderers'
 import i18n from '@/i18n'
 import { suppressKeyboardEvent } from '@/utils/grid/eventHandlers'
 import { apiRoutes } from '@/constants/routes'
+import type { ColDef } from 'ag-grid-community'
+import type { GridErrors } from '@/utils/grid/errorRenderers'
+import type { BulkChargingEquipmentRow } from './bulkRowHelpers'
+import type { AsyncSuggestionEditorProps } from '@/components/BCDataGrid/components/Editors/AsyncSuggestionEditor'
 
-const isEditableByStatus = (params) => {
+interface ChargingSiteOption {
+  chargingSiteId: number
+  siteName: string
+  latitude?: number | null
+  longitude?: number | null
+}
+
+interface EquipmentLevelOption {
+  levelOfEquipmentId: number
+  name: string
+}
+
+interface EndUseOption {
+  endUseTypeId: number
+  type: string
+}
+
+interface EndUserOption {
+  endUserTypeId: number
+  typeName: string
+}
+
+interface ActionOptions {
+  enableDuplicate?: boolean
+  enableEdit?: boolean
+  enableDelete?: boolean
+  enableUndo?: boolean
+  enableStatus?: boolean
+}
+
+type BulkColumnDef = ColDef<BulkChargingEquipmentRow>
+
+const isEditableByStatus = (params: {
+  data?: BulkChargingEquipmentRow
+}): boolean => {
   const status = params?.data?.status
   if (!status) return true
   return ['Draft', 'Updated', 'Validated'].includes(status)
 }
 
-export const bulkChargingEquipmentColDefs = (chargingSites = [], ...args) => {
-  const [
-    ,
-    levels = [],
-    endUseTypes = [],
-    endUserTypes = [],
-    errors = {},
-    warnings = {},
-    actionsOptions = null,
-    ,
-    showActions = true,
-    isChargingSiteLocked = false
-  ] = args
-  const cols = [validation]
+export const bulkChargingEquipmentColDefs = (
+  chargingSites: ChargingSiteOption[] = [],
+  _organizations: unknown[] = [],
+  levels: EquipmentLevelOption[] = [],
+  endUseTypes: EndUseOption[] = [],
+  endUserTypes: EndUserOption[] = [],
+  errors: GridErrors = {},
+  warnings: GridErrors = {},
+  actionsOptions: ActionOptions | null = null,
+  _unused: unknown = undefined,
+  showActions = true,
+  isChargingSiteLocked = false
+): BulkColumnDef[] => {
+  const cols: BulkColumnDef[] = [validation]
   if (showActions) {
     cols.push(
       actions(() => ({
@@ -40,7 +78,7 @@ export const bulkChargingEquipmentColDefs = (chargingSites = [], ...args) => {
       }))
     )
   }
-  return [
+  const columnDefs: BulkColumnDef[] = [
     ...cols,
     {
       field: 'id',
@@ -58,13 +96,13 @@ export const bulkChargingEquipmentColDefs = (chargingSites = [], ...args) => {
         })),
         openOnFocus: true
       },
-      valueGetter: (params) => params.data.chargingSiteId,
+      valueGetter: (params) => params.data?.chargingSiteId,
       valueSetter: (params) => {
         const incoming = params.newValue
         const raw =
           incoming && typeof incoming === 'object' ? incoming.value : incoming
         const next = raw === '' || raw == null ? '' : Number(raw)
-        params.data.chargingSiteId = next
+        params.data!.chargingSiteId = next
         const site = chargingSites.find((s) => s.chargingSiteId === next)
         if (site) {
           params.data.latitude = site.latitude
@@ -116,9 +154,12 @@ export const bulkChargingEquipmentColDefs = (chargingSites = [], ...args) => {
       cellEditor: AsyncSuggestionEditor,
       cellEditorParams: () => ({
         queryKey: 'fuel-code-search',
-        queryFn: async ({ client, queryKey }) => {
+        queryFn: async ({
+          client,
+          queryKey
+        }: Parameters<AsyncSuggestionEditorProps['queryFn']>[0]) => {
           try {
-            const [, searchTerm] = queryKey
+            const searchTerm = String(queryKey[1] ?? '')
             const path = `${
               apiRoutes.searchFinalSupplyEquipments
             }manufacturer=${encodeURIComponent(searchTerm)}`
@@ -160,13 +201,13 @@ export const bulkChargingEquipmentColDefs = (chargingSites = [], ...args) => {
         })),
         openOnFocus: true
       },
-      valueGetter: (params) => params.data.levelOfEquipmentId,
+      valueGetter: (params) => params.data?.levelOfEquipmentId,
       valueSetter: (params) => {
         const incoming = params.newValue
         const raw =
           incoming && typeof incoming === 'object' ? incoming.value : incoming
         const next = raw === '' || raw == null ? '' : Number(raw)
-        params.data.levelOfEquipmentId = next
+        params.data!.levelOfEquipmentId = next
         params.newValue = next
         return true
       },
@@ -190,13 +231,13 @@ export const bulkChargingEquipmentColDefs = (chargingSites = [], ...args) => {
         ],
         openOnFocus: true
       },
-      valueGetter: (params) => params.data.ports,
+      valueGetter: (params) => params.data?.ports,
       valueSetter: (params) => {
         const incoming = params.newValue
         const raw =
           incoming && typeof incoming === 'object' ? incoming.value : incoming
         const next = raw ?? ''
-        params.data.ports = next
+        params.data!.ports = next
         params.newValue = next
         return true
       },
@@ -221,20 +262,22 @@ export const bulkChargingEquipmentColDefs = (chargingSites = [], ...args) => {
       },
       cellRenderer: MultiSelectRenderer,
       valueGetter: (params) => {
-        const value = params.data.intendedUseIds
+        const value = params.data?.intendedUseIds
         return Array.isArray(value) ? value : []
       },
       editable: isEditableByStatus,
       valueSetter: (params) => {
         const incoming = params.newValue
-        let raw = []
+        let raw: number[] = []
         if (Array.isArray(incoming)) {
           raw = incoming
-            .map((v) => (typeof v === 'object' ? v.value : v))
+            .map((v) =>
+              typeof v === 'object' && v !== null && 'value' in v ? v.value : v
+            )
             .filter((v) => v != null && v !== '')
             .map((v) => Number(v))
         }
-        params.data.intendedUseIds = raw
+        params.data!.intendedUseIds = raw
         params.newValue = raw
         return true
       },
@@ -265,20 +308,22 @@ export const bulkChargingEquipmentColDefs = (chargingSites = [], ...args) => {
       },
       cellRenderer: MultiSelectRenderer,
       valueGetter: (params) => {
-        const value = params.data.intendedUserIds
+        const value = params.data?.intendedUserIds
         return Array.isArray(value) ? value : []
       },
       editable: isEditableByStatus,
       valueSetter: (params) => {
         const incoming = params.newValue
-        let raw = []
+        let raw: number[] = []
         if (Array.isArray(incoming)) {
           raw = incoming
-            .map((v) => (typeof v === 'object' ? v.value : v))
+            .map((v) =>
+              typeof v === 'object' && v !== null && 'value' in v ? v.value : v
+            )
             .filter((v) => v != null && v !== '')
             .map((v) => Number(v))
         }
-        params.data.intendedUserIds = raw
+        params.data!.intendedUserIds = raw
         params.newValue = raw
         return true
       },
@@ -338,9 +383,10 @@ export const bulkChargingEquipmentColDefs = (chargingSites = [], ...args) => {
       editable: isEditableByStatus
     }
   ]
+  return columnDefs
 }
 
-export const defaultBulkColDef = {
+export const defaultBulkColDef: BulkColumnDef = {
   editable: true,
   resizable: true,
   filter: false,

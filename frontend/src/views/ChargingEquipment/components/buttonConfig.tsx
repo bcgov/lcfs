@@ -2,6 +2,42 @@ import AddCircleOutlineRounded from '@mui/icons-material/AddCircleOutlineRounded
 import CheckBox from '@mui/icons-material/CheckBox'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faFilterCircleXmark } from '@fortawesome/free-solid-svg-icons'
+import type { ReactNode } from 'react'
+import type { BulkChargingEquipmentRow } from '../bulkRowHelpers'
+
+interface ButtonAction {
+  variant: string
+  color: string
+  id: string
+  label: string
+  startIcon?: ReactNode
+  disabled: boolean
+  handler: () => void
+  title: string
+}
+
+interface ButtonActionContext {
+  t: (key: string) => string
+  equipmentList: BulkChargingEquipmentRow[]
+  selectedRows: BulkChargingEquipmentRow[]
+  canSubmit: boolean
+  canDecommission: boolean
+  setShowSubmitModal: (show: boolean) => void
+  setShowDecommissionModal: (show: boolean) => void
+  handleToggleSelectByStatus: (statuses: string[]) => void
+  handleNewFSE: () => void
+  handleClearFilters: () => void
+}
+
+interface ButtonActionConfig {
+  style: { variant: string; color: string }
+  id: string
+  label: string
+  icon?: ReactNode
+  disabled?: boolean
+  handler: () => void
+  tooltip?: string
+}
 
 const BUTTON_STYLES = {
   PRIMARY_CONTAINED: { variant: 'contained', color: 'primary' },
@@ -10,11 +46,13 @@ const BUTTON_STYLES = {
 }
 
 class ButtonActionFactory {
-  constructor(context) {
+  context: ButtonActionContext
+
+  constructor(context: ButtonActionContext) {
     this.context = context
   }
 
-  createButton(config) {
+  createButton(config: ButtonActionConfig): ButtonAction {
     return {
       ...config.style,
       id: config.id,
@@ -105,7 +143,9 @@ class ButtonActionFactory {
   }
 }
 
-export const fseButtonConfigFn = (context) => {
+export const fseButtonConfigFn = (
+  context: ButtonActionContext
+): ButtonAction[] => {
   const factory = new ButtonActionFactory(context)
   // Order for BCeID users on Manage FSE
   const buttons = [
@@ -130,7 +170,7 @@ export const buildFseButtonContext = ({
   handleToggleSelectByStatus,
   handleNewFSE,
   handleClearFilters
-}) => ({
+}: ButtonActionContext): ButtonActionContext => ({
   t,
   equipmentList,
   selectedRows,

@@ -1,13 +1,14 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
+import type { ReactNode } from 'react'
 import ThemeProvider from '@mui/material/styles/ThemeProvider'
 import theme from '@/themes'
 import { BulkActionButtons } from '../components/BulkActionButtons'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => {
-      const translations = {
+    t: (key: string) => {
+      const translations: Record<string, string> = {
         'chargingEquipment:submitSelected': 'Submit Selected',
         'chargingEquipment:setToDecommissioned': 'Set to decommissioned'
       }
@@ -16,7 +17,7 @@ vi.mock('react-i18next', () => ({
   })
 }))
 
-const TestWrapper = ({ children }) => (
+const TestWrapper = ({ children }: { children: ReactNode }) => (
   <ThemeProvider theme={theme}>{children}</ThemeProvider>
 )
 

@@ -4,7 +4,14 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ThemeProvider from '@mui/material/styles/ThemeProvider'
 import 'react'
+import type { ReactNode } from 'react'
 import theme from '@/themes'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
+import {
+  useChargingEquipment,
+  useDownloadChargingEquipment
+} from '@/hooks/useChargingEquipment'
+import { useOrganizationNames } from '@/hooks/useOrganizations'
 import { ChargingEquipment } from '../ChargingEquipment'
 
 // Mock all hooks and dependencies
@@ -51,8 +58,8 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, defaultValue) => {
-      const translations = {
+    t: (key: string, defaultValue?: string) => {
+      const translations: Record<string, string> = {
         'chargingEquipment:manageFSE': 'Manage FSE',
         'chargingEquipment:manageFSEDescription':
           'Add new FSE, submit draft or updated FSE to government for validation, or decommission FSE to remove from future compliance reports.',
@@ -71,7 +78,7 @@ vi.mock('react-i18next', () => ({
 
 // Mock components
 vi.mock('@/components/ClearFiltersButton', () => ({
-  ClearFiltersButton: ({ onClick }) => (
+  ClearFiltersButton: ({ onClick }: { onClick: () => void }) => (
     <button data-test="clear-filters-button" onClick={onClick}>
       Clear Filters
     </button>
@@ -79,8 +86,57 @@ vi.mock('@/components/ClearFiltersButton', () => ({
 }))
 
 vi.mock('@/components/Role', () => ({
-  Role: ({ children }) => <div data-test="role-component">{children}</div>
+  Role: ({ children }: { children: ReactNode }) => (
+    <div data-test="role-component">{children}</div>
+  )
 }))
+
+interface MockEquipmentRow {
+  chargingEquipmentId: number
+  chargingSiteId: number
+  status: string
+  site_name: string
+  registration_number: string
+  version: number
+  allocating_organization_name: string
+  serial_number: string
+  manufacturer: string
+  model: string
+  level_of_equipment_name: string
+  created_date: string
+  updated_date: string
+}
+
+interface MockGridNode {
+  data: MockEquipmentRow
+  setSelected: (selected: boolean) => void
+  updateData: (data: MockEquipmentRow) => void
+}
+
+interface MockGridApi {
+  setFilterModel: ReturnType<typeof vi.fn>
+  getFilterModel: () => Record<string, never>
+  forEachNode: (callback: (node: MockGridNode) => void) => void
+  getSelectedNodes: () => { data: MockEquipmentRow }[]
+  deselectAll: ReturnType<typeof vi.fn>
+}
+
+interface MockGridViewerProps {
+  rowData?: MockEquipmentRow[]
+  queryData?: { data?: { items?: MockEquipmentRow[] } }
+  onRowClicked?: (event: { data: MockEquipmentRow }) => void
+  onSelectionChanged?: (event: {
+    api: { getSelectedNodes: () => { data: MockEquipmentRow }[] }
+  }) => void
+  gridRef?: { current: { api: MockGridApi } | null }
+  highlightedRowId?: string | null
+  onPaginationChange?: (options: {
+    page: number
+    size: number
+    sortOrders: never[]
+    filters: never[]
+  }) => void
+}
 
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
   BCGridViewer: ({
@@ -91,7 +147,7 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
     gridRef,
     highlightedRowId,
     onPaginationChange
-  }) => {
+  }: MockGridViewerProps) => {
     const items = rowData ?? queryData?.data?.items ?? []
 
     if (gridRef) {
@@ -100,7 +156,7 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
         api: {
           setFilterModel: vi.fn(),
           getFilterModel: vi.fn(() => ({})),
-          forEachNode: (callback) =>
+          forEachNode: (callback: (node: MockGridNode) => void) =>
             items.forEach((row) =>
               callback({
                 data: row,
@@ -114,7 +170,7 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
       }
     }
 
-    const triggerSelectionChanged = (selectedItems) => {
+    const triggerSelectionChanged = (selectedItems: MockEquipmentRow[]) => {
       if (gridRef?.current?.api) {
         gridRef.current.api.getSelectedNodes = vi.fn(() =>
           selectedItems.map((row) => ({ data: row }))
@@ -187,6 +243,12 @@ vi.mock('../components/BulkActionButtons', () => ({
     canDecommission,
     onSubmitClick,
     onDecommissionClick
+  }: {
+    selectedRows: MockEquipmentRow[]
+    canSubmit: boolean
+    canDecommission: boolean
+    onSubmitClick: () => void
+    onDecommissionClick: () => void
   }) => (
     <div data-test="bulk-action-buttons">
       {selectedRows?.length > 0 && canSubmit && (
@@ -221,6 +283,13 @@ vi.mock('../components/BulkActionModals', () => ({
     onDecommissionConfirm,
     onSubmitCancel,
     onDecommissionCancel
+  }: {
+    showSubmitModal: boolean
+    showDecommissionModal: boolean
+    onSubmitConfirm: () => void
+    onDecommissionConfirm: () => void
+    onSubmitCancel: () => void
+    onDecommissionCancel: () => void
   }) => (
     <div data-test="bulk-action-modals">
       {showSubmitModal && (
@@ -254,7 +323,10 @@ vi.mock('../components/BulkActionModals', () => ({
 }))
 
 // Mock data
-const mockEquipmentData = {
+const mockEquipmentData: { items: MockEquipmentRow[] } & Record<
+  string,
+  unknown
+> = {
   items: [
     {
       chargingEquipmentId: 1,
@@ -298,7 +370,7 @@ const mockOrgNames = [
   { organizationId: 2, name: 'Test Organization 2' }
 ]
 
-const TestWrapper = ({ children }) => {
+const TestWrapper = ({ children }: { children: ReactNode }) => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -316,10 +388,35 @@ const TestWrapper = ({ children }) => {
 }
 
 describe('ChargingEquipment', () => {
-  let mockCurrentUser,
-    mockChargingEquipment,
-    mockOrganizationNames,
-    mockDownloadChargingEquipment
+  let mockCurrentUser: {
+    data: {
+      user_type: string
+      organization_id: number
+      hasAnyRole: (...roles: string[]) => boolean
+      hasRoles: (...roles: string[]) => boolean
+    }
+    hasAnyRole: (...roles: string[]) => boolean
+    hasRoles: (...roles: string[]) => boolean
+  }
+  let mockChargingEquipment: {
+    data: typeof mockEquipmentData
+    isLoading: boolean
+    isError: boolean
+    error: Error | null
+    refetch: ReturnType<typeof vi.fn>
+    submitEquipment: ReturnType<typeof vi.fn>
+    decommissionEquipment: ReturnType<typeof vi.fn>
+    isSubmitting: boolean
+    isDecommissioning: boolean
+  }
+  let mockOrganizationNames: {
+    data: typeof mockOrgNames
+    isLoading: boolean
+    isError: boolean
+  }
+  type DownloadMutation = ReturnType<typeof useDownloadChargingEquipment>
+  const mockDownloadMutateAsync = vi.fn<DownloadMutation['mutateAsync']>()
+  let mockDownloadChargingEquipment: DownloadMutation
 
   beforeEach(async () => {
     vi.clearAllMocks()
@@ -340,6 +437,7 @@ describe('ChargingEquipment', () => {
       data: mockEquipmentData,
       isLoading: false,
       isError: false,
+      error: null,
       refetch: vi.fn(),
       submitEquipment: vi.fn(),
       decommissionEquipment: vi.fn(),
@@ -347,7 +445,22 @@ describe('ChargingEquipment', () => {
       isDecommissioning: false
     }
     mockDownloadChargingEquipment = {
-      mutateAsync: vi.fn()
+      context: undefined,
+      data: undefined,
+      error: null,
+      failureCount: 0,
+      failureReason: null,
+      isError: false,
+      isIdle: true,
+      isPending: false,
+      isPaused: false,
+      isSuccess: false,
+      mutate: vi.fn<DownloadMutation['mutate']>(),
+      mutateAsync: mockDownloadMutateAsync,
+      reset: vi.fn(),
+      status: 'idle',
+      submittedAt: 0,
+      variables: undefined
     }
 
     mockOrganizationNames = {
@@ -357,17 +470,18 @@ describe('ChargingEquipment', () => {
     }
 
     // Setup mocks
-    const { useCurrentUser } = await import('@/hooks/useCurrentUser')
-    const { useChargingEquipment } =
-      await import('@/hooks/useChargingEquipment')
-    const { useDownloadChargingEquipment } =
-      await import('@/hooks/useChargingEquipment')
-    const { useOrganizationNames } = await import('@/hooks/useOrganizations')
-
-    useCurrentUser.mockReturnValue(mockCurrentUser)
-    useChargingEquipment.mockReturnValue(mockChargingEquipment)
-    useDownloadChargingEquipment.mockReturnValue(mockDownloadChargingEquipment)
-    useOrganizationNames.mockReturnValue(mockOrganizationNames)
+    vi.mocked(useCurrentUser).mockReturnValue(
+      mockCurrentUser as ReturnType<typeof useCurrentUser>
+    )
+    vi.mocked(useChargingEquipment).mockReturnValue(
+      mockChargingEquipment as ReturnType<typeof useChargingEquipment>
+    )
+    vi.mocked(useDownloadChargingEquipment).mockReturnValue(
+      mockDownloadChargingEquipment
+    )
+    vi.mocked(useOrganizationNames).mockReturnValue(
+      mockOrganizationNames as ReturnType<typeof useOrganizationNames>
+    )
   })
 
   afterEach(() => {
@@ -575,7 +689,7 @@ describe('ChargingEquipment', () => {
   })
 
   it('downloads excel using default supplier grid payload', async () => {
-    mockDownloadChargingEquipment.mutateAsync.mockResolvedValue(undefined)
+    mockDownloadMutateAsync.mockResolvedValue(undefined)
 
     render(
       <TestWrapper>
@@ -587,7 +701,7 @@ describe('ChargingEquipment', () => {
     fireEvent.click(downloadButton)
 
     await waitFor(() => {
-      expect(mockDownloadChargingEquipment.mutateAsync).toHaveBeenCalledWith({
+      expect(mockDownloadMutateAsync).toHaveBeenCalledWith({
         body: {
           page: 1,
           size: 1000,
@@ -599,7 +713,7 @@ describe('ChargingEquipment', () => {
   })
 
   it('downloads excel using updated pagination state payload', async () => {
-    mockDownloadChargingEquipment.mutateAsync.mockResolvedValue(undefined)
+    mockDownloadMutateAsync.mockResolvedValue(undefined)
 
     render(
       <TestWrapper>
@@ -611,7 +725,7 @@ describe('ChargingEquipment', () => {
     fireEvent.click(screen.getByTestId('download-fse-excel'))
 
     await waitFor(() => {
-      expect(mockDownloadChargingEquipment.mutateAsync).toHaveBeenCalledWith({
+      expect(mockDownloadMutateAsync).toHaveBeenCalledWith({
         body: {
           page: 1,
           size: 1000,
@@ -728,7 +842,7 @@ describe('ChargingEquipment', () => {
     })
 
     it('includes organization_id in download payload for IDIR org filter', async () => {
-      mockDownloadChargingEquipment.mutateAsync.mockResolvedValue(undefined)
+      mockDownloadMutateAsync.mockResolvedValue(undefined)
       sessionStorage.setItem(
         'fse-index-orgFilter',
         JSON.stringify({ id: 2, label: 'Test Organization 2' })
@@ -743,7 +857,7 @@ describe('ChargingEquipment', () => {
       fireEvent.click(screen.getByTestId('download-fse-excel'))
 
       await waitFor(() => {
-        expect(mockDownloadChargingEquipment.mutateAsync).toHaveBeenCalledWith({
+        expect(mockDownloadMutateAsync).toHaveBeenCalledWith({
           body: {
             page: 1,
             size: 1000,

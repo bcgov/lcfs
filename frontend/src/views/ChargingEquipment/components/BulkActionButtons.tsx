@@ -3,6 +3,15 @@ import { faCheck, faBan } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import Box from '@mui/material/Box'
 import { useTranslation } from 'react-i18next'
+import type { BulkChargingEquipmentRow } from '../bulkRowHelpers'
+
+interface BulkActionButtonsProps {
+  selectedRows: BulkChargingEquipmentRow[]
+  canSubmit: boolean
+  canDecommission: boolean
+  onSubmitClick: () => void
+  onDecommissionClick: () => void
+}
 
 export const BulkActionButtons = ({
   selectedRows,
@@ -10,7 +19,7 @@ export const BulkActionButtons = ({
   canDecommission,
   onSubmitClick,
   onDecommissionClick
-}) => {
+}: BulkActionButtonsProps) => {
   const { t } = useTranslation(['chargingEquipment'])
 
   const draftUpdatedCount = selectedRows.filter(

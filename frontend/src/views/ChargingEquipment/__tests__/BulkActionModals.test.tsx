@@ -1,13 +1,15 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
+import type { ReactNode } from 'react'
 import ThemeProvider from '@mui/material/styles/ThemeProvider'
 import theme from '@/themes'
+import type { BCModalProps } from '@/components/BCModal'
 import { BulkActionModals } from '../components/BulkActionModals'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, options) => {
-      const translations = {
+    t: (key: string, options?: { count?: number }) => {
+      const translations: Record<string, string> = {
         'chargingEquipment:submitConfirmTitle': 'Submit confirmation',
         'chargingEquipment:submitConfirmMessage': `This will set ${options?.count || 0} selected FSE to Submitted status.`,
         'chargingEquipment:submitConfirmWarning':
@@ -29,21 +31,40 @@ vi.mock('react-i18next', () => ({
 // Mock BCModal component
 vi.mock('@/components/BCModal', () => ({
   __esModule: true,
-  default: ({ open, onClose, title, children }) => {
+  default: ({ open, onClose, data }: BCModalProps) => {
     if (!open) return null
     return (
       <div data-test="modal" role="dialog">
-        <div data-test="modal-title">{title}</div>
+        <div data-test="modal-title">{data?.title}</div>
+        {data?.content}
         <button data-test="modal-close" onClick={onClose}>
           ×
         </button>
-        {children}
+        <button
+          type="button"
+          onClick={() => {
+            if (data?.secondaryButtonAction) data.secondaryButtonAction()
+            else onClose()
+          }}
+          disabled={data?.primaryButtonDisabled}
+        >
+          {data?.secondaryButtonText}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            data?.primaryButtonAction?.()
+          }}
+          disabled={data?.primaryButtonDisabled}
+        >
+          {data?.primaryButtonText}
+        </button>
       </div>
     )
   }
 }))
 
-const TestWrapper = ({ children }) => (
+const TestWrapper = ({ children }: { children: ReactNode }) => (
   <ThemeProvider theme={theme}>{children}</ThemeProvider>
 )
 

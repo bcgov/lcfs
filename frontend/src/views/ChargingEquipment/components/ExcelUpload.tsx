@@ -13,7 +13,51 @@ import {
   useChargingEquipmentImportJobStatus
 } from '@/hooks/useChargingEquipment'
 
-export const ExcelUpload = ({ organizationId, onImportComplete }) => {
+export interface ImportSummary {
+  rejected?: number
+  errors?: unknown[]
+  created?: number
+  jobId?: string | number
+}
+
+interface ExcelUploadProps {
+  chargingSites?: Array<{
+    chargingSiteId: number
+    siteName: string
+    latitude?: number
+    longitude?: number
+  }>
+  levels?: Array<{ levelOfEquipmentId: number; name: string }>
+  endUseTypes?: Array<{ endUseTypeId: number; type: string; typeName?: string }>
+  endUserTypes?: Array<{ endUserTypeId: number; typeName: string }>
+  organizationId?: string | number
+  onImportComplete?: (summary: ImportSummary) => void
+}
+
+interface ApiError extends Error {
+  response?: { data?: { detail?: string } }
+}
+
+interface ImportMutationOptions {
+  onSuccess: (data: unknown) => void
+  onError: (error: Error) => void
+}
+
+const useChargingEquipmentImport = (
+  organizationId: number | string | null | undefined,
+  options: ImportMutationOptions
+) => {
+  const mutation = useImportChargingEquipment(organizationId, {
+    onSuccess: (data) => options.onSuccess(data),
+    onError: (error) => options.onError(error)
+  })
+  return { mutate: mutation.mutate }
+}
+
+export const ExcelUpload = ({
+  organizationId,
+  onImportComplete
+}: ExcelUploadProps) => {
   const { t } = useTranslation(['chargingEquipment', 'common'])
   const apiService = useApiService()
   const [downloadError, setDownloadError] = useState('')
@@ -32,13 +76,17 @@ export const ExcelUpload = ({ organizationId, onImportComplete }) => {
       await apiService.download({
         url: apiRoutes.chargingEquipment.template.replace(
           ':organizationId',
-          organizationId
+          String(organizationId)
         )
       })
     } catch (error) {
+      const apiError =
+        typeof error === 'object' && error !== null
+          ? (error as ApiError)
+          : undefined
       const detail =
-        error?.response?.data?.detail ||
-        error?.message ||
+        apiError?.response?.data?.detail ||
+        apiError?.message ||
         t('chargingEquipment:templateDownloadError')
       setDownloadError(detail)
     } finally {
@@ -84,7 +132,7 @@ export const ExcelUpload = ({ organizationId, onImportComplete }) => {
           close={() => setIsImportDialogOpen(false)}
           complianceReportId={organizationId}
           isOverwrite={false}
-          importHook={useImportChargingEquipment}
+          importHook={useChargingEquipmentImport}
           getJobStatusHook={useChargingEquipmentImportJobStatus}
           onComplete={(summary) => {
             onImportComplete?.(summary)

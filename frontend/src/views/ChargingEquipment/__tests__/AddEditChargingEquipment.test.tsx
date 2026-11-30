@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ThemeProvider from '@mui/material/styles/ThemeProvider'
 import theme from '@/themes'
 import { AddEditChargingEquipment } from '../AddEditChargingEquipment'
+import type { BulkChargingEquipmentRow } from '../bulkRowHelpers'
 import {
   createDuplicatedBulkRow,
   getNextRegistrationNumber,
@@ -15,7 +16,9 @@ import {
 // Validation helpers
 // --------------------
 
-const getEmptyRow = (id = Date.now()) => ({
+const getEmptyRow = (
+  id: number | string = Date.now()
+): BulkChargingEquipmentRow => ({
   id,
   chargingSiteId: '',
   serialNumber: '',
@@ -39,7 +42,13 @@ vi.mock('@/hooks/useCurrentUser')
 vi.mock('@/services/useApiService')
 
 const mockNavigate = vi.fn()
-let mockLocationState = null
+const asMock = (fn: unknown): { mockReturnValue: (value: unknown) => void } =>
+  fn as { mockReturnValue: (value: unknown) => void }
+interface MockLocationState {
+  returnTo?: string
+  chargingSiteId?: string | number | null
+}
+let mockLocationState: MockLocationState | null = null
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
@@ -55,14 +64,14 @@ vi.mock('react-router-dom', async () => {
 })
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@/components/BCDataGrid/BCGridEditor', () => ({
-  BCGridEditor: React.forwardRef(function BCGridEditorMock(
-    { saveButtonProps },
-    ref
-  ) {
+  BCGridEditor: React.forwardRef<
+    HTMLDivElement,
+    { saveButtonProps?: { onSave?: () => void; text?: string } }
+  >(function BCGridEditorMock({ saveButtonProps }, ref) {
     return (
       <div data-test="bc-grid-editor" ref={ref}>
         <button data-test="save-return-btn" onClick={saveButtonProps?.onSave}>
@@ -81,7 +90,7 @@ vi.mock('../components/ExcelUpload', () => ({
   ExcelUpload: () => <div data-testid="excel-upload">Excel Upload Mock</div>
 }))
 
-const TestWrapper = ({ children }) => {
+const TestWrapper = ({ children }: { children: React.ReactNode }) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
   })
@@ -218,14 +227,14 @@ describe('AddEditChargingEquipment - Navigation', () => {
       useHasAllocationAgreements
     } = await import('@/hooks/useChargingEquipment')
 
-    useApiService.mockReturnValue({
+    asMock(useApiService).mockReturnValue({
       post: vi.fn().mockResolvedValue({ data: {} }),
       get: vi.fn().mockResolvedValue({ data: {} }),
       put: vi.fn().mockResolvedValue({ data: {} }),
       delete: vi.fn().mockResolvedValue({ data: {} })
     })
 
-    useCurrentUser.mockReturnValue({
+    asMock(useCurrentUser).mockReturnValue({
       data: {
         userId: 1,
         organization: { organizationId: 123 }
@@ -233,7 +242,7 @@ describe('AddEditChargingEquipment - Navigation', () => {
       hasAnyRole: vi.fn(() => false)
     })
 
-    useGetChargingEquipment.mockReturnValue({
+    asMock(useGetChargingEquipment).mockReturnValue({
       data: {
         chargingEquipmentId: 1,
         status: 'Draft',
@@ -244,7 +253,7 @@ describe('AddEditChargingEquipment - Navigation', () => {
       isError: false
     })
 
-    useChargingEquipmentMetadata.mockReturnValue({
+    asMock(useChargingEquipmentMetadata).mockReturnValue({
       statuses: [],
       levels: [],
       endUseTypes: [],
@@ -252,12 +261,12 @@ describe('AddEditChargingEquipment - Navigation', () => {
       isLoading: false
     })
 
-    useChargingSites.mockReturnValue({ data: [], isLoading: false })
-    useOrganizations.mockReturnValue({ data: [], isLoading: false })
-    useHasAllocationAgreements.mockReturnValue({ data: false })
-    useCreateChargingEquipment.mockReturnValue({ mutateAsync: vi.fn() })
-    useUpdateChargingEquipment.mockReturnValue({ mutateAsync: vi.fn() })
-    useDeleteChargingEquipment.mockReturnValue({ mutateAsync: vi.fn() })
+    asMock(useChargingSites).mockReturnValue({ data: [], isLoading: false })
+    asMock(useOrganizations).mockReturnValue({ data: [], isLoading: false })
+    asMock(useHasAllocationAgreements).mockReturnValue({ data: false })
+    asMock(useCreateChargingEquipment).mockReturnValue({ mutateAsync: vi.fn() })
+    asMock(useUpdateChargingEquipment).mockReturnValue({ mutateAsync: vi.fn() })
+    asMock(useDeleteChargingEquipment).mockReturnValue({ mutateAsync: vi.fn() })
   })
 
   it('navigates to Manage FSE by default', () => {
@@ -343,14 +352,14 @@ describe('AddEditChargingEquipment - Charging Site Field Behavior', () => {
       useHasAllocationAgreements
     } = await import('@/hooks/useChargingEquipment')
 
-    useApiService.mockReturnValue({
+    asMock(useApiService).mockReturnValue({
       post: vi.fn().mockResolvedValue({ data: {} }),
       get: vi.fn().mockResolvedValue({ data: {} }),
       put: vi.fn().mockResolvedValue({ data: {} }),
       delete: vi.fn().mockResolvedValue({ data: {} })
     })
 
-    useCurrentUser.mockReturnValue({
+    asMock(useCurrentUser).mockReturnValue({
       data: {
         userId: 1,
         organization: { organizationId: 123 }
@@ -358,7 +367,7 @@ describe('AddEditChargingEquipment - Charging Site Field Behavior', () => {
       hasAnyRole: vi.fn(() => false)
     })
 
-    useGetChargingEquipment.mockReturnValue({
+    asMock(useGetChargingEquipment).mockReturnValue({
       data: {
         chargingEquipmentId: 1,
         status: 'Draft',
@@ -369,7 +378,7 @@ describe('AddEditChargingEquipment - Charging Site Field Behavior', () => {
       isError: false
     })
 
-    useChargingEquipmentMetadata.mockReturnValue({
+    asMock(useChargingEquipmentMetadata).mockReturnValue({
       statuses: [],
       levels: [{ levelOfEquipmentId: 1, name: 'Level 2' }],
       endUseTypes: [{ endUseTypeId: 1, typeName: 'Public' }],
@@ -377,7 +386,7 @@ describe('AddEditChargingEquipment - Charging Site Field Behavior', () => {
       isLoading: false
     })
 
-    useChargingSites.mockReturnValue({
+    asMock(useChargingSites).mockReturnValue({
       data: [
         {
           chargingSiteId: 456,
@@ -388,11 +397,11 @@ describe('AddEditChargingEquipment - Charging Site Field Behavior', () => {
       ],
       isLoading: false
     })
-    useOrganizations.mockReturnValue({ data: [], isLoading: false })
-    useHasAllocationAgreements.mockReturnValue({ data: false })
-    useCreateChargingEquipment.mockReturnValue({ mutateAsync: vi.fn() })
-    useUpdateChargingEquipment.mockReturnValue({ mutateAsync: vi.fn() })
-    useDeleteChargingEquipment.mockReturnValue({ mutateAsync: vi.fn() })
+    asMock(useOrganizations).mockReturnValue({ data: [], isLoading: false })
+    asMock(useHasAllocationAgreements).mockReturnValue({ data: false })
+    asMock(useCreateChargingEquipment).mockReturnValue({ mutateAsync: vi.fn() })
+    asMock(useUpdateChargingEquipment).mockReturnValue({ mutateAsync: vi.fn() })
+    asMock(useDeleteChargingEquipment).mockReturnValue({ mutateAsync: vi.fn() })
   })
 
   describe('When accessed from Charging Site page (with chargingSiteId in state)', () => {

@@ -1,6 +1,8 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vite-plus/test'
+import type { ReactNode } from 'react'
+import type { PaginationParams } from '../types'
 import {
   useChargingEquipment,
   useDownloadChargingEquipment,
@@ -85,7 +87,7 @@ const createWrapper = () => {
       mutations: { retry: false }
     }
   })
-  return function QueryWrapper({ children }) {
+  return function QueryWrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     )
@@ -93,7 +95,7 @@ const createWrapper = () => {
 }
 
 describe('useChargingEquipment', () => {
-  let wrapper
+  let wrapper: ReturnType<typeof createWrapper>
 
   beforeEach(() => {
     wrapper = createWrapper()
@@ -108,11 +110,11 @@ describe('useChargingEquipment', () => {
     it('fetches charging equipment list successfully', async () => {
       mockApiService.post.mockResolvedValue({ data: mockEquipmentData })
 
-      const paginationOptions = {
+      const paginationOptions: PaginationParams = {
         page: 1,
         size: 25,
         sortOrders: [],
-        filters: {}
+        filters: []
       }
 
       const { result } = renderHook(
@@ -132,7 +134,7 @@ describe('useChargingEquipment', () => {
           page: 1,
           size: 25,
           sort_orders: [],
-          filters: {}
+          filters: []
         }
       )
     })
@@ -147,7 +149,7 @@ describe('useChargingEquipment', () => {
         page: 1,
         size: 25,
         sortOrders: [],
-        filters: {}
+        filters: []
       }
 
       const { result } = renderHook(
@@ -174,11 +176,11 @@ describe('useChargingEquipment', () => {
         data: mockBulkActionResponse
       })
 
-      const paginationOptions = {
+      const paginationOptions: PaginationParams = {
         page: 1,
         size: 25,
         sortOrders: [],
-        filters: {}
+        filters: []
       }
 
       const { result } = renderHook(
@@ -200,7 +202,7 @@ describe('useChargingEquipment', () => {
     })
 
     it('does not fetch when pagination options are not provided', () => {
-      const { result } = renderHook(() => useChargingEquipment(null), {
+      const { result } = renderHook(() => useChargingEquipment(), {
         wrapper
       })
 
@@ -398,11 +400,11 @@ describe('useChargingEquipment', () => {
       const error = new Error('API Error')
       mockApiService.post.mockRejectedValue(error)
 
-      const paginationOptions = {
+      const paginationOptions: PaginationParams = {
         page: 1,
         size: 25,
         sortOrders: [],
-        filters: {}
+        filters: []
       }
 
       const { result } = renderHook(

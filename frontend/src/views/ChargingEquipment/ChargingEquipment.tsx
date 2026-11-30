@@ -14,13 +14,22 @@ import Box from '@mui/material/Box'
 import Grid from '@mui/material/Grid'
 import Stack from '@mui/material/Stack'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  Outlet,
-  useLocation,
-  useNavigate,
-  useSearchParams
-} from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import type { HTMLAttributes } from 'react'
+import type {
+  GetRowIdParams,
+  RowClickedEvent,
+  SelectionChangedEvent
+} from 'ag-grid-community'
+import type { AgGridReact } from 'ag-grid-react'
+import type {
+  BCGridRow,
+  BCPaginationOptions
+} from '@/components/BCDataGrid/types'
+import type { BCAlert2Handle } from '@/components/BCAlert/BCAlert2'
+import type { FilterSelectConfig } from '@/components/FilterToolbar/FilterToolbar'
+import type { FilterToolbarPill } from '@/components/FilterToolbar/filterUtils'
 import { chargingEquipmentColDefs } from '@/views/ChargingSite/components/_schema'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { govRoles } from '@/constants/roles'
@@ -32,6 +41,27 @@ import {
   useChargingEquipment,
   useDownloadChargingEquipment
 } from '@/hooks/useChargingEquipment'
+
+interface ChargingEquipmentRow extends BCGridRow {
+  chargingEquipmentId?: number | string
+  chargingSiteId?: number | string
+  status?: string
+}
+
+interface OrganizationOption {
+  organizationId: number | string
+  name: string
+  orgTypes?: string[]
+  orgType?: string
+  org_type?: string
+}
+
+interface SelectedOrganization {
+  id: number | string | null
+  label: string | null
+}
+
+type SelectMode = 'draft-updated' | 'validated'
 
 const defaultSortModel = [{ field: 'updateDate', direction: 'desc' }]
 
@@ -52,32 +82,28 @@ export const ChargingEquipment = () => {
   const { t } = useTranslation(['common', 'chargingEquipment', 'chargingSite'])
   const navigate = useNavigate()
   const location = useLocation()
-  const gridRef = useRef()
-  const alertRef = useRef(null)
+  const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
+  const alertRef = useRef<BCAlert2Handle | null>(null)
   const isProgrammaticSelection = useRef(false)
   const { hasAnyRole } = useCurrentUser()
   const isIDIR = hasAnyRole(...govRoles)
 
-  const [searchParams] = useSearchParams()
-  const highlightedId = searchParams.get('hid')
-
   // Alerts now use BCAlert2 via alertRef
-  const [selectedRows, setSelectedRows] = useState([])
+  const [selectedRows, setSelectedRows] = useState<ChargingEquipmentRow[]>([])
   const [showSubmitModal, setShowSubmitModal] = useState(false)
   const [showDecommissionModal, setShowDecommissionModal] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
-  const [selectMode, setSelectMode] = useState(null) // 'draft-updated' or 'validated'
+  const [selectMode, setSelectMode] = useState<SelectMode | null>(null)
 
-  const [paginationOptions, setPaginationOptions] = useState(
-    initialPaginationOptions
-  )
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>(initialPaginationOptions)
 
   // Organization filter state (for IDIR users)
-  const [selectedOrg, setSelectedOrg] = useState(() => {
+  const [selectedOrg, setSelectedOrg] = useState<SelectedOrganization>(() => {
     const savedOrgFilter = sessionStorage.getItem('fse-index-orgFilter')
     if (savedOrgFilter) {
       try {
-        return JSON.parse(savedOrgFilter)
+        return JSON.parse(savedOrgFilter) as SelectedOrganization
       } catch (error) {
         console.warn('Failed to parse saved organization filter:', error)
       }
@@ -86,11 +112,12 @@ export const ChargingEquipment = () => {
   })
 
   // Get organization names for IDIR users
-  const { data: orgNames = [], isLoading: orgLoading } = useOrganizationNames(
-    null,
-    { orgFilter: 'all' },
-    { enabled: isIDIR }
-  )
+  const { data: orgNames = [], isLoading: orgLoading } =
+    useOrganizationNames<OrganizationOption>(
+      null,
+      { orgFilter: 'all' },
+      { enabled: isIDIR }
+    )
 
   const filteredOrgNames = useMemo(
     () =>
@@ -121,20 +148,36 @@ export const ChargingEquipment = () => {
     }
   }, [filteredOrgNames, selectedOrg.id])
 
-  const renderOrganizationOption = useCallback((props, option) => {
-    return (
-      <li {...props}>
-        <Box display="flex" flexDirection="column">
-          <BCTypography variant="body2">{option?.name || ''}</BCTypography>
-        </Box>
-      </li>
-    )
-  }, [])
+  const renderOrganizationOption = useCallback(
+    (
+      props: HTMLAttributes<HTMLLIElement> & { key: string },
+      option: unknown
+    ) => {
+      const name =
+        typeof option === 'object' && option !== null && 'name' in option
+          ? String(option.name)
+          : ''
+      return (
+        <li {...props}>
+          <Box display="flex" flexDirection="column">
+            <BCTypography variant="body2">{name}</BCTypography>
+          </Box>
+        </li>
+      )
+    },
+    []
+  )
 
   // Enhanced organization change handler with caching
-  const handleOrganizationChange = useCallback((event, option) => {
-    const id = option?.organizationId || null
-    const label = option?.name || null
+  const handleOrganizationChange = useCallback((option: unknown) => {
+    const selectedOption =
+      typeof option === 'object' &&
+      option !== null &&
+      'organizationId' in option
+        ? (option as OrganizationOption)
+        : null
+    const id = selectedOption?.organizationId || null
+    const label = selectedOption?.name || null
     const newSelectedOrg = { id, label }
 
     // Update state
@@ -164,9 +207,12 @@ export const ChargingEquipment = () => {
     )
   }, [selectedOrg.id, filteredOrgNames])
 
-  const filterToolbarConfig = useMemo(() => {
+  const filterToolbarConfig = useMemo<{
+    selectFilters: FilterSelectConfig[]
+    additionalPills: FilterToolbarPill[]
+  } | null>(() => {
     if (!isIDIR) return null
-    const selectFilters = [
+    const selectFilters: FilterSelectConfig[] = [
       {
         id: 'organization',
         label: t('chargingEquipment:showFSEFor', 'Show FSE for:'),
@@ -176,17 +222,31 @@ export const ChargingEquipment = () => {
         ),
         value: selectedOrgOption,
         options: filteredOrgNames,
-        onChange: (option) => handleOrganizationChange(null, option),
-        getOptionLabel: (option) => option?.name || '',
+        onChange: (option: unknown) => handleOrganizationChange(option),
+        getOptionLabel: (option: unknown) =>
+          typeof option === 'object' && option !== null && 'name' in option
+            ? String(option.name)
+            : '',
         renderOption: renderOrganizationOption,
         isLoading: orgLoading,
         width: 320,
-        isOptionEqualToValue: (option, value) =>
-          option?.organizationId === value?.organizationId
+        isOptionEqualToValue: (option: unknown, value: unknown) => {
+          if (
+            typeof option !== 'object' ||
+            option === null ||
+            typeof value !== 'object' ||
+            value === null ||
+            !('organizationId' in option) ||
+            !('organizationId' in value)
+          ) {
+            return false
+          }
+          return option.organizationId === value.organizationId
+        }
       }
     ]
 
-    const additionalPills =
+    const additionalPills: FilterToolbarPill[] =
       selectedOrg.id && selectedOrg.label
         ? [
             {
@@ -194,7 +254,7 @@ export const ChargingEquipment = () => {
               label: t('common:Organization', 'Organization'),
               value: selectedOrg.label,
               type: 'select',
-              onRemove: () => handleOrganizationChange(null, null)
+              onRemove: () => handleOrganizationChange(null)
             }
           ]
         : []
@@ -250,8 +310,8 @@ export const ChargingEquipment = () => {
     }
   }, [location, navigate])
 
-  const getRowId = useCallback((params) => {
-    return params.data.chargingEquipmentId
+  const getRowId = useCallback((params: GetRowIdParams<BCGridRow>) => {
+    return String(params.data.chargingEquipmentId)
   }, [])
 
   const defaultColDef = useMemo(
@@ -287,14 +347,13 @@ export const ChargingEquipment = () => {
 
   const handleSelectAllDraftUpdated = () => {
     // Ensure grid API is available
-    if (!gridRef.current?.api) {
-      return
-    }
+    const api = gridRef.current?.api
+    if (!api) return
 
     if (selectMode === 'draft-updated') {
       // Deselect all
       isProgrammaticSelection.current = true
-      gridRef.current.api.deselectAll()
+      api.deselectAll()
       setSelectMode(null)
       setTimeout(() => {
         isProgrammaticSelection.current = false
@@ -303,13 +362,14 @@ export const ChargingEquipment = () => {
       // Select all Draft and Updated rows
       isProgrammaticSelection.current = true
       // Clear any existing selections first
-      gridRef.current.api.deselectAll()
+      api.deselectAll()
       // Set mode state before starting selections
       setSelectMode('draft-updated')
       // Use a small delay to ensure deselectAll completes
       setTimeout(() => {
-        gridRef.current.api.forEachNode((node) => {
-          if (node.data.status === 'Draft' || node.data.status === 'Updated') {
+        api.forEachNode((node) => {
+          const row = node.data as ChargingEquipmentRow | undefined
+          if (row?.status === 'Draft' || row?.status === 'Updated') {
             node.setSelected(true)
           }
         })
@@ -323,14 +383,13 @@ export const ChargingEquipment = () => {
 
   const handleSelectAllValidated = () => {
     // Ensure grid API is available
-    if (!gridRef.current?.api) {
-      return
-    }
+    const api = gridRef.current?.api
+    if (!api) return
 
     if (selectMode === 'validated') {
       // Deselect all
       isProgrammaticSelection.current = true
-      gridRef.current.api.deselectAll()
+      api.deselectAll()
       setSelectMode(null)
       setTimeout(() => {
         isProgrammaticSelection.current = false
@@ -339,13 +398,14 @@ export const ChargingEquipment = () => {
       // Select all Validated rows
       isProgrammaticSelection.current = true
       // Clear any existing selections first
-      gridRef.current.api.deselectAll()
+      api.deselectAll()
       // Set mode state before starting selections
       setSelectMode('validated')
       // Use a small delay to ensure deselectAll completes
       setTimeout(() => {
-        gridRef.current.api.forEachNode((node) => {
-          if (node.data.status === 'Validated') {
+        api.forEachNode((node) => {
+          const row = node.data as ChargingEquipmentRow | undefined
+          if (row?.status === 'Validated') {
             node.setSelected(true)
           }
         })
@@ -357,7 +417,11 @@ export const ChargingEquipment = () => {
     }
   }
 
-  const handleRowClick = (params) => {
+  const handleRowClick = (
+    params: RowClickedEvent<BCGridRow> & {
+      column?: { getColId: () => string } | null
+    }
+  ) => {
     // Ignore clicks on the checkbox selection column
     const colId = params?.column?.getColId?.()
     if (colId === '__select__') return
@@ -365,31 +429,43 @@ export const ChargingEquipment = () => {
     // Check if user is IDIR/government
     const isIDIR = hasAnyRole(...govRoles)
 
-    const { chargingEquipmentId, chargingSiteId } = params.data
+    const row = params.data as ChargingEquipmentRow | undefined
+    if (!row) return
+    const { chargingEquipmentId, chargingSiteId } = row
 
     if (isIDIR) {
+      if (!chargingSiteId) return
       // For IDIR users, navigate to the charging site page for this FSE
       navigate(
-        ROUTES.REPORTS.CHARGING_SITE.VIEW.replace(':siteId', chargingSiteId)
+        ROUTES.REPORTS.CHARGING_SITE.VIEW.replace(
+          ':siteId',
+          String(chargingSiteId)
+        )
       )
       return
     }
 
+    if (!chargingEquipmentId) return
     // For supplier users, navigate to edit route
-    navigate(ROUTES.REPORTS.EDIT_FSE.replace(':fseId', chargingEquipmentId), {
-      state: { returnTo: location.pathname }
-    })
+    navigate(
+      ROUTES.REPORTS.EDIT_FSE.replace(':fseId', String(chargingEquipmentId)),
+      {
+        state: { returnTo: location.pathname }
+      }
+    )
   }
 
-  const handleSelectionChanged = (event) => {
+  const handleSelectionChanged = (event: SelectionChangedEvent<BCGridRow>) => {
     const selectedNodes = event.api.getSelectedNodes()
-    setSelectedRows(selectedNodes.map((node) => node.data))
+    const selectedData = selectedNodes.flatMap((node) =>
+      node.data ? [node.data as ChargingEquipmentRow] : []
+    )
+    setSelectedRows(selectedData)
 
     // Skip mode reconciliation while running programmatic select-all
     if (isProgrammaticSelection.current) return
 
     // Clear select mode if manual selection doesn't match the mode
-    const selectedData = selectedNodes.map((node) => node.data)
     const allDraftUpdated = selectedData.every(
       (row) => row.status === 'Draft' || row.status === 'Updated'
     )
@@ -419,16 +495,21 @@ export const ChargingEquipment = () => {
     try {
       const result = await submitEquipment(equipmentIds)
       alertRef.current?.triggerAlert({
-        message: result.message,
+        message:
+          typeof result === 'object' && result !== null && 'message' in result
+            ? String(result.message)
+            : 'Equipment submitted',
         severity: 'success'
       })
       // Optimistically update grid statuses
       gridRef.current?.api?.forEachNode((node) => {
+        const row = node.data as ChargingEquipmentRow | undefined
         if (
-          equipmentIds.includes(node.data.chargingEquipmentId) &&
-          (node.data.status === 'Draft' || node.data.status === 'Updated')
+          row &&
+          equipmentIds.includes(row.chargingEquipmentId) &&
+          (row.status === 'Draft' || row.status === 'Updated')
         ) {
-          node.updateData({ ...node.data, status: 'Submitted' })
+          node.updateData({ ...row, status: 'Submitted' })
         }
       })
       setShowSubmitModal(false)
@@ -437,7 +518,8 @@ export const ChargingEquipment = () => {
       gridRef.current?.api?.deselectAll()
     } catch (error) {
       alertRef.current?.triggerAlert({
-        message: error.message || 'Failed to submit equipment',
+        message:
+          error instanceof Error ? error.message : 'Failed to submit equipment',
         severity: 'error'
       })
     }
@@ -460,16 +542,21 @@ export const ChargingEquipment = () => {
     try {
       const result = await decommissionEquipment(equipmentIds)
       alertRef.current?.triggerAlert({
-        message: result.message,
+        message:
+          typeof result === 'object' && result !== null && 'message' in result
+            ? String(result.message)
+            : 'Equipment decommissioned',
         severity: 'success'
       })
       // Optimistically update grid statuses
       gridRef.current?.api?.forEachNode((node) => {
+        const row = node.data as ChargingEquipmentRow | undefined
         if (
-          equipmentIds.includes(node.data.chargingEquipmentId) &&
-          node.data.status === 'Validated'
+          row &&
+          equipmentIds.includes(row.chargingEquipmentId) &&
+          row.status === 'Validated'
         ) {
-          node.updateData({ ...node.data, status: 'Decommissioned' })
+          node.updateData({ ...row, status: 'Decommissioned' })
         }
       })
       setShowDecommissionModal(false)
@@ -478,7 +565,10 @@ export const ChargingEquipment = () => {
       gridRef.current?.api?.deselectAll()
     } catch (error) {
       alertRef.current?.triggerAlert({
-        message: error.message || 'Failed to decommission equipment',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Failed to decommission equipment',
         severity: 'error'
       })
     }
@@ -487,14 +577,14 @@ export const ChargingEquipment = () => {
   const handleClearFilters = useCallback(() => {
     setPaginationOptions({ ...initialPaginationOptions })
     if (isIDIR) {
-      handleOrganizationChange(null, null)
+      handleOrganizationChange(null)
     }
   }, [isIDIR, handleOrganizationChange])
 
   const handleDownloadExcel = useCallback(async () => {
     setIsExporting(true)
     try {
-      const requestPayload = {
+      const requestPayload: BCPaginationOptions = {
         page: 1,
         size: 1000,
         sortOrders: paginationOptions?.sortOrders || [],
@@ -508,7 +598,10 @@ export const ChargingEquipment = () => {
       await downloadChargingEquipment({ body: requestPayload })
     } catch (error) {
       alertRef.current?.triggerAlert({
-        message: error?.message || 'Failed to download FSE Excel export.',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Failed to download FSE Excel export.',
         severity: 'error'
       })
     } finally {
@@ -664,7 +757,6 @@ export const ChargingEquipment = () => {
                 onSelectionChanged={handleSelectionChanged}
                 suppressRowClickSelection={true}
                 rowMultiSelectWithClick={false}
-                highlightedRowId={highlightedId}
                 filterToolbarConfig={filterToolbarConfig || undefined}
                 onClearFilters={handleClearFilters}
               />

@@ -3,13 +3,14 @@ import { render, screen, fireEvent, act } from '@testing-library/react'
 import { describe, expect, it, beforeEach, vi } from 'vite-plus/test'
 import { ThemeProvider } from '@mui/material/styles'
 import { ExcelUpload } from '../ExcelUpload'
+import type { ImportSummary } from '../ExcelUpload'
 import theme from '@/themes'
 
 const mockOnImportComplete = vi.fn()
-let latestOnComplete = null
+let latestOnComplete: ((summary: ImportSummary) => void) | null = null
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@/services/useApiService', () => ({
@@ -20,7 +21,10 @@ vi.mock('@/services/useApiService', () => ({
 
 vi.mock('@/components/ImportDialog', () => ({
   __esModule: true,
-  default: (props) => {
+  default: (props: {
+    open: boolean
+    onComplete: (summary: ImportSummary) => void
+  }) => {
     latestOnComplete = props.onComplete
     if (!props.open) {
       return null
