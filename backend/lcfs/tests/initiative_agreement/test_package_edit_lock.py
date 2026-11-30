@@ -821,13 +821,16 @@ async def test_bceid_evidence_on_a_designated_action_is_not_package_editing(
     roles,
 ):
     """Underway is what opens the BCeID evidence of completion submission.
-    A proponent's upload to their designated action, and their own files
-    there, are its evidence: the package lock lets them through to the
-    submission's own rules."""
+    A proponent's own files on their designated action are its evidence, so
+    the package lock leaves them to the submission's rules
+    (test_only_bceid_evidence_on_an_action_passes_an_underway_lock covers
+    uploads too). Until the submission (#5516) opens uploads, develop's
+    government-only rule for designated action files (SEC-016) refuses a
+    BCeID upload before the lock is reached."""
     pkg = await _package(dbsession, UNDERWAY, "IA-26LCKE")
     set_mock_user(fastapi_app, roles)
 
-    await client.post(
+    uploaded = await client.post(
         fastapi_app.url_path_for("upload_file", **_parent(pkg, "designatedAction")),
         files={"file": ("evidence.pdf", b"%PDF", "application/pdf")},
     )
@@ -839,10 +842,9 @@ async def test_bceid_evidence_on_a_designated_action_is_not_package_editing(
         )
     )
 
-    # The upload reached storage rather than being refused by the lock.
-    assert no_storage == [
-        ("upload", "designatedAction", pkg.action.designated_action_id)
-    ]
+    # Refused by the role rule (403), not the package lock (409).
+    assert uploaded.status_code == status.HTTP_403_FORBIDDEN, uploaded.text
+    assert no_storage == []
     # Not refused by the lock. Develop's bin routes admit proponents but not
     # signers yet; the evidence submission (#5516) decides that.
     assert binned.status_code != status.HTTP_409_CONFLICT
