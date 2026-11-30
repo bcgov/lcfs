@@ -233,7 +233,7 @@ async def test_upload_file_uses_shared_write_access_rules(
     response = await client.post(url, files=files)
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
-    assert "Government Staff" in response.json()["detail"]
+    assert response.json()["detail"] == "Forbidden resource"
 
 
 @pytest.mark.anyio
