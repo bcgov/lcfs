@@ -7,7 +7,8 @@ import { test } from '@/tests/utils/fixtures'
 import { PublicMarketData } from '../PublicMarketData'
 import {
   groupStatisticsAndTrendsForPdf,
-  pdfFitBlockEnd
+  pdfFitBlockEnd,
+  reorderReportTablesForPdf
 } from '../pdfPagination'
 
 vi.mock('echarts-for-react', () => ({
@@ -101,7 +102,7 @@ const mockReport = {
     transferValue: 2626213370
   },
   kpis: {
-    labelPeriod: '2026-06',
+    labelPeriod: '2026-06' as string | null,
     transfers: { current: 6, prior: null, deltaPct: null },
     volume: {
       current: 75491 as number | null,
@@ -139,8 +140,12 @@ vi.mock('@/hooks/useCreditMarket', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, values?: Record<string, string>) =>
-      values ? Object.values(values).join(' ') : key
+    t: (key: string, values?: Record<string, string>) => {
+      if (key === 'publicDashboard.marketData.snapshot.allDetails' && values) {
+        return `${key}: ${values.month}`
+      }
+      return values ? Object.values(values).join(' ') : key
+    }
   })
 }))
 
@@ -238,6 +243,31 @@ describe('PublicMarketData', () => {
     expect(
       screen.queryByTestId('average-price-year-change')
     ).not.toBeInTheDocument()
+    expect(card).toHaveTextContent(
+      'publicDashboard.marketData.snapshot.allDetails: June 2026'
+    )
+  })
+
+  test('uses the recorded month in the all-transfer title and handles missing periods', ({
+    render,
+    theme
+  }) => {
+    const original = mockReport.kpis.labelPeriod
+    try {
+      mockReport.kpis.labelPeriod = '2026-10'
+      const { unmount } = render(<PublicMarketData />, [theme])
+      expect(screen.getByTestId('average-price-all')).toHaveTextContent(
+        'publicDashboard.marketData.snapshot.allDetails: October 2026'
+      )
+      unmount()
+      mockReport.kpis.labelPeriod = null
+      render(<PublicMarketData />, [theme])
+      expect(screen.getByTestId('average-price-all')).toHaveTextContent(
+        'publicDashboard.marketData.snapshot.allDetailsUnavailable'
+      )
+    } finally {
+      mockReport.kpis.labelPeriod = original
+    }
   })
 
   test('combines the two completed agreement months using credit-weighted prices', ({
@@ -270,18 +300,26 @@ describe('PublicMarketData', () => {
     ]
     try {
       render(<PublicMarketData />, [theme])
-      const price = screen.getByTestId('agreement-two-month-price')
       const details = screen.getByTestId('agreement-two-month-details')
       const allTransfers = screen.getByTestId('average-price-all')
-      expect(price).toHaveTextContent('$77.50')
-      expect(price).toHaveTextContent('Apr 2026 – May 2026')
+      expect(details).toHaveTextContent('$77.50')
       expect(details).toHaveTextContent('Apr 2026 – May 2026')
       expect(within(details).getByText('6')).toBeInTheDocument()
       expect(within(details).getByText('120')).toBeInTheDocument()
       expect(within(details).getByText('$40.00')).toBeInTheDocument()
       expect(within(details).getByText('$90.00')).toBeInTheDocument()
-      expect(price.nextElementSibling).toBe(details)
       expect(details.nextElementSibling).toBe(allTransfers)
+      expect(
+        screen.queryByTestId('agreement-two-month-price')
+      ).not.toBeInTheDocument()
+      for (const card of [details, allTransfers]) {
+        const label = within(card).getByText(
+          'publicDashboard.marketData.tables.weightedAveragePrice'
+        )
+        expect(label.parentElement?.parentElement?.firstElementChild).toBe(
+          label.parentElement
+        )
+      }
     } finally {
       mockReport.agreementMonthly = originalRows
     }
@@ -312,6 +350,32 @@ describe('PublicMarketData', () => {
     expect(section.nextElementSibling).toHaveClass(
       'pdf-detailed-reports-section'
     )
+  })
+
+  test('places classifications immediately before the recorded monthly table in the PDF clone', ({
+    render,
+    theme
+  }) => {
+    const { container } = render(<PublicMarketData />, [theme])
+    const root = container.querySelector('[data-pdf-root="true"]')
+    if (!root) throw new Error('Missing PDF root')
+    const clone = root.cloneNode(true) as HTMLElement
+    reorderReportTablesForPdf(clone)
+    const classifications = clone.querySelector('.pdf-classifications-section')
+    const monthly = clone.querySelector('[data-pdf-table="monthly"]')
+    const quarterly = clone.querySelector('[data-pdf-table="quarterly"]')
+    const annual = clone.querySelector('[data-pdf-table="annual"]')
+    expect(classifications?.nextElementSibling).toBe(monthly)
+    expect(monthly).toHaveClass('pdf-landscape')
+    expect(quarterly?.parentElement).toHaveClass('pdf-fit-page')
+    expect(annual?.parentElement).toBe(quarterly?.parentElement)
+    expect(quarterly?.parentElement?.nextElementSibling).toBe(classifications)
+    expect(clone.querySelector('.pdf-detailed-reports-section')).toHaveStyle({
+      display: 'none'
+    })
+    expect(
+      screen.getByTestId('transfer-classifications').nextElementSibling
+    ).toHaveClass('pdf-detailed-reports-section')
   })
 
   test('renders the CO2 impact band and report downloads', ({
@@ -649,9 +713,7 @@ describe('PublicMarketData', () => {
       const details = screen.getByTestId('agreement-two-month-details')
       expect(details).toHaveTextContent('Apr 2026 – May 2026')
       expect(details).toHaveTextContent('30,000')
-      expect(screen.getByTestId('agreement-two-month-price')).toHaveTextContent(
-        '$153.75'
-      )
+      expect(details).toHaveTextContent('$153.75')
 
       const chart = screen.getByTestId('a1-price-chart-keyboard')
       for (let index = 0; index < 4; index += 1) {
@@ -675,10 +737,8 @@ describe('PublicMarketData', () => {
     )
     try {
       render(<PublicMarketData />, [theme])
-      const price = screen.getByTestId('agreement-two-month-price')
       const details = screen.getByTestId('agreement-two-month-details')
-      expect(within(price).getByText('—')).toBeInTheDocument()
-      expect(within(details).getAllByText('—')).toHaveLength(4)
+      expect(within(details).getAllByText('—')).toHaveLength(5)
       expect(details).toHaveTextContent('Apr 2026 – May 2026')
     } finally {
       mockReport.agreementMonthly = originalRows

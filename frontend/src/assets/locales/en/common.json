@@ -106,14 +106,14 @@
       "snapshot": {
         "avgAll": "Average Credit Price for All Transfers",
         "avgA1": "Average Credit Price for A1 Transfers",
-        "allDetails": "Monthly All Transfers Details",
+        "allDetails": "Summary of all transfers recorded in {{month}}",
+        "allDetailsUnavailable": "Summary of all recorded transfers",
         "a1Details": "Monthly Category A1 Details",
         "a1Unavailable": "Published A1 price not available",
         "agreementMonthly": "Recorded transfers by agreement month",
-        "twoMonthAgreementPrice": "Average recorded credit price of agreements made in the last two completed months",
-        "twoMonthAgreementDetails": "Details for recorded transfers of agreements made in the last two completed months:",
+        "twoMonthAgreementDetails": "Summary of transfers agreed to in the last two months",
         "agreementMonths": "Agreement months",
-        "agreementNote": "The table represents the average price of credit transfers by the month the two parties agreed on the selling price. Data for earlier months may change as future transfers are recorded or recategorized."
+        "agreementNote": "The table represents the average price of Category A credit transfers (including A1) by the month the two parties agreed on the selling price. Data for earlier months may change as future transfers are recorded or recategorized."
       },
       "classifications": {
         "summary": "Transfer category definitions",

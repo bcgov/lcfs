@@ -30,7 +30,11 @@ import BCBox from '@/components/BCBox'
 import BCTypography from '@/components/BCTypography'
 import { useCreditMarketPublicReport } from '@/hooks/useCreditMarket'
 import BCButton from '@/components/BCButton'
-import { groupStatisticsAndTrendsForPdf, pdfFitBlockEnd } from './pdfPagination'
+import {
+  groupStatisticsAndTrendsForPdf,
+  pdfFitBlockEnd,
+  reorderReportTablesForPdf
+} from './pdfPagination'
 
 const NAVY = '#003366'
 const LINK = '#1A5A96'
@@ -50,8 +54,6 @@ const PDF_FIT_BLOCK_MAX_LEAD_RATIO = 0.2
 // every pixel is at least this light (borders/shadows allowed, text is not).
 const PDF_BLANK_CHECK_MAX_RATIO = 0.25
 const PDF_BLANK_LUMA_MIN = 200
-// The wide recorded-month table gets a landscape page in the PDF.
-const PDF_TABLE_PAGES: ReportKey[][] = [['quarterly', 'annual'], ['monthly']]
 const AGREEMENT_MONTHS = 12
 
 type ReportKey = 'agreementMonthly' | 'monthly' | 'quarterly' | 'annual'
@@ -229,9 +231,15 @@ const CardShell = ({
   </BCBox>
 )
 
-const DetailItems = ({ items }: { items: DetailItem[] }) => (
+const DetailItems = ({
+  items,
+  highlightFirst = false
+}: {
+  items: DetailItem[]
+  highlightFirst?: boolean
+}) => (
   <BCBox sx={{ display: 'grid', gap: 1.15 }}>
-    {items.map((item) => (
+    {items.map((item, index) => (
       <BCBox
         key={item.label}
         sx={{
@@ -241,10 +249,21 @@ const DetailItems = ({ items }: { items: DetailItem[] }) => (
           alignItems: 'baseline'
         }}
       >
-        <BCTypography sx={{ fontSize: 14.5, color: DARK }}>
+        <BCTypography
+          sx={{
+            fontSize: highlightFirst && index === 0 ? 18 : 14.5,
+            color: DARK
+          }}
+        >
           {item.label}
         </BCTypography>
-        <BCTypography sx={{ fontSize: 14.5, color: '#000', fontWeight: 700 }}>
+        <BCTypography
+          sx={{
+            fontSize: highlightFirst && index === 0 ? 18 : 14.5,
+            color: '#000',
+            fontWeight: 700
+          }}
+        >
           {item.value}
         </BCTypography>
       </BCBox>
@@ -252,55 +271,22 @@ const DetailItems = ({ items }: { items: DetailItem[] }) => (
   </BCBox>
 )
 
-const MetricCard = ({
-  title,
-  value,
-  caption,
-  dataTest
-}: {
-  title: string
-  value: string
-  caption: string
-  dataTest?: string
-}) => (
-  <CardShell dataTest={dataTest} sx={{ minHeight: 172 }}>
-    <BCTypography sx={{ fontSize: 15, color: DARK, fontWeight: 700 }}>
-      {title}
-    </BCTypography>
-    <BCTypography
-      sx={{
-        fontSize: { xs: 40, md: 46 },
-        fontWeight: 700,
-        color: '#000',
-        mt: 3.5,
-        lineHeight: 1,
-        textAlign: 'center'
-      }}
-    >
-      {value}
-    </BCTypography>
-    <BCTypography
-      sx={{ fontSize: 14, color: DARK, mt: 1.5, textAlign: 'center' }}
-    >
-      {caption}
-    </BCTypography>
-  </CardShell>
-)
-
 const DetailCard = ({
   title,
   items,
-  dataTest
+  dataTest,
+  highlightFirst = false
 }: {
   title: string
   items: DetailItem[]
   dataTest?: string
+  highlightFirst?: boolean
 }) => (
   <CardShell dataTest={dataTest} sx={{ minHeight: 172 }}>
     <BCTypography sx={{ fontSize: 15, color: DARK, fontWeight: 700, mb: 2.5 }}>
       {title}
     </BCTypography>
-    <DetailItems items={items} />
+    <DetailItems items={items} highlightFirst={highlightFirst} />
   </CardShell>
 )
 
@@ -1308,41 +1294,6 @@ export const PublicMarketData = () => {
         return clonedRoot
       }
 
-      // PDF-only ordering: report tables follow the classification section.
-      // Tables sharing a page are wrapped in a single fit-to-page group.
-      const reorderForPdf = (clonedRoot: HTMLElement) => {
-        const anchor = clonedRoot.querySelector<HTMLElement>(
-          '.pdf-classifications-section'
-        )
-        if (!anchor) return
-        let insertAfter: HTMLElement = anchor
-        PDF_TABLE_PAGES.forEach((keys) => {
-          const blocks = keys
-            .map((key) =>
-              clonedRoot.querySelector<HTMLElement>(`[data-pdf-table="${key}"]`)
-            )
-            .filter((block): block is HTMLElement => block !== null)
-          if (blocks.length === 0) return
-          let pageBlock: HTMLElement
-          if (blocks.length === 1) {
-            pageBlock = blocks[0]
-          } else {
-            pageBlock = clonedRoot.ownerDocument.createElement('div')
-            pageBlock.className = 'pdf-fit-page'
-            blocks.forEach((block) => {
-              block.classList.remove('pdf-fit-page')
-              pageBlock.appendChild(block)
-            })
-          }
-          insertAfter.after(pageBlock)
-          insertAfter = pageBlock
-        })
-        const emptiedSection = clonedRoot.querySelector<HTMLElement>(
-          '.pdf-detailed-reports-section'
-        )
-        if (emptiedSection) emptiedSection.style.display = 'none'
-      }
-
       // Landscape blocks (the wide monthly table) are captured on their own at
       // a wider layout and spliced into the page sequence where they appear.
       const landscapeNodes = Array.from(
@@ -1378,7 +1329,7 @@ export const PublicMarketData = () => {
           const clonedRoot = prepareClone(clonedDoc, PDF_EXPORT_WIDTH_PX)
           if (!clonedRoot) return
           groupStatisticsAndTrendsForPdf(clonedRoot)
-          reorderForPdf(clonedRoot)
+          reorderReportTablesForPdf(clonedRoot)
 
           const rootRect = clonedRoot.getBoundingClientRect()
           clonedRootWidthPx = rootRect.width
@@ -1624,7 +1575,17 @@ export const PublicMarketData = () => {
     }
   ]
 
-  const latestMonthLabel = kpis?.labelPeriod ? fmtPeriod(kpis.labelPeriod) : '—'
+  const latestMonth = /^(\d{4})-(\d{2})$/.exec(kpis?.labelPeriod ?? '')
+  const validLatestMonth =
+    latestMonth && Number(latestMonth[2]) >= 1 && Number(latestMonth[2]) <= 12
+  const latestMonthLabel = validLatestMonth ? fmtPeriod(latestMonth[0]) : '—'
+  const latestMonthTitle = validLatestMonth
+    ? new Intl.DateTimeFormat('en-CA', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC'
+      }).format(new Date(`${latestMonth[0]}-01T00:00:00Z`))
+    : null
   const monthlyRows = data?.monthly ?? []
   const latestMonthlyRow = monthlyRows[monthlyRows.length - 1]
   const agreementPeriods = agreementMonthlyChartRows.slice(-2)
@@ -1657,6 +1618,10 @@ export const PublicMarketData = () => {
   )
   const agreementDetails: DetailItem[] = [
     {
+      label: t('publicDashboard.marketData.tables.weightedAveragePrice'),
+      value: agreementAverage == null ? '—' : price2Fmt.format(agreementAverage)
+    },
+    {
       label: t('publicDashboard.marketData.snapshot.agreementMonths'),
       value: agreementPeriodLabel
     },
@@ -1683,15 +1648,15 @@ export const PublicMarketData = () => {
   ]
   const allTransfersDetails: DetailItem[] = [
     {
-      label: t('publicDashboard.marketData.tables.month'),
-      value: latestMonthLabel || '—'
-    },
-    {
       label: t('publicDashboard.marketData.tables.weightedAveragePrice'),
       value:
         kpis?.weightedAvgPrice?.current != null
           ? price2Fmt.format(kpis.weightedAvgPrice.current)
           : '—'
+    },
+    {
+      label: t('publicDashboard.marketData.tables.month'),
+      value: latestMonthLabel || '—'
     },
     {
       label: t('publicDashboard.marketData.kpi.transfers'),
@@ -1878,27 +1843,15 @@ export const PublicMarketData = () => {
               display: 'grid',
               gridTemplateColumns: {
                 xs: '1fr',
-                md: 'repeat(2, minmax(0, 1fr))',
-                lg: 'repeat(3, minmax(0, 1fr))'
+                md: 'repeat(2, minmax(0, 1fr))'
               },
               alignItems: 'start',
               gap: 1.5
             }}
           >
-            <MetricCard
-              dataTest="agreement-two-month-price"
-              title={t(
-                'publicDashboard.marketData.snapshot.twoMonthAgreementPrice'
-              )}
-              value={
-                agreementAverage == null
-                  ? '—'
-                  : price2Fmt.format(agreementAverage)
-              }
-              caption={agreementPeriodLabel}
-            />
             <DetailCard
               dataTest="agreement-two-month-details"
+              highlightFirst
               title={t(
                 'publicDashboard.marketData.snapshot.twoMonthAgreementDetails'
               )}
@@ -1906,7 +1859,16 @@ export const PublicMarketData = () => {
             />
             <DetailCard
               dataTest="average-price-all"
-              title={t('publicDashboard.marketData.snapshot.allDetails')}
+              highlightFirst
+              title={
+                latestMonthTitle
+                  ? t('publicDashboard.marketData.snapshot.allDetails', {
+                      month: latestMonthTitle
+                    })
+                  : t(
+                      'publicDashboard.marketData.snapshot.allDetailsUnavailable'
+                    )
+              }
               items={allTransfersDetails}
             />
           </BCBox>
