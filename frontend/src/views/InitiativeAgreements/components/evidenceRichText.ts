@@ -1,6 +1,6 @@
 import { sanitizeCommentHtml } from '@/utils/sanitizeCommentHtml'
 
-export const evidencePlainText = (value) => {
+export const evidencePlainText = (value: string | null | undefined): string => {
   const element = document.createElement('div')
   element.innerHTML = sanitizeCommentHtml(value)
     .replace(/<br\s*\/?>/gi, '\n')
@@ -8,7 +8,9 @@ export const evidencePlainText = (value) => {
   return element.textContent?.trim() ?? ''
 }
 
-export const evidenceEditorHtml = (value) => {
+export const evidenceEditorHtml = (
+  value: string | null | undefined
+): string => {
   if (!value) return ''
   if (/<\/?[a-z][^>]*>/i.test(value)) return sanitizeCommentHtml(value)
   const element = document.createElement('div')

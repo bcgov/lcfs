@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vite-plus/test'
+import { beforeAll, describe, expect, it, vi } from 'vite-plus/test'
+import { createInstance } from 'i18next'
 
 import {
   allDesignatedActionColDefs,
@@ -13,9 +14,31 @@ vi.mock('@/constants/config', () => ({
   isFeatureEnabled: vi.fn(() => false)
 }))
 
-describe('initiativeAgreementColDefs', () => {
-  const t = (key) => key
+const required = <T>(value: T | undefined): T => {
+  if (value === undefined) throw new Error('Expected matching grid column')
+  return value
+}
 
+const invokeGridCallback = (callback: unknown, params: object): unknown => {
+  if (typeof callback !== 'function') {
+    throw new Error('Expected grid callback')
+  }
+  return Reflect.apply(callback, undefined, [params])
+}
+
+const i18n = createInstance()
+const t = i18n.getFixedT('en')
+
+beforeAll(async () => {
+  await i18n.init({
+    lng: 'en',
+    resources: { en: { translation: {} } },
+    keySeparator: false,
+    nsSeparator: false
+  })
+})
+
+describe('initiativeAgreementColDefs', () => {
   it('defines the wireframe columns in order', () => {
     const fields = initiativeAgreementColDefs(t).map((colDef) => colDef.field)
     expect(fields).toEqual([
@@ -39,13 +62,17 @@ describe('initiativeAgreementColDefs', () => {
   it('formats credits as right-aligned whole numbers and filters them as numbers (#5339)', () => {
     const columns = initiativeAgreementColDefs(t)
     for (const field of ['awardedCredits', 'totalCredits']) {
-      const column = columns.find((colDef) => colDef.field === field)
+      const column = required(columns.find((colDef) => colDef.field === field))
       expect(column.type).toBe('numericColumn')
       expect(column.filter).toBe('agNumberColumnFilter')
-      expect(column.filterParams.filterOptions).not.toContain('inRange')
+      expect(required(column.filterParams).filterOptions).not.toContain(
+        'inRange'
+      )
       expect(column.sortable).not.toBe(false)
-      expect(column.valueFormatter({ value: 1234567 })).toBe('1,234,567')
-      expect(column.valueFormatter({ value: 0 })).toBe('0')
+      expect(
+        invokeGridCallback(column.valueFormatter, { value: 1234567 })
+      ).toBe('1,234,567')
+      expect(invokeGridCallback(column.valueFormatter, { value: 0 })).toBe('0')
     }
   })
 
@@ -64,8 +91,6 @@ describe('initiativeAgreementColDefs', () => {
 })
 
 describe('designatedActionColDefs', () => {
-  const t = (key) => key
-
   it('places Current status right after the DA name (#4926)', () => {
     const ids = designatedActionColDefs(t, 7).map(
       (colDef) => colDef.colId ?? colDef.field
@@ -83,8 +108,10 @@ describe('designatedActionColDefs', () => {
   })
 
   it('shows the date for completion just before Last updated (#5203)', () => {
-    const column = designatedActionColDefs(t, 7).find(
-      (colDef) => colDef.field === 'specifiedDate'
+    const column = required(
+      designatedActionColDefs(t, 7).find(
+        (colDef) => colDef.field === 'specifiedDate'
+      )
     )
     expect(column.headerName).toBe(
       'initiativeAgreement:actions.columns.dateForCompletion'
@@ -95,23 +122,25 @@ describe('designatedActionColDefs', () => {
   })
 
   it('reads the status off the same field the detail page renders', () => {
-    const column = designatedActionColDefs(t, 7).find(
-      (colDef) => colDef.colId === 'currentStatus'
+    const column = required(
+      designatedActionColDefs(t, 7).find(
+        (colDef) => colDef.colId === 'currentStatus'
+      )
     )
     // Same source as the detail page's chip, so the grid and the record
     // can never disagree about what state an action is in.
     expect(
-      column.valueGetter({ data: { currentStatus: { status: 'Underway' } } })
+      invokeGridCallback(column.valueGetter, {
+        data: { currentStatus: { status: 'Underway' } }
+      })
     ).toBe('Underway')
-    expect(column.valueGetter({ data: undefined })).toBe('')
+    expect(invokeGridCallback(column.valueGetter, { data: undefined })).toBe('')
     // Sorting stays on (server-side, by workflow order).
     expect(column.sortable).not.toBe(false)
   })
 })
 
 describe('allDesignatedActionColDefs (module tab, #5078)', () => {
-  const t = (key) => key
-
   it('adds the organization and IA name after the ID and keeps the agreement grid columns (#5197, #5203)', () => {
     const ids = allDesignatedActionColDefs(t).map(
       (colDef) => colDef.colId ?? colDef.field
@@ -131,23 +160,33 @@ describe('allDesignatedActionColDefs (module tab, #5078)', () => {
   })
 
   it("reads the organization off the row's agreement", () => {
-    const column = allDesignatedActionColDefs(t).find(
-      (colDef) => colDef.field === 'organization.name'
+    const column = required(
+      allDesignatedActionColDefs(t).find(
+        (colDef) => colDef.field === 'organization.name'
+      )
     )
     expect(
-      column.valueGetter({ data: { organization: { name: 'Org A' } } })
+      invokeGridCallback(column.valueGetter, {
+        data: { organization: { name: 'Org A' } }
+      })
     ).toBe('Org A')
     // An agreement saved before its organization is known (#5186).
-    expect(column.valueGetter({ data: { organization: null } })).toBe(undefined)
+    expect(
+      invokeGridCallback(column.valueGetter, { data: { organization: null } })
+    ).toBe(undefined)
     expect(column.filter).toBe('agTextColumnFilter')
   })
 
   it('shares the analyst column with the agreement grid', () => {
-    const tab = allDesignatedActionColDefs(t).find(
-      (colDef) => colDef.colId === 'assignedAnalyst'
+    const tab = required(
+      allDesignatedActionColDefs(t).find(
+        (colDef) => colDef.colId === 'assignedAnalyst'
+      )
     )
-    const grid = designatedActionColDefs(t, 7).find(
-      (colDef) => colDef.colId === 'assignedAnalyst'
+    const grid = required(
+      designatedActionColDefs(t, 7).find(
+        (colDef) => colDef.colId === 'assignedAnalyst'
+      )
     )
     expect(tab.cellRenderer).toBe(grid.cellRenderer)
     expect(tab.floatingFilterComponentParams).toEqual(
@@ -156,22 +195,26 @@ describe('allDesignatedActionColDefs (module tab, #5078)', () => {
   })
 
   it("builds the ID from each row's own agreement", () => {
-    const idColumn = allDesignatedActionColDefs(t).find(
-      (colDef) => colDef.colId === 'actionNumber'
+    const idColumn = required(
+      allDesignatedActionColDefs(t).find(
+        (colDef) => colDef.colId === 'actionNumber'
+      )
     )
     expect(
-      idColumn.valueGetter({
+      invokeGridCallback(idColumn.valueGetter, {
         data: { actionNumber: 2, initiativeAgreementId: 5 }
       })
     ).toBe('DA2-IA5')
   })
 
   it('the agreement grid still pins its own agreement in the ID', () => {
-    const idColumn = designatedActionColDefs(t, 9).find(
-      (colDef) => colDef.colId === 'actionNumber'
+    const idColumn = required(
+      designatedActionColDefs(t, 9).find(
+        (colDef) => colDef.colId === 'actionNumber'
+      )
     )
     expect(
-      idColumn.valueGetter({
+      invokeGridCallback(idColumn.valueGetter, {
         data: { actionNumber: 1, initiativeAgreementId: 5 }
       })
     ).toBe('DA1-IA9')

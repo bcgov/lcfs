@@ -1,5 +1,6 @@
 import 'react'
-import { describe, expect, vi } from 'vite-plus/test'
+import { beforeAll, describe, expect, vi } from 'vite-plus/test'
+import { createInstance } from 'i18next'
 import { screen } from '@testing-library/react'
 import { initiativeAgreementColDefs } from '../_schema'
 import { test } from '@/tests/utils/fixtures'
@@ -8,10 +9,25 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useInitiativeAgreementStatuses: () => ({ data: [], isLoading: false })
 }))
 
-const t = (key) => key
+const i18n = createInstance()
+const t = i18n.getFixedT('en')
 
-const lastCommentColumn = () =>
-  initiativeAgreementColDefs(t).find((col) => col.field === 'lastComment')
+beforeAll(async () => {
+  await i18n.init({
+    lng: 'en',
+    resources: { en: { translation: {} } },
+    keySeparator: false,
+    nsSeparator: false
+  })
+})
+
+const lastCommentColumn = () => {
+  const column = initiativeAgreementColDefs(t).find(
+    (col) => col.field === 'lastComment'
+  )
+  if (!column) throw new Error('Expected last comment column')
+  return column
+}
 
 describe('last comment column', () => {
   test('renders the commenter initials and the comment as a tooltip', ({
@@ -19,6 +35,9 @@ describe('last comment column', () => {
     app
   }) => {
     const Renderer = lastCommentColumn().cellRenderer
+    if (!Renderer || typeof Renderer === 'string') {
+      throw new Error('Expected last comment renderer component')
+    }
     render(
       <Renderer
         data={{
@@ -35,6 +54,9 @@ describe('last comment column', () => {
     app
   }) => {
     const Renderer = lastCommentColumn().cellRenderer
+    if (!Renderer || typeof Renderer === 'string') {
+      throw new Error('Expected last comment renderer component')
+    }
     const { container } = render(<Renderer data={{ lastComment: null }} />, app)
     expect(container.textContent).toBe('')
   })

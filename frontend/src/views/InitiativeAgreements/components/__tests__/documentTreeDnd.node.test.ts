@@ -8,7 +8,12 @@ import {
   resolveDrop
 } from '../documentTreeDnd'
 
-const doc = (documentId, fileName = `${documentId}.pdf`) => ({
+const required = <T>(value: T | undefined): T => {
+  if (value === undefined) throw new Error('Expected matching tree node')
+  return value
+}
+
+const doc = (documentId: number, fileName = `${documentId}.pdf`) => ({
   documentId,
   fileName,
   fileSize: 1,
@@ -24,6 +29,7 @@ const tree = {
       parentFolderId: null,
       sortOrder: 0,
       isSystem: false,
+      canDelete: false,
       documentCount: 2,
       documents: [doc(10)],
       children: [
@@ -33,6 +39,7 @@ const tree = {
           parentFolderId: 1,
           sortOrder: 0,
           isSystem: false,
+          canDelete: false,
           documentCount: 1,
           documents: [doc(11)],
           children: []
@@ -45,6 +52,7 @@ const tree = {
       parentFolderId: null,
       sortOrder: 0,
       isSystem: false,
+      canDelete: false,
       documentCount: 0,
       documents: [],
       children: []
@@ -128,8 +136,8 @@ describe('documentTreeDnd', () => {
 
   it('applies a document move optimistically with recomputed counts', () => {
     const next = applyDocumentMove(tree, [12], 2)
-    const top = next.folders.find((f) => f.folderId === 1)
-    const middle = top.children[0]
+    const top = required(next.folders.find((f) => f.folderId === 1))
+    const middle = required(top.children[0])
     expect(middle.documents.map((d) => d.documentId)).toEqual([11, 12])
     expect(middle.documentCount).toBe(2)
     expect(top.documentCount).toBe(3)
@@ -138,16 +146,16 @@ describe('documentTreeDnd', () => {
 
   it('applies a move to root optimistically', () => {
     const next = applyDocumentMove(tree, [11], null)
-    const top = next.folders.find((f) => f.folderId === 1)
-    expect(top.children[0].documents).toEqual([])
+    const top = required(next.folders.find((f) => f.folderId === 1))
+    expect(required(top.children[0]).documents).toEqual([])
     expect(top.documentCount).toBe(1)
     expect(next.rootDocuments.map((d) => d.documentId)).toEqual([12, 11])
   })
 
   it('applies a folder move optimistically', () => {
     const next = applyFolderMove(tree, 2, 3)
-    const top = next.folders.find((f) => f.folderId === 1)
-    const other = next.folders.find((f) => f.folderId === 3)
+    const top = required(next.folders.find((f) => f.folderId === 1))
+    const other = required(next.folders.find((f) => f.folderId === 3))
     expect(top.children).toEqual([])
     expect(other.children.map((f) => f.folderId)).toEqual([2])
     expect(other.documentCount).toBe(1)

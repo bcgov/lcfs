@@ -7,10 +7,49 @@ export const DOC_PREFIX = 'doc-'
 export const FOLDER_PREFIX = 'folder-'
 export const ROOT_DROP_ID = 'root'
 
-export const docDragId = (documentId) => `${DOC_PREFIX}${documentId}`
-export const folderDragId = (folderId) => `${FOLDER_PREFIX}${folderId}`
+export interface DocumentTreeDocument {
+  documentId: number
+  fileName: string
+  fileSize: number
+  createDate: string | null
+  createUser?: string | null
+  displayName?: string | null
+  uploadingOrganizationCode?: string | null
+}
 
-const parseId = (id) => {
+export interface DocumentTreeFolder {
+  folderId: number
+  name: string
+  parentFolderId: number | null
+  sortOrder: number
+  isSystem: boolean
+  canDelete: boolean
+  documentCount: number
+  documents: DocumentTreeDocument[]
+  children: DocumentTreeFolder[]
+}
+
+export interface DocumentTree {
+  folders: DocumentTreeFolder[]
+  rootDocuments: DocumentTreeDocument[]
+}
+
+type ParsedId =
+  | { kind: 'root' }
+  | { kind: 'doc'; id: number }
+  | { kind: 'folder'; id: number }
+  | { kind: 'unknown' }
+
+export type DropDescriptor =
+  | { type: 'moveDocuments'; documentIds: number[]; folderId: number | null }
+  | { type: 'moveFolder'; folderId: number; parentFolderId: number | null }
+
+export const docDragId = (documentId: number | string): string =>
+  `${DOC_PREFIX}${documentId}`
+export const folderDragId = (folderId: number): string =>
+  `${FOLDER_PREFIX}${folderId}`
+
+const parseId = (id: string | number): ParsedId => {
   if (id === ROOT_DROP_ID) return { kind: 'root' }
   if (String(id).startsWith(DOC_PREFIX)) {
     return { kind: 'doc', id: Number(String(id).slice(DOC_PREFIX.length)) }
@@ -24,7 +63,10 @@ const parseId = (id) => {
   return { kind: 'unknown' }
 }
 
-export const flattenFolders = (folders, acc = []) => {
+export const flattenFolders = (
+  folders: DocumentTreeFolder[] | null | undefined,
+  acc: DocumentTreeFolder[] = []
+): DocumentTreeFolder[] => {
   for (const folder of folders ?? []) {
     acc.push(folder)
     flattenFolders(folder.children, acc)
@@ -32,17 +74,22 @@ export const flattenFolders = (folders, acc = []) => {
   return acc
 }
 
-export const collectDescendantFolderIds = (folders, folderId) => {
-  const byParent = new Map()
+export const collectDescendantFolderIds = (
+  folders: DocumentTreeFolder[] | null | undefined,
+  folderId: number
+): Set<number> => {
+  const byParent = new Map<number | null, number[]>()
   for (const folder of flattenFolders(folders)) {
     const key = folder.parentFolderId ?? null
-    if (!byParent.has(key)) byParent.set(key, [])
-    byParent.get(key).push(folder.folderId)
+    const siblings = byParent.get(key) ?? []
+    siblings.push(folder.folderId)
+    byParent.set(key, siblings)
   }
-  const result = new Set()
+  const result = new Set<number>()
   const frontier = [folderId]
   while (frontier.length) {
     const current = frontier.pop()
+    if (current === undefined) continue
     for (const child of byParent.get(current) ?? []) {
       result.add(child)
       frontier.push(child)
@@ -51,7 +98,10 @@ export const collectDescendantFolderIds = (folders, folderId) => {
   return result
 }
 
-export const findFolderOfDocument = (tree, documentId) => {
+export const findFolderOfDocument = (
+  tree: DocumentTree | null | undefined,
+  documentId: number
+): number | null => {
   for (const folder of flattenFolders(tree?.folders)) {
     if (folder.documents?.some((d) => d.documentId === documentId)) {
       return folder.folderId
@@ -71,7 +121,12 @@ export const resolveDrop = ({
   overId,
   tree,
   selectedDocumentIds = []
-}) => {
+}: {
+  activeId: string | number
+  overId: string | number | null | undefined
+  tree: DocumentTree | null | undefined
+  selectedDocumentIds?: number[]
+}): DropDescriptor | null => {
   if (!overId) return null
   const active = parseId(activeId)
   const over = parseId(overId)
@@ -112,14 +167,17 @@ export const resolveDrop = ({
   return null
 }
 
-const rebuild = (flat, rootDocuments) => {
-  const nodes = new Map()
+const rebuild = (
+  flat: DocumentTreeFolder[],
+  rootDocuments: DocumentTreeDocument[]
+): DocumentTree => {
+  const nodes = new Map<number, DocumentTreeFolder>()
   for (const folder of flat) {
     nodes.set(folder.folderId, { ...folder, children: [], documentCount: 0 })
   }
-  const roots = []
+  const roots: DocumentTreeFolder[] = []
   for (const folder of flat) {
-    const node = nodes.get(folder.folderId)
+    const node = nodes.get(folder.folderId)!
     const parent =
       folder.parentFolderId != null ? nodes.get(folder.parentFolderId) : null
     if (parent) {
@@ -128,7 +186,7 @@ const rebuild = (flat, rootDocuments) => {
       roots.push(node)
     }
   }
-  const rollup = (node) => {
+  const rollup = (node: DocumentTreeFolder): number => {
     node.documentCount =
       (node.documents?.length ?? 0) +
       node.children.reduce((sum, child) => sum + rollup(child), 0)
@@ -139,11 +197,15 @@ const rebuild = (flat, rootDocuments) => {
 }
 
 /** Optimistic transform: move documents into a folder (or root: null). */
-export const applyDocumentMove = (tree, documentIds, folderId) => {
-  const moving = new Set(documentIds)
-  const moved = []
+export const applyDocumentMove = (
+  tree: DocumentTree,
+  documentIds: number[],
+  folderId: number | null
+): DocumentTree => {
+  const moving = new Set<number | string>(documentIds)
+  const moved: DocumentTreeDocument[] = []
   const flat = flattenFolders(tree?.folders).map((folder) => {
-    const kept = []
+    const kept: DocumentTreeDocument[] = []
     for (const doc of folder.documents ?? []) {
       if (moving.has(doc.documentId)) {
         moved.push(doc)
@@ -153,7 +215,7 @@ export const applyDocumentMove = (tree, documentIds, folderId) => {
     }
     return { ...folder, documents: kept }
   })
-  const rootKept = []
+  const rootKept: DocumentTreeDocument[] = []
   for (const doc of tree?.rootDocuments ?? []) {
     if (moving.has(doc.documentId)) {
       moved.push(doc)
@@ -173,7 +235,11 @@ export const applyDocumentMove = (tree, documentIds, folderId) => {
 }
 
 /** Optimistic transform: reparent a folder (parentFolderId null = root). */
-export const applyFolderMove = (tree, folderId, parentFolderId) => {
+export const applyFolderMove = (
+  tree: DocumentTree,
+  folderId: number,
+  parentFolderId: number | null
+): DocumentTree => {
   const flat = flattenFolders(tree?.folders).map((folder) =>
     folder.folderId === folderId ? { ...folder, parentFolderId } : folder
   )
@@ -182,13 +248,23 @@ export const applyFolderMove = (tree, folderId, parentFolderId) => {
 
 /** The inverse moves needed to undo a document move, grouped by the
  * folder each document previously sat in. */
-export const invertDocumentMove = (treeBefore, documentIds) => {
-  const groups = new Map()
+export const invertDocumentMove = (
+  treeBefore: DocumentTree,
+  documentIds: number[]
+): Array<{ folderId: number | null; documentIds: number[] }> => {
+  const groups = new Map<
+    number | 'root',
+    { folderId: number | null; documentIds: number[] }
+  >()
   for (const documentId of documentIds) {
     const from = findFolderOfDocument(treeBefore, documentId)
     const key = from ?? 'root'
-    if (!groups.has(key)) groups.set(key, { folderId: from, documentIds: [] })
-    groups.get(key).documentIds.push(documentId)
+    const group = groups.get(key)
+    if (group) {
+      group.documentIds.push(documentId)
+    } else {
+      groups.set(key, { folderId: from, documentIds: [documentId] })
+    }
   }
   return [...groups.values()]
 }
