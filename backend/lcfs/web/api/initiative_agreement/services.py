@@ -16,6 +16,11 @@ from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     EVENT_ANALYST_UNASSIGNED,
     EVENT_CREDITS_ISSUED,
     EVENT_DETAILS_EDITED,
+    EVENT_APPROVED,
+    EVENT_RECOMMENDED_TO_DIRECTOR,
+    EVENT_RETURNED_TO_MANAGER,
+    EVENT_RETURNED_TO_ANALYST,
+    EVENT_UNDER_REVIEW,
     DesignatedActionHistory,
 )
 from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
@@ -82,12 +87,16 @@ from lcfs.web.api.initiative_agreement.schema import (
 )
 from lcfs.web.api.initiative_agreement.workflow import (
     ACTION_APPROVE,
+    ACTION_RECOMMEND_TO_DIRECTOR,
+    ACTION_RETURN,
+    IN_REVIEW_STATUSES,
     LIFECYCLE_STATUS_UNDERWAY,
     LIFECYCLE_STATUSES_OPEN_TO_NEW_ACTIONS,
     LIFECYCLE_STATUSES_SETTABLE_UNDERWAY,
     SET_UNDERWAY_ROLES,
     STATUS_APPROVED,
     STATUS_NOT_STARTED,
+    STATUS_RECOMMENDED_TO_DIRECTOR,
     TRANSITIONS,
     WORKFLOW_ACTIONS,
     hidden_lifecycle_statuses,
@@ -1120,6 +1129,15 @@ class InitiativeAgreementServices:
             snapshot["comment"] = comment
         if transition.captures_evidence:
             snapshot.update(await self._evidence_snapshot(designated_action_id))
+        if transition.uses_missing_information:
+            snapshot["requested_eocs"] = [
+                {
+                    "evidence_requirement_id": requirement.evidence_requirement_id,
+                    "requirement_number": requirement.requirement_number,
+                    "title": requirement.title,
+                }
+                for requirement in requested
+            ]
         if transition.requires_credits:
             snapshot["recommended_credits"] = action.recommended_credits
 
@@ -1141,11 +1159,22 @@ class InitiativeAgreementServices:
             for p in (getattr(user, "first_name", ""), getattr(user, "last_name", ""))
             if p
         ).strip()
+        event = transition.event
+        if data.action == ACTION_RECOMMEND_TO_DIRECTOR:
+            event = EVENT_RECOMMENDED_TO_DIRECTOR
+        elif data.action == ACTION_RETURN:
+            event = (
+                EVENT_RETURNED_TO_MANAGER
+                if current == STATUS_RECOMMENDED_TO_DIRECTOR
+                else EVENT_RETURNED_TO_ANALYST
+            )
+        elif data.action == ACTION_APPROVE:
+            event = EVENT_APPROVED
         await self.repo.add_designated_action_history(
             DesignatedActionHistory(
                 designated_action_id=action.designated_action_id,
                 designated_action_group_uuid=action.group_uuid,
-                event=transition.event,
+                event=event,
                 status_id=status_id,
                 user_profile_id=getattr(user, "user_profile_id", None),
                 display_name=display_name or None,
@@ -1454,6 +1483,61 @@ class InitiativeAgreementServices:
     async def get_available_analysts(self) -> list[IAAnalystSchema]:
         analysts = await self.repo.get_active_ia_analysts()
         return [IAAnalystSchema.model_validate(a) for a in analysts]
+
+    @service_handler
+    async def mark_designated_action_under_review(
+        self,
+        designated_action_id: int,
+        user,
+    ) -> DesignatedActionSchema:
+        """Record the first opening by the assigned analyst for a review cycle."""
+        action = await self._get_action_or_404(
+            designated_action_id, user, for_update=True
+        )
+        if action.assigned_analyst_id != getattr(user, "user_profile_id", None):
+            return DesignatedActionSchema.model_validate(action)
+
+        current = action.current_status.status if action.current_status else None
+        if current not in IN_REVIEW_STATUSES:
+            return DesignatedActionSchema.model_validate(action)
+
+        history = await self.repo.get_designated_action_history(designated_action_id)
+        latest_status_change_id = max(
+            (
+                entry.designated_action_history_id
+                for entry in history
+                if entry.event == "STATUS_CHANGE"
+            ),
+            default=0,
+        )
+        already_recorded = any(
+            entry.event == EVENT_UNDER_REVIEW
+            and entry.designated_action_history_id > latest_status_change_id
+            and (entry.snapshot or {}).get("status_id") == action.current_status_id
+            for entry in history
+        )
+        if already_recorded:
+            return DesignatedActionSchema.model_validate(action)
+
+        display_name = " ".join(
+            p
+            for p in (getattr(user, "first_name", ""), getattr(user, "last_name", ""))
+            if p
+        ).strip()
+        await self.repo.add_designated_action_history(
+            DesignatedActionHistory(
+                designated_action_id=action.designated_action_id,
+                designated_action_group_uuid=action.group_uuid,
+                event=EVENT_UNDER_REVIEW,
+                status_id=action.current_status_id,
+                user_profile_id=getattr(user, "user_profile_id", None),
+                display_name=display_name or None,
+                snapshot={"status_id": action.current_status_id},
+            )
+        )
+        await self.repo.db.flush()
+        refreshed = await self.repo.get_designated_action_by_id(designated_action_id)
+        return DesignatedActionSchema.model_validate(refreshed)
 
     @service_handler
     async def assign_designated_action_analyst(

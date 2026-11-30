@@ -112,6 +112,8 @@ export const apiRoutes = {
     '/initiative-agreements/designated-actions/:designatedActionId/recommended-credits',
   designatedActionHistory:
     '/initiative-agreements/designated-actions/:designatedActionId/history',
+  designatedActionUnderReview:
+    '/initiative-agreements/designated-actions/:designatedActionId/under-review',
   documentFolderTree: '/document-folders/:parentType/:parentID',
   documentFolderUpdate: '/document-folders/:parentType/:parentID/:folderId',
   documentFolderItems: '/document-folders/:parentType/:parentID/items',

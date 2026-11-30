@@ -41,6 +41,7 @@ const mockProfile = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useDesignatedActionProfile: () => mockProfile(),
   useSetRecommendedCredits: () => ({ mutate: vi.fn() }),
+  useMarkDesignatedActionUnderReview: () => ({ mutate: vi.fn() }),
   useEvidenceRequirements: () => ({
     data: [
       {

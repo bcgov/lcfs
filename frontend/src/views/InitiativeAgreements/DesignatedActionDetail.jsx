@@ -29,6 +29,7 @@ import withRole from '@/utils/withRole'
 import {
   useDesignatedActionProfile,
   useEvidenceRequirements,
+  useMarkDesignatedActionUnderReview,
   useSetRecommendedCredits
 } from '@/hooks/useInitiativeAgreements'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
@@ -103,6 +104,13 @@ const DesignatedActionDetailBase = () => {
   } = useDesignatedActionProfile(designatedActionId)
 
   const { hasRoles } = useCurrentUser()
+  const { mutate: markUnderReview } =
+    useMarkDesignatedActionUnderReview(designatedActionId)
+  useEffect(() => {
+    if (action && !isLoading) {
+      markUnderReview()
+    }
+  }, [designatedActionId, action, isLoading, markUnderReview])
   const canRecommend =
     hasRoles?.(roles.ia_analyst) || hasRoles?.(roles.ia_manager)
   const canEditCredits =

@@ -20,6 +20,7 @@ from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     EVENT_ANALYST_ASSIGNED,
     EVENT_ANALYST_REASSIGNED,
     EVENT_ANALYST_UNASSIGNED,
+    EVENT_UNDER_REVIEW,
     DesignatedActionHistory,
 )
 from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
@@ -327,6 +328,62 @@ async def test_manager_assignment_writes_the_change_log(
         "to_analyst_id": second.user_profile_id,
     }
     assert events[0].designated_action_group_uuid == action.group_uuid
+
+
+@pytest.mark.anyio
+async def test_assigned_analyst_opening_records_under_review_once(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
+):
+    org_id, _ = await _two_org_ids(dbsession)
+    agreement = await _seed_agreement(dbsession, org_id, "IA-26UNDER")
+    action = await _seed_action(dbsession, agreement, 1, "Commission station")
+    analyst = await _seed_ia_analyst(dbsession, "under1", "Under", "Review")
+
+    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
+    assign_url = fastapi_app.url_path_for(
+        "assign_designated_action_analyst",
+        designated_action_id=action.designated_action_id,
+    )
+    assigned = await client.put(
+        assign_url, json={"assignedAnalystId": analyst.user_profile_id}
+    )
+    assert assigned.status_code == status.HTTP_200_OK
+
+    set_mock_user(
+        fastapi_app,
+        IDIR_IA_ANALYST,
+        {
+            "user_profile_id": analyst.user_profile_id,
+            "keycloak_username": analyst.keycloak_username,
+            "first_name": analyst.first_name,
+            "last_name": analyst.last_name,
+        },
+    )
+    under_review_url = fastapi_app.url_path_for(
+        "mark_designated_action_under_review",
+        designated_action_id=action.designated_action_id,
+    )
+    first_open = await client.put(under_review_url)
+    second_open = await client.put(under_review_url)
+    assert first_open.status_code == status.HTTP_200_OK
+    assert second_open.status_code == status.HTTP_200_OK
+
+    events = (
+        (
+            await dbsession.execute(
+                select(DesignatedActionHistory)
+                .where(
+                    DesignatedActionHistory.designated_action_id
+                    == action.designated_action_id
+                )
+                .order_by(DesignatedActionHistory.designated_action_history_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    under_review_events = [e for e in events if e.event == EVENT_UNDER_REVIEW]
+    assert len(under_review_events) == 1
 
     # The version must not move: assignment is operational state, not a
     # change order.

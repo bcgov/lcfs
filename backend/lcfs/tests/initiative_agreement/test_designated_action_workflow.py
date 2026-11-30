@@ -136,6 +136,13 @@ async def test_requesting_information_keeps_the_round_in_the_audit_trail(
         captured[0]["missing_information"]
         == "<p>Please send the <strong>signed permit</strong> for stage two.</p>"
     )
+    assert snapshot["requested_eocs"] == [
+        {
+            "evidence_requirement_id": requirement.evidence_requirement_id,
+            "requirement_number": 1,
+            "title": requirement.title,
+        }
+    ]
 
 
 @pytest.mark.anyio
@@ -169,6 +176,10 @@ async def test_requesting_information_combines_all_requested_eocs(
         "EOC 1 - List of major permits: Send the permit.\n\n"
         "EOC 2 - Risk register: Update the mitigation owners."
     )
+    assert [
+        eoc["requirement_number"]
+        for eoc in entries[0].snapshot["requested_eocs"]
+    ] == [1, 2]
 
 
 @pytest.mark.anyio

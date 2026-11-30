@@ -40,7 +40,15 @@ const EVENT_LABELS = {
   EVIDENCE_REVIEWED: 'evidenceReviewed',
   DETAILS_EDITED: 'detailsEdited',
   CHANGE_ORDER: 'changeOrder',
-  CREDITS_ISSUED: 'creditsIssued'
+  CREDITS_ISSUED: 'creditsIssued',
+  SUBMITTED: 'submitted',
+  UNDER_REVIEW: 'underReview',
+  RECOMMENDED_TO_MANAGER: 'recommendedToManager',
+  RECOMMENDED_TO_DIRECTOR: 'recommendedToDirector',
+  RETURNED_TO_MANAGER: 'returnedToManager',
+  RETURNED_TO_ANALYST: 'returnedToAnalyst',
+  ADDITIONAL_INFORMATION_SUBMITTED: 'additionalInformationSubmitted',
+  APPROVED: 'approved'
 }
 
 // In display order. An event no group claims lands in "other" so nothing
@@ -56,11 +64,24 @@ const HISTORY_GROUPS = [
   },
   {
     key: 'recommendations',
-    events: ['CREDITS_RECOMMENDED']
+    events: [
+      'CREDITS_RECOMMENDED',
+      'RECOMMENDED_TO_MANAGER',
+      'RECOMMENDED_TO_DIRECTOR'
+    ]
   },
   {
     key: 'workflow',
-    events: ['STATUS_CHANGE', 'CREDITS_ISSUED']
+    events: [
+      'SUBMITTED',
+      'UNDER_REVIEW',
+      'STATUS_CHANGE',
+      'RETURNED_TO_MANAGER',
+      'RETURNED_TO_ANALYST',
+      'ADDITIONAL_INFORMATION_SUBMITTED',
+      'APPROVED',
+      'CREDITS_ISSUED'
+    ]
   },
   {
     key: 'assignment',
@@ -129,6 +150,13 @@ const detailLines = (entry, t) => {
       t('initiativeAgreement:history.recommendedCredits', {
         count: Number(snapshot.recommended_credits).toLocaleString()
       })
+    )
+  }
+  if (Array.isArray(snapshot.requested_eocs) && snapshot.requested_eocs.length) {
+    lines.push(
+      snapshot.requested_eocs
+        .map((eoc) => `EOC ${eoc.requirement_number}`)
+        .join(', ')
     )
   }
   if (snapshot.changed) {
