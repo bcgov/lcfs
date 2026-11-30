@@ -42,12 +42,17 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
     ],
     isError: false
   }),
-  useUpdateAgreement: () => ({ mutate: vi.fn(), isPending: false })
+  useUpdateAgreement: () => ({ mutate: vi.fn(), isPending: false }),
+  useSetAgreementUnderway: () => ({ mutateAsync: vi.fn() })
 }))
 
 const mockDocuments = vi.fn()
+const documentsArgs = vi.fn()
 vi.mock('@/hooks/useDocuments', () => ({
-  useDocuments: () => mockDocuments(),
+  useDocuments: (...args) => {
+    documentsArgs(...args)
+    return mockDocuments()
+  },
   useDownloadDocument: () => vi.fn(),
   // The document list's preview button (from develop) fetches through this.
   useFetchDocument: () => vi.fn()
@@ -74,6 +79,15 @@ vi.mock('../components/DeletedItems', () => ({
   )
 }))
 
+vi.mock('../components/NotesAccordion', () => ({
+  NotesAccordion: ({ initiativeAgreementId }) => (
+    <div
+      data-test="notes-accordion"
+      data-agreement-id={initiativeAgreementId}
+    />
+  )
+}))
+
 const daGridProps = vi.fn()
 vi.mock('../components/DesignatedActionsGrid', () => ({
   DesignatedActionsGrid: (props) => {
@@ -83,7 +97,28 @@ vi.mock('../components/DesignatedActionsGrid', () => ({
 }))
 
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
-  default: ({ open }) => (open ? <div data-test="upload-dialog" /> : null)
+  default: ({ open, deleteToBin }) =>
+    open ? (
+      <div
+        data-test="upload-dialog"
+        data-delete-to-bin={String(!!deleteToBin)}
+      />
+    ) : null
+}))
+
+const treeProps = vi.fn()
+vi.mock('../components/DocumentTree', () => ({
+  // The tree owns the section's card and header, so the page's own
+  // controls reach the screen through it.
+  DocumentTree: (props) => {
+    treeProps(props)
+    return (
+      <div data-test="document-tree">
+        <span>{props.title}</span>
+        {props.headerAction}
+      </div>
+    )
+  }
 }))
 
 const agreement = {
@@ -235,6 +270,7 @@ describe('InitiativeAgreementDetail', () => {
     render,
     app
   }) => {
+    mockRoles = [{ name: roles.ia_proponent }]
     render(<InitiativeAgreementDetail />, app)
     expect(
       screen.getByText('initiativeAgreement:detail.noDocuments')
@@ -277,6 +313,7 @@ describe('InitiativeAgreementDetail', () => {
       ],
       refetch: vi.fn()
     })
+    mockRoles = [{ name: roles.ia_proponent }]
     render(<InitiativeAgreementDetail />, app)
 
     expect(screen.getByText('signed-agreement.pdf')).toBeInTheDocument()
@@ -284,6 +321,62 @@ describe('InitiativeAgreementDetail', () => {
     expect(screen.getByText(/BETZ/)).toBeInTheDocument()
     // Government upload falls back to the government label.
     expect(screen.getByText(/gov/)).toBeInTheDocument()
+  })
+
+  test.for([roles.ia_analyst, roles.ia_manager, roles.director])(
+    'gives %s the folder tree the designated action page uses (#5337)',
+    (role, { render, app }) => {
+      mockRoles = [{ name: role }]
+      render(<InitiativeAgreementDetail />, app)
+
+      expect(screen.getByTestId('document-tree')).toBeInTheDocument()
+      expect(treeProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          parentType: 'initiativeAgreement',
+          parentID: '5',
+          allowSubfolders: true,
+          enablePreview: true,
+          title: 'initiativeAgreement:detail.documents'
+        })
+      )
+      // The tree replaces the flat list, so the list is not fetched too.
+      expect(documentsArgs).toHaveBeenLastCalledWith(
+        'initiativeAgreement',
+        '5',
+        { enabled: false }
+      )
+    }
+  )
+
+  test('opens the upload dialog from the tree header', ({ render, app }) => {
+    render(<InitiativeAgreementDetail />, app)
+    expect(screen.queryByTestId('upload-dialog')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('upload-documents-button'))
+
+    expect(screen.getByTestId('upload-dialog')).toBeInTheDocument()
+    // The shared delete route refuses agreements, so the dialog bins files.
+    expect(screen.getByTestId('upload-dialog')).toHaveAttribute(
+      'data-delete-to-bin',
+      'true'
+    )
+  })
+
+  test('keeps a BCeID proponent on the flat list, without folders', ({
+    render,
+    app
+  }) => {
+    // Folder organization is IDIR-only, like the designated action page.
+    mockRoles = [{ name: roles.ia_proponent }]
+    render(<InitiativeAgreementDetail />, app)
+
+    expect(screen.queryByTestId('document-tree')).not.toBeInTheDocument()
+    expect(
+      screen.getByTestId('initiative-agreement-documents-section')
+    ).toBeInTheDocument()
+    expect(documentsArgs).toHaveBeenLastCalledWith('initiativeAgreement', '5', {
+      enabled: true
+    })
   })
 
   test('publishes the agreement code to the breadcrumb store', ({
@@ -296,15 +389,49 @@ describe('InitiativeAgreementDetail', () => {
     )
   })
 
-  test('offers to add an action while the agreement is underway (#5186)', ({
+  test('offers to add an action while the agreement is underway', ({
     render,
     app
   }) => {
-    // Agreements government enters start Underway, so that is where the
-    // schedule is set out.
     render(<InitiativeAgreementDetail />, app)
     expect(screen.getByTestId('add-designated-action')).toBeInTheDocument()
   })
+
+  test('offers Set to Underway to a director on a draft (#5553)', ({
+    render,
+    app
+  }) => {
+    mockRoles = [{ name: roles.director }]
+    mockAgreement.mockReturnValue({
+      data: { ...agreement, lifecycleStatus: { status: 'Draft' } },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+    render(<InitiativeAgreementDetail />, app)
+    expect(screen.getByTestId('set-underway-button')).toBeInTheDocument()
+  })
+
+  test.for([
+    ['an IA analyst on a draft', roles.ia_analyst, 'Draft'],
+    ['an IA manager on a draft', roles.ia_manager, 'Draft'],
+    ['a director once underway', roles.director, 'Underway']
+  ])(
+    'does not offer Set to Underway to %s',
+    ([, role, status], { render, app }) => {
+      mockRoles = [{ name: role }]
+      mockAgreement.mockReturnValue({
+        data: { ...agreement, lifecycleStatus: { status } },
+        isLoading: false,
+        isError: false,
+        error: null
+      })
+      render(<InitiativeAgreementDetail />, app)
+      expect(
+        screen.queryByTestId('set-underway-button')
+      ).not.toBeInTheDocument()
+    }
+  )
 
   test.for(['Completed', 'Terminated'])(
     'does not offer to add an action to a %s agreement',
@@ -344,6 +471,26 @@ describe('InitiativeAgreementDetail', () => {
     expect(
       screen.queryByTestId('designated-actions-grid')
     ).not.toBeInTheDocument()
+  })
+
+  test('shows the notes accordion to a director', ({ render, app }) => {
+    mockRoles = [{ name: roles.director }]
+    render(<InitiativeAgreementDetail />, app)
+
+    expect(screen.getByTestId('notes-accordion')).toHaveAttribute(
+      'data-agreement-id',
+      '5'
+    )
+  })
+
+  test('hides the notes accordion from a BCeID proponent', ({
+    render,
+    app
+  }) => {
+    mockRoles = [{ name: roles.ia_proponent }]
+    render(<InitiativeAgreementDetail />, app)
+
+    expect(screen.queryByTestId('notes-accordion')).not.toBeInTheDocument()
   })
 
   test('shows the dual-mode comment thread to IDIR IA roles', ({

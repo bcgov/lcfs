@@ -1,5 +1,8 @@
 // utils/__tests__/keycloak.test.js
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vite-plus/test'
+import { CONFIG } from '@/constants/config'
+
+const originalLocalAuth = CONFIG.KEYCLOAK.LOCAL_AUTH
 
 // Mock Keycloak class first
 vi.mock('keycloak-js', () => {
@@ -18,6 +21,7 @@ vi.mock('keycloak-js', () => {
           idToken: 'mock-id-token'
         },
         updateToken: mockUpdateToken,
+        logout: vi.fn().mockResolvedValue(undefined),
         endpoints: {
           logout: () => 'mock-logout-endpoint'
         }
@@ -35,9 +39,11 @@ describe('Keycloak Utils', () => {
   let mockClearTimeout
 
   beforeEach(() => {
+    CONFIG.KEYCLOAK.LOCAL_AUTH = false
     // Reset mocks before each test
     vi.resetAllMocks()
     vi.restoreAllMocks()
+    getKeycloak().logout.mockResolvedValue(undefined)
 
     // Mock console methods
     vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -88,6 +94,10 @@ describe('Keycloak Utils', () => {
   afterEach(() => {
     // Restore all mocks
     vi.restoreAllMocks()
+    CONFIG.KEYCLOAK.LOCAL_AUTH = originalLocalAuth
+    const keycloak = getKeycloak()
+    keycloak.idToken = 'mock-id-token'
+    keycloak.tokenParsed = { ...keycloak.tokenParsed, idToken: 'mock-id-token' }
   })
 
   describe('getKeycloak', () => {
@@ -112,20 +122,27 @@ describe('Keycloak Utils', () => {
       expect(localStorage.clear).toHaveBeenCalled()
     })
 
-    it('should handle missing idToken', () => {
-      // Mock the case where idToken is missing
+    it('sends the SiteMinder redirect through Keycloak without embedding an ID token', () => {
       const tempKeycloak = getKeycloak()
-      Object.defineProperty(tempKeycloak, 'idToken', { value: null })
-      Object.defineProperty(tempKeycloak, 'tokenParsed', {
-        value: { ...tempKeycloak.tokenParsed, idToken: null }
-      })
-
-      // Call the logout function with reassigned keycloak
-      vi.spyOn(console, 'error')
       logout()
 
-      // Verify that console.error was called
-      expect(console.error).toHaveBeenCalled()
+      expect(tempKeycloak.logout).toHaveBeenCalledWith({
+        redirectUri:
+          CONFIG.KEYCLOAK.SM_LOGOUT_URL +
+          encodeURIComponent(CONFIG.KEYCLOAK.POST_LOGOUT_URL)
+      })
+      expect(window.location.href).toBe('https://example.com')
+    })
+
+    it('uses the local Keycloak logout callback', () => {
+      CONFIG.KEYCLOAK.LOCAL_AUTH = true
+      const tempKeycloak = getKeycloak()
+
+      logout()
+
+      expect(tempKeycloak.logout).toHaveBeenCalledWith({
+        redirectUri: CONFIG.KEYCLOAK.POST_LOGOUT_URL
+      })
     })
   })
 })

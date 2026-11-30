@@ -24,12 +24,12 @@ vi.mock('@/utils/formatters', () => ({
 }))
 
 // Mock schedules
-vi.mock('@/utils/schedules.js', () => ({
+vi.mock('@/utils/schedules', () => ({
   handleScheduleSave: vi.fn().mockResolvedValue({ saved: true })
 }))
 
 // Mock array utils
-vi.mock('@/utils/array.js', () => ({
+vi.mock('@/utils/array', () => ({
   isArrayEmpty: vi.fn((arr) => !arr || arr.length === 0)
 }))
 

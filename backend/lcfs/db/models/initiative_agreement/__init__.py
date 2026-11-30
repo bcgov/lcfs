@@ -1,3 +1,4 @@
+from .DaEocSubmission import DaEocSubmission, DaEocSubmissionHistory
 from .DesignatedAction import DesignatedAction
 from .DesignatedActionHistory import DesignatedActionHistory
 from .DesignatedActionStatus import DesignatedActionStatus
@@ -6,11 +7,14 @@ from .EvidenceSubmission import EvidenceSubmission
 from .EvidenceSubmissionStatus import EvidenceSubmissionStatus
 from .InitiativeAgreement import InitiativeAgreement
 from .InitiativeAgreementHistory import InitiativeAgreementHistory
+from .InitiativeAgreementNote import InitiativeAgreementNote
 from .InitiativeAgreementLifecycleHistory import InitiativeAgreementLifecycleHistory
 from .InitiativeAgreementLifecycleStatus import InitiativeAgreementLifecycleStatus
 from .InitiativeAgreementStatus import InitiativeAgreementStatus
 
 __all__ = [
+    "DaEocSubmission",
+    "DaEocSubmissionHistory",
     "DesignatedAction",
     "DesignatedActionHistory",
     "DesignatedActionStatus",
@@ -19,6 +23,7 @@ __all__ = [
     "EvidenceSubmissionStatus",
     "InitiativeAgreement",
     "InitiativeAgreementHistory",
+    "InitiativeAgreementNote",
     "InitiativeAgreementLifecycleHistory",
     "InitiativeAgreementLifecycleStatus",
     "InitiativeAgreementStatus",

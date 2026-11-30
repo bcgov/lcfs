@@ -35,11 +35,11 @@ vi.mock('uuid', () => ({
 }))
 
 // Mock utility functions
-vi.mock('@/utils/array.js', () => ({
+vi.mock('@/utils/array', () => ({
   isArrayEmpty: vi.fn()
 }))
 
-vi.mock('@/utils/schedules.js', () => ({
+vi.mock('@/utils/schedules', () => ({
   handleScheduleDelete: vi.fn(),
   handleScheduleSave: vi.fn()
 }))
@@ -249,8 +249,8 @@ describe('AddEditFuelExports', () => {
     })
 
     // Setup mocked utility functions
-    const arrayUtils = await import('@/utils/array.js')
-    const scheduleUtils = await import('@/utils/schedules.js')
+    const arrayUtils = await import('@/utils/array')
+    const scheduleUtils = await import('@/utils/schedules')
 
     arrayUtils.isArrayEmpty.mockImplementation(
       (arr) => !arr || arr.length === 0
@@ -292,7 +292,7 @@ describe('AddEditFuelExports', () => {
         isLoading: false
       })
 
-      const { isArrayEmpty } = await import('@/utils/array.js')
+      const { isArrayEmpty } = await import('@/utils/array')
       isArrayEmpty.mockReturnValue(true)
 
       render(<AddEditFuelExports />, { fixtureOptions })
@@ -341,7 +341,7 @@ describe('AddEditFuelExports', () => {
     })
 
     it('processes fuel exports data when loading completes', async () => {
-      const { isArrayEmpty } = await import('@/utils/array.js')
+      const { isArrayEmpty } = await import('@/utils/array')
       isArrayEmpty.mockReturnValue(false)
 
       render(<AddEditFuelExports />, { fixtureOptions })
@@ -353,7 +353,7 @@ describe('AddEditFuelExports', () => {
 
   describe('onGridReady Function', () => {
     it('handles grid ready with existing data', async () => {
-      const { isArrayEmpty } = await import('@/utils/array.js')
+      const { isArrayEmpty } = await import('@/utils/array')
       isArrayEmpty.mockReturnValue(false)
 
       render(<AddEditFuelExports />, { fixtureOptions })
@@ -370,7 +370,7 @@ describe('AddEditFuelExports', () => {
     })
 
     it('handles grid ready with no data', async () => {
-      const { isArrayEmpty } = await import('@/utils/array.js')
+      const { isArrayEmpty } = await import('@/utils/array')
       isArrayEmpty.mockReturnValue(true)
 
       render(<AddEditFuelExports />, { fixtureOptions })
@@ -510,7 +510,7 @@ describe('AddEditFuelExports', () => {
         onCellEditingStopped(mockUnchangedEvent)
       })
 
-      const { handleScheduleSave } = await import('@/utils/schedules.js')
+      const { handleScheduleSave } = await import('@/utils/schedules')
       expect(handleScheduleSave).not.toHaveBeenCalled()
     })
 
@@ -531,7 +531,7 @@ describe('AddEditFuelExports', () => {
     })
 
     it('processes save with schedule handler', async () => {
-      const { handleScheduleSave } = await import('@/utils/schedules.js')
+      const { handleScheduleSave } = await import('@/utils/schedules')
       handleScheduleSave.mockResolvedValue({
         saved: true,
         fuelType: { fuelType: 'Processed' }
@@ -560,7 +560,7 @@ describe('AddEditFuelExports', () => {
         triggerButton.click()
       })
 
-      const { handleScheduleDelete } = await import('@/utils/schedules.js')
+      const { handleScheduleDelete } = await import('@/utils/schedules')
       expect(handleScheduleDelete).toHaveBeenCalled()
     })
 
@@ -578,7 +578,7 @@ describe('AddEditFuelExports', () => {
         onAction('undo', { node: mockNode })
       })
 
-      const { handleScheduleDelete } = await import('@/utils/schedules.js')
+      const { handleScheduleDelete } = await import('@/utils/schedules')
       expect(handleScheduleDelete).toHaveBeenCalled()
     })
   })
