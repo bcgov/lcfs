@@ -13,6 +13,7 @@
 import 'react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import axe from 'axe-core'
+import type { ReactNode } from 'react'
 
 import { roles } from '@/constants/roles'
 import { EvidenceOfCompletion } from '../components/EvidenceOfCompletion'
@@ -21,9 +22,10 @@ import { DesignatedActionHistoryPanel } from '../components/DesignatedActionHist
 import { DocumentTree } from '../components/DocumentTree'
 import { DAAssignedAnalystCell } from '../components/DAAssignedAnalystCell'
 import { test } from '@/tests/utils/fixtures'
+import type { ProviderValue, TestRender } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@/hooks/useCurrentUser', () => ({
@@ -155,7 +157,11 @@ vi.mock('@/hooks/useDocumentFolders', () => ({
   useHardDeleteDocument: () => ({ mutate: vi.fn() })
 }))
 
-const check = async (ui, render, app) => {
+const check = async (
+  ui: ReactNode,
+  render: TestRender,
+  app: readonly ProviderValue[]
+) => {
   const { container } = render(ui, app)
   const results = await axe.run(container, {
     rules: {

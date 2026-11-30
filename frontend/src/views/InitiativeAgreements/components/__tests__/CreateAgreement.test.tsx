@@ -7,7 +7,7 @@ import { CreateAgreement } from '../CreateAgreement'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 const mockNavigate = vi.fn()
@@ -17,7 +17,9 @@ vi.mock('react-router-dom', async () => {
 })
 
 vi.mock('@/components/Role', () => ({
-  Role: ({ children }) => <>{children}</>
+  Role: ({ children }: { children: import('react').ReactNode }) => (
+    <>{children}</>
+  )
 }))
 
 vi.mock('@/hooks/useOrganizations', () => ({

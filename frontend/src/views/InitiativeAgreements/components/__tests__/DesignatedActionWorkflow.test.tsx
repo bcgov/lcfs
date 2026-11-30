@@ -11,7 +11,7 @@ import {
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 const mockPerform = vi.fn()
@@ -197,10 +197,10 @@ describe('DesignatedActionWorkflow', () => {
     render,
     app
   }) => {
-    let finishSave
+    let finishSave: (() => void) | undefined
     const beforeAction = vi.fn(
       () =>
-        new Promise((resolve) => {
+        new Promise<void>((resolve) => {
           finishSave = resolve
         })
     )
@@ -222,7 +222,7 @@ describe('DesignatedActionWorkflow', () => {
     expect(button).toBeDisabled()
     expect(mockPerform).not.toHaveBeenCalled()
 
-    finishSave()
+    finishSave?.()
     await waitFor(() => expect(mockPerform).toHaveBeenCalledOnce())
     expect(mockPerform).toHaveBeenCalledWith(
       { action: 'request_information', comment: 'Updated request.' },

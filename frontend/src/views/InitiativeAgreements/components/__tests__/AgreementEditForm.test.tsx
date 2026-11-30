@@ -1,11 +1,13 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 
 import { AgreementEditForm } from '../AgreementEditForm'
 import { test } from '@/tests/utils/fixtures'
+import type { ProviderValue, TestRender } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 // Global setup stubs BCFormText.
@@ -14,7 +16,7 @@ vi.unmock('@/components/BCForm/BCFormText')
 const mockUpdate = vi.fn()
 const mockUseUpdateAgreement = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
-  useUpdateAgreement: (...args) => {
+  useUpdateAgreement: (...args: unknown[]) => {
     mockUseUpdateAgreement(...args)
     return { mutate: mockUpdate, isPending: false }
   }
@@ -22,7 +24,7 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
 
 const mockUseOrganizationNames = vi.fn()
 vi.mock('@/hooks/useOrganizations', () => ({
-  useOrganizationNames: (...args) => {
+  useOrganizationNames: (...args: unknown[]) => {
     mockUseOrganizationNames(...args)
     return {
       data: [
@@ -43,14 +45,14 @@ const agreement = {
   projectDescription: 'Harvesting pilot',
   agreementStartDate: '2026-01-01',
   agreementEndDate: '2026-12-31',
-  organization: { name: 'LCFS Org 1' }
+  organization: { organizationId: 3, name: 'LCFS Org 1' }
 }
 
-const field = (name) => screen.getByTestId(name)
-const change = (name, value) =>
+const field = (name: string) => screen.getByTestId(name)
+const change = (name: string, value: string) =>
   fireEvent.change(field(name), { target: { value } })
 const save = () => fireEvent.click(screen.getByTestId('save-agreement'))
-const pickOrganization = (name) => {
+const pickOrganization = (name: string) => {
   const input = field('agreement-organization-picker')
   fireEvent.mouseDown(input)
   fireEvent.change(input, { target: { value: name.split(' ')[0] } })
@@ -61,7 +63,11 @@ describe('AgreementEditForm', () => {
   const onCancel = vi.fn()
   const onSaved = vi.fn()
 
-  const renderForm = (render, app, props = {}) =>
+  const renderForm = (
+    render: TestRender,
+    app: readonly ProviderValue[],
+    props: Partial<ComponentProps<typeof AgreementEditForm>> = {}
+  ) =>
     render(
       <AgreementEditForm
         agreement={agreement}

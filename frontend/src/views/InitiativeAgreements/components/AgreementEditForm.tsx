@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Controller, useForm } from 'react-hook-form'
+import type { Control } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as Yup from 'yup'
@@ -13,7 +15,6 @@ import TextField from '@mui/material/TextField'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons'
-
 import BCAlert from '@/components/BCAlert'
 import BCButton from '@/components/BCButton'
 import { BCFormText } from '@/components/BCForm/BCFormText'
@@ -24,15 +25,68 @@ import { AGREEMENT_TYPES } from './agreementTypes'
 
 const DATE_FORMAT = 'yyyy-MM-dd'
 
-const toDate = (value) => {
+interface EditableAgreement {
+  initiativeAgreementId: number | string
+  organization?: { organizationId: number; name?: string | null } | null
+  iaCode?: string | null
+  agreementType?: string | null
+  title?: string | null
+  projectLocation?: string | null
+  projectDescription?: string | null
+  agreementStartDate?: string | null
+  agreementEndDate?: string | null
+}
+
+interface AgreementFormValues {
+  organizationId?: number | null
+  iaCode: string
+  agreementType: string
+  title?: string
+  projectLocation?: string
+  projectDescription?: string
+  agreementStartDate?: string
+  agreementEndDate?: string
+}
+
+interface OrganizationSummary {
+  organizationId: number
+  name?: string | null
+  operatingName?: string | null
+}
+
+interface ErrorWithDisplayMessage {
+  response?: { data?: { detail?: ReactNode } }
+  message?: ReactNode
+}
+
+const getErrorDetail = (error: unknown): ReactNode | undefined => {
+  const typedError = error as ErrorWithDisplayMessage
+  return typedError?.response?.data?.detail || typedError?.message
+}
+
+interface AgreementEditFormProps {
+  agreement: EditableAgreement
+  onCancel: () => void
+  onSaved: (code: string) => void
+}
+
+const toDate = (value: string | null | undefined) => {
   const parsed = value ? parseISO(value) : null
   return parsed && isValid(parsed) ? parsed : null
 }
 
-const toIsoString = (date) =>
+const toIsoString = (date: Date | null) =>
   date && isValid(date) ? format(date, DATE_FORMAT) : ''
 
-const FieldLabel = ({ htmlFor, children, optional }) => (
+const FieldLabel = ({
+  htmlFor,
+  children,
+  optional
+}: {
+  htmlFor?: string
+  children: ReactNode
+  optional?: boolean
+}) => (
   <InputLabel htmlFor={htmlFor} component="label" className="form-label">
     <BCTypography variant="label" component="span">
       {children}:&nbsp;
@@ -45,7 +99,7 @@ const FieldLabel = ({ htmlFor, children, optional }) => (
   </InputLabel>
 )
 
-const toFormValues = (agreement) => ({
+const toFormValues = (agreement: EditableAgreement) => ({
   organizationId: null,
   iaCode: agreement.iaCode ?? '',
   agreementType: agreement.agreementType ?? AGREEMENT_TYPES[0],
@@ -56,15 +110,20 @@ const toFormValues = (agreement) => ({
   agreementEndDate: agreement.agreementEndDate ?? ''
 })
 
-const blankToNull = (value) => value.trim() || null
+const blankToNull = (value: string) => value.trim() || null
 
 // Rendered only while the agreement has no organization, so the list is
 // fetched only then.
-const OrganizationPicker = ({ control }) => {
+const OrganizationPicker = ({
+  control
+}: {
+  control: Control<AgreementFormValues, undefined, AgreementFormValues>
+}) => {
   const { t } = useTranslation(['initiativeAgreement'])
-  const { data: orgNames = [], isLoading } = useOrganizationNames(null, {
-    orgFilter: 'all'
-  })
+  const { data: orgNames = [], isLoading } =
+    useOrganizationNames<OrganizationSummary>(null, {
+      orgFilter: 'all'
+    })
   const options = useMemo(
     () =>
       [...orgNames]
@@ -110,9 +169,13 @@ const OrganizationPicker = ({ control }) => {
   )
 }
 
-export const AgreementEditForm = ({ agreement, onCancel, onSaved }) => {
+export const AgreementEditForm = ({
+  agreement,
+  onCancel,
+  onSaved
+}: AgreementEditFormProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
-  const [error, setError] = useState('')
+  const [error, setError] = useState<ReactNode>('')
 
   const { mutate: updateAgreement, isPending } = useUpdateAgreement(
     agreement.initiativeAgreementId
@@ -147,13 +210,17 @@ export const AgreementEditForm = ({ agreement, onCancel, onSaved }) => {
     )
   })
 
-  const { control, handleSubmit } = useForm({
+  const { control, handleSubmit } = useForm<
+    AgreementFormValues,
+    undefined,
+    AgreementFormValues
+  >({
     resolver: yupResolver(schema),
     mode: 'onChange',
     defaultValues: toFormValues(agreement)
   })
 
-  const onSubmit = (values) => {
+  const onSubmit = (values: AgreementFormValues) => {
     setError('')
     updateAgreement(
       {
@@ -162,25 +229,24 @@ export const AgreementEditForm = ({ agreement, onCancel, onSaved }) => {
         }),
         iaCode: values.iaCode.trim(),
         agreementType: values.agreementType,
-        title: blankToNull(values.title),
-        projectLocation: blankToNull(values.projectLocation),
-        projectDescription: blankToNull(values.projectDescription),
+        title: blankToNull(values.title!),
+        projectLocation: blankToNull(values.projectLocation!),
+        projectDescription: blankToNull(values.projectDescription!),
         agreementStartDate: values.agreementStartDate || null,
         agreementEndDate: values.agreementEndDate || null
       },
       {
         onSuccess: () => onSaved(values.iaCode.trim()),
         onError: (err) =>
-          setError(
-            err?.response?.data?.detail ||
-              err?.message ||
-              t('initiativeAgreement:edit.failed')
-          )
+          setError(getErrorDetail(err) || t('initiativeAgreement:edit.failed'))
       }
     )
   }
 
-  const dateField = (name, label) => (
+  const dateField = (
+    name: 'agreementStartDate' | 'agreementEndDate',
+    label: string
+  ) => (
     <Controller
       name={name}
       control={control}
@@ -235,14 +301,14 @@ export const AgreementEditForm = ({ agreement, onCancel, onSaved }) => {
                 {t('initiativeAgreement:create.organizationLabel')}
               </FieldLabel>
               <BCTypography variant="body4" data-test="agreement-organization">
-                {agreement.organization.name}
+                {agreement.organization?.name}
               </BCTypography>
             </>
           )}
         </Grid2>
 
         <Grid2 size={{ xs: 12, md: 6 }}>
-          <BCFormText
+          <BCFormText<AgreementFormValues>
             name="iaCode"
             control={control}
             label={t('initiativeAgreement:create.codeLabel')}
@@ -284,7 +350,7 @@ export const AgreementEditForm = ({ agreement, onCancel, onSaved }) => {
         </Grid2>
 
         <Grid2 size={12}>
-          <BCFormText
+          <BCFormText<AgreementFormValues>
             name="title"
             control={control}
             label={t('initiativeAgreement:create.titleLabel')}
@@ -306,7 +372,7 @@ export const AgreementEditForm = ({ agreement, onCancel, onSaved }) => {
         </Grid2>
 
         <Grid2 size={12}>
-          <BCFormText
+          <BCFormText<AgreementFormValues>
             name="projectLocation"
             control={control}
             label={t('initiativeAgreement:create.locationLabel')}
@@ -315,7 +381,7 @@ export const AgreementEditForm = ({ agreement, onCancel, onSaved }) => {
         </Grid2>
 
         <Grid2 size={12}>
-          <BCFormText
+          <BCFormText<AgreementFormValues>
             name="projectDescription"
             control={control}
             label={t('initiativeAgreement:edit.descriptionLabel')}

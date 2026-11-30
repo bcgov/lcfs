@@ -1,4 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ChangeEvent, DragEvent, MouseEvent, ReactNode } from 'react'
+import type { AxiosError } from 'axios'
+import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core'
+import type {
+  DocumentTreeDocument,
+  DocumentTreeFolder
+} from './documentTreeDnd'
 import { useTranslation } from 'react-i18next'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -77,10 +84,63 @@ import {
 
 const AUTO_EXPAND_MS = 700
 
+type FolderId = number | null
+interface DocumentTreeProps {
+  parentType: string
+  parentID: string | number
+  title?: ReactNode
+  headerAction?: ReactNode
+  allowSubfolders?: boolean
+  enablePreview?: boolean
+  readOnly?: boolean
+}
+interface NameEditorProps {
+  initialValue: string
+  onCommit: (value: string) => void
+  onCancel: () => void
+}
+interface FileLabelProps {
+  file: DocumentTreeDocument
+  parentType: string
+  parentID: string | number
+  enablePreview: boolean
+  onDownload: (id: number) => void
+  onDelete: (id: number) => void
+  canRename?: boolean
+  renaming?: boolean
+  onStartRename?: () => void
+  onCommitRename?: (value: string) => void
+  onCancelRename?: () => void
+  onMoveToRoot?: (id: number) => void
+  readOnly?: boolean
+}
+interface FolderLabelProps {
+  folder: DocumentTreeFolder
+  invalid: boolean
+  renaming: boolean
+  dragDisabled: boolean
+  uploadingCount: number
+  onCommitRename: (value: string) => void
+  onCancelRename: () => void
+  onOpenMenu: (event: MouseEvent<HTMLButtonElement>) => void
+  onStartRename: () => void
+  onOsFileDrop: (files: File[]) => void
+  externalDragSuppressed: boolean
+  readOnly?: boolean
+}
+
 // One lane of a file row's trailing metadata. Fixed widths are the whole
 // point: they are what make size, organisation and date line up down the
 // list instead of drifting with each name's length.
-const MetaColumn = ({ width, align = 'left', children }) => (
+const MetaColumn = ({
+  width,
+  align = 'left',
+  children
+}: {
+  width: number
+  align?: 'left' | 'right'
+  children: ReactNode
+}) => (
   <BCTypography
     component="span"
     variant="subtitle2"
@@ -103,7 +163,7 @@ const MetaColumn = ({ width, align = 'left', children }) => (
 // that stays open until someone finds the right key is a trap, and a
 // click elsewhere is a clearer "never mind" than an accidental rename.
 // The keys are written under the box because nothing else says them.
-const NameEditor = ({ initialValue, onCommit, onCancel }) => {
+const NameEditor = ({ initialValue, onCommit, onCancel }: NameEditorProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   return (
     <Box sx={{ display: 'inline-flex', flexDirection: 'column' }}>
@@ -122,7 +182,7 @@ const NameEditor = ({ initialValue, onCommit, onCancel }) => {
         onKeyDown={(event) => {
           event.stopPropagation()
           if (event.key === 'Enter') {
-            onCommit(event.target.value)
+            onCommit((event.target as HTMLInputElement).value)
           } else if (event.key === 'Escape') {
             onCancel()
           }
@@ -162,7 +222,7 @@ const FileLabel = ({
   onMoveToRoot,
   // Preview and download only (see DocumentTree's readOnly).
   readOnly = false
-}) => {
+}: FileLabelProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: docDragId(file.documentId),
@@ -175,8 +235,8 @@ const FileLabel = ({
     return (
       <NameEditor
         initialValue={displayName}
-        onCommit={onCommitRename}
-        onCancel={onCancelRename}
+        onCommit={onCommitRename!}
+        onCancel={onCancelRename!}
       />
     )
   }
@@ -207,7 +267,7 @@ const FileLabel = ({
         onDoubleClick={(event) => {
           if (!canRenameHere) return
           event.stopPropagation()
-          onStartRename()
+          onStartRename!()
         }}
         sx={{
           flex: '0 1 340px',
@@ -239,7 +299,7 @@ const FileLabel = ({
           })}
           onClick={(event) => {
             event.stopPropagation()
-            onStartRename()
+            onStartRename!()
           }}
         >
           <DriveFileRenameOutlineIcon fontSize="inherit" />
@@ -332,7 +392,7 @@ const FolderLabel = ({
   externalDragSuppressed,
   // No rename, drop, drag or folder menu (see DocumentTree's readOnly).
   readOnly = false
-}) => {
+}: FolderLabelProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const {
     attributes,
@@ -362,7 +422,7 @@ const FolderLabel = ({
     )
   }
 
-  const isExternalFileDrag = (event) =>
+  const isExternalFileDrag = (event: DragEvent<HTMLElement>) =>
     !readOnly &&
     !externalDragSuppressed &&
     Array.from(event.dataTransfer?.types ?? []).includes('Files')
@@ -460,7 +520,13 @@ const FolderLabel = ({
   )
 }
 
-const RootDropZone = ({ visible, label }) => {
+const RootDropZone = ({
+  visible,
+  label
+}: {
+  visible: boolean
+  label: string
+}) => {
   const { setNodeRef, isOver } = useDroppable({ id: ROOT_DROP_ID })
   if (!visible) return null
   return (
@@ -500,7 +566,7 @@ export const DocumentTree = ({
   // the agreement's package is read-only (#5554); the API refuses those
   // writes regardless.
   readOnly = false
-}) => {
+}: DocumentTreeProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const { data: tree, isLoading } = useDocumentTree(parentType, parentID)
   const downloadDocument = useDownloadDocument(parentType, parentID)
@@ -516,29 +582,47 @@ export const DocumentTree = ({
   )
   const canRenameFiles = isDocumentRenameEnabled(parentType)
 
-  const [creating, setCreating] = useState(null)
-  const [renamingId, setRenamingId] = useState(null)
-  const [renamingFileId, setRenamingFileId] = useState(null)
-  const [menu, setMenu] = useState(null)
+  const [creating, setCreating] = useState<{ parentFolderId: FolderId } | null>(
+    null
+  )
+  const [renamingId, setRenamingId] = useState<number | null>(null)
+  const [renamingFileId, setRenamingFileId] = useState<number | null>(null)
+  const [menu, setMenu] = useState<{
+    anchorEl: HTMLButtonElement
+    folder: DocumentTreeFolder
+  } | null>(null)
   // Deleting is reversible — the file goes to the bin — but it still
   // disappears from the tree, so it asks first.
-  const [pendingDelete, setPendingDelete] = useState(null)
+  const [pendingDelete, setPendingDelete] = useState<{
+    documentId: number
+    fileName: string
+  } | null>(null)
   // Folder deletion is only offered for empty folders.
-  const [pendingFolderDelete, setPendingFolderDelete] = useState(null)
-  const [selectedItems, setSelectedItems] = useState([])
-  const [expandedItems, setExpandedItems] = useState([])
+  const [pendingFolderDelete, setPendingFolderDelete] = useState<{
+    folderId: number
+    name: string
+  } | null>(null)
+  const [selectedItems, setSelectedItems] = useState<string[]>([])
+  const [expandedItems, setExpandedItems] = useState<string[]>([])
   const seededExpansion = useRef(false)
-  const [dragState, setDragState] = useState(null) // { activeId, invalid: Set }
-  const [undo, setUndo] = useState(null) // { message, run }
+  const [dragState, setDragState] = useState<{
+    activeId: string
+    invalid: Set<number>
+  } | null>(null)
+  const [undo, setUndo] = useState<{ message: string; run: () => void } | null>(
+    null
+  )
   // Folder id -> number of files in flight, so the row that was dropped
   // on is the row that shows the spinner. Root drops key on 'root'.
-  const [uploading, setUploading] = useState({})
+  const [uploading, setUploading] = useState<Record<string, number>>({})
   const [uploadError, setUploadError] = useState('')
-  const hoverTimer = useRef(null)
-  const uploadInputRef = useRef(null)
-  const uploadTargetRef = useRef(null)
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  )
+  const uploadInputRef = useRef<HTMLInputElement | null>(null)
+  const uploadTargetRef = useRef<FolderId>(null)
   // The action a folder-menu item queued to run once the menu has exited.
-  const afterMenuClosed = useRef(null)
+  const afterMenuClosed = useRef<(() => void) | null>(null)
 
   const sensors = useSensors(
     // A few pixels of slack so click-to-download never starts a drag.
@@ -566,7 +650,10 @@ export const DocumentTree = ({
     .filter((id) => id.startsWith('doc-'))
     .map((id) => Number(id.slice(4)))
 
-  const openMenu = (event, folder) => {
+  const openMenu = (
+    event: MouseEvent<HTMLButtonElement>,
+    folder: DocumentTreeFolder
+  ) => {
     event.stopPropagation()
     setMenu({ anchorEl: event.currentTarget, folder })
   }
@@ -575,7 +662,7 @@ export const DocumentTree = ({
   // finished closing. Mounted during the close, it autofocuses into a
   // Menu still tearing down its focus trap, loses focus, and cancels
   // itself before anyone sees it.
-  const closeMenuThen = (action) => {
+  const closeMenuThen = (action: () => void) => {
     afterMenuClosed.current = action
     setMenu(null)
   }
@@ -585,7 +672,7 @@ export const DocumentTree = ({
     action?.()
   }
 
-  const commitCreate = (name) => {
+  const commitCreate = (name: string) => {
     const trimmed = name.trim()
     if (trimmed) {
       createFolder({
@@ -596,7 +683,7 @@ export const DocumentTree = ({
     setCreating(null)
   }
 
-  const commitRename = (folderId, name) => {
+  const commitRename = (folderId: number, name: string) => {
     const trimmed = name.trim()
     if (trimmed) {
       updateFolder({ folderId, name: trimmed })
@@ -606,7 +693,7 @@ export const DocumentTree = ({
 
   // Same move the drag path performs, with the same undo; only the
   // way in differs.
-  const moveFolderToRoot = (folder) => {
+  const moveFolderToRoot = (folder: DocumentTreeFolder) => {
     const previousParent = folder.parentFolderId ?? null
     updateFolder(
       { folderId: folder.folderId, moveToRoot: true },
@@ -628,8 +715,8 @@ export const DocumentTree = ({
     )
   }
 
-  const runDocumentMove = (documentIds, folderId) => {
-    const inverse = invertDocumentMove(tree, documentIds)
+  const runDocumentMove = (documentIds: number[], folderId: FolderId) => {
+    const inverse = invertDocumentMove(tree!, documentIds)
     moveDocuments(
       { documentIds, folderId },
       {
@@ -651,9 +738,9 @@ export const DocumentTree = ({
     )
   }
 
-  const handleDragStart = (event) => {
+  const handleDragStart = (event: DragStartEvent) => {
     const activeId = String(event.active.id)
-    let invalid = new Set()
+    let invalid = new Set<number>()
     if (activeId.startsWith('folder-')) {
       const folderId = Number(activeId.slice(7))
       invalid = collectDescendantFolderIds(folders, folderId)
@@ -662,7 +749,7 @@ export const DocumentTree = ({
     setDragState({ activeId, invalid })
   }
 
-  const handleDragOver = (event) => {
+  const handleDragOver = (event: DragOverEvent) => {
     const overId = event.over ? String(event.over.id) : null
     clearTimeout(hoverTimer.current)
     if (overId?.startsWith('folder-')) {
@@ -675,7 +762,7 @@ export const DocumentTree = ({
     }
   }
 
-  const handleDragEnd = (event) => {
+  const handleDragEnd = (event: DragEndEvent) => {
     clearTimeout(hoverTimer.current)
     setDragState(null)
     const descriptor = resolveDrop({
@@ -690,7 +777,9 @@ export const DocumentTree = ({
     } else if (descriptor.type === 'moveFolder') {
       const previousParent =
         folders && descriptor.folderId
-          ? (function find(list) {
+          ? (function find(
+              list: DocumentTreeFolder[]
+            ): number | null | undefined {
               for (const folder of list) {
                 if (folder.folderId === descriptor.folderId) {
                   return folder.parentFolderId ?? null
@@ -728,7 +817,11 @@ export const DocumentTree = ({
     }
   }
 
-  const commitFileRename = async (documentId, value, currentName) => {
+  const commitFileRename = async (
+    documentId: number,
+    value: string,
+    currentName: string
+  ) => {
     const next = value.trim()
     setRenamingFileId(null)
     if (!next || next === currentName) return
@@ -737,7 +830,8 @@ export const DocumentTree = ({
         documentID: documentId,
         data: { displayName: next }
       })
-    } catch (err) {
+    } catch (error) {
+      const err = error as AxiosError<{ detail?: string }>
       setUploadError(
         err?.response?.data?.detail ||
           err?.message ||
@@ -746,9 +840,9 @@ export const DocumentTree = ({
     }
   }
 
-  const uploadKey = (folderId) => folderId ?? 'root'
+  const uploadKey = (folderId: FolderId) => folderId ?? 'root'
 
-  const trackUpload = (folderId, delta) =>
+  const trackUpload = (folderId: FolderId, delta: number) =>
     setUploading((prev) => {
       const key = uploadKey(folderId)
       const next = (prev[key] ?? 0) + delta
@@ -762,9 +856,9 @@ export const DocumentTree = ({
 
   // Everything that uploads goes through here: checks the files the way
   // the server will, shows what is in flight, and says why if it fails.
-  const uploadFiles = (files, folderId) => {
-    const accepted = []
-    const rejected = []
+  const uploadFiles = (files: File[], folderId: FolderId) => {
+    const accepted: File[] = []
+    const rejected: string[] = []
     files.forEach((file) => {
       const { isValid, errorMessage } = validateFile(
         file,
@@ -784,7 +878,7 @@ export const DocumentTree = ({
       {
         onError: (err) =>
           setUploadError(
-            err?.response?.data?.detail ||
+            (err as AxiosError<{ detail?: string }>)?.response?.data?.detail ||
               err?.message ||
               t('initiativeAgreement:folders.uploadFailed')
           ),
@@ -793,12 +887,12 @@ export const DocumentTree = ({
     )
   }
 
-  const startUploadHere = (folderId) => {
+  const startUploadHere = (folderId: FolderId) => {
     uploadTargetRef.current = folderId
     uploadInputRef.current?.click()
   }
 
-  const handleUploadInput = (event) => {
+  const handleUploadInput = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? [])
     if (files.length) {
       uploadFiles(files, uploadTargetRef.current ?? null)
@@ -806,7 +900,7 @@ export const DocumentTree = ({
     event.target.value = ''
   }
 
-  const renderFolder = (folder) => (
+  const renderFolder = (folder: DocumentTreeFolder): JSX.Element => (
     <TreeItem
       key={folder.folderId}
       itemId={`folder-${folder.folderId}`}
@@ -1032,7 +1126,7 @@ export const DocumentTree = ({
           title: t('initiativeAgreement:folders.confirmDeleteFolderTitle'),
           primaryButtonText: t('initiativeAgreement:folders.confirmDelete'),
           primaryButtonAction: () => {
-            deleteFolder(pendingFolderDelete.folderId)
+            deleteFolder(pendingFolderDelete!.folderId)
             setPendingFolderDelete(null)
           },
           secondaryButtonText: t('common:cancelBtn'),
@@ -1056,7 +1150,7 @@ export const DocumentTree = ({
           title: t('initiativeAgreement:folders.confirmDeleteTitle'),
           primaryButtonText: t('initiativeAgreement:folders.confirmDelete'),
           primaryButtonAction: () => {
-            deleteDocument(pendingDelete.documentId)
+            deleteDocument(pendingDelete!.documentId)
             setPendingDelete(null)
           },
           secondaryButtonText: t('common:cancelBtn'),
@@ -1104,7 +1198,7 @@ export const DocumentTree = ({
         onClose={closeMenu}
         disableRestoreFocus
         TransitionProps={{ onExited: runAfterMenuClosed }}
-        dense
+        {...{ dense: true }}
         slotProps={{
           paper: { sx: { maxWidth: 260 } }
         }}
@@ -1118,7 +1212,7 @@ export const DocumentTree = ({
           <MenuItem
             data-test="menu-new-subfolder"
             onClick={() => {
-              const { folderId } = menu.folder
+              const { folderId } = menu!.folder
               closeMenuThen(() => setCreating({ parentFolderId: folderId }))
             }}
           >
@@ -1133,7 +1227,7 @@ export const DocumentTree = ({
         <MenuItem
           data-test="menu-upload-here"
           onClick={() => {
-            startUploadHere(menu.folder.folderId)
+            startUploadHere(menu!.folder.folderId)
             closeMenu()
           }}
         >
@@ -1148,7 +1242,7 @@ export const DocumentTree = ({
           <MenuItem
             data-test="menu-move-to-root"
             onClick={() => {
-              moveFolderToRoot(menu.folder)
+              moveFolderToRoot(menu!.folder)
               closeMenu()
             }}
           >
@@ -1163,7 +1257,7 @@ export const DocumentTree = ({
         <MenuItem
           data-test="menu-rename"
           onClick={() => {
-            const { folderId } = menu.folder
+            const { folderId } = menu!.folder
             closeMenuThen(() => setRenamingId(folderId))
           }}
         >
@@ -1173,15 +1267,15 @@ export const DocumentTree = ({
           <ListItemText>{t('initiativeAgreement:folders.rename')}</ListItemText>
         </MenuItem>
         {menu?.folder?.canDelete === true &&
-          menu.folder.documentCount === 0 &&
-          !menu.folder.children?.length &&
-          !menu.folder.documents?.length && (
+          menu!.folder.documentCount === 0 &&
+          !menu!.folder.children?.length &&
+          !menu!.folder.documents?.length && (
             <MenuItem
               data-test="menu-delete"
               onClick={() => {
                 setPendingFolderDelete({
-                  folderId: menu.folder.folderId,
-                  name: menu.folder.name
+                  folderId: menu!.folder.folderId,
+                  name: menu!.folder.name
                 })
                 closeMenu()
               }}

@@ -4,6 +4,7 @@ import Tabs from '@mui/material/Tabs'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
+import type { Location } from 'react-router-dom'
 import { roles } from '@/constants/roles'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import ROUTES from '@/routes/routes'
@@ -17,13 +18,20 @@ import breakpoints from '@/themes/base/breakpoints'
 const AGREEMENTS = ROUTES.INITIATIVE_AGREEMENTS.LIST
 const ACTIONS = ROUTES.INITIATIVE_AGREEMENTS.ACTIONS_LIST
 
-const isOnActionsTab = (loc) =>
+interface AgreementTab {
+  key: string
+  labelKey: string
+  path: string
+  isActive: (location: Pick<Location, 'pathname'>) => boolean
+}
+
+const isOnActionsTab = (loc: Pick<Location, 'pathname'>) =>
   loc.pathname === ACTIONS ||
   // The action's own page belongs with the actions tab, wherever it was
   // reached from.
   /\/designated-actions\/\d+/.test(loc.pathname)
 
-const agreementsTab = {
+const agreementsTab: AgreementTab = {
   key: 'initiativeAgreements',
   labelKey: 'initiativeAgreement:tabs.initiativeAgreements',
   path: AGREEMENTS,
@@ -33,14 +41,15 @@ const agreementsTab = {
 // IDIR only: the actions list is a work queue across every agreement,
 // and its endpoint refuses proponents. Offering the tab and bouncing
 // them off it would be worse than not offering it (#4893).
-const actionsTab = {
+const actionsTab: AgreementTab = {
   key: 'designatedActions',
   labelKey: 'initiativeAgreement:tabs.designatedActions',
   path: ACTIONS,
   isActive: isOnActionsTab
 }
 
-const isOnIndex = (loc, tab) => loc.pathname.replace(/\/+$/, '') === tab.path
+const isOnIndex = (loc: Pick<Location, 'pathname'>, tab: AgreementTab) =>
+  loc.pathname.replace(/\/+$/, '') === tab.path
 
 export const InitiativeAgreementTabs = () => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
@@ -55,14 +64,16 @@ export const InitiativeAgreementTabs = () => {
     [hasAnyRole]
   )
 
-  const goToIndex = (tab) => {
+  const goToIndex = (tab: AgreementTab) => {
     if (!isOnIndex(location, tab)) navigate(tab.path)
   }
 
   const matchedIndex = tabs.findIndex((tab) => tab.isActive(location))
   const activeIndex = matchedIndex === -1 ? false : matchedIndex
 
-  const [tabsOrientation, setTabsOrientation] = useState('horizontal')
+  const [tabsOrientation, setTabsOrientation] = useState<
+    'horizontal' | 'vertical'
+  >('horizontal')
   useEffect(() => {
     const handleTabsOrientation = () => {
       setTabsOrientation(

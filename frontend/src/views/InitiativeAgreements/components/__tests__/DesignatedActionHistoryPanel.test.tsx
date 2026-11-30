@@ -10,12 +10,14 @@ import { test } from '@/tests/utils/fixtures'
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     // Render the key plus its interpolations so assertions can see values.
-    t: (key, vars) => (vars ? `${key} ${JSON.stringify(vars)}` : key)
+    t: (key: string, vars?: Record<string, unknown>) =>
+      vars ? `${key} ${JSON.stringify(vars)}` : key
   })
 }))
 
 vi.mock('@/utils/formatters', () => ({
-  timezoneFormatter: ({ value }) => (value ? '2026-08-26 10:14' : '')
+  timezoneFormatter: ({ value }: { value?: unknown }) =>
+    value ? '2026-08-26 10:14' : ''
 }))
 
 const mockHistory = vi.fn()
@@ -290,7 +292,7 @@ describe('DesignatedActionHistoryPanel', () => {
       review.querySelectorAll('[data-test^="history-entry-"]')
     )
       .map((node) => node.getAttribute('data-test'))
-      .filter((id) => /^history-entry-\d+$/.test(id))
+      .filter((id) => /^history-entry-\d+$/.test(id ?? ''))
     expect(ids).toEqual(['history-entry-11'])
     expect(
       screen.getByTestId('history-group-informationRequests')
@@ -358,7 +360,9 @@ describe('DesignatedActionHistoryPanel', () => {
     const user = userEvent.setup()
     render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
     const panel = screen.getByTestId('history-toggle')
-    const content = document.getElementById(panel.getAttribute('aria-controls'))
+    const content = document.getElementById(
+      panel.getAttribute('aria-controls') ?? ''
+    )
     expect(content).toContainElement(
       screen.getByTestId('history-group-workflow')
     )

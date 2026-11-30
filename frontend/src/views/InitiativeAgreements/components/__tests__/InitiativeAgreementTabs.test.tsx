@@ -9,20 +9,23 @@ import { roles } from '@/constants/roles'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
-let mockRoles = [roles.ia_analyst]
+let mockRoles: string[] = [roles.ia_analyst]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockRoles.map((name) => ({ name })) },
-    hasRoles: (...names) => names.some((n) => mockRoles.includes(n)),
-    hasAnyRole: (...names) => names.some((n) => mockRoles.includes(n))
+    hasRoles: (...names: string[]) => names.some((n) => mockRoles.includes(n)),
+    hasAnyRole: (...names: string[]) => names.some((n) => mockRoles.includes(n))
   })
 }))
 
 const mockNavigate = vi.fn()
-let mockLocation = { pathname: ROUTES.INITIATIVE_AGREEMENTS.LIST, search: '' }
+let mockLocation: { pathname: string; search: string } = {
+  pathname: ROUTES.INITIATIVE_AGREEMENTS.LIST,
+  search: ''
+}
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
   return {
@@ -32,7 +35,7 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
-const selected = (key) =>
+const selected = (key: string) =>
   screen
     .getByTestId(`initiative-agreements-tab-${key}`)
     .getAttribute('aria-selected')
@@ -131,7 +134,7 @@ describe('InitiativeAgreementTabs', () => {
   describe('from subpages below the index pages', () => {
     const AGREEMENT_PAGE = '/initiative-agreements/7'
     const ACTION_PAGE = '/initiative-agreements/7/designated-actions/12'
-    const click = (key) =>
+    const click = (key: string) =>
       fireEvent.click(screen.getByTestId(`initiative-agreements-tab-${key}`))
 
     test.for([

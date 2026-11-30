@@ -9,12 +9,14 @@ import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, vars) => (vars ? `${key} ${JSON.stringify(vars)}` : key)
+    t: (key: string, vars?: Record<string, unknown>) =>
+      vars ? `${key} ${JSON.stringify(vars)}` : key
   })
 }))
 
 vi.mock('@/utils/formatters', () => ({
-  timezoneFormatter: ({ value }) => (value ? '2026-08-26 09:00' : '')
+  timezoneFormatter: ({ value }: { value?: unknown }) =>
+    value ? '2026-08-26 09:00' : ''
 }))
 
 const mockDeleted = vi.fn()

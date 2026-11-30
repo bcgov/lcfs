@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import Autocomplete from '@mui/material/Autocomplete'
@@ -20,6 +21,27 @@ import { useCreateAgreement } from '@/hooks/useInitiativeAgreements'
 import { AGREEMENT_TYPES } from './agreementTypes'
 import ModalField from './ModalField'
 
+interface OrganizationOption {
+  id: number
+  label: string
+}
+
+interface OrganizationName {
+  organizationId: number
+  name?: string | null
+  operatingName?: string | null
+}
+
+interface ErrorWithDisplayMessage {
+  response?: { data?: { detail?: ReactNode } }
+  message?: ReactNode
+}
+
+const getErrorDetail = (error: unknown): ReactNode | undefined => {
+  const typedError = error as ErrorWithDisplayMessage
+  return typedError?.response?.data?.detail || typedError?.message
+}
+
 // Starting an agreement from the index page. Deliberately thin: an analyst
 // opening a file has the agreement code and little else settled, sometimes
 // not even the organization (#5186). The rest is filled in as the agreement
@@ -28,20 +50,23 @@ export const CreateAgreement = () => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const [organization, setOrganization] = useState(null)
+  const [organization, setOrganization] = useState<OrganizationOption | null>(
+    null
+  )
   const [iaCode, setIaCode] = useState('')
   const [agreementType, setAgreementType] = useState(AGREEMENT_TYPES[0])
   const [title, setTitle] = useState('')
   const [projectLocation, setProjectLocation] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<ReactNode>('')
 
-  const { data: orgNames = [], isLoading: orgsLoading } = useOrganizationNames(
-    null,
-    { orgFilter: 'all' },
-    { enabled: open }
-  )
+  const { data: orgNames = [], isLoading: orgsLoading } =
+    useOrganizationNames<OrganizationName>(
+      null,
+      { orgFilter: 'all' },
+      { enabled: open }
+    )
 
   const options = useMemo(
     () =>
@@ -101,9 +126,7 @@ export const CreateAgreement = () => {
         },
         onError: (err) =>
           setError(
-            err?.response?.data?.detail ||
-              err?.message ||
-              t('initiativeAgreement:create.failed')
+            getErrorDetail(err) || t('initiativeAgreement:create.failed')
           )
       }
     )

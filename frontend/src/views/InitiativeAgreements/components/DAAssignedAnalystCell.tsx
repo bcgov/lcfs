@@ -16,11 +16,26 @@ import {
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { roles } from '@/constants/roles'
 
+interface Analyst {
+  initials?: string | null
+  firstName?: string | null
+  lastName?: string | null
+  fullName?: string | null
+  userProfileId?: number | string
+}
+
+interface DAAssignedAnalystCellProps {
+  data: {
+    designatedActionId: number | string
+    assignedAnalyst?: Analyst | null
+  }
+}
+
 // Assignment cell for the designated actions grid (#4896, #5197). IDIR IA
 // users (analysts, managers, directors) assign or reassign directly from
 // the table, as with compliance reports; everyone else sees the read-only
 // initials chip. Mirrors CIAssignedAnalystCell.
-export const DAAssignedAnalystCell = ({ data }) => {
+export const DAAssignedAnalystCell = ({ data }: DAAssignedAnalystCellProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const theme = useTheme()
   const [isOpen, setIsOpen] = useState(false)
@@ -30,9 +45,10 @@ export const DAAssignedAnalystCell = ({ data }) => {
     hasRoles?.(roles.government, roles.ia_manager) ||
     hasRoles?.(roles.government, roles.director)
 
-  const { data: analysts = [] } = useInitiativeAgreementAnalysts({
+  const { data: analystData } = useInitiativeAgreementAnalysts({
     enabled: canAssign
   })
+  const analysts = (analystData as Analyst[] | undefined) ?? []
   const { mutate: assignAnalyst, isPending } = useAssignDesignatedActionAnalyst(
     data?.designatedActionId
   )
@@ -48,11 +64,11 @@ export const DAAssignedAnalystCell = ({ data }) => {
     '& .MuiChip-label': { padding: 0 }
   }
 
-  const initialsOf = (analyst) =>
+  const initialsOf = (analyst: Analyst | null | undefined) =>
     analyst?.initials ||
     `${analyst?.firstName?.[0] || ''}${analyst?.lastName?.[0] || ''}`.toUpperCase()
 
-  const renderChip = (analyst) => {
+  const renderChip = (analyst: Analyst | null | undefined) => {
     if (!analyst) return <span>-</span>
     return (
       <Tooltip
@@ -111,7 +127,9 @@ export const DAAssignedAnalystCell = ({ data }) => {
         onOpen={() => setIsOpen(true)}
         onClose={() => setIsOpen(false)}
         onChange={(event) =>
-          assignAnalyst(event.target.value === '' ? null : event.target.value)
+          assignAnalyst(
+            event.target.value === '' ? null : (event.target.value as number)
+          )
         }
         displayEmpty
         disableUnderline

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { ChangeEvent } from 'react'
+import type Quill from 'quill'
 import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
 import EditIcon from '@mui/icons-material/Edit'
@@ -17,7 +20,66 @@ import { validateFile } from '@/utils/fileValidation'
 import { quillAttachIcon } from '@/utils/quillAttachIcon'
 import { evidenceEditorHtml, evidencePlainText } from './evidenceRichText'
 
-ReactQuill.Quill.import('ui/icons').attach = quillAttachIcon
+interface EvidenceRichTextFieldBaseProps {
+  designatedActionId: number | string
+  label: string
+  testId: string
+  canEdit: boolean
+  locked?: string | boolean | null
+  allowPencil?: boolean
+  required?: boolean
+  placeholder?: string
+  onUploadingChange?: (uploading: boolean) => void
+}
+
+type EvidenceRichTextFieldProps = EvidenceRichTextFieldBaseProps &
+  (
+    | {
+        inline: true
+        field: {
+          value: string | null
+          onChange: (event: { target: { value: string } }) => void
+          onSave?: never
+        }
+      }
+    | {
+        inline?: false
+        field: {
+          value: string | null
+          onSave: (
+            value: string,
+            callbacks: {
+              onSuccess: () => void
+              onError: (error: unknown) => void
+            }
+          ) => void
+          onChange?: never
+        }
+      }
+  )
+
+interface PreviewDocument {
+  documentId: number
+  fileName: string | null
+}
+
+const quillWithStatic = ReactQuill as typeof ReactQuill & {
+  Quill: { import: (path: string) => unknown }
+}
+const quillIcons = quillWithStatic.Quill.import('ui/icons') as {
+  attach?: string
+}
+quillIcons.attach = quillAttachIcon
+
+interface ErrorWithDisplayMessage {
+  response?: { data?: { detail?: ReactNode } }
+  message?: ReactNode
+}
+
+const getErrorDetail = (error: unknown): ReactNode | undefined => {
+  const typedError = error as ErrorWithDisplayMessage
+  return typedError?.response?.data?.detail || typedError?.message
+}
 
 const EVIDENCE_MODULES = {
   toolbar: [
@@ -54,16 +116,17 @@ export const EvidenceRichTextField = ({
   inline = false,
   placeholder,
   onUploadingChange
-}) => {
+}: EvidenceRichTextFieldProps) => {
   const { t } = useTranslation(['common'])
-  const editorRef = useRef(null)
+  const editorRef = useRef<ReactQuill | null>(null)
   const { mutateAsync: uploadFiles } = useFolderUpload(
     'designatedAction',
     designatedActionId
   )
-  const [previewDocument, setPreviewDocument] = useState(null)
-  const fileInputRef = useRef(null)
-  const attachmentRange = useRef(null)
+  const [previewDocument, setPreviewDocument] =
+    useState<PreviewDocument | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const attachmentRange = useRef<ReturnType<Quill['getSelection']>>(null)
   const choosingFile = useRef(false)
   const uploadingRef = useRef(false)
   const [uploading, setUploading] = useState(false)
@@ -71,7 +134,7 @@ export const EvidenceRichTextField = ({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(field.value ?? '')
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<ReactNode>('')
   const editingRef = useRef(false)
   editingRef.current = editing
   const focused = useRef(false)
@@ -83,16 +146,19 @@ export const EvidenceRichTextField = ({
   const readOnlyRef = useRef(readOnly)
   readOnlyRef.current = readOnly
 
-  const updateValue = (value) => {
-    if (inline) field.onChange({ target: { value } })
-    else setDraft(value)
+  const updateValue = (value: string) => {
+    if ('onChange' in field && field.onChange) {
+      field.onChange({ target: { value } })
+    } else setDraft(value)
   }
 
   const chooseAttachment = useCallback(() => {
-    if (readOnlyRef.current) return
-    attachmentRange.current = editorRef.current.getEditor().getSelection(true)
+    if (readOnlyRef.current || !editorRef.current || !fileInputRef.current)
+      return
+    attachmentRange.current =
+      editorRef.current?.getEditor().getSelection(true) ?? null
     choosingFile.current = true
-    fileInputRef.current.click()
+    fileInputRef.current?.click()
   }, [])
   const modules = useMemo(
     () => ({
@@ -107,6 +173,7 @@ export const EvidenceRichTextField = ({
 
   useEffect(() => {
     const input = fileInputRef.current
+    if (!input) return
     const cancel = () => {
       choosingFile.current = false
       editorRef.current?.focus()
@@ -115,7 +182,7 @@ export const EvidenceRichTextField = ({
     return () => input.removeEventListener('cancel', cancel)
   }, [])
 
-  const attachFiles = async (event) => {
+  const attachFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? [])
     event.target.value = ''
     choosingFile.current = false
@@ -139,14 +206,20 @@ export const EvidenceRichTextField = ({
     uploadingRef.current = true
     setUploading(true)
     onUploadingChange?.(true)
-    const editor = editorRef.current.getEditor()
-    let index =
-      attachmentRange.current?.index ?? Math.max(0, editor.getLength() - 1)
     try {
+      const editor = editorRef.current?.getEditor()
+      if (!editor) {
+        throw new Error(
+          t('initiativeAgreement:evidence.attachmentUploadFailed')
+        )
+      }
+      let index =
+        attachmentRange.current?.index ?? Math.max(0, editor.getLength() - 1)
       for (const file of files) {
         const ids = await uploadFiles({ files: [file], folderId: null })
-        const id = ids[0]
-        if (!Number.isInteger(id))
+        const id =
+          Array.isArray(ids) && typeof ids[0] === 'number' ? ids[0] : null
+        if (id === null || !Number.isInteger(id))
           throw new Error(
             t('initiativeAgreement:evidence.attachmentUploadFailed')
           )
@@ -165,8 +238,7 @@ export const EvidenceRichTextField = ({
       }
     } catch (err) {
       setError(
-        err?.response?.data?.detail ||
-          err?.message ||
+        getErrorDetail(err) ||
           t('initiativeAgreement:evidence.attachmentUploadFailed')
       )
     } finally {
@@ -200,12 +272,15 @@ export const EvidenceRichTextField = ({
     editor.root.setAttribute('aria-multiline', 'true')
     editor.root.setAttribute('aria-readonly', String(readOnly))
     editor.root.setAttribute('data-test', testId)
-    const toolbar = editorRef.current
-      .getEditor()
-      .getModule('toolbar')?.container
+    const toolbarModule = editor.getModule('toolbar') as
+      | {
+          container?: HTMLElement
+        }
+      | undefined
+    const toolbar = toolbarModule?.container
     toolbar?.setAttribute('role', 'toolbar')
     toolbar?.setAttribute('aria-label', label)
-    toolbar?.querySelectorAll('button').forEach((button) => {
+    toolbar?.querySelectorAll<HTMLButtonElement>('button').forEach((button) => {
       const format = button.className.replace('ql-', '')
       button.setAttribute(
         'aria-label',
@@ -248,12 +323,15 @@ export const EvidenceRichTextField = ({
       )}
       <Box
         onClickCapture={(event) => {
-          const anchor = event.target.closest('a[href^="#eoc-document-"]')
+          const anchor =
+            event.target instanceof Element
+              ? event.target.closest('a[href^="#eoc-document-"]')
+              : null
           if (!anchor) return
           event.preventDefault()
           event.stopPropagation()
           const match = /^#eoc-document-(\d+)$/.exec(
-            anchor.getAttribute('href')
+            anchor.getAttribute('href') ?? ''
           )
           if (!match) return
           setPreviewDocument({
@@ -280,6 +358,7 @@ export const EvidenceRichTextField = ({
           }
           setSaving(true)
           setError('')
+          if (!('onSave' in field) || !field.onSave) return
           field.onSave(draft, {
             onSuccess: () => {
               setSaving(false)
@@ -288,8 +367,7 @@ export const EvidenceRichTextField = ({
             onError: (err) => {
               setSaving(false)
               setError(
-                err?.response?.data?.detail ||
-                  err?.message ||
+                getErrorDetail(err) ||
                   t('initiativeAgreement:workflow.actionFailed')
               )
             }

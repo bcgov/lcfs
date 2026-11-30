@@ -8,7 +8,7 @@ import { roles } from '@/constants/roles'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 // The global setup stubs FloatingAlert with an inert triggerAlert; expose a
@@ -21,12 +21,12 @@ vi.mock('@/components/BCAlert', () => ({
   })
 }))
 
-let mockRoles = [roles.ia_analyst]
+let mockRoles: string[] = [roles.ia_analyst]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockRoles.map((name) => ({ name })) },
-    hasRoles: (...names) => names.some((n) => mockRoles.includes(n)),
-    hasAnyRole: (...names) => names.some((n) => mockRoles.includes(n))
+    hasRoles: (...names: string[]) => names.some((n) => mockRoles.includes(n)),
+    hasAnyRole: (...names: string[]) => names.some((n) => mockRoles.includes(n))
   })
 }))
 

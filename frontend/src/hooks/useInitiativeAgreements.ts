@@ -2,6 +2,7 @@ import { apiRoutes } from '@/constants/routes'
 import { useApiService } from '@/services/useApiService'
 import type { ApiServiceInstance } from '@/services/useApiService'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { UseQueryOptions } from '@tanstack/react-query'
 import type { PaginationParams, QueryOptions } from './types'
 
 // Agreement-management hooks for the Initiative Agreements module.
@@ -19,6 +20,26 @@ const QUERY_KEYS = {
     pagination
   ],
   analysts: ['initiative-agreement-analysts']
+}
+
+export interface DesignatedActionGridRow extends Record<string, unknown> {
+  designatedActionId: number
+}
+
+export interface DesignatedActionsQueryResponse extends Record<
+  string,
+  unknown
+> {
+  designatedActions: DesignatedActionGridRow[]
+  pagination: {
+    total: number
+    page: number
+    size: number
+    totalPages?: number
+    sortOrders?: Array<Record<string, unknown>>
+    filters?: Array<Record<string, unknown>>
+    [key: string]: unknown
+  }
 }
 
 export const useGetInitiativeAgreements = (
@@ -130,13 +151,18 @@ export const useAllDesignatedActions = (
   })
 }
 
-export const useDesignatedActions = (
+export const useDesignatedActions = <
+  TSelected = DesignatedActionsQueryResponse
+>(
   initiativeAgreementId: number | string,
   { page = 1, size = 10, sortOrders = [], filters = [] }: PaginationParams = {},
-  options: QueryOptions<unknown> = {}
+  options: Omit<
+    UseQueryOptions<DesignatedActionsQueryResponse, Error, TSelected>,
+    'queryKey' | 'queryFn'
+  > = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<DesignatedActionsQueryResponse, Error, TSelected>({
     enabled: !!initiativeAgreementId,
     queryKey: QUERY_KEYS.designatedActions(initiativeAgreementId, {
       page,

@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
 
 import { FloatingAlert } from '@/components/BCAlert'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
 import { WidgetEditButton } from '@/components/BCWidgetCard/WidgetEditButton'
 import BCModal from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
@@ -10,6 +12,28 @@ import ModalField from './ModalField'
 import { Role } from '@/components/Role'
 import { packageEditorRoles } from './packageEditors'
 import { useUpdateDesignatedAction } from '@/hooks/useInitiativeAgreements'
+
+interface EditDesignatedActionProps {
+  action: {
+    designatedActionId: number | string
+    name?: string | null
+    creditAllocation?: number | null
+    specifiedDate?: string | null
+    changeOrderState?: string | null
+  }
+  onChanged?: () => void
+  inChangeOrder?: boolean
+}
+
+interface ErrorWithDisplayMessage {
+  response?: { data?: { detail?: ReactNode } }
+  message?: ReactNode
+}
+
+const getErrorDetail = (error: unknown): ReactNode | undefined => {
+  const typedError = error as ErrorWithDisplayMessage
+  return typedError?.response?.data?.detail || typedError?.message
+}
 
 // Correcting a designated action while the agreement's package is open to
 // edits (#5554); the detail page leaves it out once the package is
@@ -20,14 +44,14 @@ export const EditDesignatedAction = ({
   action,
   onChanged,
   inChangeOrder = false
-}) => {
+}: EditDesignatedActionProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [credits, setCredits] = useState('')
   const [completionDate, setCompletionDate] = useState('')
-  const [error, setError] = useState('')
-  const alertRef = useRef()
+  const [error, setError] = useState<ReactNode>('')
+  const alertRef = useRef<FloatingAlertHandle | null>(null)
 
   const { mutate: updateAction, isPending } = useUpdateDesignatedAction(
     action?.designatedActionId
@@ -74,9 +98,7 @@ export const EditDesignatedAction = ({
         },
         onError: (err) =>
           setError(
-            err?.response?.data?.detail ||
-              err?.message ||
-              t('initiativeAgreement:actions.editFailed')
+            getErrorDetail(err) || t('initiativeAgreement:actions.editFailed')
           )
       }
     )

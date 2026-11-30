@@ -8,13 +8,14 @@ import { roles } from '@/constants/roles'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
-let mockRoleNames = [roles.government, roles.ia_manager]
+let mockRoleNames: string[] = [roles.government, roles.ia_manager]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
-    hasRoles: (...names) => names.every((n) => mockRoleNames.includes(n))
+    hasRoles: (...names: string[]) =>
+      names.every((n) => mockRoleNames.includes(n))
   })
 }))
 

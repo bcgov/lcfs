@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
 import Collapse from '@mui/material/Collapse'
@@ -23,26 +24,88 @@ import {
 } from '@/hooks/useDocumentFolders'
 import { timezoneFormatter } from '@/utils/formatters'
 
+interface DeletedItemsProps {
+  parentType: string
+  parentID: number | string
+  heading?: string
+}
+
+interface DeletedDocument {
+  documentId: number
+  fileName: string
+  fileSize?: number
+  deletedBy?: string | null
+  deletedByName?: string | null
+  deletedDate: string
+  canHardDelete: boolean
+  relativePath?: string | null
+  restoreFolderName?: string | null
+}
+
+interface DeletedFolder {
+  folderId: number
+  name: string
+  documentCount: number
+  deletedBy?: string | null
+  deletedByName?: string | null
+  deletedDate: string
+  path?: string[]
+  documents?: DeletedDocument[]
+}
+
+interface DeletedDocumentsResponse {
+  documents: DeletedDocument[]
+  folders: DeletedFolder[]
+  total: number
+}
+
+interface PendingHardDelete {
+  documentId: number
+  fileName: string
+}
+
+interface HardDeleteError {
+  fileName: string
+  message: ReactNode
+}
+
+interface ErrorWithDisplayMessage {
+  response?: { data?: { detail?: ReactNode } }
+  message?: ReactNode
+}
+
+const getErrorDetail = (error: unknown): ReactNode | undefined => {
+  const typedError = error as ErrorWithDisplayMessage
+  return typedError?.response?.data?.detail || typedError?.message
+}
+
 // The bin beneath the document tree. Files can be restored, or permanently
 // removed by the user who uploaded and deleted them.
-export const DeletedItems = ({ parentType, parentID, heading }) => {
+export const DeletedItems = ({
+  parentType,
+  parentID,
+  heading
+}: DeletedItemsProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [expanded, setExpanded] = useState(false)
-  const [pendingHardDelete, setPendingHardDelete] = useState(null)
+  const [pendingHardDelete, setPendingHardDelete] =
+    useState<PendingHardDelete | null>(null)
   // The last failed hard delete, kept until the next attempt or dismissed:
   // a file the server refused to destroy (409, still linked elsewhere)
   // would otherwise just sit in the bin with no explanation.
-  const [hardDeleteError, setHardDeleteError] = useState(null)
+  const [hardDeleteError, setHardDeleteError] =
+    useState<HardDeleteError | null>(null)
   // Folder rows can open to show what a restore would bring back.
-  const [openFolders, setOpenFolders] = useState(() => new Set())
-  const toggleFolder = (folderId) =>
+  const [openFolders, setOpenFolders] = useState<Set<number>>(() => new Set())
+  const toggleFolder = (folderId: number) =>
     setOpenFolders((current) => {
       const next = new Set(current)
       if (next.has(folderId)) next.delete(folderId)
       else next.add(folderId)
       return next
     })
-  const { data } = useDeletedDocuments(parentType, parentID)
+  const { data: response } = useDeletedDocuments(parentType, parentID)
+  const data = response as DeletedDocumentsResponse | undefined
   const { mutate: restore } = useRestoreDocument(parentType, parentID)
   const { mutate: restoreFolder } = useRestoreFolder(parentType, parentID)
   const { mutateAsync: hardDelete } = useHardDeleteDocument(
@@ -53,14 +116,14 @@ export const DeletedItems = ({ parentType, parentID, heading }) => {
   const confirmHardDelete = async () => {
     const target = pendingHardDelete
     setHardDeleteError(null)
+    if (!target) return
     try {
       await hardDelete(target.documentId)
     } catch (error) {
       setHardDeleteError({
         fileName: target.fileName,
         message:
-          error?.response?.data?.detail ||
-          error?.message ||
+          getErrorDetail(error) ||
           t('initiativeAgreement:folders.hardDeleteFailed')
       })
     } finally {
@@ -76,10 +139,14 @@ export const DeletedItems = ({ parentType, parentID, heading }) => {
   const total = data?.total ?? 0
   const isEmpty = documents.length === 0 && folders.length === 0
 
-  const restoreControl = (key, label, onRestore) => (
+  const restoreControl = (
+    key: string,
+    label: string,
+    onRestore: () => void
+  ) => (
     <BCTypography
       component="button"
-      type="button"
+      {...{ type: 'button' }}
       variant="subtitle2"
       color="link"
       data-test={key}
@@ -102,11 +169,11 @@ export const DeletedItems = ({ parentType, parentID, heading }) => {
     </BCTypography>
   )
 
-  const hardDeleteControl = (document, key) =>
+  const hardDeleteControl = (document: DeletedDocument, key: string) =>
     document.canHardDelete ? (
       <BCTypography
         component="button"
-        type="button"
+        {...{ type: 'button' }}
         variant="subtitle2"
         color="error"
         data-test={key}
@@ -254,11 +321,11 @@ export const DeletedItems = ({ parentType, parentID, heading }) => {
                 }),
                 () => restoreFolder(folder.folderId)
               )}
-              {folder.documents?.length > 0 && (
+              {folder.documents && folder.documents.length > 0 && (
                 <>
                   <BCTypography
                     component="button"
-                    type="button"
+                    {...{ type: 'button' }}
                     variant="subtitle2"
                     color="link"
                     data-test={`toggle-folder-files-${folder.folderId}`}

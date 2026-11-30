@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
 import Accordion from '@mui/material/Accordion'
@@ -30,7 +31,44 @@ import { OUTCOME_SATISFACTORY } from './evidenceConstants'
 
 // Snapshot keys are stored as written — snake_case — while the rest of the
 // response is camelCase. See DesignatedActionHistorySchema.
-const EVENT_LABELS = {
+interface HistoryRequirement {
+  evidence_requirement_id: number
+  title?: string | null
+  description?: string | null
+  review_outcome?: string | null
+  requirement_number?: number | null
+  analyst_review?: string | null
+}
+
+interface HistorySnapshot {
+  to_analyst?: string | null
+  from_analyst?: string | null
+  recommended_credits?: number | string
+  requirement_number?: number
+  requirement_title?: string
+  changed?: Record<
+    string,
+    { from?: string | number | null; to?: string | number | null }
+  >
+  evidence_requirements?: HistoryRequirement[]
+  comment?: string | null
+}
+
+interface HistoryEntryData {
+  designatedActionHistoryId: number
+  event: string
+  displayName?: string | null
+  createDate: string
+  snapshot?: HistorySnapshot
+  status?: { status?: string | null } | null
+}
+
+interface HistoryGroupData {
+  key: string
+  entries: HistoryEntryData[]
+}
+
+const EVENT_LABELS: Record<string, string> = {
   STATUS_CHANGE: 'statusChange',
   ANALYST_ASSIGNED: 'analystAssigned',
   ANALYST_REASSIGNED: 'analystReassigned',
@@ -69,7 +107,7 @@ const HISTORY_GROUPS = [
   { key: 'recordChanges', events: ['DETAILS_EDITED', 'CHANGE_ORDER'] }
 ]
 
-const groupHistory = (entries) => {
+const groupHistory = (entries: HistoryEntryData[]): HistoryGroupData[] => {
   const claimed = new Set(HISTORY_GROUPS.flatMap((group) => group.events))
   const groups = HISTORY_GROUPS.map((group) => ({
     key: group.key,
@@ -85,10 +123,10 @@ const groupHistory = (entries) => {
 
 // Requirements recorded before titles existed carry none; the
 // description stands in, as it does on the live card.
-const requirementHeading = (requirement) =>
+const requirementHeading = (requirement: HistoryRequirement) =>
   requirement.title || evidencePlainText(requirement.description)
 
-const evidenceCounts = (requirements) => {
+const evidenceCounts = (requirements: HistoryRequirement[]) => {
   const satisfactory = requirements.filter(
     (r) => r.review_outcome === OUTCOME_SATISFACTORY
   ).length
@@ -100,9 +138,9 @@ const evidenceCounts = (requirements) => {
 }
 
 // The lines an entry's detail is made of, in the order they read.
-const detailLines = (entry, t) => {
+const detailLines = (entry: HistoryEntryData, t: TFunction) => {
   const snapshot = entry.snapshot || {}
-  const lines = []
+  const lines: string[] = []
 
   if (entry.event === 'ANALYST_ASSIGNED' && snapshot.to_analyst) {
     lines.push(
@@ -165,9 +203,15 @@ const detailLines = (entry, t) => {
     }
   }
   if (snapshot.recommended_credits !== undefined) {
+    const credits = Number(snapshot.recommended_credits)
+    const translateCredits = t as TFunction &
+      ((
+        key: 'initiativeAgreement:history.recommendedCredits',
+        options: { count: string }
+      ) => string)
     lines.push(
-      t('initiativeAgreement:history.recommendedCredits', {
-        count: Number(snapshot.recommended_credits).toLocaleString()
+      translateCredits('initiativeAgreement:history.recommendedCredits', {
+        count: credits.toLocaleString()
       })
     )
   }
@@ -196,18 +240,8 @@ const detailLines = (entry, t) => {
           field: t(`initiativeAgreement:history.fields.${field}`, {
             defaultValue: field
           }),
-          from:
-            change.from == null
-              ? '—'
-              : richText
-                ? evidencePlainText(change.from)
-                : change.from,
-          to:
-            change.to == null
-              ? '—'
-              : richText
-                ? evidencePlainText(change.to)
-                : change.to
+          from: formatChangedValue(change.from, richText),
+          to: formatChangedValue(change.to, richText)
         })
       )
     }
@@ -220,7 +254,20 @@ const detailLines = (entry, t) => {
   return lines
 }
 
-const EvidenceList = ({ requirements }) => {
+const formatChangedValue = (
+  value: string | number | null | undefined,
+  richText: boolean
+): string | number => {
+  if (value == null) return '—'
+  if (!richText || typeof value === 'number') return value
+  return evidencePlainText(value)
+}
+
+const EvidenceList = ({
+  requirements
+}: {
+  requirements: HistoryRequirement[]
+}) => {
   const { t } = useTranslation(['initiativeAgreement'])
   return (
     <Box
@@ -271,7 +318,7 @@ const EvidenceList = ({ requirements }) => {
 
 // One thing that happened: its title, who and when, a one-line summary
 // that reads without expanding, and the detail behind a chevron.
-const HistoryEntry = ({ entry }) => {
+const HistoryEntry = ({ entry }: { entry: HistoryEntryData }) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const [open, setOpen] = useState(false)
   const snapshot = entry.snapshot || {}
@@ -376,7 +423,7 @@ const HistoryEntry = ({ entry }) => {
   )
 }
 
-const HistoryGroup = ({ group }) => {
+const HistoryGroup = ({ group }: { group: HistoryGroupData }) => {
   const { t } = useTranslation(['initiativeAgreement'])
   // Open by default: the reader came here to read, and each entry is
   // already summarised on one line.
@@ -458,12 +505,16 @@ const HistoryGroup = ({ group }) => {
   )
 }
 
-export const DesignatedActionHistoryPanel = ({ designatedActionId }) => {
+export const DesignatedActionHistoryPanel = ({
+  designatedActionId
+}: {
+  designatedActionId: number | string
+}) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [expanded, setExpanded] = useState(true)
   const panelId = useId()
-  const { data: entries = [], isLoading } =
-    useDesignatedActionHistory(designatedActionId)
+  const { data, isLoading } = useDesignatedActionHistory(designatedActionId)
+  const entries = (data as HistoryEntryData[] | undefined) ?? []
 
   return (
     <Accordion

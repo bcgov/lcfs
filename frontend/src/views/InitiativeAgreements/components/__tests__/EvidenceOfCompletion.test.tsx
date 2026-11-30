@@ -1,10 +1,12 @@
 import 'react'
+import type { ForwardedRef } from 'react'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { useMutation } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 
 import { EvidenceOfCompletion } from '../EvidenceOfCompletion'
+import type { EvidenceRequirement } from '../EvidenceRequirementCard'
 import { DesignatedActionWorkflow } from '../DesignatedActionWorkflow'
 import {
   OUTCOME_INFORMATION_REQUESTED,
@@ -16,68 +18,105 @@ import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-quill', async () => {
   const React = await import('react')
-  const MockQuill = React.forwardRef(function MockQuill(
-    { value, onChange, readOnly, modules, formats },
-    ref
-  ) {
-    const input = React.useRef(null)
-    const html = React.useRef(value)
-    html.current = value
-    const template = document.createElement('template')
-    template.innerHTML = value
-    React.useImperativeHandle(ref, () => ({
-      getEditor: () => ({
-        root: {
-          get innerHTML() {
-            return html.current
+  interface MockQuillProps {
+    value: string
+    onChange: (value: string, delta: unknown, source: string) => void
+    readOnly: boolean
+    modules: {
+      toolbar: { container: unknown; handlers: { attach: () => void } }
+    }
+    formats: string[]
+  }
+  interface MockQuillHandle {
+    getEditor: () => {
+      root: {
+        innerHTML: string
+        setAttribute: (name: string, value: string) => void
+      }
+      getModule: () => null
+      getSelection: () => { index: number; length: number }
+      getLength: () => number
+      insertText: (
+        index: number,
+        text: string,
+        format: string,
+        href: string
+      ) => void
+    }
+    focus: () => void
+  }
+  const MockQuill = React.forwardRef<MockQuillHandle, MockQuillProps>(
+    function MockQuill(
+      { value, onChange, readOnly, modules, formats },
+      ref: ForwardedRef<MockQuillHandle>
+    ) {
+      const input = React.useRef<HTMLTextAreaElement | null>(null)
+      const html = React.useRef(value)
+      html.current = value
+      const template = document.createElement('template')
+      template.innerHTML = value
+      React.useImperativeHandle(ref, () => ({
+        getEditor: () => ({
+          root: {
+            get innerHTML() {
+              return html.current
+            },
+            setAttribute: (name, value) =>
+              input.current?.setAttribute(name, value)
           },
-          setAttribute: (...args) => input.current.setAttribute(...args)
-        },
-        getModule: () => null,
-        getSelection: () => ({ index: 0, length: 0 }),
-        getLength: () => evidencePlainText(html.current).length + 1,
-        insertText: (_index, text, format, href) => {
-          const span = document.createElement('span')
-          span.textContent = text
-          html.current +=
-            format === 'link'
-              ? `<a href="${href}">${span.innerHTML}</a>`
-              : span.innerHTML
-        }
-      }),
-      focus: () => input.current.focus()
-    }))
-    return (
-      <div>
-        <button
-          type="button"
-          aria-label="Mock attach"
-          disabled={readOnly}
-          onClick={() => modules.toolbar.handlers.attach()}
-        >
-          Attach
-        </button>
-        <textarea
-          ref={input}
-          value={evidencePlainText(value)}
-          readOnly={readOnly}
-          data-formats={JSON.stringify(formats)}
-          data-toolbar={JSON.stringify(modules.toolbar.container)}
-          onChange={(event) => onChange(event.target.value, {}, 'user')}
-        />
-        {Array.from(template.content.querySelectorAll('a')).map(
-          (anchor, index) => (
-            <a key={index} href={anchor.getAttribute('href')}>
-              {anchor.textContent}
-            </a>
-          )
-        )}
-      </div>
-    )
+          getModule: () => null,
+          getSelection: () => ({ index: 0, length: 0 }),
+          getLength: () => evidencePlainText(html.current).length + 1,
+          insertText: (
+            _index: number,
+            text: string,
+            format: string,
+            href: string
+          ) => {
+            const span = document.createElement('span')
+            span.textContent = text
+            html.current +=
+              format === 'link'
+                ? `<a href="${href}">${span.innerHTML}</a>`
+                : span.innerHTML
+          }
+        }),
+        focus: () => input.current?.focus()
+      }))
+      return (
+        <div>
+          <button
+            type="button"
+            aria-label="Mock attach"
+            disabled={readOnly}
+            onClick={() => modules.toolbar.handlers.attach()}
+          >
+            Attach
+          </button>
+          <textarea
+            ref={input}
+            value={evidencePlainText(value)}
+            readOnly={readOnly}
+            data-formats={JSON.stringify(formats)}
+            data-toolbar={JSON.stringify(modules.toolbar.container)}
+            onChange={(event) => onChange(event.target.value, {}, 'user')}
+          />
+          {Array.from(template.content.querySelectorAll('a')).map(
+            (anchor, index) => (
+              <a key={index} href={anchor.getAttribute('href') ?? undefined}>
+                {anchor.textContent}
+              </a>
+            )
+          )}
+        </div>
+      )
+    }
+  )
+  const MockQuillWithStatic = Object.assign(MockQuill, {
+    Quill: { import: () => ({}) }
   })
-  MockQuill.Quill = { import: () => ({}) }
   return {
-    default: MockQuill
+    default: MockQuillWithStatic
   }
 })
 
@@ -90,7 +129,17 @@ vi.mock('@/hooks/useDocuments', () => ({
   useDownloadDocument: () => mockDownload
 }))
 vi.mock('@/components/Documents/DocumentPreviewDialog', () => ({
-  default: ({ parentType, parentID, document, onClose }) => (
+  default: ({
+    parentType,
+    parentID,
+    document,
+    onClose
+  }: {
+    parentType: string
+    parentID: number | string
+    document: { fileName: string | null }
+    onClose: () => void
+  }) => (
     <div
       data-test="eoc-document-preview"
       data-parent-type={parentType}
@@ -104,21 +153,27 @@ vi.mock('@/components/Documents/DocumentPreviewDialog', () => ({
   )
 }))
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
-let mockRoles = [roles.ia_analyst]
+let mockRoles: string[] = [roles.ia_analyst]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockRoles.map((name) => ({ name })) },
-    hasRoles: (...names) => names.some((name) => mockRoles.includes(name)),
-    hasAnyRole: (...names) => names.some((name) => mockRoles.includes(name))
+    hasRoles: (...names: string[]) =>
+      names.some((name) => mockRoles.includes(name)),
+    hasAnyRole: (...names: string[]) =>
+      names.some((name) => mockRoles.includes(name))
   })
 }))
 
 const mockList = vi.fn()
 const mockCreate = vi.fn()
-const mockUpdate = vi.fn()
+interface SaveCallbacks {
+  onSuccess: (result?: unknown) => void
+  onError: (error: Error) => void
+}
+const mockUpdate = vi.fn<(payload: unknown, callbacks: SaveCallbacks) => void>()
 const mockRemove = vi.fn()
 const mockPerformAction = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
@@ -141,7 +196,7 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useDeleteEvidenceRequirement: () => ({ mutate: mockRemove })
 }))
 
-const requirement = (overrides = {}) => ({
+const requirement = (overrides: Partial<EvidenceRequirement> = {}) => ({
   evidenceRequirementId: 1,
   designatedActionId: 9,
   requirementNumber: 1,
@@ -157,11 +212,11 @@ const requirement = (overrides = {}) => ({
 
 const openEoc = (id = 1) =>
   fireEvent.click(screen.getByTestId(`eoc-heading-${id}`))
-const editField = (name, id = 1) => {
+const editField = (name: string, id = 1) => {
   const pencil = screen.queryByTestId(`eoc-${name}-${id}-edit`)
   if (pencil) fireEvent.click(pencil)
 }
-const saveField = (name, id = 1) =>
+const saveField = (name: string, id = 1) =>
   act(async () => {
     const field = screen.getByTestId(`eoc-${name}-${id}`)
     if (document.activeElement === field) field.blur()
@@ -185,7 +240,7 @@ describe('EvidenceOfCompletion', () => {
       render,
       app
     }) => {
-      const pending = []
+      const pending: SaveCallbacks[] = []
       mockUpdate.mockImplementation((_payload, callbacks) =>
         pending.push(callbacks)
       )
@@ -236,8 +291,8 @@ describe('EvidenceOfCompletion', () => {
       render,
       app
     }) => {
-      let saveCallbacks
-      let beforeRequest
+      let saveCallbacks!: SaveCallbacks
+      let beforeRequest!: () => Promise<void>
       mockUpdate.mockImplementation((_payload, callbacks) => {
         saveCallbacks = callbacks
       })
@@ -290,7 +345,7 @@ describe('EvidenceOfCompletion', () => {
       const result = await requestResult
       expect(result.success).toBe(!saveFails)
       if (saveFails)
-        expect(result.error).toHaveProperty('message', 'Save failed')
+        expect(result).toHaveProperty('error.message', 'Save failed')
     })
   }
 
@@ -299,7 +354,7 @@ describe('EvidenceOfCompletion', () => {
       render,
       app
     }) => {
-      const pending = []
+      const pending: SaveCallbacks[] = []
       mockUpdate.mockImplementation((_payload, callbacks) =>
         pending.push(callbacks)
       )
@@ -320,7 +375,7 @@ describe('EvidenceOfCompletion', () => {
               designatedActionId="9"
               availableActions={['request_information']}
               canRequestInformation={complete}
-              missingInformation={item.missingInformation}
+              missingInformation={item.missingInformation ?? ''}
               beforeAction={beforeRequest}
             />
           )}
@@ -365,11 +420,11 @@ describe('EvidenceOfCompletion', () => {
     render,
     app
   }) => {
-    const pending = []
+    const pending: SaveCallbacks[] = []
     mockUpdate.mockImplementation((_payload, callbacks) =>
       pending.push(callbacks)
     )
-    let beforeRequest
+    let beforeRequest!: () => Promise<void>
     mockList.mockReturnValue({
       data: [
         requirement({
@@ -456,9 +511,9 @@ describe('EvidenceOfCompletion', () => {
       },
       expect.any(Object)
     )
-    expect(mockUpdate.mock.calls[0][0].analystReview).toContain(
-      'Evaluation draft'
-    )
+    expect(mockUpdate.mock.calls[0][0]).toMatchObject({
+      analystReview: expect.stringContaining('Evaluation draft')
+    })
   })
 
   test('rejects invalid files without uploading and reports upload failures', async ({
@@ -597,16 +652,17 @@ describe('EvidenceOfCompletion', () => {
         expect(mockUpdate).not.toHaveBeenCalled()
         expect(field).not.toHaveAttribute('readonly')
         await saveField(name)
-        const payloadKey = {
+        const payloadKeys: Record<string, string> = {
           notes: 'reviewNotes',
           description: 'description',
           review: 'analystReview',
           'missing-information': 'missingInformation'
-        }[name]
+        }
+        const payloadKey = payloadKeys[name]
         expect(mockUpdate).toHaveBeenCalledWith(
           {
             evidenceRequirementId: 1,
-            [payloadKey]: '<p><strong>Updated</strong> evidence</p>'
+            [payloadKey ?? '']: '<p><strong>Updated</strong> evidence</p>'
           },
           expect.any(Object)
         )
@@ -655,7 +711,7 @@ describe('EvidenceOfCompletion', () => {
     expect(screen.getByTestId('eoc-description-1')).toHaveAttribute('readonly')
     expect(screen.getByTestId('eoc-notes-1')).toHaveAttribute('readonly')
     fireEvent.click(
-      screen.getByTestId('eoc-satisfactory-1').querySelector('input')
+      screen.getByTestId('eoc-satisfactory-1').querySelector('input')!
     )
     for (const name of ['notes', 'description']) {
       expect(screen.getByTestId(`eoc-${name}-1`)).not.toHaveAttribute(
@@ -763,7 +819,8 @@ describe('EvidenceOfCompletion', () => {
     render(<EvidenceOfCompletion designatedActionId="9" />, app)
     expect(
       JSON.parse(
-        screen.getByTestId('eoc-description-1').getAttribute('data-formats')
+        screen.getByTestId('eoc-description-1').getAttribute('data-formats') ??
+          ''
       )
     ).toEqual([
       'size',
@@ -777,7 +834,8 @@ describe('EvidenceOfCompletion', () => {
     ])
     expect(
       JSON.parse(
-        screen.getByTestId('eoc-description-1').getAttribute('data-toolbar')
+        screen.getByTestId('eoc-description-1').getAttribute('data-toolbar') ??
+          ''
       )
     ).toEqual([
       [{ size: [false, 'small', 'large'] }],
@@ -801,7 +859,7 @@ describe('EvidenceOfCompletion', () => {
       const checkbox = screen.getByTestId(`eoc-${control}-1`)
       expect(checkbox.closest('button')).toBeNull()
       await act(async () => {
-        fireEvent.click(checkbox.querySelector('input'))
+        fireEvent.click(checkbox.querySelector('input')!)
       })
       expect(mockUpdate).toHaveBeenCalledWith(
         {
@@ -831,14 +889,14 @@ describe('EvidenceOfCompletion', () => {
     })
     render(<EvidenceOfCompletion designatedActionId="9" />, app)
     expect(
-      screen.getByTestId('eoc-satisfactory-1').querySelector('input')
+      screen.getByTestId('eoc-satisfactory-1').querySelector('input')!
     ).toBeChecked()
     expect(
-      screen.getByTestId('eoc-request-1').querySelector('input')
+      screen.getByTestId('eoc-request-1').querySelector('input')!
     ).not.toBeChecked()
     await act(async () => {
       fireEvent.click(
-        screen.getByTestId('eoc-satisfactory-1').querySelector('input')
+        screen.getByTestId('eoc-satisfactory-1').querySelector('input')!
       )
     })
     expect(mockUpdate).toHaveBeenCalledWith(
@@ -900,7 +958,7 @@ describe('EvidenceOfCompletion', () => {
     }
     expect(screen.queryByTestId('eoc-remove-1')).not.toBeInTheDocument()
     expect(
-      screen.getByTestId('eoc-satisfactory-1').querySelector('input')
+      screen.getByTestId('eoc-satisfactory-1').querySelector('input')!
     ).toBeDisabled()
   })
 
@@ -948,9 +1006,9 @@ describe('EvidenceOfCompletion', () => {
     render,
     app
   }) => {
-    let finishUpload
+    let finishUpload!: (ids: number[]) => void
     mockUpload.mockReturnValueOnce(
-      new Promise((resolve) => {
+      new Promise<number[]>((resolve) => {
         finishUpload = resolve
       })
     )
@@ -972,7 +1030,7 @@ describe('EvidenceOfCompletion', () => {
 
     const createButton = screen
       .getByText('initiativeAgreement:evidence.createRequirement')
-      .closest('button')
+      .closest('button')!
     await waitFor(() => expect(mockUpload).toHaveBeenCalledOnce())
     await waitFor(() =>
       expect(

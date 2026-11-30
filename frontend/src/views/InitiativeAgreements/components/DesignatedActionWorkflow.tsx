@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
@@ -10,6 +11,22 @@ import BCButton from '@/components/BCButton'
 import BCModal from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
 import { useDesignatedActionWorkflow } from '@/hooks/useInitiativeAgreements'
+
+interface DesignatedActionWorkflowProps {
+  designatedActionId: number | string
+  availableActions?: string[]
+  recommendedCredits?: number | null
+  canEditCredits?: boolean
+  creditAllocation?: number | null
+  allEvidenceSatisfactory?: boolean
+  hasRequirements?: boolean
+  missingInformation?: string
+  canRequestInformation?: boolean
+  beforeAction?: () => Promise<void> | void
+  onlyAction?: string
+  placement?: string
+  onChanged?: () => void
+}
 
 // Workflow actions for a designated action (#4898). Which buttons appear
 // is decided by the API — availableActions comes from the same transition
@@ -39,10 +56,26 @@ const PROMPT_KEYS = {
   [ACTION_NOT_RECOMMEND]: 'initiativeAgreement:workflow.prompt.not_recommend'
 }
 
+interface ErrorWithDisplayMessage {
+  response?: { data?: { detail?: ReactNode } }
+  message?: ReactNode
+}
+
+const getErrorDetail = (error: unknown): ReactNode | undefined => {
+  const typedError = error as ErrorWithDisplayMessage
+  return typedError?.response?.data?.detail || typedError?.message
+}
+
 export const PLACEMENT_EVIDENCE = 'evidence'
 export const PLACEMENT_DECISION = 'decision'
 
-const BUTTONS = [
+const BUTTONS: Array<{
+  action: string
+  labelKey: string
+  variant: 'contained' | 'outlined'
+  colour: 'primary' | 'error'
+  placement: string
+}> = [
   {
     action: ACTION_REQUEST_INFORMATION,
     labelKey: 'requestInformation',
@@ -107,17 +140,17 @@ export const DesignatedActionWorkflow = ({
   // Omitted: every available action, as before the split.
   placement,
   onChanged
-}) => {
+}: DesignatedActionWorkflowProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
-  const [pendingAction, setPendingAction] = useState(null)
+  const [pendingAction, setPendingAction] = useState<string | null>(null)
   const [comment, setComment] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<ReactNode>('')
   const [waitingForSave, setWaitingForSave] = useState(false)
 
   const { mutate: performAction, isPending } =
     useDesignatedActionWorkflow(designatedActionId)
 
-  const run = (action, payload = {}) => {
+  const run = (action: string, payload: Record<string, unknown> = {}) => {
     setError('')
     performAction(
       { action, ...payload },
@@ -129,8 +162,7 @@ export const DesignatedActionWorkflow = ({
         },
         onError: (err) => {
           setError(
-            err?.response?.data?.detail ||
-              err?.message ||
+            getErrorDetail(err) ||
               t('initiativeAgreement:workflow.actionFailed')
           )
         }
@@ -138,7 +170,7 @@ export const DesignatedActionWorkflow = ({
     )
   }
 
-  const start = (action) => {
+  const start = (action: string) => {
     setError('')
     if (REQUIRES_COMMENT.has(action)) {
       setPendingAction(action)
@@ -156,8 +188,7 @@ export const DesignatedActionWorkflow = ({
           run(action, { comment: missingInformation.trim() })
         } catch (err) {
           setError(
-            err?.response?.data?.detail ||
-              err?.message ||
+            getErrorDetail(err) ||
               t('initiativeAgreement:workflow.actionFailed')
           )
         } finally {
@@ -186,14 +217,14 @@ export const DesignatedActionWorkflow = ({
   // with its own margin.
   if (visible.length === 0 && !error) return null
 
-  const blockedByEvidence = (action) =>
+  const blockedByEvidence = (action: string) =>
     action === ACTION_RECOMMEND_TO_MANAGER && !allEvidenceSatisfactory
-  const blockedByMissingInformation = (action) =>
+  const blockedByMissingInformation = (action: string) =>
     action === ACTION_REQUEST_INFORMATION &&
     !(canRequestInformation ?? Boolean(missingInformation.trim()))
 
   // A disabled button should say what would enable it, not just refuse.
-  const tooltipFor = (action) => {
+  const tooltipFor = (action: string) => {
     if (blockedByEvidence(action)) {
       return hasRequirements
         ? t('initiativeAgreement:workflow.blockedByEvidence')
@@ -206,7 +237,9 @@ export const DesignatedActionWorkflow = ({
   }
 
   const commentPrompt = t(
-    PROMPT_KEYS[pendingAction] ?? 'initiativeAgreement:workflow.commentPrompt'
+    (pendingAction === ACTION_NOT_RECOMMEND
+      ? PROMPT_KEYS[pendingAction]
+      : undefined) ?? 'initiativeAgreement:workflow.commentPrompt'
   )
 
   return (
@@ -268,7 +301,9 @@ export const DesignatedActionWorkflow = ({
             ? t(`initiativeAgreement:workflow.confirm.${pendingAction}`)
             : '',
           primaryButtonText: t('initiativeAgreement:workflow.submit'),
-          primaryButtonAction: () => run(pendingAction, { comment }),
+          primaryButtonAction: () => {
+            if (pendingAction) run(pendingAction, { comment })
+          },
           primaryButtonDisabled: !comment.trim(),
           secondaryButtonText: t('common:cancelBtn'),
           content: (

@@ -1,6 +1,23 @@
 import InputLabel from '@mui/material/InputLabel'
 import TextField from '@mui/material/TextField'
 import BCTypography from '@/components/BCTypography'
+import type { ChangeEvent, InputHTMLAttributes } from 'react'
+
+interface ModalFieldProps {
+  id: string
+  label: string
+  optional?: boolean
+  value: string | number
+  onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void
+  type?: string
+  autoFocus?: boolean
+  inputProps?: InputHTMLAttributes<HTMLInputElement> & {
+    'data-test'?: string
+    min?: number
+  }
+  multiline?: boolean
+  minRows?: number
+}
 
 // A labelled field for the module's modals.
 //
@@ -20,7 +37,7 @@ export const ModalField = ({
   inputProps,
   multiline,
   minRows
-}) => (
+}: ModalFieldProps) => (
   <div>
     <InputLabel htmlFor={id} component="label" className="form-label">
       <BCTypography variant="label" component="span">

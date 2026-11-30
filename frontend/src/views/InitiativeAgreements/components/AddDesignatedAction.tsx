@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
 import Tooltip from '@mui/material/Tooltip'
@@ -12,6 +13,22 @@ import { Role } from '@/components/Role'
 import { packageEditorRoles } from './packageEditors'
 import { useCreateDesignatedAction } from '@/hooks/useInitiativeAgreements'
 
+interface AddDesignatedActionProps {
+  initiativeAgreementId: number | string
+  canAdd: boolean
+  inChangeOrder?: boolean
+}
+
+interface ErrorWithDisplayMessage {
+  response?: { data?: { detail?: ReactNode } }
+  message?: ReactNode
+}
+
+const getErrorDetail = (error: unknown): ReactNode | undefined => {
+  const typedError = error as ErrorWithDisplayMessage
+  return typedError?.response?.data?.detail || typedError?.message
+}
+
 // Adding a designated action while the agreement's package is open to
 // edits (packageEditable, #5554): a Draft, or a change order draft where
 // the Director may add one too (#5555). The API enforces that too — this
@@ -20,13 +37,13 @@ export const AddDesignatedAction = ({
   initiativeAgreementId,
   canAdd,
   inChangeOrder = false
-}) => {
+}: AddDesignatedActionProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [credits, setCredits] = useState('')
   const [completionDate, setCompletionDate] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<ReactNode>('')
 
   const { mutate: createAction, isPending } = useCreateDesignatedAction(
     initiativeAgreementId
@@ -60,8 +77,8 @@ export const AddDesignatedAction = ({
         onSuccess: close,
         onError: (err) =>
           setError(
-            err?.response?.data?.detail ||
-              err?.message ||
+            getErrorDetail(err) ||
+              (err instanceof Error ? err.message : undefined) ||
               t('initiativeAgreement:actions.createFailed')
           )
       }

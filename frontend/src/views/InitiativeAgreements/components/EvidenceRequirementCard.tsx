@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import Accordion from '@mui/material/Accordion'
 import AccordionDetails from '@mui/material/AccordionDetails'
@@ -24,18 +25,61 @@ import {
 import { ChangeOrderStateChip } from './ChangeOrderStateChip'
 import { VersionHistoryButton } from './RecordVersions'
 
-const requirementHeading = (requirement) =>
+export interface EvidenceRequirement {
+  evidenceRequirementId: number
+  requirementNumber: number
+  title: string | null
+  description: string
+  reviewOutcome: string | null
+  missingInformation: string | null
+  reviewNotes: string | null
+  analystReview: string | null
+  changeOrderState?: string | null
+  [field: string]: string | number | null
+}
+
+interface EvidenceRequirementCardProps {
+  designatedActionId: number | string
+  requirement: EvidenceRequirement
+  onSave: (
+    payload: Record<string, unknown>,
+    callbacks: {
+      onSuccess: (result?: unknown) => void
+      onError: (error: unknown) => void
+    }
+  ) => void
+  onRemove: () => void
+  canEdit: boolean
+  canEditWording?: boolean
+  missingInformationReadOnly: boolean
+  actions?: ReactNode
+  allRequestsComplete: boolean
+  expanded: boolean
+  setExpanded: (expanded: boolean) => void
+}
+
+interface ErrorWithDisplayMessage {
+  response?: { data?: { detail?: ReactNode } }
+  message?: ReactNode
+}
+
+const getErrorDetail = (error: unknown): ReactNode | undefined => {
+  const typedError = error as ErrorWithDisplayMessage
+  return typedError?.response?.data?.detail || typedError?.message
+}
+
+const requirementHeading = (requirement: EvidenceRequirement) =>
   requirement.title || evidencePlainText(requirement.description)
 
 const OUTSTANDING_COLOUR = 'secondary.main'
 
-const railColour = (outcome) => {
+const railColour = (outcome: string | null) => {
   if (outcome === OUTCOME_SATISFACTORY) return 'success.main'
   if (outcome === OUTCOME_INFORMATION_REQUESTED) return OUTSTANDING_COLOUR
   return 'divider'
 }
 
-const backgroundColour = (outcome) => {
+const backgroundColour = (outcome: string | null) => {
   if (outcome === OUTCOME_SATISFACTORY) return '#f4faf5'
   if (outcome === OUTCOME_INFORMATION_REQUESTED) return '#fff8e7'
   return '#f5f5f5'
@@ -53,7 +97,7 @@ const TOGGLE_BUTTON_SX = {
   }
 }
 
-const chevronSx = (expanded) => ({
+const chevronSx = (expanded: boolean) => ({
   width: '2rem',
   height: '2rem',
   transform: expanded ? 'rotate(180deg)' : 'none',
@@ -75,12 +119,12 @@ export const EvidenceRequirementCard = ({
   allRequestsComplete,
   expanded,
   setExpanded
-}) => {
+}: EvidenceRequirementCardProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [justSaved, setJustSaved] = useState(false)
-  const [saveError, setSaveError] = useState('')
+  const [saveError, setSaveError] = useState<ReactNode>('')
   const [outcome, setOutcome] = useState(requirement.reviewOutcome)
-  const savedTimer = useRef(null)
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(
     () => () => {
       if (savedTimer.current !== null) clearTimeout(savedTimer.current)
@@ -90,7 +134,13 @@ export const EvidenceRequirementCard = ({
   useEffect(() => {
     setOutcome(requirement.reviewOutcome)
   }, [requirement.reviewOutcome])
-  const save = (payload, callbacks) => {
+  const save = (
+    payload: Record<string, unknown>,
+    callbacks?: {
+      onSuccess?: () => void
+      onError?: (error: unknown) => void
+    }
+  ) => {
     setSaveError('')
     onSave(payload, {
       onSuccess: () => {
@@ -107,8 +157,7 @@ export const EvidenceRequirementCard = ({
         else {
           setOutcome(requirement.reviewOutcome)
           setSaveError(
-            err?.response?.data?.detail ||
-              err?.message ||
+            getErrorDetail(err) ||
               t('initiativeAgreement:workflow.actionFailed')
           )
         }
@@ -119,7 +168,7 @@ export const EvidenceRequirementCard = ({
 
   const heading = requirementHeading(requirement)
 
-  const commitOutcome = (next) => {
+  const commitOutcome = (next: string) => {
     setOutcome(next === outcome ? null : next)
     save(
       next === outcome ? { clearReviewOutcome: true } : { reviewOutcome: next }
@@ -134,7 +183,12 @@ export const EvidenceRequirementCard = ({
 
   // A requirement being removed in the change order can't be changed.
   const removing = requirement.changeOrderState === 'removed'
-  const fieldProps = (key, testKey, labelKey, editable = canEdit) => ({
+  const fieldProps = (
+    key: 'description' | 'missingInformation' | 'reviewNotes' | 'analystReview',
+    testKey: string,
+    labelKey: string,
+    editable = canEdit
+  ) => ({
     designatedActionId,
     canEdit: editable,
     locked,
@@ -142,13 +196,19 @@ export const EvidenceRequirementCard = ({
     testId: `eoc-${testKey}-${requirement.evidenceRequirementId}`,
     field: {
       value: requirement[key],
-      onSave: (value, callbacks) =>
+      onSave: (
+        value: string,
+        callbacks?: {
+          onSuccess?: () => void
+          onError?: (error: unknown) => void
+        }
+      ) =>
         save({ [key]: key === 'description' ? value.trim() : value }, callbacks)
     }
   })
 
   const expandFromOutcome = () => setExpanded(true)
-  const outcomeControl = (value, testId, label) => (
+  const outcomeControl = (value: string, testId: string, label: string) => (
     <FormControlLabel
       sx={{ m: 0, whiteSpace: 'nowrap' }}
       onClick={(event) => {

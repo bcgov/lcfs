@@ -7,13 +7,21 @@ import ModalField from './ModalField'
 import { evidencePlainText } from './evidenceRichText'
 import { EvidenceRichTextField } from './EvidenceRichTextField'
 
+interface AddEvidenceRequirementModalProps {
+  designatedActionId: number | string
+  open: boolean
+  onClose: () => void
+  onCreate: (requirement: { title: string; description: string }) => void
+  isPending: boolean
+}
+
 export const AddEvidenceRequirementModal = ({
   designatedActionId,
   open,
   onClose,
   onCreate,
   isPending
-}) => {
+}: AddEvidenceRequirementModalProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')

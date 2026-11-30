@@ -2,6 +2,12 @@ import BCBox from '@/components/BCBox'
 import BCUserInitials from '@/components/BCUserInitials/BCUserInitials'
 import { createStatusRenderer } from '@/utils/grid/createStatusRenderer'
 
+interface LastCommentRendererProps {
+  data?: {
+    lastComment?: { fullName?: string | null; comment?: string | null } | null
+  } | null
+}
+
 export const InitiativeAgreementStatusRenderer = createStatusRenderer(
   {
     Draft: 'info',
@@ -23,7 +29,7 @@ const COMMENT_CHIP_SX = {
   '&:hover': { bgcolor: '#505050' }
 }
 
-export const LastCommentRenderer = ({ data }) => {
+export const LastCommentRenderer = ({ data }: LastCommentRendererProps) => {
   const last = data?.lastComment
   if (!last?.fullName) {
     return <BCBox component="div" sx={{ width: '100%', height: '100%' }} />
@@ -42,7 +48,7 @@ export const LastCommentRenderer = ({ data }) => {
     >
       <BCUserInitials
         fullName={last.fullName}
-        tooltipText={last.comment}
+        tooltipText={last.comment ?? undefined}
         maxLength={500}
         variant="filled"
         sx={COMMENT_CHIP_SX}

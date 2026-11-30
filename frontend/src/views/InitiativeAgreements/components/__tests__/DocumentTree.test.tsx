@@ -7,7 +7,17 @@ import { DocumentTree } from '../DocumentTree'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('@/components/Documents/DocumentPreviewDialog', () => ({
-  default: ({ open, document, parentType, parentID }) =>
+  default: ({
+    open,
+    document,
+    parentType,
+    parentID
+  }: {
+    open: boolean
+    document: { fileName: string }
+    parentType: string
+    parentID: number | string
+  }) =>
     open ? (
       <div
         data-test="tree-document-preview"
@@ -20,7 +30,7 @@ vi.mock('@/components/Documents/DocumentPreviewDialog', () => ({
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 const mockTree = vi.fn()
@@ -394,7 +404,7 @@ describe('DocumentTree', () => {
     // The root folder's menu has no such item.
     fireEvent.click(screen.getByTestId('folder-menu-12'))
     expect(screen.queryByTestId('menu-move-to-root')).not.toBeInTheDocument()
-    fireEvent.keyDown(document.activeElement, { key: 'Escape' })
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
 
     // The nested one's does.
     fireEvent.click(screen.getByTestId('folder-menu-13'))
@@ -429,7 +439,7 @@ describe('DocumentTree', () => {
 
     fireEvent.click(screen.getByTestId('folder-menu-12'))
     expect(screen.queryByTestId('menu-delete')).not.toBeInTheDocument()
-    fireEvent.keyDown(document.activeElement, { key: 'Escape' })
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
 
     fireEvent.click(screen.getByTestId('folder-menu-14'))
     fireEvent.click(screen.getByTestId('menu-delete'))
@@ -571,7 +581,15 @@ describe('DocumentTree', () => {
     render,
     app
   }) => {
-    mockUpload.mockImplementation((_payload, handlers) => handlers.onSettled())
+    mockUpload.mockImplementation(
+      (
+        _payload: unknown,
+        handlers: {
+          onSettled: () => void
+          onError: (error: { message: string }) => void
+        }
+      ) => handlers.onSettled()
+    )
     render(<DocumentTree parentType="designatedAction" parentID="9" />, app)
 
     const file = new File(['x'], 'evidence.pdf', { type: 'application/pdf' })
@@ -583,12 +601,20 @@ describe('DocumentTree', () => {
   })
 
   test('surfaces the reason an upload failed', ({ render, app }) => {
-    mockUpload.mockImplementation((_payload, handlers) => {
-      handlers.onError({
-        message: 'evidence.pdf: File size exceeds the maximum limit of 50 MB'
-      })
-      handlers.onSettled()
-    })
+    mockUpload.mockImplementation(
+      (
+        _payload: unknown,
+        handlers: {
+          onSettled: () => void
+          onError: (error: { message: string }) => void
+        }
+      ) => {
+        handlers.onError({
+          message: 'evidence.pdf: File size exceeds the maximum limit of 50 MB'
+        })
+        handlers.onSettled()
+      }
+    )
     render(<DocumentTree parentType="designatedAction" parentID="9" />, app)
 
     const file = new File(['x'], 'evidence.pdf', { type: 'application/pdf' })
