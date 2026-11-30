@@ -89,6 +89,18 @@ describe('DesignatedActionHistoryPanel', () => {
     expect(toggle.querySelector('h1, h2, h3, h4, h5, h6')).toBeNull()
   })
 
+  test('keeps the history list in a fixed-height scrollable area', ({
+    render,
+    app
+  }) => {
+    render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
+
+    expect(screen.getByTestId('history-scroll-container')).toHaveStyle({
+      height: '400px',
+      overflowY: 'auto'
+    })
+  })
+
   test('names the analyst on an assignment rather than showing an id', ({
     render,
     app

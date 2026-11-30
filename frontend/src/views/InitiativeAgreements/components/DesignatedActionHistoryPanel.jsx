@@ -571,34 +571,46 @@ export const DesignatedActionHistoryPanel = ({ designatedActionId }) => {
           </BCTypography>
         </Box>
 
-        {activityOn &&
-          (isLoading ? (
-            <Loading message={t('initiativeAgreement:history.loading')} />
-          ) : entries.length === 0 ? (
-            <BCTypography variant="body4" color="text.secondary">
-              {t('initiativeAgreement:history.empty')}
-            </BCTypography>
-          ) : (
-            groups.map((group) => {
-              const open =
-                expandedDates === null || expandedDates.includes(group.key)
-              return (
-                <HistoryDateGroup
-                  key={group.key}
-                  group={group}
-                  expanded={open}
-                  onToggle={() =>
-                    setExpandedDates((previous) => {
-                      const current = previous === null ? allDateKeys : previous
-                      return current.includes(group.key)
-                        ? current.filter((key) => key !== group.key)
-                        : [...current, group.key]
-                    })
-                  }
-                />
-              )
-            })
-          ))}
+        {activityOn && (
+          <Box
+            data-test="history-scroll-container"
+            sx={{
+              height: 400,
+              overflowY: 'auto',
+              overflowX: 'hidden',
+              pr: 1
+            }}
+          >
+            {isLoading ? (
+              <Loading message={t('initiativeAgreement:history.loading')} />
+            ) : entries.length === 0 ? (
+              <BCTypography variant="body4" color="text.secondary">
+                {t('initiativeAgreement:history.empty')}
+              </BCTypography>
+            ) : (
+              groups.map((group) => {
+                const open =
+                  expandedDates === null || expandedDates.includes(group.key)
+                return (
+                  <HistoryDateGroup
+                    key={group.key}
+                    group={group}
+                    expanded={open}
+                    onToggle={() =>
+                      setExpandedDates((previous) => {
+                        const current =
+                          previous === null ? allDateKeys : previous
+                        return current.includes(group.key)
+                          ? current.filter((key) => key !== group.key)
+                          : [...current, group.key]
+                      })
+                    }
+                  />
+                )
+              })
+            )}
+          </Box>
+        )}
       </AccordionDetails>
     </Accordion>
   )
