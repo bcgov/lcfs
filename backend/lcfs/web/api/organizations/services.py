@@ -55,8 +55,10 @@ from .schema import (
     OrganizationSummaryResponseSchema,
     OrganizationTypeSchema,
     OrganizationUpdateSchema,
+    OrganizationPhoneInputMixin,
+    OptionalOrganizationAddressCreateSchema,
+    OptionalOrganizationAttorneyAddressCreateSchema,
 )
-
 
 logger = structlog.get_logger(__name__)
 
@@ -371,6 +373,31 @@ class OrganizationsService:
         if not organization:
             raise DataNotFoundException("Organization not found")
 
+        if (
+            "phone" in organization_data.model_fields_set
+            and organization_data.phone != organization.phone
+        ):
+            organization_data.phone = OrganizationPhoneInputMixin(
+                phone=organization_data.phone
+            ).phone
+
+        for field, relationship, input_schema in (
+            ("address", "org_address", OptionalOrganizationAddressCreateSchema),
+            (
+                "attorney_address",
+                "org_attorney_address",
+                OptionalOrganizationAttorneyAddressCreateSchema,
+            ),
+        ):
+            address = getattr(organization_data, field)
+            existing = getattr(organization, relationship)
+            if address is not None and address.postalCode_zipCode != getattr(
+                existing, "postalCode_zipCode", None
+            ):
+                address.postalCode_zipCode = input_schema(
+                    postalCode_zipCode=address.postalCode_zipCode
+                ).postalCode_zipCode
+
         org_types = await self._get_org_types(organization_data.organization_type_ids)
         requires_bceid = self._requires_bceid(org_types)
         requires_special_address = self._requires_special_address(org_types)
@@ -433,6 +460,8 @@ class OrganizationsService:
             ):
                 continue
             if key in CREDIT_MARKET_FIELDS and key not in explicitly_set:
+                continue
+            if key == "phone" and key not in explicitly_set:
                 continue
             if hasattr(organization, key):
                 setattr(organization, key, value)

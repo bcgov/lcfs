@@ -123,6 +123,41 @@ def test_response_schemas_accept_legacy_phone_and_postal_code():
     assert response.org_attorney_address.postalCode_zipCode == "legacy/postal"
 
 
+def test_response_serializes_minimal_accepted_addresses():
+    minimal = {
+        "street_address": "1 Test Street",
+        "city": "Test City",
+        "postalCode_zipCode": "V1A 1A1",
+    }
+    data = OrganizationCreateSchema(
+        name="Test Org",
+        operating_name="Test Org",
+        organization_status_id=1,
+        has_early_issuance=False,
+        organization_type_ids=[3],
+        email="test@example.com",
+        address=minimal,
+        attorney_address=minimal,
+    )
+    response = OrganizationResponseSchema.model_validate(
+        {
+            "organization_id": 1,
+            "name": data.name,
+            "operating_name": data.operating_name,
+            "organization_status_id": 1,
+            "has_early_issuance": False,
+            "org_address": data.address.model_dump(),
+            "org_attorney_address": data.attorney_address.model_dump(),
+        }
+    )
+    assert response.org_address.name is None
+    assert response.org_address.province_state is None
+    assert response.org_attorney_address.country is None
+    assert (
+        response.model_dump()["org_attorney_address"]["postalCode_zipCode"] == "V1A 1A1"
+    )
+
+
 def test_input_phone_and_postal_validation():
     base = dict(
         name="Test Org",
@@ -321,6 +356,7 @@ async def test_update_special_org_preserves_omitted_addresses(
     organizations_service, mock_repo
 ):
     organization = _listed_organization()
+    organization.phone = "legacy / phone"
     service_address = organization.org_address = SimpleNamespace(**_address())
     head_office = organization.org_attorney_address = SimpleNamespace(**_address())
     _prepare_update_repo(mock_repo, organization)
@@ -345,6 +381,74 @@ async def test_update_special_org_preserves_omitted_addresses(
         )
     assert organization.org_address is service_address
     assert organization.org_attorney_address is head_office
+    assert organization.phone == "legacy / phone"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("changed", [None, "phone", "address", "attorney_address"])
+async def test_update_preserves_unchanged_legacy_formats_and_rejects_changes(
+    organizations_service, mock_repo, changed
+):
+    organization = _listed_organization()
+    organization.phone = "legacy / phone"
+    organization.org_address = SimpleNamespace(**_address(postal="old/postal"))
+    organization.org_attorney_address = SimpleNamespace(
+        **_address(postal="legacy/postal")
+    )
+    _prepare_update_repo(mock_repo, organization)
+    mock_repo.get_organization_address = AsyncMock(
+        return_value=organization.org_address
+    )
+    mock_repo.get_organization_attorney_address = AsyncMock(
+        return_value=organization.org_attorney_address
+    )
+    mock_repo.get_organization_types_by_ids = AsyncMock(
+        return_value=[
+            SimpleNamespace(
+                organization_type_id=1,
+                org_type="fuel_producer",
+                is_bceid_user=False,
+                display_order=1,
+            )
+        ]
+    )
+    payload = dict(
+        has_early_issuance=False,
+        organization_type_ids=[1],
+        phone=organization.phone,
+        address=_address(postal="old/postal"),
+        attorney_address=_address(postal="legacy/postal"),
+    )
+    if changed == "phone":
+        payload["phone"] = "changed/invalid"
+    elif changed:
+        payload[changed]["postalCode_zipCode"] = "changed/invalid"
+    update = OrganizationUpdateSchema(**payload)
+    if changed:
+        with pytest.raises(ValueError):
+            await organizations_service.update_organization(1, update)
+        mock_repo.update_organization.assert_not_awaited()
+    else:
+        with patch(
+            "lcfs.web.api.organizations.services.FastAPICache.clear",
+            new_callable=AsyncMock,
+        ):
+            await organizations_service.update_organization(1, update)
+        assert organization.phone == "legacy / phone"
+        assert organization.org_address.postalCode_zipCode == "old/postal"
+        assert organization.org_attorney_address.postalCode_zipCode == "legacy/postal"
+        OrganizationResponseSchema.model_validate(
+            {
+                "organization_id": 1,
+                "name": "Test Org",
+                "operating_name": "Test Org",
+                "organization_status_id": 1,
+                "has_early_issuance": False,
+                "phone": organization.phone,
+                "org_address": organization.org_address,
+                "org_attorney_address": organization.org_attorney_address,
+            }
+        )
 
 
 @pytest.fixture

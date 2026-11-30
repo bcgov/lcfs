@@ -293,13 +293,21 @@ export const AddEditOrgForm = ({ handleSaveSuccess, handleCancelEdit }) => {
   }
 
   // Custom validation helper for conditional fields
-  const validateConditionalFields = async (data) => {
+  const validateConditionalFields = async (formData) => {
     const validationSchema = createValidationSchema(
       orgTypes || [],
-      data.orgTypeIds
+      formData.orgTypeIds,
+      orgID && isFetched
+        ? {
+            orgPhoneNumber: data?.phone,
+            orgPostalCodeZipCode: data?.orgAddress?.postalcodeZipcode,
+            orgHeadOfficePostalCodeZipCode:
+              data?.orgAttorneyAddress?.postalcodeZipcode
+          }
+        : {}
     )
     try {
-      await validationSchema.validate(data, { abortEarly: false })
+      await validationSchema.validate(formData, { abortEarly: false })
       return { isValid: true, errors: {} }
     } catch (validationErrors) {
       const formattedErrors = {}

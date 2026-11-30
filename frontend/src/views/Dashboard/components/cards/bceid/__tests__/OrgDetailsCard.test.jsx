@@ -147,6 +147,20 @@ describe('OrgDetailsCard', () => {
     expect(screen.getByText('info@acme.ca')).toBeInTheDocument()
   })
 
+  test('renders organization details without a service address', async ({
+    render,
+    theme,
+    router
+  }) => {
+    vi.mocked(organizationHooks.useOrganization).mockReturnValue({
+      data: { ...mockOrgData, orgAddress: null },
+      isLoading: false
+    })
+    await renderCard(render, [theme, router])
+    expect(screen.getByText('250-555-0100')).toBeInTheDocument()
+    expect(screen.getByText('info@acme.ca')).toBeInTheDocument()
+  })
+
   test('renders a "Users" navigation link', async ({
     render,
     theme,

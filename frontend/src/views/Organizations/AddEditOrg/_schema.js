@@ -14,7 +14,8 @@ const headOfficePostalCodeFormat = /^[A-Za-z0-9][A-Za-z0-9\s-]{0,29}$/
 // Dynamic schema function based on the selected organization types
 export const createValidationSchema = (
   orgTypes = [],
-  selectedOrgTypeIds = []
+  selectedOrgTypeIds = [],
+  originalValues = {}
 ) => {
   // Find the selected organization types
   const selectedIds = (selectedOrgTypeIds || []).map((id) => parseInt(id))
@@ -27,6 +28,8 @@ export const createValidationSchema = (
     selectedOrgTypes.length === 0 ||
     selectedOrgTypes.some((type) => type.isBceidUser) // Default to true for safety
   const requiresSpecialAddress = isSpecialAddressOrganization(selectedOrgTypes)
+  const matchesOrUnchanged = (value, field, pattern) =>
+    !value || value === originalValues[field] || pattern.test(value)
 
   return Yup.object({
     orgLegalName: Yup.string().required(
@@ -42,13 +45,13 @@ export const createValidationSchema = (
     orgPhoneNumber: requiresBCeID
       ? Yup.string()
           .required('Phone number is required.')
-          .matches(phoneFormat, 'Invalid phone number format.')
+          .test('phone-format', 'Invalid phone number format.', (value) =>
+            matchesOrUnchanged(value, 'orgPhoneNumber', phoneFormat)
+          )
           .max(50, 'Phone number is too long.')
       : Yup.string()
-          .test(
-            'phone-format',
-            'Invalid phone number format.',
-            (value) => !value || phoneFormat.test(value)
+          .test('phone-format', 'Invalid phone number format.', (value) =>
+            matchesOrUnchanged(value, 'orgPhoneNumber', phoneFormat)
           )
           .max(50, 'Phone number is too long.')
           .nullable(),
@@ -71,15 +74,26 @@ export const createValidationSchema = (
       requiresBCeID && !requiresSpecialAddress
         ? Yup.string()
             .required('Postal / ZIP code is required.')
-            .matches(
-              servicePostalCodeFormat,
-              'Please enter a valid postal / ZIP code.'
+            .test(
+              'postal-code-format',
+              'Please enter a valid postal / ZIP code.',
+              (value) =>
+                matchesOrUnchanged(
+                  value,
+                  'orgPostalCodeZipCode',
+                  servicePostalCodeFormat
+                )
             )
         : Yup.string()
             .test(
               'postal-code-format',
               'Please enter a valid postal / ZIP code.',
-              (value) => !value || servicePostalCodeFormat.test(value)
+              (value) =>
+                matchesOrUnchanged(
+                  value,
+                  'orgPostalCodeZipCode',
+                  servicePostalCodeFormat
+                )
             )
             .nullable(),
     orgHeadOfficeStreetAddress: requiresSpecialAddress
@@ -93,16 +107,27 @@ export const createValidationSchema = (
     orgHeadOfficePostalCodeZipCode: requiresSpecialAddress
       ? Yup.string()
           .required('Head office postal / ZIP code is required.')
-          .matches(
-            headOfficePostalCodeFormat,
-            'Please enter a valid postal / ZIP code.'
+          .test(
+            'postal-code-format',
+            'Please enter a valid postal / ZIP code.',
+            (value) =>
+              matchesOrUnchanged(
+                value,
+                'orgHeadOfficePostalCodeZipCode',
+                headOfficePostalCodeFormat
+              )
           )
           .max(30, 'Postal / ZIP code is too long.')
       : Yup.string()
           .test(
             'postal-code-format',
             'Please enter a valid postal / ZIP code.',
-            (value) => !value || headOfficePostalCodeFormat.test(value)
+            (value) =>
+              matchesOrUnchanged(
+                value,
+                'orgHeadOfficePostalCodeZipCode',
+                headOfficePostalCodeFormat
+              )
           )
           .max(30, 'Postal / ZIP code is too long.')
           .nullable(),

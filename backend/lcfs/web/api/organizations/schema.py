@@ -136,8 +136,7 @@ class AddressBase(BaseSchema):
     postalCode_zipCode: Optional[str] = None
 
 
-# Optional address schema for non-BCeID organization types
-class OptionalAddressBase(BaseSchema):
+class NullableAddressBase(BaseSchema):
     name: Optional[str] = None
     street_address: Optional[str] = None
     address_other: Optional[str] = None
@@ -146,6 +145,8 @@ class OptionalAddressBase(BaseSchema):
     country: Optional[str] = None
     postalCode_zipCode: Optional[str] = None
 
+
+class OptionalAddressBase(NullableAddressBase):
     @field_validator("postalCode_zipCode")
     @classmethod
     def _validate_optional_postal_code(cls, value):
@@ -168,7 +169,7 @@ class OrganizationAddressBase(AddressBase):
     pass
 
 
-class OrganizationAddressSchema(OrganizationAddressBase):
+class OrganizationAddressSchema(NullableAddressBase):
     organization_id: Optional[int] = None
 
 
@@ -199,7 +200,7 @@ class OrganizationAttorneyAddressBase(AddressBase):
     pass
 
 
-class OrganizationAttorneyAddressSchema(OrganizationAttorneyAddressBase):
+class OrganizationAttorneyAddressSchema(NullableAddressBase):
     organization_id: Optional[int] = None
 
 
@@ -303,9 +304,7 @@ class NonBCeIDOrganizationCreateSchema(
     )
 
 
-class OrganizationUpdateSchema(
-    OrganizationPhoneInputMixin, OrganizationTypesAndRolesMixin
-):
+class OrganizationUpdateSchema(OrganizationTypesAndRolesMixin):
     available_roles: Optional[List[str]] = None
     name: Optional[str] = None
     operating_name: Optional[str] = None
@@ -323,14 +322,12 @@ class OrganizationUpdateSchema(
     credit_market_is_buyer: Optional[bool] = False
     credits_to_sell: Optional[int] = 0
     display_in_credit_market: Optional[bool] = False
-    address: Optional[OptionalOrganizationAddressCreateSchema] = None
-    attorney_address: Optional[OptionalOrganizationAttorneyAddressCreateSchema] = None
+    address: Optional[NullableAddressBase] = None
+    attorney_address: Optional[NullableAddressBase] = None
 
 
 # Update schema for non-BCeID organization types with relaxed validation
-class NonBCeIDOrganizationUpdateSchema(
-    OrganizationPhoneInputMixin, OrganizationTypesAndRolesMixin
-):
+class NonBCeIDOrganizationUpdateSchema(OrganizationTypesAndRolesMixin):
     available_roles: Optional[List[str]] = None
     name: Optional[str] = None
     operating_name: Optional[str] = None
@@ -348,10 +345,10 @@ class NonBCeIDOrganizationUpdateSchema(
     credit_market_is_buyer: Optional[bool] = False
     credits_to_sell: Optional[int] = 0
     display_in_credit_market: Optional[bool] = False
-    address: Optional[OptionalOrganizationAddressCreateSchema] = (
+    address: Optional[NullableAddressBase] = (
         None  # Address is optional for non-BCeID types
     )
-    attorney_address: Optional[OptionalOrganizationAttorneyAddressCreateSchema] = (
+    attorney_address: Optional[NullableAddressBase] = (
         None  # Attorney address is optional for non-BCeID types
     )
 

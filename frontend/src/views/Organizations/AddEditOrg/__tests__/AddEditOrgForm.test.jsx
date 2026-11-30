@@ -23,6 +23,7 @@ const mockTrigger = vi.fn()
 const mockReset = vi.fn()
 const mockSetError = vi.fn()
 const mockClearErrors = vi.fn()
+const mockMutate = vi.fn()
 const mockHandleSubmit = vi.fn((fn) => (event) => {
   event?.preventDefault?.()
   fn({
@@ -115,7 +116,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
   return {
     ...actual,
     useMutation: vi.fn(() => ({
-      mutate: vi.fn(),
+      mutate: mockMutate,
       isPending: false,
       isError: false
     }))
@@ -436,6 +437,73 @@ describe('AddEditOrgForm Component', () => {
     )
     expect(mockClearErrors).toHaveBeenCalledWith(
       expect.arrayContaining(['orgHeadOfficeCity'])
+    )
+  })
+
+  it('hydrates and submits unchanged legacy contact and postal values', async () => {
+    const orgAddress = {
+      streetAddress: '1 Test Street',
+      city: 'Test City',
+      postalcodeZipcode: 'old/postal'
+    }
+    const orgAttorneyAddress = {
+      streetAddress: '2 Test Street',
+      city: 'Test City',
+      postalcodeZipcode: 'legacy/postal'
+    }
+    useParams.mockReturnValue({ orgID: '1' })
+    useOrganization.mockReturnValue({
+      isFetched: true,
+      data: {
+        name: 'Test Org',
+        operatingName: 'Test Org',
+        email: 'test@example.com',
+        phone: 'legacy / phone',
+        organizationTypeId: 3,
+        orgStatus: { organizationStatusId: 1 },
+        orgAddress,
+        orgAttorneyAddress
+      }
+    })
+    const previousHandleSubmit = mockHandleSubmit.getMockImplementation()
+    mockHandleSubmit.mockImplementation((fn) => (event) => {
+      event.preventDefault()
+      fn({
+        orgLegalName: 'Test Org',
+        orgOperatingName: 'Test Org',
+        orgEmailAddress: 'test@example.com',
+        orgPhoneNumber: 'legacy / phone',
+        orgTypeIds: ['3'],
+        orgRegForTransfers: '1',
+        orgStreetAddress: orgAddress.streetAddress,
+        orgCity: orgAddress.city,
+        orgPostalCodeZipCode: orgAddress.postalcodeZipcode,
+        orgHeadOfficeStreetAddress: orgAttorneyAddress.streetAddress,
+        orgHeadOfficeCity: orgAttorneyAddress.city,
+        orgHeadOfficePostalCodeZipCode: orgAttorneyAddress.postalcodeZipcode,
+        hasEarlyIssuance: 'no'
+      })
+    })
+    render(
+      <Wrapper>
+        <AddEditOrgForm handleCancelEdit={mockHandleCancelEdit} />
+      </Wrapper>
+    )
+    expect(mockReset).toHaveBeenCalledWith(
+      expect.objectContaining({ orgPhoneNumber: 'legacy / phone' })
+    )
+    fireEvent.click(screen.getByTestId('saveOrganization'))
+    mockHandleSubmit.mockImplementation(previousHandleSubmit)
+    await waitFor(() =>
+      expect(mockMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          phone: 'legacy / phone',
+          address: expect.objectContaining({ postalcodeZipcode: 'old/postal' }),
+          attorneyAddress: expect.objectContaining({
+            postalcodeZipcode: 'legacy/postal'
+          })
+        })
+      )
     )
   })
 

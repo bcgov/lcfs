@@ -219,6 +219,35 @@ describe('Organization Form Schema Validation', () => {
 
   // Test cross-org-type validation scenarios
   describe('Validation Scenarios', () => {
+    it('allows unchanged legacy values on edit but rejects changed invalid values', async () => {
+      const original = {
+        orgPhoneNumber: 'legacy / phone',
+        orgPostalCodeZipCode: 'old/postal',
+        orgHeadOfficePostalCodeZipCode: 'legacy/postal'
+      }
+      const values = {
+        orgLegalName: 'Test Org',
+        orgOperatingName: 'Test Org',
+        orgEmailAddress: 'test@example.com',
+        orgTypeIds: ['3'],
+        orgRegForTransfers: '1',
+        orgHeadOfficeStreetAddress: '1 Test Street',
+        orgHeadOfficeCity: 'Test City',
+        hasEarlyIssuance: 'no',
+        ...original
+      }
+      const schema = createValidationSchema(mockOrgTypes, ['3'], original)
+      await expect(schema.validate(values)).resolves.not.toThrow()
+      for (const field of Object.keys(original)) {
+        await expect(
+          schema.validate({ ...values, [field]: 'changed/invalid' })
+        ).rejects.toThrow()
+      }
+      await expect(
+        createValidationSchema(mockOrgTypes, ['3']).validate(values)
+      ).rejects.toThrow()
+    })
+
     it('requires head office and makes service address optional for fuel producers', async () => {
       const schema = createValidationSchema(mockOrgTypes, ['3'])
       const validData = {
