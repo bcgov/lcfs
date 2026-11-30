@@ -91,6 +91,7 @@ DOCUMENT_WRITE_ROLES = [
     RoleEnum.IA_MANAGER,
     RoleEnum.DIRECTOR,
 ]
+COMMENT_DOCUMENT_ROLES = [RoleEnum.LCJFIP_APPLICANT, RoleEnum.LCJFIP_ADMINISTRATOR]
 
 
 async def _is_legacy_credit_award(
@@ -123,6 +124,13 @@ async def validate_parent_access(
     supplier Draft window for compliance reports, government-only agreement
     surfaces, CI application upload windows, and facility restrictions.
     """
+    if parent_type != "internal_comment":
+        allowed_roles = DOCUMENT_WRITE_ROLES if write else DOCUMENT_READ_ROLES
+        if not any(role in request.user.role_names for role in allowed_roles):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insufficient permissions for this document type.",
+            )
     if parent_type == "compliance_report":
         compliance_report = await cr_validate.validate_organization_access(parent_id)
         await cr_validate.validate_compliance_report_access(compliance_report)
@@ -191,7 +199,7 @@ async def validate_parent_access(
     response_model=List[FileResponseSchema],
     status_code=status.HTTP_200_OK,
 )
-@view_handler(DOCUMENT_READ_ROLES)
+@view_handler(DOCUMENT_READ_ROLES + COMMENT_DOCUMENT_ROLES)
 async def get_all_documents(
     request: Request,
     parent_id: int,
@@ -242,7 +250,7 @@ async def get_all_documents(
     status_code=status.HTTP_201_CREATED,
 )
 @view_handler(
-    DOCUMENT_WRITE_ROLES
+    DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES
 )
 async def upload_file(
     request: Request,
@@ -297,7 +305,7 @@ async def upload_file(
     "/{parent_type}/{parent_id}/{document_id}",
     status_code=status.HTTP_200_OK,
 )
-@view_handler(DOCUMENT_READ_ROLES)
+@view_handler(DOCUMENT_READ_ROLES + COMMENT_DOCUMENT_ROLES)
 async def stream_document(
     request: Request,
     parent_id: int,
@@ -356,7 +364,7 @@ async def stream_document(
     response_model=FileResponseSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler(DOCUMENT_WRITE_ROLES)
+@view_handler(DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES)
 async def rename_file(
     request: Request,
     parent_type: str,
@@ -443,7 +451,7 @@ async def review_document_scan(
 @router.delete(
     "/{parent_type}/{parent_id}/{document_id}",
 )
-@view_handler(DOCUMENT_WRITE_ROLES)
+@view_handler(DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES)
 async def delete_file(
     request: Request,
     parent_type: str,

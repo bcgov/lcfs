@@ -401,7 +401,7 @@ async def test_delete_file_invalid_parent_type(fastapi_app, client):
     )
     response = await client.delete(url)
     assert response.status_code == status.HTTP_403_FORBIDDEN
-    assert "Unsupported document parent type" in response.json()["detail"]
+    assert response.json()["detail"] == "Forbidden resource"
 
 
 @pytest.mark.anyio
@@ -449,7 +449,7 @@ async def test_delete_file_supplier_requires_draft_compliance_report(
     response = await client.delete(url)
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
-    assert "Draft" in response.json()["detail"]
+    assert response.json()["detail"] == "Forbidden resource"
 
 
 class FakeRecordingDocumentService(FakeDocumentService):
@@ -487,7 +487,7 @@ async def test_delete_file_refuses_folder_enabled_parent_type(
     response = await client.delete(url)
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
-    assert "document bin" in response.json()["detail"]
+    assert response.json()["detail"] == "Forbidden resource"
     assert FakeRecordingDocumentService.deleted == []
 
 
@@ -515,7 +515,7 @@ async def test_delete_file_initiative_agreement_by_record_kind(
     expected_status,
     deleted,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.IA_ANALYST])
+    set_mock_user(fastapi_app, [RoleEnum.IA_ANALYST, RoleEnum.GOVERNMENT])
     monkeypatch.setattr(FakeInitiativeAgreementRepo, "record_kind", record_kind)
     FakeRecordingDocumentService.deleted = []
     fastapi_app.dependency_overrides[DocumentService] = (
@@ -548,6 +548,35 @@ async def test_get_all_documents_internal_comment(fastapi_app, client):
         "parent_id": 7,
         "write": False,
     }
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "role", [RoleEnum.LCJFIP_APPLICANT, RoleEnum.LCJFIP_ADMINISTRATOR]
+)
+async def test_lcjfip_role_can_access_comment_attachments_only(
+    fastapi_app, client, set_mock_user, role
+):
+    set_mock_user(fastapi_app, [role])
+    comment_url = fastapi_app.url_path_for(
+        "get_all_documents", parent_type="internal_comment", parent_id=7
+    )
+    report_url = fastapi_app.url_path_for(
+        "get_all_documents", parent_type="compliance_report", parent_id=1
+    )
+    report_delete_url = fastapi_app.url_path_for(
+        "delete_file", parent_type="compliance_report", parent_id=1, document_id=100
+    )
+    files = {"file": ("note.pdf", io.BytesIO(b"data"), "application/pdf")}
+
+    assert (await client.get(comment_url)).status_code == status.HTTP_200_OK
+    assert (
+        await client.post(comment_url, files=files)
+    ).status_code == status.HTTP_201_CREATED
+    assert (await client.get(report_url)).status_code == status.HTTP_403_FORBIDDEN
+    assert (
+        await client.delete(report_delete_url)
+    ).status_code == status.HTTP_403_FORBIDDEN
 
 
 @pytest.mark.anyio
