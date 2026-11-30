@@ -1097,7 +1097,7 @@ def _to_list_item(
             if include_internal_fields
             else None
         ),
-        last_comment=last_comment,
+        last_comment=last_comment if include_internal_fields else None,
         priority_score=(
             _effective_priority_score(ci) if include_internal_fields else None
         ),
@@ -1126,6 +1126,16 @@ def _mask_ci_internal_fields(schema: CIApplicationSchema) -> CIApplicationSchema
             "recommendation_date": None,
             "approval_user": None,
             "approval_date": None,
+            "pathway_changes_requested_by": None,
+            "document_changes_requested_by": None,
+            "pathway_changelog": [
+                {**entry, "changed_by": None}
+                for entry in schema.pathway_changelog
+            ],
+            "pathway_change_logs": [
+                entry.model_copy(update={"changed_by": None})
+                for entry in schema.pathway_change_logs
+            ],
         }
     )
 
@@ -1849,17 +1859,19 @@ class CIApplicationServices:
         exclude_draft: bool = False,
         requesting_user: Optional[UserProfile] = None,
     ) -> CIApplicationsListSchema:
+        include_internal_fields = _is_idir_user(requesting_user)
         items, total = await self.repo.list_paginated(
             pagination,
             organization_id,
             exclude_draft=exclude_draft,
+            include_internal_fields=include_internal_fields,
         )
 
         latest_comments = (
             await self.repo.get_latest_comments_by_ci_application_ids(
                 [ci.ci_application_id for ci in items]
             )
-            if items
+            if items and include_internal_fields
             else {}
         )
 
@@ -1868,7 +1880,7 @@ class CIApplicationServices:
                 _to_list_item(
                     ci,
                     last_comment_entry=latest_comments.get(ci.ci_application_id),
-                    include_internal_fields=_is_idir_user(requesting_user),
+                    include_internal_fields=include_internal_fields,
                 )
                 for ci in items
             ],

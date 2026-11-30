@@ -8,6 +8,7 @@ from lcfs.web.api.ci_application.schema import (
     CIApplicationStatusEnum,
     CIApplicationStatusSchema,
     CIApplicationUserSchema,
+    PathwayChangeLogSchema,
 )
 from lcfs.web.api.ci_application.services import _is_idir_user, _mask_ci_internal_fields
 from lcfs.web.api.compliance_report.schema import (
@@ -92,6 +93,24 @@ def test_supplier_ci_snapshot_strips_internal_review_fields_but_government_keeps
         ),
         verification_1_date="2026-01-01T00:00:00Z",
         verification_2_priority_score=22,
+        pathway_changes_requested_by="idir_pathway_reviewer",
+        document_changes_requested_by="idir_document_reviewer",
+        pathway_changelog=[
+            {
+                "event": "pathway_changes_requested",
+                "changed_at": "2026-01-02T00:00:00Z",
+                "changed_by": "idir_history_reviewer",
+            }
+        ],
+        pathway_change_logs=[
+            PathwayChangeLogSchema(
+                ci_application_id=3,
+                pathway_group_uuid="pathway-group",
+                action_type="UPDATE",
+                changed_at="2026-01-03T00:00:00Z",
+                changed_by="idir_pathway_editor",
+            )
+        ],
     )
 
     supplier = _mask_ci_internal_fields(government)
@@ -103,9 +122,23 @@ def test_supplier_ci_snapshot_strips_internal_review_fields_but_government_keeps
     assert supplier_snapshot["assignedAnalyst"] is None
     assert supplier_snapshot["verification1Date"] is None
     assert supplier_snapshot["verification2PriorityScore"] is None
+    assert supplier_snapshot["pathwayChangesRequestedBy"] is None
+    assert supplier_snapshot["documentChangesRequestedBy"] is None
+    assert supplier_snapshot["pathwayChangelog"][0]["changed_by"] is None
+    assert (
+        supplier_snapshot["pathwayChangelog"][0]["event"]
+        == "pathway_changes_requested"
+    )
+    assert supplier_snapshot["pathwayChangeLogs"][0]["changedBy"] is None
     assert government_snapshot["preliminaryRiskAssessment"] == "High"
     assert government_snapshot["priorityScore"] == 17
     assert government_snapshot["assignedAnalyst"]["firstName"] == "Internal"
+    assert government_snapshot["pathwayChangesRequestedBy"] == "idir_pathway_reviewer"
+    assert (
+        government_snapshot["pathwayChangelog"][0]["changed_by"]
+        == "idir_history_reviewer"
+    )
+    assert government_snapshot["pathwayChangeLogs"][0]["changedBy"] == "idir_pathway_editor"
 
 
 def test_supplier_report_history_snapshot_masks_nested_idir_names():
