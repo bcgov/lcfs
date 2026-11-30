@@ -13,7 +13,7 @@ vi.mock('swagger-ui-react', () => ({
   default: ({ url, requestInterceptor }: SwaggerUIProps) => (
     <div data-test="swaggerui">
       <p>{url}</p>
-      <p>{requestInterceptor({ headers: {} }).headers.Authorization}</p>
+      <p>{requestInterceptor?.({ headers: {} })?.headers.Authorization}</p>
     </div>
   )
 }))

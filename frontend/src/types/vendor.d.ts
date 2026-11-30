@@ -99,8 +99,9 @@ declare module 'swagger-ui-react' {
   }
 
   export interface SwaggerUIProps {
-    url: string
-    requestInterceptor: (request: SwaggerUIRequest) => SwaggerUIRequest
+    url?: string
+    spec?: string
+    requestInterceptor?: (request: SwaggerUIRequest) => SwaggerUIRequest
   }
 
   const SwaggerUI: ComponentType<SwaggerUIProps>

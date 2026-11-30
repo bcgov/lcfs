@@ -6,7 +6,7 @@ import type {
 } from 'echarts'
 
 type StandardChartOptions = Omit<EChartsOption, 'tooltip'> & {
-  tooltip?: TooltipComponentOption
+  tooltip?: EChartsOption['tooltip']
 }
 
 export const BC_CHART_COLORS = {
@@ -111,13 +111,18 @@ export const getStandardChartOptions = (
   overrides: StandardChartOptions = {}
 ): EChartsOption => {
   const { tooltip, ...rest } = overrides
-  const mergedTooltip: TooltipComponentOption | undefined =
+  const mergeTooltip = (
+    option: TooltipComponentOption
+  ): TooltipComponentOption => ({
+    ...BC_CHART_TOOLTIP_OPTIONS,
+    ...option
+  })
+  const mergedTooltip: EChartsOption['tooltip'] =
     tooltip === undefined
       ? undefined
-      : {
-          ...BC_CHART_TOOLTIP_OPTIONS,
-          ...tooltip
-        }
+      : Array.isArray(tooltip)
+        ? tooltip.map(mergeTooltip)
+        : mergeTooltip(tooltip)
 
   return {
     color: BC_CHART_PALETTE,
