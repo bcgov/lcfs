@@ -1,9 +1,9 @@
-import { PropTypes } from 'prop-types'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useSnackbar } from 'notistack'
 import { useTranslation } from 'react-i18next'
 import { useForm, FormProvider } from 'react-hook-form'
+import type { Resolver, SubmitErrorHandler } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import {
   useUser,
@@ -19,7 +19,8 @@ import {
   defaultValues,
   statusOptions,
   allowedBceidRoleValues,
-  DEPENDENT_BCEID_ROLES
+  DEPENDENT_BCEID_ROLES,
+  type UserFormValues
 } from './_schema'
 import { ROUTES, buildPath } from '@/routes/routes'
 import { BCFormRadio } from '@/components/BCForm/BCFormRadio'
@@ -45,6 +46,45 @@ import { UserImpactSummaryModal } from './components/UserImpactSummaryModal'
 import { roles } from '@/constants/roles'
 import { useOrganization, useOrganizationUser } from '@/hooks/useOrganization'
 
+type AddEditUserProps = {
+  handleSaveSuccess?: (result: unknown, variables: unknown) => void
+  handleCancelEdit?: () => void
+  userType?: 'idir' | 'bceid'
+}
+
+type EditedUser = {
+  isSafeToRemove?: boolean
+  isGovernmentUser?: boolean
+  isActive?: boolean
+  roles: { name: string }[]
+  organization?: { organizationId?: number | string; name?: string }
+  keycloakEmail?: string
+  email?: string | null
+  title?: string
+  firstName?: string
+  lastName?: string
+  keycloakUsername?: string
+  phone?: string
+  mobilePhone?: string
+}
+
+const createUserResolver = (
+  schema: ReturnType<typeof userInfoSchema>
+): Resolver<UserFormValues> => {
+  const resolve = yupResolver(schema, undefined, { raw: true })
+  return async (values, context, options) => {
+    const { errors } = await resolve(values, context, {
+      ...options,
+      names: options.names?.filter(
+        (name) => name !== 'userProfileID' && name !== 'mobile'
+      )
+    })
+    return Object.keys(errors).length
+      ? { values: {}, errors }
+      : { values, errors: {} }
+  }
+}
+
 const LOGIN_IDENTITY_FIELDS = ['userName', 'keycloakEmail']
 
 // switch between 'idir' and 'bceid'
@@ -52,7 +92,7 @@ export const AddEditUser = ({
   handleSaveSuccess,
   handleCancelEdit,
   userType = 'idir'
-}) => {
+}: AddEditUserProps) => {
   const {
     data: currentUser,
     hasRoles,
@@ -62,40 +102,43 @@ export const AddEditUser = ({
   const { t } = useTranslation(['common', 'admin'])
   const { enqueueSnackbar } = useSnackbar()
   const { userID, orgID } = useParams()
-  const [orgName, setOrgName] = useState('')
+  const [orgName, setOrgName] = useState<string | undefined>('')
   const [openConfirm, setOpenConfirm] = useState(false)
 
   const [showImpactModal, setShowImpactModal] = useState(false)
-  const [pendingSave, setPendingSave] = useState(null)
+  const [pendingSave, setPendingSave] = useState<{
+    userID: string | undefined
+    payload: ReturnType<typeof buildPayload>
+  } | null>(null)
 
+  const isSupplier = hasRoles(roles.supplier)
+  const roleOrgId = orgID || currentUser?.organization?.organizationId
+  const isOrganizationUser = isSupplier && !!userID
+  const organizationUser = useOrganizationUser<EditedUser>(roleOrgId, userID, {
+    enabled: isOrganizationUser && !isCurrentUserLoading
+  })
+  const user = useUser<EditedUser>(userID, {
+    enabled: !!userID && !isOrganizationUser,
+    retry: false
+  })
   const {
     data,
     isLoading: isUserLoading,
     isFetched: isUserFetched
-  } = hasRoles(roles.supplier) && userID
-    ? userID
-      ? // oxlint-disable-next-line react/rules-of-hooks
-        useOrganizationUser(
-          orgID || currentUser?.organization?.organizationId,
-          userID,
-          { enabled: !isCurrentUserLoading }
-        )
-      : { undefined, isLoading: false, isFetched: false }
-    : // oxlint-disable-next-line react/rules-of-hooks
-      useUser(userID, { enabled: !!userID, retry: false })
+  } = isOrganizationUser ? organizationUser : user
 
   const safeToDelete = data?.isSafeToRemove
   const isEditingGovernmentUser = data?.isGovernmentUser || false
-  const isCurrentUserGovernment = currentUser?.isGovernmentUser || false
+  const isCurrentUserGovernment = Boolean(currentUser?.isGovernmentUser)
 
-  const roleOrgId = orgID || currentUser?.organization?.organizationId
   const { data: orgData } = useOrganization(roleOrgId, {
-    enabled: !!roleOrgId && (!!orgID || hasRoles(roles.supplier))
+    enabled: !!roleOrgId && (!!orgID || isSupplier)
   })
   const availableRoles = orgData?.availableRoles ?? null
 
-  const form = useForm({
-    resolver: yupResolver(userInfoSchema(userType)),
+  const schema = userInfoSchema(userType)
+  const form = useForm<UserFormValues>({
+    resolver: createUserResolver(schema),
     mode: 'onChange',
     defaultValues
   })
@@ -116,7 +159,7 @@ export const AddEditUser = ({
   const readOnly = watch('readOnly')
   const bceidRoles = watch('bceidRoles')
 
-  const onUserOperationError = (error) => {
+  const onUserOperationError = (error: Error) => {
     console.error('Error saving user:', error)
   }
 
@@ -126,7 +169,15 @@ export const AddEditUser = ({
     isError: isUpdateError
   } = useUpdateUser({
     onSuccess: (result, variables) => {
-      if (result?.data?.accountChangeEmailSent === false) {
+      if (
+        result &&
+        typeof result === 'object' &&
+        'data' in result &&
+        result.data &&
+        typeof result.data === 'object' &&
+        'accountChangeEmailSent' in result.data &&
+        result.data.accountChangeEmailSent === false
+      ) {
         enqueueSnackbar(t('admin:accountChangeEmailFailed'), {
           variant: 'warning',
           autoHideDuration: 10000
@@ -135,8 +186,8 @@ export const AddEditUser = ({
       handleSaveSuccess?.(result, variables)
     },
     onError: onUserOperationError,
-    isSupplier: hasRoles(roles.supplier),
-    organizationId: orgID || currentUser?.organization?.organizationId
+    isSupplier,
+    organizationId: roleOrgId
   })
 
   const {
@@ -146,8 +197,8 @@ export const AddEditUser = ({
   } = useCreateUser({
     onSuccess: handleSaveSuccess,
     onError: onUserOperationError,
-    isSupplier: hasRoles(roles.supplier),
-    organizationId: orgID || currentUser?.organization?.organizationId
+    isSupplier,
+    organizationId: roleOrgId
   })
 
   // Delete mutation hook (only used for BCeID users)
@@ -223,7 +274,7 @@ export const AddEditUser = ({
         roles.system_admin.toLowerCase()
       ]
 
-      const userData = {
+      const userData: Partial<UserFormValues> = {
         keycloakEmail: data?.keycloakEmail,
         altEmail: data?.email || '',
         jobTitle: data?.title,
@@ -270,7 +321,9 @@ export const AddEditUser = ({
     []
   )
 
-  const buildPayload = (data) => {
+  const buildPayload = (values: UserFormValues) => {
+    // Apply Yup casts to the validated values when preparing the API payload.
+    const data = schema.cast(values)
     const isIDIRUser = !orgID && !hasRoles(roles.supplier)
     const emailValue = isIDIRUser
       ? data.keycloakEmail
@@ -287,15 +340,15 @@ export const AddEditUser = ({
       keycloakEmail: data.keycloakEmail,
       email: emailValue,
       phone: data.phone,
-      mobilePhone: data.mobile,
+      mobilePhone: values.mobile,
       isActive: data.status === 'Active',
-      organizationId: orgID || currentUser.organizationId,
+      organizationId: orgID || currentUser?.organizationId,
       roles:
         data.status === 'Active'
           ? [
-              ...data.adminRole,
+              ...values.adminRole,
               ...(data.readOnly === ''
-                ? (data.bceidRoles || []).filter((role) => {
+                ? (values.bceidRoles || []).filter((role) => {
                     if (
                       governmentManagedRoles.includes(role) &&
                       !isCurrentUserGovernment
@@ -311,7 +364,7 @@ export const AddEditUser = ({
               data.idirRole,
               data.iaRole,
               data.readOnly
-            ].filter(Boolean)
+            ].filter((role): role is string => Boolean(role))
           : []
     }
 
@@ -324,7 +377,7 @@ export const AddEditUser = ({
     return payload
   }
 
-  const onSubmit = (data) => {
+  const onSubmit = (data: UserFormValues) => {
     const payload = buildPayload(data)
     setPendingSave({ userID, payload })
     setShowImpactModal(true)
@@ -346,17 +399,18 @@ export const AddEditUser = ({
     setPendingSave(null)
   }
 
-  const onErrors = (error) => {
+  const onErrors: SubmitErrorHandler<UserFormValues> = (error) => {
     console.log(error)
   }
 
   // Handler for confirming deletion
   const handleConfirmDelete = () => {
+    if (!userID) return
     deleteUser(userID, {
       onSuccess: () => {
         navigate(
           buildPath(ROUTES.ORGANIZATIONS.VIEW, {
-            orgID: data?.organization?.organizationId
+            orgID: String(data?.organization?.organizationId)
           }),
           {
             state: {
@@ -404,7 +458,7 @@ export const AddEditUser = ({
         </BCAlert>
       )}
       <form onSubmit={handleSubmit(onSubmit, onErrors)} id={'user-form'}>
-        <FormProvider {...{ control, setValue }}>
+        <FormProvider {...form}>
           <Grid2 container columnSpacing={2.5} rowSpacing={0.5}>
             {/* Form fields */}
             <Grid2
@@ -416,7 +470,7 @@ export const AddEditUser = ({
             >
               <Stack bgcolor={colors.background.grey} p={3} spacing={1} mb={3}>
                 {textFields.map((field) => (
-                  <BCFormText
+                  <BCFormText<UserFormValues>
                     data-test={field.name}
                     key={field.name}
                     control={control}
@@ -439,7 +493,7 @@ export const AddEditUser = ({
               }}
             >
               <Stack bgcolor={colors.background.grey} p={3} spacing={2} mb={3}>
-                <BCFormRadio
+                <BCFormRadio<UserFormValues>
                   control={control}
                   name="status"
                   label="Status"
@@ -450,7 +504,6 @@ export const AddEditUser = ({
                   <BCeIDSpecificRoleFields
                     form={form}
                     disabled={disabled}
-                    status={status}
                     isGovernmentUser={isCurrentUserGovernment}
                     availableRoles={availableRoles}
                     t={t}
@@ -567,7 +620,7 @@ export const AddEditUser = ({
                     sx={{
                       backgroundColor: 'white.main'
                     }}
-                    onClick={() => handleCancelEdit()}
+                    onClick={handleCancelEdit}
                   >
                     <BCTypography variant="subtitle2" textTransform="none">
                       {t('cancelBtn')}
@@ -634,8 +687,4 @@ export const AddEditUser = ({
       </Dialog>
     </div>
   )
-}
-
-AddEditUser.propTypes = {
-  userType: PropTypes.oneOf(['idir', 'bceid'])
 }

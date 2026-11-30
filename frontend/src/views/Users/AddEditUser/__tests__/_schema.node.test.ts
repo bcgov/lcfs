@@ -11,7 +11,7 @@ import {
 } from '../_schema'
 import { roles } from '@/constants/roles'
 
-const t = (key) => key
+const t = (key: string) => key
 
 // ---------------------------------------------------------------------------
 // defaultValues

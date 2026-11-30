@@ -1,3 +1,7 @@
+import type { UseFormReturn } from 'react-hook-form'
+import type { SxProps, Theme } from '@mui/material/styles'
+import type { UserFormValues } from '../_schema'
+
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import FormControl from '@mui/material/FormControl'
@@ -12,7 +16,7 @@ import { CustomLabel } from '@/components/BCForm/CustomLabel'
 import { roles } from '@/constants/roles'
 import { adminRoleOptions, iaRoleOptions } from '../_schema'
 
-const resetButtonSx = {
+const resetButtonSx: SxProps<Theme> = {
   display: 'block',
   textTransform: 'none',
   mt: 1,
@@ -29,7 +33,15 @@ const resetButtonSx = {
   backgroundColor: 'white.main'
 }
 
-export const IDIRSpecificRoleFields = ({ form, disabled, t }) => {
+export const IDIRSpecificRoleFields = ({
+  form,
+  disabled,
+  t
+}: {
+  form: UseFormReturn<UserFormValues>
+  disabled: boolean
+  t: (key: string) => string
+}) => {
   const { control, watch, setValue } = form
   const idirRole = watch('idirRole')
   const iaRole = watch('iaRole')
@@ -51,7 +63,7 @@ export const IDIRSpecificRoleFields = ({ form, disabled, t }) => {
         {t('admin:Roles')}
       </BCTypography>
 
-      <BCFormCheckbox
+      <BCFormCheckbox<UserFormValues>
         name="adminRole"
         form={form}
         options={adminRoleOptions(t)}
@@ -128,7 +140,7 @@ export const IDIRSpecificRoleFields = ({ form, disabled, t }) => {
       <BCTypography variant="label" component="div" sx={{ mt: 2, mb: 0 }}>
         {t('admin:userForm.initiativeAgreementsSection')}
       </BCTypography>
-      <BCFormRadio
+      <BCFormRadio<UserFormValues>
         control={control}
         name="iaRole"
         options={iaRoleOptions(t)}

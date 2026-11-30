@@ -398,10 +398,10 @@ export const useOrganizationTypes = (
   })
 }
 
-export const useOrganizationUser = (
+export const useOrganizationUser = <T = unknown>(
   orgID: number | string | undefined | null,
   userID: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<T> = {}
 ) => {
   const client = useApiService()
 
@@ -412,13 +412,13 @@ export const useOrganizationUser = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<T>({
     queryKey: ['organization-user', orgID, userID],
     queryFn: async () => {
       if (!orgID || !userID) {
         throw new Error('Organization ID and User ID are required')
       }
-      const response = await client.get(
+      const response = await client.get<T>(
         `/organization/${orgID}/users/${userID}`
       )
       return response.data

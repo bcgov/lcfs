@@ -9,11 +9,12 @@ type BCButtonSize = 'small' | 'medium' | 'large'
 
 interface BCButtonProps extends Omit<
   ButtonProps,
-  'color' | 'variant' | 'size'
+  'color' | 'variant' | 'size' | 'fullWidth'
 > {
   color?: string
   variant?: BCButtonVariant
   size?: BCButtonSize
+  fullWidth?: ButtonProps['fullWidth'] | Partial<Record<'xs' | 'sm', boolean>>
   circular?: boolean
   iconOnly?: boolean
   isLoading?: boolean
@@ -30,14 +31,17 @@ const BCButton = forwardRef<HTMLButtonElement, BCButtonProps>(
       iconOnly = false,
       isLoading,
       children,
+      fullWidth,
       ...rest
     },
     ref
   ) => {
+    // Preserve legacy breakpoint objects, which MUI treats as truthy.
     return (
       <BCButtonRoot
         {...rest}
         ref={ref}
+        fullWidth={fullWidth as ButtonProps['fullWidth']}
         color="primary"
         variant={variant === 'gradient' ? 'contained' : variant}
         size={size}

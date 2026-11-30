@@ -1,3 +1,7 @@
+import assert from 'node:assert/strict'
+import type { ComponentProps, ReactNode } from 'react'
+import type { Control, UseFormReturn } from 'react-hook-form'
+import type { UserFormValues } from '../_schema'
 import { test } from '@/tests/utils/fixtures'
 import 'react'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
@@ -22,14 +26,12 @@ vi.mock('notistack', () => ({
 }))
 
 // Mocking react-router-dom
-
-// Mocking react-router-dom
 const mockUseNavigate = vi.fn()
 const mockUseParams = vi.fn()
 const mockUseLocation = vi.fn()
 
 vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('react-router-dom')>()
   return {
     ...actual,
     useNavigate: () => mockUseNavigate,
@@ -41,7 +43,7 @@ vi.mock('react-router-dom', async (importOriginal) => {
 // Mocking react-i18next
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => {
+    t: (key: string) => {
       // Basic translation mock, expand as needed for specific texts
       if (key === 'common:submitError')
         return 'An error occurred during submission.'
@@ -95,11 +97,37 @@ vi.mock('@/hooks/useNotifications', () => ({
   }))
 }))
 
+type FormControlMockProps = {
+  name: keyof UserFormValues
+  control: Control<UserFormValues>
+}
+
+type MockOption = {
+  value: string
+  label?: ReactNode
+  dataTestId?: string
+}
+
+type RoleFieldsMockProps = {
+  form: UseFormReturn<UserFormValues>
+  disabled: boolean
+}
+
 // Override the global BCFormText mock so inputs are wired to react-hook-form.
 vi.mock('@/components/BCForm/BCFormText', async () => {
   const { Controller } = await import('react-hook-form')
   return {
-    BCFormText: ({ name, control, label, optional, disabled }) => (
+    BCFormText: ({
+      name,
+      control,
+      label,
+      optional,
+      disabled
+    }: FormControlMockProps & {
+      label?: string
+      optional?: boolean
+      disabled?: boolean
+    }) => (
       <Controller
         name={name}
         control={control}
@@ -122,7 +150,11 @@ vi.mock('@/components/BCForm/BCFormText', async () => {
 vi.mock('@/components/BCForm/BCFormRadio', async () => {
   const { Controller } = await import('react-hook-form')
   return {
-    BCFormRadio: ({ name, control, options = [] }) => (
+    BCFormRadio: ({
+      name,
+      control,
+      options = []
+    }: FormControlMockProps & { options?: MockOption[] }) => (
       <Controller
         name={name}
         control={control}
@@ -149,7 +181,13 @@ vi.mock('@/components/BCForm/BCFormRadio', async () => {
 })
 
 vi.mock('@/components/BCForm/BCFormCheckbox', () => ({
-  BCFormCheckbox: ({ name, options = [] }) => (
+  BCFormCheckbox: ({
+    name,
+    options = []
+  }: {
+    name: string
+    options?: MockOption[]
+  }) => (
     <div data-test={`${name}-checkbox-group`}>
       {options.map((option, index) => (
         <input
@@ -163,19 +201,25 @@ vi.mock('@/components/BCForm/BCFormCheckbox', () => ({
 }))
 
 vi.mock('@/components/BCForm/BCFormAddressAutocomplete', () => ({
-  BCFormAddressAutocomplete: ({ name, label, disabled, ...props }) => (
+  BCFormAddressAutocomplete: ({
+    name,
+    label,
+    disabled,
+    ...props
+  }: ComponentProps<'input'> & { label?: string }) => (
     <input data-test={name} aria-label={label} disabled={disabled} {...props} />
   )
 }))
 
-// Mock child components to simplify testing focus on parent logic
 // Mock child components to simplify testing focus on parent logic.
 // useWatch inside the mock gives us reactive re-renders when form state changes,
 // so we can use data-attribute assertions rather than fragile `checked` props.
 vi.mock('../components/IDIRSpecificRoleFields', () => ({
-  IDIRSpecificRoleFields: ({ form, disabled }) => {
-    const idirRoleVal = useWatch({ name: 'idirRole' })
-    const iaRoleVal = useWatch({ name: 'iaRole' })
+  IDIRSpecificRoleFields: ({ form, disabled }: RoleFieldsMockProps) => {
+    const idirRoleVal = useWatch<UserFormValues, 'idirRole'>({
+      name: 'idirRole'
+    })
+    const iaRoleVal = useWatch<UserFormValues, 'iaRole'>({ name: 'iaRole' })
     return (
       <div
         data-test="idir-roles"
@@ -223,7 +267,7 @@ vi.mock('../components/IDIRSpecificRoleFields', () => ({
 }))
 
 vi.mock('../components/BCeIDSpecificRoleFields', () => ({
-  BCeIDSpecificRoleFields: ({ form, disabled }) => {
+  BCeIDSpecificRoleFields: ({ form, disabled }: RoleFieldsMockProps) => {
     return (
       <div data-test="bceid-roles">
         <input
@@ -262,6 +306,26 @@ vi.mock('../components/BCeIDSpecificRoleFields', () => ({
 }))
 
 describe('AddEditUser', () => {
+  const currentUserHook = vi.mocked(currentUserHooks.useCurrentUser, {
+    partial: true
+  })
+  const userHook = vi.mocked(userHooks.useUser, { partial: true })
+  const organizationUserHook = vi.mocked(
+    organizationUserHooks.useOrganizationUser,
+    {
+      partial: true
+    }
+  )
+  const organizationHook = vi.mocked(organizationUserHooks.useOrganization, {
+    partial: true
+  })
+  const updateUserHook = vi.mocked(userHooks.useUpdateUser, { partial: true })
+  const createUserHook = vi.mocked(userHooks.useCreateUser, { partial: true })
+  const deleteUserHook = vi.mocked(userHooks.useDeleteUser, { partial: true })
+  const assignedWorkHook = vi.mocked(userHooks.useUserAssignedWork, {
+    partial: true
+  })
+
   // Mock the mutation functions
   const mockUpdateUser = vi.fn()
   const mockCreateUser = vi.fn()
@@ -276,52 +340,52 @@ describe('AddEditUser', () => {
     mockUseParams.mockReturnValue({}) // No userID or orgID by default
     mockUseLocation.mockReturnValue({ state: null })
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         roles: []
       },
-      hasRoles: vi.fn((role) => role === roles.government), // Default to government user
+      hasRoles: vi.fn((role: string) => role === roles.government), // Default to government user
       isLoading: false
     })
 
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: undefined,
       isLoading: false,
       isFetched: true
     })
 
-    vi.mocked(organizationUserHooks.useOrganizationUser).mockReturnValue({
+    organizationUserHook.mockReturnValue({
       data: undefined,
       isLoading: false,
       isFetched: true
     })
 
-    vi.mocked(organizationUserHooks.useOrganization).mockReturnValue({
+    organizationHook.mockReturnValue({
       data: undefined,
       isLoading: false
     })
 
     // Mock the new hooks
-    vi.mocked(userHooks.useUpdateUser).mockReturnValue({
+    updateUserHook.mockReturnValue({
       mutate: mockUpdateUser,
       isPending: false,
       isError: false
     })
 
-    vi.mocked(userHooks.useCreateUser).mockReturnValue({
+    createUserHook.mockReturnValue({
       mutate: mockCreateUser,
       isPending: false,
       isError: false
     })
 
-    vi.mocked(userHooks.useDeleteUser).mockReturnValue({
+    deleteUserHook.mockReturnValue({
       mutate: mockDeleteUser,
       isPending: false
     })
 
-    vi.mocked(userHooks.useUserAssignedWork).mockReturnValue({
-      data: null,
+    assignedWorkHook.mockReturnValue({
+      data: undefined,
       isFetching: false,
       isError: false
     })
@@ -331,12 +395,13 @@ describe('AddEditUser', () => {
   const mockHandleCancelEdit = vi.fn()
 
   // BCFormText does not forward data-test onto the input; fields are identified by id.
-  const fillField = (name, value) => {
+  const fillField = (name: string, value: string) => {
     const input = document.getElementById(name)
+    assert(input)
     fireEvent.change(input, { target: { value } })
   }
 
-  const fillRequiredIdirFields = (overrides = {}) => {
+  const fillRequiredIdirFields = (overrides: Record<string, string> = {}) => {
     const fields = {
       firstName: 'John',
       lastName: 'Doe',
@@ -348,7 +413,7 @@ describe('AddEditUser', () => {
     Object.entries(fields).forEach(([name, value]) => fillField(name, value))
   }
 
-  const fillRequiredBceidFields = (overrides = {}) => {
+  const fillRequiredBceidFields = (overrides: Record<string, string> = {}) => {
     const fields = {
       firstName: 'Jane',
       lastName: 'Smith',
@@ -361,7 +426,7 @@ describe('AddEditUser', () => {
 
   // --- Rendering Tests ---
   test('renders loading state for current user', ({ render, theme }) => {
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: undefined,
       hasRoles: vi.fn(),
       isLoading: true
@@ -375,7 +440,7 @@ describe('AddEditUser', () => {
     theme
   }) => {
     mockUseParams.mockReturnValue({ userID: '123' })
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: undefined,
       isLoading: true,
       isFetched: false
@@ -388,7 +453,7 @@ describe('AddEditUser', () => {
     // Mock userID to trigger edit mode
     mockUseParams.mockReturnValue({ userID: 'user123' })
 
-    vi.mocked(userHooks.useUpdateUser).mockReturnValue({
+    updateUserHook.mockReturnValue({
       mutate: mockUpdateUser,
       isPending: true, // User is being updated
       isError: false
@@ -403,9 +468,9 @@ describe('AddEditUser', () => {
   }) => {
     const handleSaveSuccess = vi.fn()
     render(<AddEditUser handleSaveSuccess={handleSaveSuccess} />, [theme])
-    const { onSuccess } = vi
-      .mocked(userHooks.useUpdateUser)
-      .mock.calls.at(-1)[0]
+    const calls = updateUserHook.mock.calls
+    const onSuccess = calls[calls.length - 1]?.[0]?.onSuccess
+    assert(onSuccess)
     const result = { data: { accountChangeEmailSent: false } }
     const variables = { userID: 'user123' }
 
@@ -422,7 +487,7 @@ describe('AddEditUser', () => {
     // No userID means add mode
     mockUseParams.mockReturnValue({})
 
-    vi.mocked(userHooks.useCreateUser).mockReturnValue({
+    createUserHook.mockReturnValue({
       mutate: mockCreateUser,
       isPending: true, // User is being created
       isError: false
@@ -432,7 +497,7 @@ describe('AddEditUser', () => {
   })
 
   test('renders error alert when update fails', ({ render, theme }) => {
-    vi.mocked(userHooks.useUpdateUser).mockReturnValue({
+    updateUserHook.mockReturnValue({
       mutate: mockUpdateUser,
       isPending: false,
       isError: true // Update failed
@@ -444,7 +509,7 @@ describe('AddEditUser', () => {
   })
 
   test('renders error alert when create fails', ({ render, theme }) => {
-    vi.mocked(userHooks.useCreateUser).mockReturnValue({
+    createUserHook.mockReturnValue({
       mutate: mockCreateUser,
       isPending: false,
       isError: true // Create failed
@@ -462,13 +527,13 @@ describe('AddEditUser', () => {
   }) => {
     mockUseParams.mockReturnValue({}) // Add mode (no userID)
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         organizationId: 1,
         roles: []
       },
-      hasRoles: vi.fn((role) => role === roles.government),
+      hasRoles: vi.fn((role: string) => role === roles.government),
       isLoading: false
     })
 
@@ -494,13 +559,13 @@ describe('AddEditUser', () => {
   }) => {
     mockUseParams.mockReturnValue({ orgID: 'org123' }) // BCeID context with orgID
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         organizationId: 1,
         roles: []
       },
-      hasRoles: vi.fn((role) => role === roles.supplier),
+      hasRoles: vi.fn((role: string) => role === roles.supplier),
       isLoading: false
     })
 
@@ -527,7 +592,7 @@ describe('AddEditUser', () => {
   }) => {
     mockUseParams.mockReturnValue({ userID: 'user123' }) // Edit mode
 
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: {
         userProfileId: 'user123',
         firstName: 'John',
@@ -546,13 +611,13 @@ describe('AddEditUser', () => {
       isFetched: true
     })
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         organizationId: 1,
         roles: []
       },
-      hasRoles: vi.fn((role) => role === roles.government),
+      hasRoles: vi.fn((role: string) => role === roles.government),
       isLoading: false
     })
 
@@ -588,7 +653,7 @@ describe('AddEditUser', () => {
     theme
   }) => {
     mockUseParams.mockReturnValue({ userID: 'user123', orgID: '42' })
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: {
         userProfileId: 'user123',
         firstName: 'Sample',
@@ -605,7 +670,7 @@ describe('AddEditUser', () => {
       isLoading: false,
       isFetched: true
     })
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         isGovernmentUser: true,
         roles: [{ name: roles.government }, { name: roles.administrator }]
@@ -617,7 +682,7 @@ describe('AddEditUser', () => {
       ),
       isLoading: false
     })
-    vi.mocked(organizationUserHooks.useOrganization).mockReturnValue({
+    organizationHook.mockReturnValue({
       data: { availableRoles: [roles.lcjfip_applicant] },
       isLoading: false
     })
@@ -651,13 +716,13 @@ describe('AddEditUser', () => {
   }) => {
     mockUseParams.mockReturnValue({}) // Add mode
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         organizationId: 1,
         roles: []
       },
-      hasRoles: vi.fn((role) => role === roles.government),
+      hasRoles: vi.fn((role: string) => role === roles.government),
       isLoading: false
     })
 
@@ -691,13 +756,13 @@ describe('AddEditUser', () => {
   }) => {
     mockUseParams.mockReturnValue({ orgID: 'org123' }) // Supplier context
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         organizationId: 1,
         roles: []
       },
-      hasRoles: vi.fn((role) => role === roles.supplier),
+      hasRoles: vi.fn((role: string) => role === roles.supplier),
       isLoading: false
     })
 
@@ -748,13 +813,13 @@ describe('AddEditUser', () => {
   test('validates email format correctly', async ({ render, theme }) => {
     mockUseParams.mockReturnValue({}) // Add mode
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         organizationId: 1,
         roles: []
       },
-      hasRoles: vi.fn((role) => role === roles.government),
+      hasRoles: vi.fn((role: string) => role === roles.government),
       isLoading: false
     })
 
@@ -774,7 +839,7 @@ describe('AddEditUser', () => {
   // --- Deletion Tests ---
   test('hides delete button for IDIR users', ({ render, theme }) => {
     mockUseParams.mockReturnValue({ userID: 'idirUser123' })
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: {
         userProfileId: 'idirUser123',
         isActive: true,
@@ -925,7 +990,7 @@ describe('AddEditUser', () => {
     theme
   }) => {
     mockUseParams.mockReturnValue({ userID: 'bceidUser123' })
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: {
         userProfileId: 'bceidUser123',
         isActive: true,
@@ -938,13 +1003,13 @@ describe('AddEditUser', () => {
     })
 
     // Government user viewing BCeID user
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         roles: [],
         isGovernmentUser: true
       },
-      hasRoles: vi.fn((role) => role === roles.government),
+      hasRoles: vi.fn((role: string) => role === roles.government),
       isLoading: false
     })
 
@@ -961,7 +1026,7 @@ describe('AddEditUser', () => {
     theme
   }) => {
     mockUseParams.mockReturnValue({ userID: 'bceidUser123' })
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: {
         userProfileId: 'bceidUser123',
         isActive: true,
@@ -973,13 +1038,13 @@ describe('AddEditUser', () => {
       isFetched: true
     })
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         roles: [],
         isGovernmentUser: true
       },
-      hasRoles: vi.fn((role) => role === roles.government),
+      hasRoles: vi.fn((role: string) => role === roles.government),
       isLoading: false
     })
 
@@ -996,7 +1061,7 @@ describe('AddEditUser', () => {
     theme
   }) => {
     mockUseParams.mockReturnValue({ userID: 'bceidUser123' })
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: {
         userProfileId: 'bceidUser123',
         isActive: true,
@@ -1008,13 +1073,13 @@ describe('AddEditUser', () => {
       isFetched: true
     })
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         roles: [],
         isGovernmentUser: true
       },
-      hasRoles: vi.fn((role) => role === roles.government),
+      hasRoles: vi.fn((role: string) => role === roles.government),
       isLoading: false
     })
 
@@ -1038,7 +1103,7 @@ describe('AddEditUser', () => {
     theme
   }) => {
     mockUseParams.mockReturnValue({ userID: 'bceidUser123' })
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: {
         userProfileId: 'bceidUser123',
         isActive: true,
@@ -1050,13 +1115,13 @@ describe('AddEditUser', () => {
       isFetched: true
     })
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         roles: [],
         isGovernmentUser: true
       },
-      hasRoles: vi.fn((role) => role === roles.government),
+      hasRoles: vi.fn((role: string) => role === roles.government),
       isLoading: false
     })
 
@@ -1086,7 +1151,7 @@ describe('AddEditUser', () => {
   }) => {
     const orgId = 'org456'
     mockUseParams.mockReturnValue({ userID: 'bceidUser123' })
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: {
         userProfileId: 'bceidUser123',
         isActive: true,
@@ -1099,13 +1164,13 @@ describe('AddEditUser', () => {
       isFetched: true
     })
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         roles: [],
         isGovernmentUser: true
       },
-      hasRoles: vi.fn((role) => role === roles.government),
+      hasRoles: vi.fn((role: string) => role === roles.government),
       isLoading: false
     })
 
@@ -1126,6 +1191,7 @@ describe('AddEditUser', () => {
     const confirmDeleteButton = deleteButtons.find((button) =>
       button.closest('[role="dialog"]')
     )
+    assert(confirmDeleteButton)
     fireEvent.click(confirmDeleteButton)
 
     await waitFor(() => {
@@ -1154,7 +1220,7 @@ describe('AddEditUser', () => {
     theme
   }) => {
     mockUseParams.mockReturnValue({ userID: 'govUser123' })
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: {
         userProfileId: 'govUser123',
         firstName: 'Jane',
@@ -1198,7 +1264,7 @@ describe('AddEditUser', () => {
       userID: 'supplierUser123',
       orgID: 'org456'
     })
-    vi.mocked(organizationUserHooks.useOrganizationUser).mockReturnValue({
+    organizationUserHook.mockReturnValue({
       data: {
         userProfileId: 'supplierUser123',
         firstName: 'John',
@@ -1215,12 +1281,12 @@ describe('AddEditUser', () => {
       isFetched: true
     })
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         roles: []
       },
-      hasRoles: vi.fn((role) => role === roles.supplier),
+      hasRoles: vi.fn((role: string) => role === roles.supplier),
       isLoading: false
     })
 
@@ -1260,12 +1326,12 @@ describe('AddEditUser', () => {
     )
 
     // Get the error callback from the hook - it should be defined
-    const createUserCall = vi.mocked(userHooks.useCreateUser).mock.calls[0]
-    const errorCallback = createUserCall[0].onError
+    const createUserCall = createUserHook.mock.calls[0]
+    const errorCallback = createUserCall?.[0]?.onError
 
     // Verify callback exists and call it
-    expect(errorCallback).toBeDefined()
-    errorCallback(testError)
+    assert(errorCallback)
+    errorCallback(testError, undefined)
 
     expect(consoleSpy).toHaveBeenCalledWith('Error saving user:', testError)
     consoleSpy.mockRestore()
@@ -1275,12 +1341,12 @@ describe('AddEditUser', () => {
     render,
     theme
   }) => {
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         roles: []
       },
-      hasRoles: vi.fn((role) => role === roles.supplier),
+      hasRoles: vi.fn((role: string) => role === roles.supplier),
       isLoading: false
     })
 
@@ -1298,7 +1364,7 @@ describe('AddEditUser', () => {
     // BCeID edit: empty altEmail is sent as null (IDIR copies keycloakEmail instead)
     mockUseParams.mockReturnValue({ userID: 'user123', orgID: 'org123' })
 
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: {
         userProfileId: 'user123',
         firstName: 'Jane',
@@ -1316,14 +1382,14 @@ describe('AddEditUser', () => {
       isFetched: true
     })
 
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 1, name: 'Test Org' },
         organizationId: 1,
         roles: [],
         isGovernmentUser: true
       },
-      hasRoles: vi.fn((role) => role === roles.government),
+      hasRoles: vi.fn((role: string) => role === roles.government),
       isLoading: false
     })
 
@@ -1365,15 +1431,17 @@ describe('AddEditUser', () => {
     organization: { organizationId: 'org123', name: 'Test Company' }
   }
 
-  const mockCurrentUserWithRoles = (userRoles) =>
-    vi.mocked(currentUserHooks.useCurrentUser).mockReturnValue({
+  const mockCurrentUserWithRoles = (userRoles: string[]) =>
+    currentUserHook.mockReturnValue({
       data: {
         organization: { organizationId: 'org123', name: 'Test Company' },
         organizationId: 'org123',
         roles: userRoles.map((name) => ({ name })),
         isGovernmentUser: userRoles.includes(roles.government)
       },
-      hasRoles: vi.fn((...names) => names.every((n) => userRoles.includes(n))),
+      hasRoles: vi.fn((...names: string[]) =>
+        names.every((name) => userRoles.includes(name))
+      ),
       isLoading: false
     })
 
@@ -1382,7 +1450,7 @@ describe('AddEditUser', () => {
     theme
   }) => {
     mockUseParams.mockReturnValue({ userID: 'user123', orgID: 'org123' })
-    vi.mocked(organizationUserHooks.useOrganizationUser).mockReturnValue({
+    organizationUserHook.mockReturnValue({
       data: existingBceidUser,
       isLoading: false,
       isFetched: true
@@ -1423,7 +1491,7 @@ describe('AddEditUser', () => {
     theme
   }) => {
     mockUseParams.mockReturnValue({ userID: 'user123', orgID: 'org123' })
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: existingBceidUser,
       isLoading: false,
       isFetched: true
@@ -1447,7 +1515,7 @@ describe('AddEditUser', () => {
     theme
   }) => {
     mockUseParams.mockReturnValue({ userID: 'user123', orgID: 'org123' })
-    vi.mocked(userHooks.useUser).mockReturnValue({
+    userHook.mockReturnValue({
       data: existingBceidUser,
       isLoading: false,
       isFetched: true

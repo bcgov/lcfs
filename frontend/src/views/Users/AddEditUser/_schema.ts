@@ -2,8 +2,10 @@ import * as Yup from 'yup'
 import { roles } from '@/constants/roles'
 import { PHONE_REGEX } from '@/constants/common'
 
+type Translate = (key: string) => string
+
 // Schema for form validation
-export const userInfoSchema = (userType) =>
+export const userInfoSchema = (userType: string) =>
   Yup.object({
     firstName: Yup.string().required('First name is required.'),
     lastName: Yup.string().required('Last name is required.'),
@@ -20,12 +22,12 @@ export const userInfoSchema = (userType) =>
       .optional(),
     phone: Yup.string()
       .matches(PHONE_REGEX, 'Phone number is not valid')
-      .nullable(true),
+      .nullable(),
     mobilePhone: Yup.string()
       .matches(PHONE_REGEX, 'Phone number is not valid')
-      .nullable(true),
+      .nullable(),
     status: Yup.string(),
-    adminRole: Yup.array(),
+    adminRole: Yup.array<Yup.AnyObject, string>(),
     idirRole: Yup.string().test(
       'director-ia-conflict',
       'Director cannot be combined with IA analyst or IA manager roles.',
@@ -38,11 +40,27 @@ export const userInfoSchema = (userType) =>
       }
     ),
     iaRole: Yup.string(),
-    bceidRoles: Yup.array(),
+    bceidRoles: Yup.array<Yup.AnyObject, string>(),
     readOnly: Yup.string()
   })
 
-export const idirTextFields = (t) => [
+type UserTextField = {
+  name: keyof Pick<
+    UserFormValues,
+    | 'firstName'
+    | 'lastName'
+    | 'jobTitle'
+    | 'userName'
+    | 'keycloakEmail'
+    | 'altEmail'
+    | 'phone'
+    | 'mobilePhone'
+  >
+  label: string
+  optional?: boolean
+}
+
+export const idirTextFields = (t: Translate): UserTextField[] => [
   {
     name: 'firstName',
     label: t('admin:userForm.firstName')
@@ -74,7 +92,7 @@ export const idirTextFields = (t) => [
     optional: true
   }
 ]
-export const bceidTextFields = (t) => [
+export const bceidTextFields = (t: Translate): UserTextField[] => [
   {
     name: 'firstName',
     label: t('admin:userForm.firstName')
@@ -113,7 +131,26 @@ export const bceidTextFields = (t) => [
   }
 ]
 
-export const defaultValues = {
+export type UserFormValues = {
+  userProfileID: string
+  firstName: string
+  lastName: string
+  jobTitle: string
+  userName: string
+  keycloakEmail: string
+  altEmail: string
+  phone: string
+  mobile: string
+  mobilePhone?: string | null
+  status: 'Active' | 'Inactive'
+  adminRole: string[]
+  idirRole: string
+  iaRole: string
+  bceidRoles: string[]
+  readOnly: string
+}
+
+export const defaultValues: UserFormValues = {
   userProfileID: '',
   firstName: '',
   lastName: '',
@@ -131,7 +168,7 @@ export const defaultValues = {
   readOnly: ''
 }
 
-export const statusOptions = (t) => [
+export const statusOptions = (t: Translate) => [
   {
     label: t('admin:userForm.activeLabel'),
     value: 'Active'
@@ -142,14 +179,14 @@ export const statusOptions = (t) => [
   }
 ]
 
-const toOption = (role, t) => ({
+const toOption = (role: string, t: Translate) => ({
   label: role,
   header: role,
   text: t(`admin:userForm.${role.toLowerCase().replace(/ /g, '_')}`),
   value: role.toLowerCase()
 })
 
-export const adminRoleOptions = (t) => [
+export const adminRoleOptions = (t: Translate) => [
   toOption(roles.administrator, t),
   {
     label: 'System admin',
@@ -161,14 +198,14 @@ export const adminRoleOptions = (t) => [
 ]
 
 // Mutually exclusive: Director | Analyst | Compliance Manager
-export const idirRoleOptions = (t) => [
+export const idirRoleOptions = (t: Translate) => [
   toOption(roles.director, t),
   toOption(roles.analyst, t),
   toOption(roles.compliance_manager, t)
 ]
 
 // Mutually exclusive: IA Analyst | IA Manager. Cannot be combined with Director.
-export const iaRoleOptions = (t) => [
+export const iaRoleOptions = (t: Translate) => [
   toOption(roles.ia_analyst, t),
   toOption(roles.ia_manager, t)
 ]
@@ -191,11 +228,13 @@ export const DEPENDENT_BCEID_ROLES = {
 
 // Lowercase role values assignable given the org's available roles.
 // A null availableRoles (org not loaded) means "no filtering".
-export const allowedBceidRoleValues = (availableRoles) => {
+export const allowedBceidRoleValues = (
+  availableRoles: string[] | null | undefined
+) => {
   if (availableRoles == null) {
     return null
   }
-  const allowed = [
+  const allowed: string[] = [
     roles.manage_users,
     roles.signing_authority,
     roles.read_only,
@@ -211,7 +250,10 @@ export const allowedBceidRoleValues = (availableRoles) => {
 
 // Dependent roles (IA Signer, LCJFIP Administrator) are excluded here — they
 // are rendered separately, indented under their parent role.
-export const bceidRoleOptions = (t, availableRoles = null) => {
+export const bceidRoleOptions = (
+  t: Translate,
+  availableRoles: string[] | null = null
+) => {
   const allowed = allowedBceidRoleValues(availableRoles)
   return [
     roles.manage_users,
@@ -227,6 +269,6 @@ export const bceidRoleOptions = (t, availableRoles = null) => {
 }
 
 // Only shown when a government user edits a BCeID user
-export const iaSignerOption = (t) => toOption(roles.ia_signer, t)
-export const lcjfipAdministratorOption = (t) =>
+export const iaSignerOption = (t: Translate) => toOption(roles.ia_signer, t)
+export const lcjfipAdministratorOption = (t: Translate) =>
   toOption(roles.lcjfip_administrator, t)

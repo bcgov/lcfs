@@ -49,31 +49,33 @@ export const useUserActivities = (
   })
 }
 
+export type UserAssignedWork = {
+  complianceReports: Array<{
+    complianceReportId: number
+    organization: string
+    period: string
+    status: string
+  }>
+  ciApplications: Array<{
+    ciApplicationId: number
+    organization: string
+    status: string
+  }>
+}
+
 export const useUserAssignedWork = (
   userId: number | null | undefined,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<UserAssignedWork> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<UserAssignedWork>({
     queryKey: ['user-assigned-work-v2', userId],
     queryFn: async () => {
       const endpoint = apiRoutes.getUserAssignedWork.replace(
         ':userID',
         String(userId)
       )
-      return (await client.get(endpoint)).data as {
-        complianceReports: Array<{
-          complianceReportId: number
-          organization: string
-          period: string
-          status: string
-        }>
-        ciApplications: Array<{
-          ciApplicationId: number
-          organization: string
-          status: string
-        }>
-      }
+      return (await client.get<UserAssignedWork>(endpoint)).data
     },
     enabled: !!userId,
     staleTime: 0,
@@ -81,14 +83,14 @@ export const useUserAssignedWork = (
   })
 }
 
-export const useUser = (
+export const useUser = <T = unknown>(
   id: number | string | undefined | null,
-  options: QueryOptions<unknown>
+  options: QueryOptions<T>
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<T>({
     queryKey: ['user', id],
-    queryFn: async () => (await client.get(`/users/${id}`)).data,
+    queryFn: async () => (await client.get<T>(`/users/${id}`)).data,
     enabled: !!id,
     ...options
   })
