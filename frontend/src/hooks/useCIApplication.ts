@@ -14,6 +14,14 @@ const QUERY_KEYS = {
   facilities: ['ci-application-facilities'],
   list: (pagination: unknown) => ['ci-applications', pagination],
   detail: (id: unknown) => ['ci-application', String(id)],
+  approvalSummary: (id: unknown) => [
+    'ci-application-approval-summary',
+    String(id)
+  ],
+  approvalSummaryPreview: (id: unknown) => [
+    'ci-application-approval-summary-preview',
+    String(id)
+  ],
   locationSearch: (params: {
     city?: string
     province?: string
@@ -382,7 +390,105 @@ export const useRecordCIDecision = (
       // The Step 5 comment thread is invalidated by the shared
       // <Comments /> widget itself when it posts. Nothing to do here.
       queryClient.setQueryData(QUERY_KEYS.detail(ciApplicationId), data)
+      // Director approval issues the approval summary (#4810).
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.approvalSummary(ciApplicationId)
+      })
     }
+  })
+}
+
+export type CIApprovalSummary = {
+  generatedDocumentId: number
+  reference: string
+  version: number
+  generatedAt: string
+  templateVersion: string
+  contentHtml: string
+}
+
+const approvalSummaryUrl = (
+  route: string,
+  ciApplicationId: number | string | undefined | null
+) => route.replace(':ciApplicationId', String(ciApplicationId ?? ''))
+
+const isNotFound = (error: unknown) =>
+  (error as { response?: { status?: number } })?.response?.status === 404
+
+/**
+ * The approval summary issued when the Director approved the application
+ * (#4810). Resolves to null when none was issued (the API answers 404).
+ */
+export const useCIApprovalSummary = (
+  ciApplicationId: number | string | undefined | null,
+  options: QueryOptions<CIApprovalSummary | null> = {}
+) => {
+  const client = useApiService()
+  return useQuery<CIApprovalSummary | null>({
+    enabled: !!ciApplicationId,
+    queryKey: QUERY_KEYS.approvalSummary(ciApplicationId),
+    queryFn: async () => {
+      try {
+        return (
+          await client.get(
+            approvalSummaryUrl(
+              apiRoutes.ciApplicationApprovalSummary,
+              ciApplicationId
+            )
+          )
+        ).data
+      } catch (error) {
+        if (isNotFound(error)) return null
+        throw error
+      }
+    },
+    // An issued summary never changes.
+    staleTime: Infinity,
+    ...options
+  })
+}
+
+/** Download the approval summary PDF (rendered once, then served as stored). */
+export const useDownloadCIApprovalSummaryPdf = (
+  ciApplicationId: number | string | undefined | null
+) => {
+  const client = useApiService()
+  return useMutation({
+    mutationFn: async () =>
+      client.download({
+        url: approvalSummaryUrl(
+          apiRoutes.ciApplicationApprovalSummaryPdf,
+          ciApplicationId
+        )
+      })
+  })
+}
+
+/**
+ * The approval summary as it would be issued if the Director approved now.
+ * Only for Recommended applications; pass ``enabled`` to fetch on demand.
+ */
+export const useCIApprovalSummaryPreview = (
+  ciApplicationId: number | string | undefined | null,
+  options: QueryOptions<{ contentHtml: string }> = {}
+) => {
+  const client = useApiService()
+  return useQuery<{ contentHtml: string }>({
+    queryKey: QUERY_KEYS.approvalSummaryPreview(ciApplicationId),
+    queryFn: async () =>
+      (
+        await client.get(
+          approvalSummaryUrl(
+            apiRoutes.ciApplicationApprovalSummaryPreview,
+            ciApplicationId
+          )
+        )
+      ).data,
+    // Always reflect the application as it is when the preview opens.
+    staleTime: 0,
+    gcTime: 0,
+    ...options,
+    enabled: !!ciApplicationId && options.enabled !== false
   })
 }
 

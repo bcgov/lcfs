@@ -40,6 +40,7 @@ import { DocumentsModellingStep } from './components/DocumentsModellingStep'
 import { SignAndSubmitStep } from './components/SignAndSubmitStep'
 import { GovernmentDecisionStep } from './components/GovernmentDecisionStep'
 import { GeneratedFuelCodesSection } from './components/GeneratedFuelCodesSection'
+import { ApprovalSummarySection } from './components/ApprovalSummarySection'
 import { StepStub } from './components/StepStub'
 import { FuelCodesTabs } from './components/FuelCodesTabs'
 import '@/themes/base/colors'
@@ -524,6 +525,13 @@ const EditViewCIApplicationBase = () => {
           {isGovernment && (
             <BCBox mb={3} data-test="ci-step5-decision-inline">
               {stepBodies.step5Decision}
+            </BCBox>
+          )}
+          {ciApplication?.status?.status === 'Completed' && (
+            <BCBox mb={4} data-test="ci-approval-summary-inline">
+              <ApprovalSummarySection
+                ciApplicationId={ciApplication.ciApplicationId}
+              />
             </BCBox>
           )}
           {isGovernment && ciApplication?.generatedFuelCodes?.length > 0 && (
