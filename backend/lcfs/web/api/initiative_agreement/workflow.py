@@ -65,9 +65,6 @@ LIFECYCLE_STATUSES_EDITABLE = (LIFECYCLE_STATUS_DRAFT,)
 #   rules govern them (is_eoc_evidence_write).
 EOC_SUBMISSION_ROLES = (RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER)
 
-# Where the files on an agreement's package live, by document parent type.
-PACKAGE_DOCUMENT_PARENT_TYPES = ("initiativeAgreement", "designatedAction")
-
 
 def initial_lifecycle_status(user):
     """The lifecycle status an agreement this user creates starts in, or
