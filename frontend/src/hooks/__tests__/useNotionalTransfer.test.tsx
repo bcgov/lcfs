@@ -455,6 +455,8 @@ describe('useNotionalTransfer', () => {
           headers: { 'Content-Type': 'multipart/form-data' }
         })
       )
+      const submittedFormData = mockApiService.post.mock.calls[0][1] as FormData
+      expect(submittedFormData.get('overwrite')).toBe('false')
     })
 
     test('should handle import errors', async ({ renderHook, query }) => {

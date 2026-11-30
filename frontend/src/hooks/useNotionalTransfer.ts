@@ -476,7 +476,7 @@ export const useImportNotionalTransfers = (
       const formData = new FormData()
       formData.append('file', file)
       formData.append('filename', file.name)
-      formData.append('overwrite', isOverwrite as unknown as string)
+      formData.append('overwrite', String(isOverwrite ?? false))
 
       return await client.post(path, formData, {
         headers: {
