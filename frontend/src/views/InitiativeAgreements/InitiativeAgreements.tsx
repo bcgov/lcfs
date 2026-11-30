@@ -8,12 +8,15 @@ import BCAlert from '@/components/BCAlert'
 import BCBox from '@/components/BCBox'
 import BCTypography from '@/components/BCTypography'
 import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
+import type { GetRowIdParams } from 'ag-grid-community'
+import type { AlertSeverity } from '@/components/BCAlert/BCAlertRoot'
 import { roles } from '@/constants/roles'
 import withRole from '@/utils/withRole'
 import { LinkRenderer } from '@/utils/grid/cellRenderers.jsx'
 import { ROUTES } from '@/routes/routes'
 
 import { useGetInitiativeAgreements } from '@/hooks/useInitiativeAgreements'
+import type { InitiativeAgreementsQueryResponse } from '@/hooks/useInitiativeAgreements'
 import {
   defaultSortModel,
   initiativeAgreementColDefs,
@@ -46,7 +49,7 @@ const InitiativeAgreementsBase = () => {
     getSessionPagination(AGREEMENTS_GRID_KEY, initialPaginationOptions)
   )
   const [alertMessage, setAlertMessage] = useState('')
-  const [alertSeverity, setAlertSeverity] = useState('info')
+  const [alertSeverity, setAlertSeverity] = useState<AlertSeverity>('info')
 
   const queryData = useGetInitiativeAgreements(paginationOptions)
 
@@ -78,7 +81,8 @@ const InitiativeAgreementsBase = () => {
     }
   }, [queryData.isError, queryData.error, t])
 
-  const getRowId = (params) => params.data.initiativeAgreementId.toString()
+  const getRowId = (params: GetRowIdParams) =>
+    String(params.data?.initiativeAgreementId)
 
   const handleClearFilters = useCallback(() => {
     setPaginationOptions(initialPaginationOptions)
@@ -91,7 +95,9 @@ const InitiativeAgreementsBase = () => {
       cellRenderer: LinkRenderer,
       cellRendererParams: {
         // Relative to /initiative-agreements -> the agreement detail route
-        url: (data) => `${data.data.initiativeAgreementId}`
+        url: (params: {
+          data: InitiativeAgreementsQueryResponse['initiativeAgreements'][number]
+        }) => `${params.data.initiativeAgreementId}`
       }
     }),
     []
@@ -129,7 +135,12 @@ const InitiativeAgreementsBase = () => {
           getRowId={getRowId}
           overlayNoRowsTemplate={t('initiativeAgreement:noAgreementsFound')}
           defaultColDef={defaultColDef}
-          queryData={queryData}
+          queryData={{
+            data: queryData.data,
+            error: queryData.error,
+            isError: queryData.isError,
+            isLoading: queryData.isLoading
+          }}
           dataKey="initiativeAgreements"
           paginationOptions={paginationOptions}
           onPaginationChange={(newPagination) =>

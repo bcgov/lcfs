@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
+import type { ReactNode } from 'react'
 import Divider from '@mui/material/Divider'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import Grid2 from '@mui/material/Grid2'
 
 import BCAlert, { FloatingAlert } from '@/components/BCAlert'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
 import BCBox from '@/components/BCBox'
 import InitiativeAgreementTabs from './components/InitiativeAgreementTabs'
 import BCTypography from '@/components/BCTypography'
@@ -47,6 +49,11 @@ import { ChangeOrderHistory } from './components/ChangeOrderHistory'
 import { ChangeOrderStateChip } from './components/ChangeOrderStateChip'
 import { VersionHistoryButton } from './components/RecordVersions'
 import { packageEditorRoles } from './components/packageEditors'
+import { INITIATIVE_AGREEMENT_OPEN_TO_NEW_ACTIONS } from '@/constants/statuses'
+import type {
+  InitiativeAgreementProfile,
+  InitiativeAgreementRestoreTarget
+} from '@/hooks/useInitiativeAgreements'
 
 // The shared document machinery keys on this string for initiative agreements.
 const PARENT_TYPE = 'initiativeAgreement'
@@ -58,13 +65,17 @@ const DOCUMENT_MANAGER_ROLES = [
   roles.director
 ]
 
-const LabelValue = ({ label, value }) => (
+const LabelValue = ({ label, value }: { label: string; value?: ReactNode }) => (
   <BCTypography variant="body4">
     <strong>{label}</strong> {value || '—'}
   </BCTypography>
 )
 
-const DeletedActionRestoreBins = ({ initiativeAgreementId }) => {
+const DeletedActionRestoreBins = ({
+  initiativeAgreementId
+}: {
+  initiativeAgreementId: string
+}) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const { data: targets = [], isError } =
     useInitiativeAgreementDocumentRestoreTargets(initiativeAgreementId)
@@ -77,7 +88,7 @@ const DeletedActionRestoreBins = ({ initiativeAgreementId }) => {
     )
   }
 
-  return targets.map((target) => (
+  return targets.map((target: InitiativeAgreementRestoreTarget) => (
     <DeletedItems
       key={target.designatedActionId}
       parentType="designatedAction"
@@ -91,10 +102,10 @@ const DeletedActionRestoreBins = ({ initiativeAgreementId }) => {
 
 const InitiativeAgreementDetailBase = () => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
-  const { initiativeAgreementId } = useParams()
+  const { initiativeAgreementId = '' } = useParams()
   const [uploadOpen, setUploadOpen] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
-  const alertRef = useRef()
+  const alertRef = useRef<FloatingAlertHandle | null>(null)
 
   const {
     data: agreement,
@@ -146,9 +157,10 @@ const InitiativeAgreementDetailBase = () => {
   }
 
   // An agreement can be saved before its organization is known (#5186).
-  const organization = agreement.organization ?? {
-    name: t('initiativeAgreement:detail.noOrganization')
-  }
+  const organization: NonNullable<InitiativeAgreementProfile['organization']> =
+    agreement.organization ?? {
+      name: t('initiativeAgreement:detail.noOrganization')
+    }
   const address = organization.orgAddress
     ? constructAddress(organization.orgAddress)
     : null
@@ -464,7 +476,12 @@ const InitiativeAgreementDetailBase = () => {
             <AddDesignatedAction
               initiativeAgreementId={initiativeAgreementId}
               inChangeOrder={inChangeOrder}
-              canAdd={packageEditable}
+              canAdd={
+                packageEditable &&
+                INITIATIVE_AGREEMENT_OPEN_TO_NEW_ACTIONS.includes(
+                  agreement.lifecycleStatus?.status ?? ''
+                )
+              }
             />
           </BCBox>
           <DesignatedActionsGrid

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router-dom'
+import type { ReactNode } from 'react'
 import Divider from '@mui/material/Divider'
 import Stack from '@mui/material/Stack'
 import Step from '@mui/material/Step'
@@ -48,6 +49,7 @@ import { PackageLockNotice } from './components/PackageLockNotice'
 import { ChangeOrderStateChip } from './components/ChangeOrderStateChip'
 import { RemoveDesignatedAction } from './components/RemoveDesignatedAction'
 import { VersionHistoryButton } from './components/RecordVersions'
+import type { EvidenceRequirement } from './components/EvidenceRequirementCard'
 
 // The shared document machinery keys on this string for designated actions.
 const PARENT_TYPE = 'designatedAction'
@@ -66,7 +68,7 @@ const WORKFLOW_STEPS = [
   { labelKey: 'initiativeAgreement:actionDetail.steps.approved', threshold: 70 }
 ]
 
-const LabelValue = ({ label, value }) => (
+const LabelValue = ({ label, value }: { label: string; value?: ReactNode }) => (
   <BCTypography variant="body4" component="p">
     <strong>{label}</strong> {value ?? '—'}
   </BCTypography>
@@ -96,7 +98,7 @@ const navButtonSx = {
 const DesignatedActionDetailBase = () => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const navigate = useNavigate()
-  const { initiativeAgreementId, designatedActionId } = useParams()
+  const { initiativeAgreementId = '', designatedActionId = '' } = useParams()
   const [uploadOpen, setUploadOpen] = useState(false)
 
   const {
@@ -215,18 +217,20 @@ const DesignatedActionDetailBase = () => {
       ? siblings[currentIndex + 1]
       : null
 
-  const goToSibling = (siblingId) =>
+  const goToSibling = (siblingId: number | null) => {
+    if (siblingId === null) return
     navigate(
       buildPath(ROUTES.INITIATIVE_AGREEMENTS.ACTION_VIEW, {
         initiativeAgreementId,
         designatedActionId: siblingId
       })
     )
+  }
 
   const renderRequestAction = (
-    requirement,
-    allRequestsComplete,
-    beforeRequest
+    requirement: EvidenceRequirement,
+    allRequestsComplete: boolean,
+    beforeRequest: () => Promise<void>
   ) => {
     if (requirement.reviewOutcome !== OUTCOME_INFORMATION_REQUESTED) {
       return null
@@ -381,9 +385,10 @@ const DesignatedActionDetailBase = () => {
             <Stack spacing={0.5}>
               <LabelValue
                 label={t('initiativeAgreement:actionDetail.creditsToBeIssued')}
-                value={t('initiativeAgreement:actionDetail.upTo', {
-                  count: (action.creditAllocation ?? 0).toLocaleString()
-                })}
+                value={t('initiativeAgreement:actionDetail.upTo').replace(
+                  '{{count}}',
+                  (action.creditAllocation ?? 0).toLocaleString()
+                )}
               />
               {canEditCredits ? (
                 <BCBox
@@ -394,14 +399,15 @@ const DesignatedActionDetailBase = () => {
                     flexWrap: 'wrap'
                   }}
                 >
-                  <BCTypography
-                    variant="body4"
-                    component="label"
-                    htmlFor="recommended-credits-input"
-                    sx={{ fontWeight: 700 }}
-                  >
-                    {t('initiativeAgreement:actionDetail.recommendedCredits')}
-                  </BCTypography>
+                  <label htmlFor="recommended-credits-input">
+                    <BCTypography
+                      variant="body4"
+                      component="span"
+                      sx={{ fontWeight: 700 }}
+                    >
+                      {t('initiativeAgreement:actionDetail.recommendedCredits')}
+                    </BCTypography>
+                  </label>
                   <TextField
                     id="recommended-credits-input"
                     size="small"

@@ -4,6 +4,7 @@ import type { ApiServiceInstance } from '@/services/useApiService'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { UseQueryOptions } from '@tanstack/react-query'
 import type { PaginationParams, QueryOptions } from './types'
+import type { Address } from '@/utils/constructAddress'
 
 // Agreement-management hooks for the Initiative Agreements module.
 // The legacy singular useInitiativeAgreement.ts serves the outgoing
@@ -24,6 +25,7 @@ const QUERY_KEYS = {
 
 export interface DesignatedActionGridRow extends Record<string, unknown> {
   designatedActionId: number
+  initiativeAgreementId?: number
 }
 
 export interface DesignatedActionsQueryResponse extends Record<
@@ -42,12 +44,73 @@ export interface DesignatedActionsQueryResponse extends Record<
   }
 }
 
+export interface InitiativeAgreementProfile {
+  initiativeAgreementId: number
+  iaCode?: string | null
+  lifecycleStatus?: { status?: string | null } | null
+  organization?: {
+    organizationId?: number
+    name?: string | null
+    phone?: string | null
+    email?: string | null
+    orgAddress?: Address | null
+  } | null
+  agreementStartDate?: string | null
+  agreementEndDate?: string | null
+  projectLocation?: string | null
+  title?: string | null
+  projectDescription?: string | null
+}
+
+export interface DesignatedActionProfile {
+  designatedActionId: number
+  initiativeAgreementId: number
+  actionNumber: number
+  name: string
+  iaCode?: string | null
+  creditAllocation?: number | null
+  recommendedCredits?: number | null
+  specifiedDate?: string | null
+  completedDate?: string | null
+  determination?: string | null
+  transactionId?: number | null
+  currentStatus?: {
+    status?: string | null
+    displayOrder?: number | null
+  } | null
+  availableActions: string[]
+  siblingActionIds?: number[]
+}
+
+export interface InitiativeAgreementRestoreTarget {
+  designatedActionId: number
+  actionNumber: number
+}
+
+export interface EvidenceRequirementSummary {
+  evidenceRequirementId: number
+  reviewOutcome?: string | null
+  missingInformation?: string | null
+}
+
+export interface InitiativeAgreementGridRow extends Record<string, unknown> {
+  initiativeAgreementId: number
+}
+
+export interface InitiativeAgreementsQueryResponse extends Record<
+  string,
+  unknown
+> {
+  initiativeAgreements: InitiativeAgreementGridRow[]
+  pagination?: Record<string, unknown>
+}
+
 export const useGetInitiativeAgreements = (
   { page = 1, size = 10, sortOrders = [], filters = [] }: PaginationParams = {},
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<InitiativeAgreementsQueryResponse> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<InitiativeAgreementsQueryResponse>({
     queryKey: QUERY_KEYS.list({ page, size, sortOrders, filters }),
     queryFn: async () =>
       (
@@ -64,11 +127,11 @@ export const useGetInitiativeAgreements = (
 }
 
 export const useGetInitiativeAgreement = (
-  initiativeAgreementId: number | string,
-  options: QueryOptions<unknown> = {}
+  initiativeAgreementId: number | string | undefined,
+  options: QueryOptions<InitiativeAgreementProfile> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<InitiativeAgreementProfile>({
     enabled: !!initiativeAgreementId,
     queryKey: QUERY_KEYS.detail(initiativeAgreementId),
     queryFn: async () =>
@@ -86,11 +149,11 @@ export const useGetInitiativeAgreement = (
 }
 
 export const useInitiativeAgreementDocumentRestoreTargets = (
-  initiativeAgreementId: number | string,
-  options: QueryOptions<unknown> = {}
+  initiativeAgreementId: number | string | undefined,
+  options: QueryOptions<InitiativeAgreementRestoreTarget[]> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<InitiativeAgreementRestoreTarget[]>({
     enabled: !!initiativeAgreementId,
     queryKey: [
       'initiative-agreements',
@@ -129,10 +192,10 @@ export const useInitiativeAgreementStatuses = (
 /** Every agreement's designated actions, for the module's tab (#5078). */
 export const useAllDesignatedActions = (
   { page = 1, size = 10, sortOrders = [], filters = [] }: PaginationParams = {},
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<DesignatedActionsQueryResponse> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<DesignatedActionsQueryResponse>({
     queryKey: [
       'designated-actions',
       'all',
@@ -186,11 +249,11 @@ export const useDesignatedActions = <
 
 /** The designated action detail page's record (#4840). */
 export const useDesignatedActionProfile = (
-  designatedActionId: number | string,
-  options: QueryOptions<unknown> = {}
+  designatedActionId: number | string | undefined,
+  options: QueryOptions<DesignatedActionProfile> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<DesignatedActionProfile>({
     enabled: !!designatedActionId,
     queryKey: ['designated-actions', 'detail', String(designatedActionId)],
     queryFn: async () =>
@@ -244,17 +307,17 @@ export const useAssignDesignatedActionAnalyst = (
 }
 
 /** Evidence of completion requirements for a designated action (#4899). */
-const evidenceKey = (designatedActionId: number | string) => [
+const evidenceKey = (designatedActionId: number | string | undefined) => [
   'evidence-requirements',
   String(designatedActionId)
 ]
 
 export const useEvidenceRequirements = (
-  designatedActionId: number | string,
-  options: QueryOptions<unknown> = {}
+  designatedActionId: number | string | undefined,
+  options: QueryOptions<EvidenceRequirementSummary[]> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<EvidenceRequirementSummary[]>({
     enabled: !!designatedActionId,
     queryKey: evidenceKey(designatedActionId),
     queryFn: async () =>

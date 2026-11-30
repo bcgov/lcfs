@@ -27,7 +27,7 @@ const DATE_FORMAT = 'yyyy-MM-dd'
 
 interface EditableAgreement {
   initiativeAgreementId: number | string
-  organization?: { organizationId: number; name?: string | null } | null
+  organization?: { organizationId?: number; name?: string | null } | null
   iaCode?: string | null
   agreementType?: string | null
   title?: string | null

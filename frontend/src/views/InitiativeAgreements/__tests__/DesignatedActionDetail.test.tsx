@@ -1,13 +1,17 @@
 import 'react'
 import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
-import { roles } from '@/constants/roles'
+import type { ComponentProps } from 'react'
+import { roles, type RoleName } from '@/constants/roles'
+import DocumentUploadDialog from '@/components/Documents/DocumentUploadDialog'
+import { DocumentTree } from '../components/DocumentTree'
+import { EvidenceOfCompletion } from '../components/EvidenceOfCompletion'
 import { DesignatedActionDetail } from '../DesignatedActionDetail'
 import { useInitiativeAgreementPageStore } from '@/stores/useInitiativeAgreementPageStore'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@react-keycloak/web', () => ({
@@ -16,26 +20,29 @@ vi.mock('@react-keycloak/web', () => ({
   })
 }))
 
-let mockRoles = [{ name: roles.ia_analyst }]
+let mockRoles: Array<{ name: RoleName }> = [{ name: roles.ia_analyst }]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockRoles },
-    hasRoles: (...names) =>
+    hasRoles: (...names: RoleName[]) =>
       names.some((n) => mockRoles.some((r) => r.name === n)),
-    hasAnyRole: (...names) =>
+    hasAnyRole: (...names: RoleName[]) =>
       names.some((n) => mockRoles.some((r) => r.name === n))
   })
 }))
 
 const mockNavigate = vi.fn()
-vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal()
-  return {
-    ...actual,
-    useNavigate: () => mockNavigate,
-    useParams: () => ({ initiativeAgreementId: '5', designatedActionId: '9' })
+vi.mock(
+  'react-router-dom',
+  async (importOriginal: () => Promise<typeof import('react-router-dom')>) => {
+    const actual = await importOriginal()
+    return {
+      ...actual,
+      useNavigate: () => mockNavigate,
+      useParams: () => ({ initiativeAgreementId: '5', designatedActionId: '9' })
+    }
   }
-})
+)
 
 const mockProfile = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
@@ -61,13 +68,19 @@ vi.mock('@/hooks/useDocuments', () => ({
 }))
 
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
-  default: ({ open }) => (open ? <div data-test="upload-dialog" /> : null)
+  default: ({ open }: ComponentProps<typeof DocumentUploadDialog>) =>
+    open ? <div data-test="upload-dialog" /> : null
 }))
 
 vi.mock('../components/DocumentTree', () => ({
   // The tree owns the section's card and header, so the page's own
   // controls reach the screen through it.
-  DocumentTree: ({ title, headerAction, allowSubfolders, readOnly }) => (
+  DocumentTree: ({
+    title,
+    headerAction,
+    allowSubfolders,
+    readOnly
+  }: ComponentProps<typeof DocumentTree>) => (
     <div
       data-test="document-tree"
       data-allow-subfolders={allowSubfolders ? 'true' : 'false'}
@@ -87,7 +100,7 @@ vi.mock('../components/EvidenceOfCompletion', () => ({
     canEditWording,
     missingInformationReadOnly,
     renderRequestAction
-  }) => (
+  }: ComponentProps<typeof EvidenceOfCompletion>) => (
     <div
       data-test="evidence-of-completion"
       data-can-edit={String(canEdit)}
@@ -97,10 +110,16 @@ vi.mock('../components/EvidenceOfCompletion', () => ({
       {renderRequestAction?.(
         {
           evidenceRequirementId: 1,
+          requirementNumber: 1,
+          title: 'Evidence',
+          description: '',
           reviewOutcome: 'Information requested',
-          missingInformation: 'The signed stage two permit.'
+          missingInformation: 'The signed stage two permit.',
+          reviewNotes: null,
+          analystReview: null
         },
-        true
+        true,
+        async () => {}
       )}
     </div>
   )
@@ -116,12 +135,13 @@ vi.mock('../components/EditDesignatedAction', () => ({
   EditDesignatedAction: () => <div data-test="edit-designated-action" />
 }))
 
-const workflowProps = vi.fn()
+type WorkflowMockProps = { placement?: string; [key: string]: unknown }
+const workflowProps = vi.fn<(props: WorkflowMockProps) => void>()
 vi.mock('../components/DesignatedActionWorkflow', () => ({
   ACTION_REQUEST_INFORMATION: 'request_information',
   PLACEMENT_EVIDENCE: 'evidence',
   PLACEMENT_DECISION: 'decision',
-  DesignatedActionWorkflow: (props) => {
+  DesignatedActionWorkflow: (props: WorkflowMockProps) => {
     workflowProps(props)
     return <div data-test={`designated-action-workflow-${props.placement}`} />
   }

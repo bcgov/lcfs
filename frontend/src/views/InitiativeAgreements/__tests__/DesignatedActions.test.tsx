@@ -1,14 +1,16 @@
 import 'react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
-import { roles } from '@/constants/roles'
+import type { ComponentProps } from 'react'
+import { roles, type RoleName } from '@/constants/roles'
+import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
 import { DesignatedActions } from '../DesignatedActions'
 import { defaultActionsSortModel } from '../designatedActionsConfig'
 import { DAAssignedAnalystCell } from '../components/DAAssignedAnalystCell'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@react-keycloak/web', () => ({
@@ -17,18 +19,21 @@ vi.mock('@react-keycloak/web', () => ({
   })
 }))
 
-let mockRoles = [roles.ia_analyst]
+let mockRoles: RoleName[] = [roles.ia_analyst]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockRoles.map((name) => ({ name })) },
-    hasRoles: (...names) => names.some((n) => mockRoles.includes(n)),
-    hasAnyRole: (...names) => names.some((n) => mockRoles.includes(n))
+    hasRoles: (...names: RoleName[]) =>
+      names.some((n) => mockRoles.includes(n)),
+    hasAnyRole: (...names: RoleName[]) =>
+      names.some((n) => mockRoles.includes(n))
   })
 }))
 
 const mockUseAllDesignatedActions = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
-  useAllDesignatedActions: (...args) => mockUseAllDesignatedActions(...args),
+  useAllDesignatedActions: (...args: unknown[]) =>
+    mockUseAllDesignatedActions(...args),
   // Consumed by the status column's floating filter.
   useInitiativeAgreementAnalysts: () => ({ data: [], isLoading: false }),
   useInitiativeAgreementStatuses: () => ({ data: [], isLoading: false })
@@ -38,9 +43,10 @@ vi.mock('../components/InitiativeAgreementTabs', () => ({
   default: () => <div data-test="initiative-agreement-tabs" />
 }))
 
-const mockBCGridViewer = vi.fn()
+type GridViewerProps = ComponentProps<typeof BCGridViewer>
+const mockBCGridViewer = vi.fn<(props: GridViewerProps) => void>()
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: (props) => {
+  BCGridViewer: (props: GridViewerProps) => {
     mockBCGridViewer(props)
     return <div data-test="bc-grid-viewer" />
   }
@@ -96,16 +102,17 @@ describe('DesignatedActions (module tab)', () => {
   }) => {
     render(<DesignatedActions />, app)
 
-    const { defaultColDef } = mockBCGridViewer.mock.calls[0][0]
+    const { defaultColDef } = mockBCGridViewer.mock.calls[0]![0]
+    const defaultDefinition = defaultColDef!
     expect(
-      defaultColDef.cellRendererParams.url({
+      defaultDefinition.cellRendererParams?.url?.({
         data: { initiativeAgreementId: 5, designatedActionId: 12 }
       })
     ).toBe('/initiative-agreements/5/designated-actions/12')
     // The renderer prefixes the current route unless told the URL is
     // absolute; without this the link reads
     // /initiative-agreements/designated-actions/initiative-agreements/5/...
-    expect(defaultColDef.cellRendererParams.isAbsolute).toBe(true)
+    expect(defaultDefinition.cellRendererParams?.isAbsolute).toBe(true)
   })
 
   test('offers the assigned analyst column, assignable and filterable (#5197)', ({
@@ -114,11 +121,10 @@ describe('DesignatedActions (module tab)', () => {
   }) => {
     render(<DesignatedActions />, app)
 
-    const { columnDefs } = mockBCGridViewer.mock.calls[0][0]
-    const analystColumn = columnDefs.find(
+    const { columnDefs } = mockBCGridViewer.mock.calls[0]![0]
+    const analystColumn = columnDefs!.find(
       (colDef) => colDef.colId === 'assignedAnalyst'
-    )
-    expect(analystColumn).toBeDefined()
+    )!
     expect(analystColumn.cellRenderer).toBe(DAAssignedAnalystCell)
     expect(analystColumn.headerName).toBe(
       'initiativeAgreement:actions.columns.assignedAnalyst'

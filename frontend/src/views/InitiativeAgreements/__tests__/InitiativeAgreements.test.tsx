@@ -1,13 +1,15 @@
 import 'react'
 import { beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
-import { roles } from '@/constants/roles'
+import type { ComponentProps, ReactNode } from 'react'
+import { roles, type RoleName } from '@/constants/roles'
+import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
 import { InitiativeAgreements } from '../InitiativeAgreements'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
@@ -21,18 +23,20 @@ vi.mock('@react-keycloak/web', () => ({
   })
 }))
 
-let mockRoles = [roles.ia_analyst]
+let mockRoles: RoleName[] = [roles.ia_analyst]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockRoles.map((name) => ({ name })) },
-    hasRoles: (...names) => names.some((n) => mockRoles.includes(n)),
-    hasAnyRole: (...names) => names.some((n) => mockRoles.includes(n))
+    hasRoles: (...names: RoleName[]) =>
+      names.some((n) => mockRoles.includes(n)),
+    hasAnyRole: (...names: RoleName[]) =>
+      names.some((n) => mockRoles.includes(n))
   })
 }))
 
 const mockUseGetInitiativeAgreements = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
-  useGetInitiativeAgreements: (...args) =>
+  useGetInitiativeAgreements: (...args: unknown[]) =>
     mockUseGetInitiativeAgreements(...args),
   // Consumed by the status column's select filter.
   useInitiativeAgreementStatuses: () => ({ data: [], isLoading: false }),
@@ -47,12 +51,13 @@ vi.mock('@/hooks/useOrganizations', () => ({
 // Role reaches for the authorization context, which this page-level test
 // has no reason to stand up.
 vi.mock('@/components/Role', () => ({
-  Role: ({ children }) => <>{children}</>
+  Role: ({ children }: { children: ReactNode }) => <>{children}</>
 }))
 
-const mockBCGridViewer = vi.fn()
+type GridViewerProps = ComponentProps<typeof BCGridViewer>
+const mockBCGridViewer = vi.fn<(props: GridViewerProps) => void>()
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: (props) => {
+  BCGridViewer: (props: GridViewerProps) => {
     mockBCGridViewer(props)
     return (
       <div
@@ -86,8 +91,8 @@ describe('InitiativeAgreements', () => {
     render(<InitiativeAgreements />, app)
     mockRoles = [roles.ia_analyst]
 
-    const { columnDefs } = mockBCGridViewer.mock.calls[0][0]
-    const fields = columnDefs.map((colDef) => colDef.field)
+    const { columnDefs } = mockBCGridViewer.mock.calls[0]![0]
+    const fields = columnDefs?.map((colDef) => colDef.field)
     // One organization, so the column would repeat itself on every row.
     expect(fields).not.toContain('organization.name')
     // Status filter, sort and the rest are the shared grid.
@@ -126,9 +131,9 @@ describe('InitiativeAgreements', () => {
         sortOrders: []
       })
     )
-    const gridProps = mockBCGridViewer.mock.calls[0][0]
+    const gridProps = mockBCGridViewer.mock.calls[0]![0]
     expect(gridProps.persistForLoginSession).toBe(true)
-    expect(gridProps.columnDefs.map((colDef) => colDef.field)).toContain(
+    expect(gridProps.columnDefs?.map((colDef) => colDef.field)).toContain(
       'iaCode'
     )
   })
@@ -171,10 +176,11 @@ describe('InitiativeAgreements', () => {
 
     render(<InitiativeAgreements />, app)
 
-    const gridProps = mockBCGridViewer.mock.calls.at(-1)[0]
+    const gridProps =
+      mockBCGridViewer.mock.calls[mockBCGridViewer.mock.calls.length - 1]![0]
     expect(typeof gridProps.onClearFilters).toBe('function')
 
-    gridProps.onClearFilters()
+    gridProps.onClearFilters!()
     expect(localStorage.getItem('initiative-agreements-grid-filter')).toBeNull()
     expect(
       localStorage.getItem('initiative-agreements-grid-pagination')
@@ -214,7 +220,10 @@ describe('InitiativeAgreements', () => {
         sortOrders: [{ field: 'iaCode', direction: 'asc' }]
       })
     )
-    expect(mockBCGridViewer.mock.calls.at(-1)[0].paginationOptions).toEqual(
+    expect(
+      mockBCGridViewer.mock.calls[mockBCGridViewer.mock.calls.length - 1]![0]
+        .paginationOptions
+    ).toEqual(
       expect.objectContaining({
         page: 2,
         size: 25,

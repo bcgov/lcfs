@@ -1,13 +1,21 @@
 import 'react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
-import { fireEvent, screen, within } from '@testing-library/react'
-import { roles } from '@/constants/roles'
+import { fireEvent, screen } from '@testing-library/react'
+import type { ComponentProps } from 'react'
+import { roles, type RoleName } from '@/constants/roles'
+import Comments from '@/components/Comments'
+import DocumentUploadDialog from '@/components/Documents/DocumentUploadDialog'
+import { AddDesignatedAction } from '../components/AddDesignatedAction'
+import { DeletedItems } from '../components/DeletedItems'
+import { NotesAccordion } from '../components/NotesAccordion'
+import { DesignatedActionsGrid } from '../components/DesignatedActionsGrid'
+import { DocumentTree } from '../components/DocumentTree'
 import { InitiativeAgreementDetail } from '../InitiativeAgreementDetail'
 import { useInitiativeAgreementPageStore } from '@/stores/useInitiativeAgreementPageStore'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@react-keycloak/web', () => ({
@@ -16,21 +24,24 @@ vi.mock('@react-keycloak/web', () => ({
   })
 }))
 
-let mockRoles = [{ name: roles.ia_analyst }]
+let mockRoles: Array<{ name: RoleName }> = [{ name: roles.ia_analyst }]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockRoles },
-    hasRoles: (...names) =>
+    hasRoles: (...names: RoleName[]) =>
       names.some((n) => mockRoles.some((r) => r.name === n)),
-    hasAnyRole: (...names) =>
+    hasAnyRole: (...names: RoleName[]) =>
       names.some((n) => mockRoles.some((r) => r.name === n))
   })
 }))
 
-vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal()
-  return { ...actual, useParams: () => ({ initiativeAgreementId: '5' }) }
-})
+vi.mock(
+  'react-router-dom',
+  async (importOriginal: () => Promise<typeof import('react-router-dom')>) => {
+    const actual = await importOriginal()
+    return { ...actual, useParams: () => ({ initiativeAgreementId: '5' }) }
+  }
+)
 
 const mockAgreement = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
@@ -54,7 +65,7 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
 const mockDocuments = vi.fn()
 const documentsArgs = vi.fn()
 vi.mock('@/hooks/useDocuments', () => ({
-  useDocuments: (...args) => {
+  useDocuments: (...args: unknown[]) => {
     documentsArgs(...args)
     return mockDocuments()
   },
@@ -63,21 +74,26 @@ vi.mock('@/hooks/useDocuments', () => ({
   useFetchDocument: () => vi.fn()
 }))
 
-const commentsProps = vi.fn()
+const commentsProps = vi.fn<(props: ComponentProps<typeof Comments>) => void>()
 vi.mock('@/components/Comments', () => ({
-  default: (props) => {
+  default: (props: ComponentProps<typeof Comments>) => {
     commentsProps(props)
     return <div data-test="comments-component" />
   }
 }))
 
 vi.mock('../components/AddDesignatedAction', () => ({
-  AddDesignatedAction: ({ canAdd }) =>
+  AddDesignatedAction: ({
+    canAdd
+  }: ComponentProps<typeof AddDesignatedAction>) =>
     canAdd ? <div data-test="add-designated-action" /> : null
 }))
 
 vi.mock('../components/DeletedItems', () => ({
-  DeletedItems: ({ parentID, heading }) => (
+  DeletedItems: ({
+    parentID,
+    heading
+  }: ComponentProps<typeof DeletedItems>) => (
     <div data-test="deleted-items-for-action" data-parent-id={parentID}>
       {heading}
     </div>
@@ -85,7 +101,10 @@ vi.mock('../components/DeletedItems', () => ({
 }))
 
 vi.mock('../components/NotesAccordion', () => ({
-  NotesAccordion: ({ initiativeAgreementId, readOnly }) => (
+  NotesAccordion: ({
+    initiativeAgreementId,
+    readOnly
+  }: ComponentProps<typeof NotesAccordion>) => (
     <div
       data-test="notes-accordion"
       data-agreement-id={initiativeAgreementId}
@@ -94,16 +113,22 @@ vi.mock('../components/NotesAccordion', () => ({
   )
 }))
 
-const daGridProps = vi.fn()
+const daGridProps =
+  vi.fn<(props: ComponentProps<typeof DesignatedActionsGrid>) => void>()
 vi.mock('../components/DesignatedActionsGrid', () => ({
-  DesignatedActionsGrid: (props) => {
+  DesignatedActionsGrid: (
+    props: ComponentProps<typeof DesignatedActionsGrid>
+  ) => {
     daGridProps(props)
     return <div data-test="designated-actions-grid" />
   }
 }))
 
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
-  default: ({ open, deleteToBin }) =>
+  default: ({
+    open,
+    deleteToBin
+  }: ComponentProps<typeof DocumentUploadDialog>) =>
     open ? (
       <div
         data-test="upload-dialog"
@@ -112,11 +137,11 @@ vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
     ) : null
 }))
 
-const treeProps = vi.fn()
+const treeProps = vi.fn<(props: ComponentProps<typeof DocumentTree>) => void>()
 vi.mock('../components/DocumentTree', () => ({
   // The tree owns the section's card and header, so the page's own
   // controls reach the screen through it.
-  DocumentTree: (props) => {
+  DocumentTree: (props: ComponentProps<typeof DocumentTree>) => {
     treeProps(props)
     return (
       <div data-test="document-tree">

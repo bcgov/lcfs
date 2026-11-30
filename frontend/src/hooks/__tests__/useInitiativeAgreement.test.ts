@@ -1,6 +1,7 @@
 import { waitFor } from '@testing-library/react'
 import { describe, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
 import { useApiService } from '@/services/useApiService'
+import axios from 'axios'
 import { test } from '@/tests/utils/fixtures'
 import {
   useInitiativeAgreement,
@@ -11,10 +12,14 @@ vi.mock('@/services/useApiService')
 
 describe('useInitiativeAgreement', () => {
   const mockGet = vi.fn()
+  const mockClient = Object.assign(axios.create(), {
+    get: mockGet,
+    download: vi.fn()
+  })
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useApiService).mockReturnValue({ get: mockGet })
+    vi.mocked(useApiService).mockReturnValue(mockClient)
   })
 
   afterEach(() => {
@@ -110,13 +115,15 @@ describe('useInitiativeAgreement', () => {
 describe('useCreateUpdateInitiativeAgreement', () => {
   const mockPost = vi.fn()
   const mockPut = vi.fn()
+  const mutationClient = Object.assign(axios.create(), {
+    post: mockPost,
+    put: mockPut,
+    download: vi.fn()
+  })
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useApiService).mockReturnValue({
-      post: mockPost,
-      put: mockPut
-    })
+    vi.mocked(useApiService).mockReturnValue(mutationClient)
   })
 
   afterEach(() => {

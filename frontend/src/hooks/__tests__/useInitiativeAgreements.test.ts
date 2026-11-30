@@ -1,6 +1,7 @@
 import { waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { useApiService } from '@/services/useApiService'
+import axios from 'axios'
 import {
   useGetInitiativeAgreement,
   useGetInitiativeAgreements,
@@ -19,14 +20,16 @@ describe('useInitiativeAgreements hooks', () => {
   const mockGet = vi.fn()
   const mockPost = vi.fn()
   const mockPut = vi.fn()
+  const mockClient = Object.assign(axios.create(), {
+    get: mockGet,
+    post: mockPost,
+    put: mockPut,
+    download: vi.fn()
+  })
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useApiService).mockReturnValue({
-      get: mockGet,
-      post: mockPost,
-      put: mockPut
-    })
+    vi.mocked(useApiService).mockReturnValue(mockClient)
   })
 
   test('list hook POSTs the default pagination body', async ({
@@ -152,7 +155,7 @@ describe('useInitiativeAgreements hooks', () => {
       { action: 'approve' }
     )
     for (const key of keys) {
-      expect(query.client.getQueryState(key).isInvalidated).toBe(true)
+      expect(query.client.getQueryState(key)?.isInvalidated).toBe(true)
     }
   })
 

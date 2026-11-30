@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Divider from '@mui/material/Divider'
+import type { GetRowIdParams } from 'ag-grid-community'
 
 import BCAlert from '@/components/BCAlert'
 import BCBox from '@/components/BCBox'
@@ -12,6 +13,7 @@ import { LinkRenderer } from '@/utils/grid/cellRenderers.jsx'
 import { ROUTES } from '@/routes/routes'
 
 import { useAllDesignatedActions } from '@/hooks/useInitiativeAgreements'
+import type { DesignatedActionGridRow } from '@/hooks/useInitiativeAgreements'
 import { getSessionPagination } from '@/utils/grid/sessionGridCache'
 import { allDesignatedActionColDefs } from './_schema'
 import InitiativeAgreementTabs from './components/InitiativeAgreementTabs'
@@ -49,7 +51,8 @@ const DesignatedActionsBase = () => {
     }
   }, [queryData.isError, queryData.error, t])
 
-  const getRowId = (params) => params.data.designatedActionId.toString()
+  const getRowId = (params: GetRowIdParams) =>
+    String(params.data?.designatedActionId)
 
   const defaultColDef = useMemo(
     () => ({
@@ -59,11 +62,14 @@ const DesignatedActionsBase = () => {
         // under this tab. Without the flag the renderer prefixes the
         // current route and the link doubles up.
         isAbsolute: true,
-        url: (data) =>
+        url: (params: { data: DesignatedActionGridRow }) =>
           ROUTES.INITIATIVE_AGREEMENTS.ACTION_VIEW.replace(
             ':initiativeAgreementId',
-            String(data.data.initiativeAgreementId)
-          ).replace(':designatedActionId', String(data.data.designatedActionId))
+            String(params.data.initiativeAgreementId)
+          ).replace(
+            ':designatedActionId',
+            String(params.data.designatedActionId)
+          )
       }
     }),
     []
@@ -95,7 +101,12 @@ const DesignatedActionsBase = () => {
             'initiativeAgreement:actions.noActionsFound'
           )}
           defaultColDef={defaultColDef}
-          queryData={queryData}
+          queryData={{
+            data: queryData.data,
+            error: queryData.error,
+            isError: queryData.isError,
+            isLoading: queryData.isLoading
+          }}
           dataKey="designatedActions"
           paginationOptions={paginationOptions}
           persistForLoginSession
