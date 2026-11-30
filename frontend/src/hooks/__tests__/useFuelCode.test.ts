@@ -1,4 +1,5 @@
 import { waitFor } from '@testing-library/react'
+import axios from 'axios'
 import { describe, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
 import { useApiService } from '@/services/useApiService'
 import { test } from '@/tests/utils/fixtures'
@@ -21,7 +22,9 @@ import {
 
 vi.mock('@/services/useApiService')
 vi.mock('@tanstack/react-query', async () => {
-  const actual = await vi.importActual('@tanstack/react-query')
+  const actual = await vi.importActual<typeof import('@tanstack/react-query')>(
+    '@tanstack/react-query'
+  )
   return {
     ...actual,
     useQueryClient: () => ({
@@ -40,13 +43,15 @@ describe('useFuelCode', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useApiService).mockReturnValue({
-      get: mockGet,
-      post: mockPost,
-      put: mockPut,
-      delete: mockDelete,
-      download: mockDownload
-    })
+    vi.mocked(useApiService).mockReturnValue(
+      Object.assign(axios.create(), {
+        get: mockGet,
+        post: mockPost,
+        put: mockPut,
+        delete: mockDelete,
+        download: mockDownload
+      })
+    )
   })
 
   afterEach(() => {
@@ -575,13 +580,14 @@ describe('useFuelCode', () => {
     }) => {
       const { result } = renderHook(() => useFuelCodeMutation(), [query])
 
-      result.current.mutate({ action: 'unknown' })
+      // Exercise the runtime guard with an action outside the TypeScript API.
+      Reflect.apply(result.current.mutate, undefined, [{ action: 'unknown' }])
 
       await waitFor(() => {
         expect(result.current.isError).toBe(true)
       })
 
-      expect(result.current.error.message).toBe('Unknown action: unknown')
+      expect(result.current.error?.message).toBe('Unknown action: unknown')
     })
 
     test('should throw error for update without fuelCodeId', async ({
@@ -596,7 +602,7 @@ describe('useFuelCode', () => {
         expect(result.current.isError).toBe(true)
       })
 
-      expect(result.current.error.message).toBe(
+      expect(result.current.error?.message).toBe(
         'fuelCodeId is required for update operation'
       )
     })
@@ -613,7 +619,7 @@ describe('useFuelCode', () => {
         expect(result.current.isError).toBe(true)
       })
 
-      expect(result.current.error.message).toBe(
+      expect(result.current.error?.message).toBe(
         'fuelCodeId is required for delete operation'
       )
     })
@@ -630,7 +636,7 @@ describe('useFuelCode', () => {
         expect(result.current.isError).toBe(true)
       })
 
-      expect(result.current.error.message).toBe(
+      expect(result.current.error?.message).toBe(
         'format and body are required for download operation'
       )
     })

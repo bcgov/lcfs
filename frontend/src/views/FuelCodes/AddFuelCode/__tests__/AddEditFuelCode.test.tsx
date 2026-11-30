@@ -1,76 +1,198 @@
 import { useState } from 'react'
+import type { ComponentProps, MutableRefObject, PropsWithChildren } from 'react'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach } from 'vite-plus/test'
 import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider, createTheme } from '@mui/material/styles'
 import { AddEditFuelCode } from '../AddEditFuelCode'
-import * as useFuelCodeHooks from '@/hooks/useFuelCode'
-import * as useCurrentUserHook from '@/hooks/useCurrentUser'
+import type {
+  FuelCodeDetailData,
+  FuelCodeOptionsData,
+  useFuelCodeMutation
+} from '@/hooks/useFuelCode'
+import type { useCurrentUser } from '@/hooks/useCurrentUser'
+import type {
+  BCGridEditorProps,
+  BCGridRow
+} from '@/components/BCDataGrid/types'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
+import type BCButton from '@/components/BCButton'
+import type { BCModalProps } from '@/components/BCModal'
+import type BCTypography from '@/components/BCTypography'
 import { FUEL_CODE_STATUSES } from '@/constants/statuses'
+import type { FuelType } from '@/types/schema'
+import type { RowDataTransaction } from 'ag-grid-community'
+import type { buildFuelCodeButtonContext } from '../buttonConfigs'
+
+type FuelCodeFixture = Pick<
+  FuelCodeDetailData,
+  | 'fuelCodeId'
+  | 'fuelCodeStatus'
+  | 'feedstockFuelTransportModes'
+  | 'finishedFuelTransportModes'
+  | 'isNotesRequired'
+  | 'legacyLockReason'
+  | 'openCiApplicationId'
+> & { prefix?: string }
+
+type OptionsFixture = Pick<FuelCodeOptionsData, 'fuelCodePrefixes'> & {
+  fuelTypes?: Pick<FuelType, 'fuelTypeId' | 'fuelType'>[]
+}
+
+type QueryFixture<T> = {
+  data: T | null
+  isLoading: boolean
+  refetch: () => Promise<{ data: T }> | undefined
+}
+
+type UtilityFuelCode = Pick<
+  FuelCodeDetailData,
+  'feedstockFuelTransportModes' | 'finishedFuelTransportModes'
+> & { id?: string | number; [key: string]: unknown }
+
+type SavedFuelCodeFixture = {
+  data: { fuelCodeId: number; fuelSuffix: string }
+}
+
+type MutationVariables = Parameters<
+  ReturnType<typeof useFuelCodeMutation>['mutateAsync']
+>[0]
+
+type MutationFixture = {
+  mutateAsync: (variables: MutationVariables) => Promise<SavedFuelCodeFixture>
+  isLoading: boolean
+}
+
+type TransportModeFixture =
+  | string
+  | {
+      transportMode?: string | { transportMode?: string }
+      distance?: string | number | null
+    }
 
 // Import utility functions for direct testing
-const originalModule = await vi.importActual('../AddEditFuelCode')
+const originalModule = await vi.importActual<
+  Partial<{
+    transformExistingFuelCodeData: typeof transformExistingFuelCodeFallback
+    createDefaultRow: typeof createDefaultRowFallback
+    filterNonNullValues: typeof filterNonNullValuesFallback
+  }>
+>('../AddEditFuelCode')
+
+const transformExistingFuelCodeFallback = (
+  existingFuelCode: UtilityFuelCode | null | undefined
+) => {
+  if (!existingFuelCode) return null
+  return {
+    ...existingFuelCode,
+    id: existingFuelCode.id || 'test-uuid',
+    feedstockFuelTransportMode:
+      existingFuelCode.feedstockFuelTransportModes?.map(
+        (mode) => mode.feedstockFuelTransportMode.transportMode
+      ) || [],
+    finishedFuelTransportMode:
+      existingFuelCode.finishedFuelTransportModes?.map(
+        (mode) => mode.finishedFuelTransportMode.transportMode
+      ) || []
+  }
+}
+
+const createDefaultRowFallback = (optionsData: OptionsFixture | null) => {
+  const DEFAULT_PREFIX = 'BCLCF'
+  const defaultPrefix = optionsData?.fuelCodePrefixes?.find(
+    (item) => item.prefix === DEFAULT_PREFIX
+  )
+  return {
+    id: 'test-uuid',
+    prefixId: defaultPrefix?.fuelCodePrefixId || 1,
+    prefix: defaultPrefix?.prefix || DEFAULT_PREFIX,
+    fuelSuffix: defaultPrefix?.nextFuelCode,
+    isNewRow: true,
+    modified: false
+  }
+}
+
+const filterNonNullValuesFallback = (data: Record<string, unknown>) => {
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(data)) {
+    if (value !== null && value !== '') {
+      result[key] = value
+    }
+  }
+  return result
+}
 
 // Extract utility functions for testing
 const transformExistingFuelCodeData =
   originalModule.transformExistingFuelCodeData ||
-  ((existingFuelCode) => {
-    if (!existingFuelCode) return null
-    return {
-      ...existingFuelCode,
-      id: existingFuelCode.id || 'test-uuid',
-      feedstockFuelTransportMode:
-        existingFuelCode.feedstockFuelTransportModes?.map(
-          (mode) => mode.feedstockFuelTransportMode.transportMode
-        ) || [],
-      finishedFuelTransportMode:
-        existingFuelCode.finishedFuelTransportModes?.map(
-          (mode) => mode.finishedFuelTransportMode.transportMode
-        ) || []
-    }
-  })
-
+  transformExistingFuelCodeFallback
 const createDefaultRow =
-  originalModule.createDefaultRow ||
-  ((optionsData) => {
-    const DEFAULT_PREFIX = 'BCLCF'
-    const defaultPrefix = optionsData?.fuelCodePrefixes?.find(
-      (item) => item.prefix === DEFAULT_PREFIX
-    )
-    return {
-      id: 'test-uuid',
-      prefixId: defaultPrefix?.fuelCodePrefixId || 1,
-      prefix: defaultPrefix?.prefix || DEFAULT_PREFIX,
-      fuelSuffix: defaultPrefix?.nextFuelCode,
-      isNewRow: true,
-      modified: false
-    }
-  })
-
+  originalModule.createDefaultRow || createDefaultRowFallback
 const filterNonNullValues =
-  originalModule.filterNonNullValues ||
-  ((data) => {
-    const result = {}
-    for (const [key, value] of Object.entries(data)) {
-      if (value !== null && value !== '') {
-        result[key] = value
-      }
-    }
-    return result
-  })
+  originalModule.filterNonNullValues || filterNonNullValuesFallback
 
-const { mockGridApi, mockTriggerAlert } = vi.hoisted(() => ({
+const {
+  mockGridApi,
+  mockTriggerAlert,
+  mockUseFuelCodeOptions,
+  mockUseGetFuelCode,
+  mockUseFuelCodeMutation,
+  mockUseCurrentUser
+} = vi.hoisted(() => ({
   mockGridApi: { sizeColumnsToFit: vi.fn() },
-  mockTriggerAlert: vi.fn()
+  mockTriggerAlert: vi.fn<FloatingAlertHandle['triggerAlert']>(),
+  mockUseFuelCodeOptions:
+    vi.fn<() => QueryFixture<OptionsFixture> & { isFetched: boolean }>(),
+  mockUseGetFuelCode: vi.fn<() => QueryFixture<FuelCodeFixture>>(),
+  mockUseFuelCodeMutation: vi.fn<() => MutationFixture>(),
+  mockUseCurrentUser:
+    vi.fn<() => Pick<ReturnType<typeof useCurrentUser>, 'hasRoles'>>()
 }))
 
+type GridEditorMockProps = {
+  alertRef?: MutableRefObject<FloatingAlertHandle | null>
+  onGridReady?: (event: { api: typeof mockGridApi }) => void
+  onCellValueChanged?: (event: {
+    data: BCGridRow
+    colDef: { field: string }
+    newValue: string
+    api: {
+      applyTransaction: (transaction: RowDataTransaction<BCGridRow>) => void
+    }
+  }) => void
+  onCellEditingStopped?: (event: {
+    oldValue: string
+    newValue: string
+    node: { data: BCGridRow; updateData: (row: BCGridRow) => void }
+  }) => void
+  onAction?: BCGridEditorProps['onAction']
+  handlePaste?: (
+    event: {
+      clipboardData: Pick<DataTransfer, 'getData'>
+      preventDefault: () => void
+    },
+    context: unknown
+  ) => void
+  loading?: boolean
+}
+
 // Mock hooks and update
-vi.mock('@/hooks/useFuelCode')
-vi.mock('@/hooks/useCurrentUser')
-vi.mock('@/utils/withRole', () => ({ default: (Component) => Component }))
+vi.mock('@/hooks/useFuelCode', () => ({
+  useFuelCodeOptions: mockUseFuelCodeOptions,
+  useGetFuelCode: mockUseGetFuelCode,
+  useFuelCodeMutation: mockUseFuelCodeMutation
+}))
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: mockUseCurrentUser
+}))
+vi.mock('@/utils/withRole', () => ({
+  default: <T,>(Component: T) => Component
+}))
 vi.mock('react-router-dom', async () => ({
-  ...(await vi.importActual('react-router-dom')),
+  ...(await vi.importActual<typeof import('react-router-dom')>(
+    'react-router-dom'
+  )),
   useParams: () => ({ fuelCodeID: '123' }),
   useNavigate: () => vi.fn()
 }))
@@ -85,7 +207,7 @@ vi.mock('@/components/BCDataGrid/BCGridEditor', () => ({
     onAction,
     handlePaste,
     loading
-  }) => {
+  }: GridEditorMockProps) => {
     if (alertRef) alertRef.current = { triggerAlert: mockTriggerAlert }
     return (
       <div data-testid="grid" data-loading={String(Boolean(loading))}>
@@ -211,7 +333,11 @@ vi.mock('@/components/Loading', () => ({
 }))
 
 vi.mock('@/components/BCButton', () => ({
-  default: ({ children, onClick, ...domProps }) => {
+  default: ({
+    children,
+    onClick,
+    ...domProps
+  }: ComponentProps<typeof BCButton>) => {
     delete domProps.startIcon
     delete domProps.loading
     delete domProps.variant
@@ -227,7 +353,7 @@ vi.mock('@/components/BCButton', () => ({
 }))
 
 vi.mock('@/components/BCModal', () => ({
-  default: ({ open, onClose, data }) =>
+  default: ({ open, onClose, data }: BCModalProps) =>
     open ? (
       <div data-testid="modal">
         <button onClick={data?.primaryButtonAction}>Primary</button>
@@ -237,50 +363,64 @@ vi.mock('@/components/BCModal', () => ({
 }))
 
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ children, ...props }) => <span {...props}>{children}</span>
+  default: ({ children, ...props }: ComponentProps<typeof BCTypography>) => (
+    <span {...props}>{children}</span>
+  )
 }))
 
-vi.mock('../_schema', () => ({
-  defaultColDef: {},
-  fuelCodeColDefs: () => [{ field: 'prefix', editable: true }],
-  normalizeTransportModeDistances: (value) =>
-    Array.isArray(value)
-      ? value.map((item) =>
-          typeof item === 'object'
-            ? {
-                transportMode:
-                  item.transportMode?.transportMode || item.transportMode || '',
-                distance: item.distance ?? ''
-              }
-            : { transportMode: item, distance: '' }
-        )
-      : [],
-  normalizeTransportModeDistancesForSave: (value) =>
-    Array.isArray(value)
-      ? value.map((item) =>
-          typeof item === 'object'
-            ? {
-                transport_mode:
-                  item.transportMode?.transportMode || item.transportMode || '',
-                distance: item.distance ?? ''
-              }
-            : { transport_mode: item, distance: '' }
-        )
-      : []
-}))
+vi.mock('../_schema', () => {
+  const modeName = (item: Exclude<TransportModeFixture, string>) =>
+    (typeof item.transportMode === 'object' &&
+      item.transportMode?.transportMode) ||
+    item.transportMode ||
+    ''
+
+  return {
+    defaultColDef: {},
+    fuelCodeColDefs: () => [{ field: 'prefix', editable: true }],
+    normalizeTransportModeDistances: (
+      value: TransportModeFixture[] | undefined
+    ) =>
+      Array.isArray(value)
+        ? value.map((item) =>
+            typeof item === 'object'
+              ? {
+                  transportMode: modeName(item),
+                  distance: item.distance ?? ''
+                }
+              : { transportMode: item, distance: '' }
+          )
+        : [],
+    normalizeTransportModeDistancesForSave: (
+      value: TransportModeFixture[] | undefined
+    ) =>
+      Array.isArray(value)
+        ? value.map((item) =>
+            typeof item === 'object'
+              ? {
+                  transport_mode: modeName(item),
+                  distance: item.distance ?? ''
+                }
+              : { transport_mode: item, distance: '' }
+          )
+        : []
+  }
+})
 
 vi.mock('./buttonConfigs', () => ({
   fuelCodeButtonConfigFn: () => ({
     DRAFT: [{ id: 'save', label: 'Save', handler: vi.fn() }]
   }),
-  buildFuelCodeButtonContext: (context) => ({
+  buildFuelCodeButtonContext: (
+    context: Parameters<typeof buildFuelCodeButtonContext>[0]
+  ) => ({
     ...context,
     currentStatus: 'DRAFT'
   })
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('uuid', () => ({ v4: () => 'test-uuid' }))
@@ -288,7 +428,7 @@ vi.mock('papaparse', () => ({
   default: { parse: vi.fn().mockReturnValue({ data: [{ col1: 'val1' }] }) }
 }))
 
-const TestWrapper = ({ children }) => {
+const TestWrapper = ({ children }: PropsWithChildren) => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } }
   })
@@ -303,7 +443,7 @@ const TestWrapper = ({ children }) => {
 }
 
 describe('AddEditFuelCode', () => {
-  const mockOptionsData = {
+  const mockOptionsData: OptionsFixture = {
     fuelCodePrefixes: [
       { fuelCodePrefixId: 1, prefix: 'BCLCF', nextFuelCode: 'BCLCF001' },
       { fuelCodePrefixId: 2, prefix: 'PROXY', nextFuelCode: 'PROXY001' },
@@ -323,34 +463,32 @@ describe('AddEditFuelCode', () => {
 
   const mockMutation = {
     mutateAsync: vi
-      .fn()
+      .fn<MutationFixture['mutateAsync']>()
       .mockResolvedValue({ data: { fuelCodeId: 123, fuelSuffix: 'BCLCF001' } }),
     isLoading: false
   }
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useFuelCodeHooks.useFuelCodeMutation).mockReturnValue(
-      mockMutation
-    )
-    vi.mocked(useFuelCodeHooks.useFuelCodeOptions).mockReturnValue({
+    mockUseFuelCodeMutation.mockReturnValue(mockMutation)
+    mockUseFuelCodeOptions.mockReturnValue({
       data: mockOptionsData,
       isLoading: false,
       isFetched: true,
       refetch: vi.fn().mockResolvedValue({ data: mockOptionsData })
     })
-    vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+    mockUseGetFuelCode.mockReturnValue({
       data: null,
       isLoading: false,
       refetch: vi.fn()
     })
-    vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
+    mockUseCurrentUser.mockReturnValue({
       hasRoles: vi.fn().mockReturnValue(true)
     })
   })
 
   it('renders loading when options loading', () => {
-    vi.mocked(useFuelCodeHooks.useFuelCodeOptions).mockReturnValue({
+    mockUseFuelCodeOptions.mockReturnValue({
       data: null,
       isLoading: true,
       isFetched: false,
@@ -366,7 +504,7 @@ describe('AddEditFuelCode', () => {
   })
 
   it('renders loading when existing fuel code loading', () => {
-    vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+    mockUseGetFuelCode.mockReturnValue({
       data: null,
       isLoading: true,
       refetch: vi.fn()
@@ -381,7 +519,7 @@ describe('AddEditFuelCode', () => {
   })
 
   it('returns null when not fetched', () => {
-    vi.mocked(useFuelCodeHooks.useFuelCodeOptions).mockReturnValue({
+    mockUseFuelCodeOptions.mockReturnValue({
       data: null,
       isLoading: false,
       isFetched: false,
@@ -410,7 +548,7 @@ describe('AddEditFuelCode', () => {
   })
 
   it('shows view title for existing fuel code', async () => {
-    vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+    mockUseGetFuelCode.mockReturnValue({
       data: mockExistingFuelCode,
       isLoading: false,
       refetch: vi.fn()
@@ -433,7 +571,7 @@ describe('AddEditFuelCode', () => {
       fuelCodeStatus: { status: FUEL_CODE_STATUSES.APPROVED }
     }
 
-    vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+    mockUseGetFuelCode.mockReturnValue({
       data: approvedFuelCode,
       isLoading: false,
       refetch: vi.fn()
@@ -461,7 +599,7 @@ describe('AddEditFuelCode', () => {
       ]
     }
 
-    vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+    mockUseGetFuelCode.mockReturnValue({
       data: fuelCodeWithModes,
       isLoading: false,
       refetch: vi.fn()
@@ -526,18 +664,18 @@ describe('AddEditFuelCode', () => {
   })
 
   it('clears the grid loading overlay when the page re-renders as a save finishes', async () => {
-    let resolveSave
+    let resolveSave!: (result: SavedFuelCodeFixture) => void
     mockMutation.mutateAsync.mockImplementationOnce(
       () =>
-        new Promise((resolve) => {
+        new Promise<SavedFuelCodeFixture>((resolve) => {
           resolveSave = resolve
         })
     )
-    let rerenderParent
+    let rerenderParent!: () => void
     const Parent = () => {
       const [tick, setTick] = useState(0)
       rerenderParent = () => setTick((value) => value + 1)
-      return <AddEditFuelCode tick={tick} />
+      return <AddEditFuelCode {...{ tick }} />
     }
 
     render(
@@ -554,10 +692,17 @@ describe('AddEditFuelCode', () => {
 
     // Hold zero-delay timers so a parent re-render lands between the save
     // finishing and those timers running.
-    const heldTimers = []
-    const realSetTimeout = globalThis.setTimeout
+    const heldTimers: Array<() => void> = []
+    const timers: {
+      setTimeout: (
+        callback: (...args: unknown[]) => void,
+        delay?: number,
+        ...args: unknown[]
+      ) => ReturnType<typeof globalThis.setTimeout> | number
+    } = globalThis
+    const realSetTimeout = timers.setTimeout
     const setTimeoutSpy = vi
-      .spyOn(globalThis, 'setTimeout')
+      .spyOn(timers, 'setTimeout')
       .mockImplementation((callback, delay, ...args) => {
         if (!delay) {
           heldTimers.push(() => callback(...args))
@@ -676,10 +821,11 @@ describe('AddEditFuelCode', () => {
   })
 
   it('handles mutation error', async () => {
-    const mockError = new Error('Test error')
-    mockError.response = {
-      data: { errors: [{ fields: ['company'], message: 'is required' }] }
-    }
+    const mockError = Object.assign(new Error('Test error'), {
+      response: {
+        data: { errors: [{ fields: ['company'], message: 'is required' }] }
+      }
+    })
     mockMutation.mutateAsync.mockRejectedValue(mockError)
 
     render(
@@ -701,7 +847,7 @@ describe('AddEditFuelCode', () => {
 
   it('handles user roles correctly', async () => {
     const mockHasRoles = vi.fn().mockReturnValue(false)
-    vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
+    mockUseCurrentUser.mockReturnValue({
       hasRoles: mockHasRoles
     })
 
@@ -723,7 +869,7 @@ describe('AddEditFuelCode', () => {
       isNotesRequired: true
     }
 
-    vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+    mockUseGetFuelCode.mockReturnValue({
       data: fuelCodeWithNotes,
       isLoading: false,
       refetch: vi.fn()
@@ -746,7 +892,7 @@ describe('AddEditFuelCode', () => {
       fuelCodeStatus: { status: FUEL_CODE_STATUSES.RECOMMENDED }
     }
 
-    vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+    mockUseGetFuelCode.mockReturnValue({
       data: recommendedFuelCode,
       isLoading: false,
       refetch: vi.fn()
@@ -787,9 +933,9 @@ describe('AddEditFuelCode', () => {
         }
 
         const result = transformExistingFuelCodeData(input)
-        expect(result.feedstockFuelTransportMode).toEqual(['Truck', 'Rail'])
-        expect(result.finishedFuelTransportMode).toEqual(['Ship'])
-        expect(result.id).toBe(123)
+        expect(result!.feedstockFuelTransportMode).toEqual(['Truck', 'Rail'])
+        expect(result!.finishedFuelTransportMode).toEqual(['Ship'])
+        expect(result!.id).toBe(123)
       })
 
       it('handles empty transport modes', () => {
@@ -800,14 +946,14 @@ describe('AddEditFuelCode', () => {
         }
 
         const result = transformExistingFuelCodeData(input)
-        expect(result.feedstockFuelTransportMode).toEqual([])
-        expect(result.finishedFuelTransportMode).toEqual([])
+        expect(result!.feedstockFuelTransportMode).toEqual([])
+        expect(result!.finishedFuelTransportMode).toEqual([])
       })
 
       it('adds uuid when id is missing', () => {
         const input = { name: 'test' }
         const result = transformExistingFuelCodeData(input)
-        expect(result.id).toBe('test-uuid')
+        expect(result!.id).toBe('test-uuid')
       })
     })
 
@@ -930,7 +1076,7 @@ describe('AddEditFuelCode', () => {
         fuelCodeStatus: { status: FUEL_CODE_STATUSES.DRAFT }
       }
 
-      vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+      mockUseGetFuelCode.mockReturnValue({
         data: draftFuelCode,
         isLoading: false,
         refetch: vi.fn()
@@ -1011,18 +1157,19 @@ describe('AddEditFuelCode', () => {
     })
 
     it('handles error response with field details', async () => {
-      const mockError = new Error('Validation error')
-      mockError.response = {
-        data: {
-          errors: [
-            {
-              fields: ['fuelType', 'carbonIntensity'],
-              message: 'are required'
-            }
-          ],
-          detail: 'Validation failed'
+      const mockError = Object.assign(new Error('Validation error'), {
+        response: {
+          data: {
+            errors: [
+              {
+                fields: ['fuelType', 'carbonIntensity'],
+                message: 'are required'
+              }
+            ],
+            detail: 'Validation failed'
+          }
         }
-      }
+      })
       mockMutation.mutateAsync.mockRejectedValue(mockError)
 
       render(
@@ -1066,7 +1213,7 @@ describe('AddEditFuelCode', () => {
     })
 
     it('handles button configuration with existing fuel code', async () => {
-      vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+      mockUseGetFuelCode.mockReturnValue({
         data: mockExistingFuelCode,
         isLoading: false,
         refetch: vi.fn()
@@ -1091,7 +1238,7 @@ describe('AddEditFuelCode', () => {
         .mockReturnValueOnce(true) // analyst
         .mockReturnValueOnce(false) // other roles
 
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
+      mockUseCurrentUser.mockReturnValue({
         hasRoles: mockHasRoles
       })
 
@@ -1107,7 +1254,7 @@ describe('AddEditFuelCode', () => {
     })
 
     it('handles computed values for edit vs view modes', async () => {
-      vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+      mockUseGetFuelCode.mockReturnValue({
         data: mockExistingFuelCode,
         isLoading: false,
         refetch: vi.fn()
@@ -1133,7 +1280,7 @@ describe('AddEditFuelCode', () => {
         isNotesRequired: true
       }
 
-      vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+      mockUseGetFuelCode.mockReturnValue({
         data: fuelCodeWithNotesRequired,
         isLoading: false,
         refetch: vi.fn()
@@ -1194,8 +1341,8 @@ describe('AddEditFuelCode', () => {
   // The CI application workflow now processes fuel codes through to approval,
   // so these pages only edit approved codes and the drafts they started.
   describe('Legacy fuel code lock (#5308)', () => {
-    const renderWith = (fuelCode) => {
-      vi.mocked(useFuelCodeHooks.useGetFuelCode).mockReturnValue({
+    const renderWith = (fuelCode: FuelCodeFixture) => {
+      mockUseGetFuelCode.mockReturnValue({
         data: fuelCode,
         isLoading: false,
         refetch: vi.fn()
@@ -1206,7 +1353,7 @@ describe('AddEditFuelCode', () => {
         </TestWrapper>
       )
     }
-    const button = (id) => document.querySelector(`[data-test="${id}"]`)
+    const button = (id: string) => document.querySelector(`[data-test="${id}"]`)
     const lockAlert = () =>
       document.querySelector('[data-test="fuel-code-legacy-lock"]')
 
@@ -1289,7 +1436,7 @@ describe('AddEditFuelCode', () => {
 
       fireEvent.click(await screen.findByText('Ready'))
       await waitFor(() => expect(button('edit-fuel-code-btn')).toBeTruthy())
-      fireEvent.click(button('edit-fuel-code-btn'))
+      fireEvent.click(button('edit-fuel-code-btn')!)
       fireEvent.click(await screen.findByText('Primary'))
 
       await waitFor(() =>
@@ -1306,7 +1453,7 @@ describe('AddEditFuelCode', () => {
   describe('Error Handling Edge Cases', () => {
     it('handles component with minimal props', async () => {
       // Test with minimal mock data to ensure component doesn't crash
-      vi.mocked(useFuelCodeHooks.useFuelCodeOptions).mockReturnValue({
+      mockUseFuelCodeOptions.mockReturnValue({
         data: { fuelCodePrefixes: [] },
         isLoading: false,
         isFetched: true,
@@ -1342,7 +1489,7 @@ describe('AddEditFuelCode', () => {
     it('handles refetch options error', async () => {
       const mockRefetch = vi.fn().mockResolvedValue({ data: mockOptionsData })
 
-      vi.mocked(useFuelCodeHooks.useFuelCodeOptions).mockReturnValue({
+      mockUseFuelCodeOptions.mockReturnValue({
         data: mockOptionsData,
         isLoading: false,
         isFetched: true,

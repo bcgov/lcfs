@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vite-plus/test'
 import {
   fuelCodeButtonConfigFn,
   buildFuelCodeButtonContext
-} from '../buttonConfigs.jsx'
+} from '../buttonConfigs'
+import type { FuelCodeButtonContext } from '../buttonConfigs'
 
 // Mock FontAwesome icons
 vi.mock('@fortawesome/free-solid-svg-icons', () => ({
@@ -31,12 +32,16 @@ vi.mock('@/constants/roles', () => ({
 }))
 
 describe('buttonConfigs', () => {
-  let mockContext
+  type MockButtonContext = Omit<FuelCodeButtonContext, 'hasRoles' | 't'> & {
+    hasRoles: ReturnType<typeof vi.fn<(role: string) => boolean>>
+    t: ReturnType<typeof vi.fn<(key: string) => string>>
+  }
+  let mockContext: MockButtonContext
 
   beforeEach(() => {
     vi.clearAllMocks()
     mockContext = {
-      hasRoles: vi.fn(),
+      hasRoles: vi.fn<(role: string) => boolean>(),
       t: vi.fn((key) => `translated:${key}`),
       setModalData: vi.fn(),
       handleSave: vi.fn(),
@@ -363,7 +368,8 @@ describe('buttonConfigs', () => {
         (btn) => btn.id === 'save-fuel-code-btn'
       )
 
-      saveButton.handler()
+      expect(saveButton).toBeDefined()
+      saveButton!.handler()
       expect(mockContext.handleSave).toHaveBeenCalled()
     })
 
@@ -380,7 +386,8 @@ describe('buttonConfigs', () => {
         (btn) => btn.id === 'recommend-fuel-code-btn'
       )
 
-      recommendButton.handler()
+      expect(recommendButton).toBeDefined()
+      recommendButton!.handler()
       expect(mockContext.handleRecommend).toHaveBeenCalled()
     })
 
@@ -395,7 +402,8 @@ describe('buttonConfigs', () => {
         (btn) => btn.id === 'edit-fuel-code-btn'
       )
 
-      editButton.handler()
+      expect(editButton).toBeDefined()
+      editButton!.handler()
       expect(mockContext.handleEdit).toHaveBeenCalled()
       expect(mockContext.setModalData).not.toHaveBeenCalled()
     })
@@ -411,7 +419,8 @@ describe('buttonConfigs', () => {
         (btn) => btn.id === 'edit-fuel-code-btn'
       )
 
-      editButton.handler()
+      expect(editButton).toBeDefined()
+      editButton!.handler()
       expect(mockContext.setModalData).toHaveBeenCalledWith({
         primaryButtonAction: expect.any(Function),
         primaryButtonText: 'translated:fuelCode:actionBtns.editFuelCodeBtn',
@@ -434,7 +443,8 @@ describe('buttonConfigs', () => {
         (btn) => btn.id === 'approve-fuel-code-btn'
       )
 
-      approveButton.handler()
+      expect(approveButton).toBeDefined()
+      approveButton!.handler()
       expect(mockContext.setModalData).toHaveBeenCalledWith({
         primaryButtonAction: expect.any(Function),
         primaryButtonText: 'translated:fuelCode:actionBtns.approveFuelCodeBtn',
@@ -612,7 +622,14 @@ describe('buttonConfigs', () => {
       const base = {
         fuelCode: { fuelCodeStatus: { status: 'DRAFT' } },
         hasRoles: vi.fn(),
-        t: vi.fn()
+        t: vi.fn(),
+        setModalData: vi.fn(),
+        handleSave: vi.fn(),
+        handleRecommend: vi.fn(),
+        handleApprove: vi.fn(),
+        handleEdit: vi.fn(),
+        handleDelete: vi.fn(),
+        handleReturnToAnalyst: vi.fn()
       }
 
       expect(buildFuelCodeButtonContext(base).isLocked).toBe(false)

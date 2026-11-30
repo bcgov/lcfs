@@ -1,3 +1,5 @@
+import type { CyHttpMessages } from 'cypress/types/net-stubbing'
+
 const idirCreds = () => ({
   username: Cypress.env('IDIR_TEST_USER') || Cypress.env('ADMIN_IDIR_USERNAME'),
   password: Cypress.env('IDIR_TEST_PASS') || Cypress.env('ADMIN_IDIR_PASSWORD')
@@ -76,7 +78,16 @@ const analystUser = {
   roles: [{ name: 'Government' }, { name: 'Analyst' }]
 }
 
-const pagination = (fuelCodes) => ({
+interface FuelCodeRecord {
+  company: string
+  [key: string]: unknown
+}
+
+interface FuelCodeListRequest {
+  filters?: Array<{ field: string; filter?: unknown }>
+}
+
+const pagination = (fuelCodes: FuelCodeRecord[]) => ({
   fuelCodes,
   pagination: {
     page: 1,
@@ -96,20 +107,24 @@ const interceptFuelCodeOptions = () => {
 }
 
 const interceptFuelCodeList = () => {
-  cy.intercept('POST', '**/fuel-codes/list', (req) => {
-    const companyFilter = req.body.filters?.find(
-      ({ field }) => field === 'company'
-    )
-    const fuelCodes = companyFilter
-      ? [existingFuelCode].filter(({ company }) =>
-          company
-            .toLowerCase()
-            .includes(String(companyFilter.filter).toLowerCase())
-        )
-      : [existingFuelCode, secondFuelCode]
+  cy.intercept(
+    'POST',
+    '**/fuel-codes/list',
+    (req: CyHttpMessages.IncomingHttpRequest<FuelCodeListRequest>) => {
+      const companyFilter = req.body.filters?.find(
+        ({ field }) => field === 'company'
+      )
+      const fuelCodes = companyFilter
+        ? [existingFuelCode].filter(({ company }) =>
+            company
+              .toLowerCase()
+              .includes(String(companyFilter.filter).toLowerCase())
+          )
+        : [existingFuelCode, secondFuelCode]
 
-    req.reply(pagination(fuelCodes))
-  }).as('fuelCodeList')
+      req.reply(pagination(fuelCodes))
+    }
+  ).as('fuelCodeList')
 }
 
 const interceptFuelCodeExport = () => {
@@ -124,7 +139,7 @@ const interceptFuelCodeExport = () => {
   }).as('fuelCodeExport')
 }
 
-const setGridTextCell = (field, value) => {
+const setGridTextCell = (field: string, value: string) => {
   cy.inputTextWithRetry(`.ag-cell[col-id="${field}"]`, value, 0)
 }
 
