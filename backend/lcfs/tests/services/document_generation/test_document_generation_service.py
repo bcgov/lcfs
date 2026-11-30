@@ -1,7 +1,7 @@
 """DocumentGenerationService against the migrated test database."""
 
 import io
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 import pytest
@@ -21,6 +21,7 @@ from lcfs.services.document_generation import (
     DocumentTypeDefinition,
     DocumentTypeRegistry,
     OutputFormat,
+    RenderRequest,
     StoredDocumentIntegrityError,
     UnsupportedOutputFormatError,
 )
@@ -347,3 +348,88 @@ async def test_new_tables_are_audited(dbsession):
         )
     )
     assert set(result.scalars()) == {"generated_document", "generated_document_file"}
+
+
+# --- Live exports -------------------------------------------------------------
+
+
+class RecordingRenderer(FakePdfRenderer):
+    def __init__(self):
+        super().__init__()
+        self.requests = []
+
+    async def render(self, request):
+        self.requests.append(request)
+        return await super().render(request)
+
+
+@pytest.fixture
+def live_service(service, templates):
+    registry = DocumentTypeRegistry()
+    registry.register(
+        DocumentTypeDefinition(
+            key="test.live",
+            parent_type="test_parent",
+            title="Live Summary",
+            template="test/summary.html.j2",
+            filename_stem=lambda ctx: f"Live {ctx['applicant']}",
+        )
+    )
+    service.registry = registry
+    service.renderers = {OutputFormat.PDF: RecordingRenderer()}
+    return service
+
+
+@pytest.mark.anyio
+async def test_render_now_renders_without_storing(
+    live_service, s3, dbsession, context_data
+):
+    before = (
+        await _rows(dbsession, GeneratedDocument),
+        await _rows(dbsession, GeneratedDocumentFile),
+    )
+
+    rendered = await live_service.render_now("test.live", context_data)
+
+    assert rendered.content.startswith(b"%PDF-fake")
+    assert rendered.media_type == "application/pdf"
+    assert rendered.filename == "Live_Example_Fuels_Ltd.pdf"
+    (request,) = live_service.renderers[OutputFormat.PDF].requests
+    assert request.reference is None  # not an issued record
+    assert request.context["approved_on"] == "2026-11-27"  # JSON form
+    assert "Example Fuels &lt;Ltd&gt;" in request.content_html
+    assert s3.puts == 0
+    assert (
+        await _rows(dbsession, GeneratedDocument),
+        await _rows(dbsession, GeneratedDocumentFile),
+    ) == before
+
+
+@pytest.mark.anyio
+async def test_live_types_cannot_be_issued(live_service):
+    with pytest.raises(ValueError, match="live export"):
+        await live_service.generate("test.live", PARENT_ID)
+
+
+def test_live_layout_says_generated_instead_of_a_document_number(
+    templates, context_data
+):
+    renderer = WeasyPrintPdfRenderer(templates)
+    definition = DocumentTypeDefinition(
+        key="test.live",
+        parent_type="test_parent",
+        title="Live Summary",
+        template="test/summary.html.j2",
+        filename_stem=lambda ctx: "x",
+    )
+    page_html = renderer.page_html(
+        RenderRequest(
+            definition=definition,
+            content_html="<p>Body</p>",
+            context={},
+            reference=None,
+            issued_at=datetime(2026, 11, 30, 18, 0, tzinfo=timezone.utc),
+        )
+    )
+    assert "Generated November 30, 2026" in page_html
+    assert 'class="document-reference"' not in page_html

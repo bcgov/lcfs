@@ -17,6 +17,7 @@ import { HistoryCard } from '@/views/ComplianceReports/components/HistoryCard.js
 import { OrganizationAddress } from '@/views/ComplianceReports/components/OrganizationAddress.jsx'
 import Assignment from '@mui/icons-material/Assignment'
 import FileDownload from '@mui/icons-material/FileDownload'
+import PictureAsPdf from '@mui/icons-material/PictureAsPdf'
 import Stack from '@mui/material/Stack'
 import Box from '@mui/material/Box'
 import { useMemo, useState } from 'react'
@@ -55,18 +56,24 @@ export const AssessmentCard = ({
   })
 
   const [isDownloading, setIsDownloading] = useState(false)
-  const onDownloadReport = async () => {
-    setIsDownloading(true)
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false)
+  const downloadFrom = async (route, setLoading) => {
+    setLoading(true)
     try {
-      const endpoint = apiRoutes.exportComplianceReport.replace(
-        ':reportID',
-        complianceReportId
-      )
-      await apiService.download({ url: endpoint })
+      await apiService.download({
+        url: route.replace(':reportID', complianceReportId)
+      })
     } finally {
-      setIsDownloading(false)
+      setLoading(false)
     }
   }
+  const onDownloadReport = () =>
+    downloadFrom(apiRoutes.exportComplianceReport, setIsDownloading)
+  const onDownloadSummaryPdf = () =>
+    downloadFrom(
+      apiRoutes.exportComplianceReportSummaryPdf,
+      setIsDownloadingPdf
+    )
 
   const { mutate: createSupplementalReport, isLoading } =
     useCreateSupplementalReport(complianceReportId, {
@@ -323,6 +330,20 @@ export const AssessmentCard = ({
                   disabled={isDownloading}
                 >
                   {t('report:downloadExcel')}
+                </BCButton>
+                <BCButton
+                  data-test="download-summary-pdf"
+                  size="small"
+                  className="svg-icon-button"
+                  variant="outlined"
+                  color="primary"
+                  onClick={onDownloadSummaryPdf}
+                  startIcon={<PictureAsPdf />}
+                  sx={{ mt: 3 }}
+                  loading={isDownloadingPdf}
+                  disabled={isDownloadingPdf}
+                >
+                  {t('report:downloadPdfSummary')}
                 </BCButton>
               </Box>
             )}

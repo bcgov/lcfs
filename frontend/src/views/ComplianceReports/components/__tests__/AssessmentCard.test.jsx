@@ -29,6 +29,7 @@ vi.mock('react-i18next', () => ({
         'report:supplementalWarning': 'Supplemental Warning',
         'report:createSupplementalRptBtn': 'Create Supplemental Report',
         'report:downloadExcel': 'Download Excel',
+        'report:downloadPdfSummary': 'Download PDF summary',
         'report:supplementalCreated':
           'Supplemental report created successfully',
         'report:createBceidSupplementalConfirmText':
@@ -307,6 +308,32 @@ describe('AssessmentCard', () => {
       await waitFor(() => {
         expect(mockApiServiceDownload).toHaveBeenCalledWith({
           url: expect.stringContaining('123')
+        })
+      })
+    })
+
+    test('downloads the PDF summary from the summary-pdf route', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      mockApiServiceDownload.mockResolvedValue(undefined)
+      render(<AssessmentCard {...defaultProps} />, [
+        query,
+        theme,
+        localization,
+        router
+      ])
+
+      const pdfButton = screen.getByTestId('download-summary-pdf')
+      expect(pdfButton).toHaveTextContent('Download PDF summary')
+      fireEvent.click(pdfButton)
+
+      await waitFor(() => {
+        expect(mockApiServiceDownload).toHaveBeenCalledWith({
+          url: '/reports/123/summary-pdf'
         })
       })
     })
@@ -1238,6 +1265,9 @@ describe('AssessmentCard', () => {
           [query, theme, localization, router]
         )
         expect(screen.queryByTestId('download-report')).not.toBeInTheDocument()
+        expect(
+          screen.queryByTestId('download-summary-pdf')
+        ).not.toBeInTheDocument()
       })
     })
 

@@ -23,7 +23,7 @@
     color: #474543;
   }
   @bottom-left {
-    content: "Document " string(document-reference) " · " string(document-issued);
+    content: string(document-stamp);
     font: 7.5pt "BC Sans", "DejaVu Sans", sans-serif;
     color: #474543;
   }
@@ -91,8 +91,8 @@ body {
   string-set: document-reference content();
 }
 
-.document-issued {
-  string-set: document-issued content();
+.document-stamp {
+  string-set: document-stamp content();
 }
 
 /* --- Shared body classes -------------------------------------------------- */
@@ -147,6 +147,7 @@ table.data-table thead {
 }
 
 table.data-table th {
+  white-space: nowrap;
   padding: 2mm;
   border-bottom: 1.5px solid #013366;
   background: #f3f2f1;
@@ -186,4 +187,287 @@ table.data-table tr {
 
 .signature-name {
   font-weight: 700;
+}
+
+/* --- Readouts and report components (templates/shared/components.html.j2) -- */
+
+.lede {
+  margin: -4mm 0 6mm;
+  font-size: 10.5pt;
+  color: #474543;
+}
+
+.section-heading {
+  display: block;
+}
+
+.section-number {
+  display: inline-block;
+  width: 5.5mm;
+  height: 5.5mm;
+  margin-right: 2.5mm;
+  border-radius: 1mm;
+  background: #013366;
+  color: #ffffff;
+  font-size: 8pt;
+  line-height: 5.5mm;
+  text-align: center;
+  vertical-align: 0.4mm;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8mm;
+}
+
+.keep-together {
+  break-inside: avoid;
+}
+
+.page-break-before {
+  break-before: page;
+}
+
+.page-break-before > h2:first-child {
+  margin-top: 0;
+}
+
+dl.facts.facts--compact {
+  grid-template-columns: 30mm 1fr;
+  gap: 1.2mm 3mm;
+  font-size: 9pt;
+}
+
+/* Readout tiles: the headline numbers of a document. */
+.readouts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3mm;
+  margin: 0 0 6mm;
+}
+
+.readout {
+  break-inside: avoid;
+  padding: 3mm 3.5mm 3.2mm;
+  border: 1px solid #d8d8d8;
+  border-top: 3px solid #013366;
+  border-radius: 1.2mm;
+  background: #faf9f8;
+}
+
+.readout-label {
+  margin: 0 0 1.6mm;
+  font-size: 6.8pt;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #474543;
+}
+
+.readout-value {
+  margin: 0;
+  font-size: 17pt;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #013366;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout-unit {
+  margin-left: 1mm;
+  font-size: 8pt;
+  font-weight: 400;
+  color: #474543;
+}
+
+.readout-note {
+  margin: 1.6mm 0 0;
+  font-size: 7.5pt;
+  line-height: 1.3;
+  color: #474543;
+}
+
+.readout--positive { border-top-color: #42814a; }
+.readout--positive .readout-value { color: #2e5e34; }
+.readout--negative { border-top-color: #ce3e39; }
+.readout--negative .readout-value { color: #a12622; }
+.readout--warning { border-top-color: #f8bb47; }
+.readout--warning .readout-value { color: #6c4a00; }
+
+/* Status badges */
+.badge {
+  display: inline-block;
+  padding: 0.3mm 2.2mm;
+  border-radius: 3mm;
+  background: #d8eafd;
+  color: #013366;
+  font-size: 7.5pt;
+  font-weight: 700;
+}
+
+.badge--positive { background: #e1efe2; color: #2e5e34; }
+.badge--negative { background: #f8e0df; color: #a12622; }
+.badge--warning { background: #fef1d8; color: #6c4a00; }
+
+/* Meters: progress toward a requirement, with the percentage as text. */
+.meter-row {
+  display: grid;
+  grid-template-columns: 20mm 1fr 13mm;
+  gap: 3mm;
+  align-items: center;
+  margin: 0 0 1mm;
+  font-size: 9pt;
+}
+
+.meter-track,
+.bar-track {
+  display: block;
+  height: 2.2mm;
+  border-radius: 1.1mm;
+  background: #e8e8e8;
+}
+
+.meter-fill,
+.bar-fill {
+  display: block;
+  height: 2.2mm;
+  border-radius: 1.1mm;
+  background: #42814a;
+}
+
+.meter-fill--short,
+.bar-fill--negative { background: #ce3e39; }
+.bar-fill--positive { background: #013366; }
+
+.meter-value,
+.bar-value {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter-detail {
+  margin: 0 0 2.5mm 23mm;
+  font-size: 7.5pt;
+  color: #474543;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 26mm 1fr 24mm;
+  gap: 3mm;
+  align-items: center;
+  margin: 0 0 2mm;
+  font-size: 9pt;
+}
+
+/* Timeline of workflow steps */
+ol.timeline {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+  margin: 2mm 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-step {
+  display: table-cell;
+  position: relative;
+  padding: 4mm 3mm 0 0;
+  border-top: 2px solid #d8d8d8;
+  font-size: 8pt;
+}
+
+.timeline-step::before {
+  content: "";
+  position: absolute;
+  top: -1.9mm;
+  left: 0;
+  width: 3.2mm;
+  height: 3.2mm;
+  border: 2px solid #d8d8d8;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.timeline-step.is-done {
+  border-top-color: #013366;
+}
+
+.timeline-step.is-done::before {
+  border-color: #013366;
+  background: #013366;
+}
+
+.timeline-label {
+  display: block;
+  font-weight: 700;
+  color: #2d2d2d;
+}
+
+.timeline-date {
+  display: block;
+  color: #474543;
+}
+
+/* Small counts */
+.mini-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2mm;
+}
+
+.mini-stat {
+  padding: 1.6mm 2.2mm;
+  border: 1px solid #e3e3e3;
+  border-radius: 1mm;
+}
+
+.mini-stat-value {
+  display: block;
+  font-size: 12pt;
+  font-weight: 700;
+  color: #013366;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-stat-label {
+  display: block;
+  font-size: 7.5pt;
+  color: #474543;
+}
+
+/* Numbered summary lines */
+table.data-table td.line {
+  width: 9mm;
+  color: #474543;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+table.data-table tr.is-key td {
+  background: #f1f8fe;
+  font-weight: 700;
+}
+
+table.data-table tr.is-total td {
+  border-top: 1.5px solid #013366;
+  border-bottom: none;
+  font-weight: 700;
+}
+
+table.data-table.data-table--compact {
+  font-size: 8.2pt;
+}
+
+table.data-table.data-table--compact td {
+  padding: 1.5mm 1.8mm;
+}
+
+.table-note {
+  margin: 1.5mm 0 0;
+  font-size: 7.5pt;
+  color: #474543;
 }

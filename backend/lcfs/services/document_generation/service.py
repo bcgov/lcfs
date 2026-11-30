@@ -18,6 +18,7 @@ Access control stays with the domain routes that expose a document.
 import hashlib
 import re
 import uuid
+from datetime import datetime, timezone
 from typing import Any, Mapping, Optional
 
 import structlog
@@ -99,8 +100,63 @@ class DocumentGenerationService:
         The merge data in its stored (JSON) form. Templates always render from
         this form, so re-rendering from the stored context gives the same body.
         """
+        if definition.build_context is None:
+            raise ValueError(
+                f"{definition.key} is a live export with no context builder; "
+                "use render_now with a context."
+            )
         raw = await definition.build_context(self.repo.db, parent_id)
         return to_jsonable_python(dict(raw))
+
+    async def render_now(
+        self,
+        document_type: str,
+        context: Mapping[str, Any],
+        output_format: OutputFormat = OutputFormat.PDF,
+    ) -> RenderedFile:
+        """
+        A live export: render a file from context the caller built from current
+        data. Nothing is stored and the file carries no document number, so it
+        is a convenience copy, not an issued record.
+        """
+        definition = self.registry.get(document_type)
+        renderer = self._renderer(definition, output_format)
+        context = to_jsonable_python(dict(context))
+        request = RenderRequest(
+            definition=definition,
+            content_html=self.templates.render(definition.template, context),
+            context=context,
+            reference=None,
+            issued_at=datetime.now(timezone.utc),
+        )
+        return RenderedFile(
+            content=await renderer.render(request),
+            media_type=renderer.media_type,
+            filename=self._filename(definition, context, renderer),
+        )
+
+    def _renderer(
+        self, definition: DocumentTypeDefinition, output_format: OutputFormat
+    ) -> FileRenderer:
+        if (
+            output_format not in definition.formats
+            or output_format not in self.renderers
+        ):
+            raise UnsupportedOutputFormatError(
+                f"{definition.key} has no {output_format.value} output."
+            )
+        return self.renderers[output_format]
+
+    @staticmethod
+    def _filename(
+        definition: DocumentTypeDefinition,
+        context: Mapping[str, Any],
+        renderer: FileRenderer,
+    ) -> str:
+        return (
+            f"{safe_filename_stem(definition.filename_stem(context))}"
+            f".{renderer.extension}"
+        )
 
     async def preview(self, document_type: str, parent_id: int) -> str:
         """The body fragment as it would be issued now. Nothing is stored."""
@@ -170,18 +226,8 @@ class DocumentGenerationService:
         self, generated: GeneratedDocument, output_format: OutputFormat
     ) -> RenderedFile:
         definition = self.registry.get(generated.document_type)
-        if (
-            output_format not in definition.formats
-            or output_format not in self.renderers
-        ):
-            raise UnsupportedOutputFormatError(
-                f"{definition.key} has no {output_format.value} output."
-            )
-        renderer = self.renderers[output_format]
-        filename = (
-            f"{safe_filename_stem(definition.filename_stem(generated.context))}"
-            f".{renderer.extension}"
-        )
+        renderer = self._renderer(definition, output_format)
+        filename = self._filename(definition, generated.context, renderer)
 
         stored = await self.repo.get_file(
             generated.generated_document_id, output_format.value

@@ -70,15 +70,31 @@ def format_datetime(value: Any) -> str:
     )
 
 
-def format_number(value: Any, decimals: int = 2) -> str:
-    """``1,234.50``; accepts numbers and numeric strings (Decimals are stored as strings)."""
-    if value is None or value == "":
-        return ""
+def _as_decimal(value: Any) -> Decimal:
     try:
-        number = Decimal(str(value))
+        return Decimal(str(value))
     except InvalidOperation:
         raise ValueError(f"Not a number: {value!r}") from None
-    return f"{number:,.{decimals}f}"
+
+
+def format_number(value: Any, decimals: int = 2, signed: bool = False) -> str:
+    """
+    ``1,234.50``; accepts numbers and numeric strings (Decimals are stored as
+    strings). ``signed`` adds a leading ``+`` to positive values, for changes.
+    """
+    if value is None or value == "":
+        return ""
+    number = _as_decimal(value)
+    sign = "+" if signed and number > 0 else ""
+    return f"{sign}{number:,.{decimals}f}"
+
+
+def format_currency(value: Any) -> str:
+    """``$1,234.50`` and ``-$1,234.50`` (Canadian dollars)."""
+    if value is None or value == "":
+        return ""
+    number = _as_decimal(value)
+    return f"{'-' if number < 0 else ''}${abs(number):,.2f}"
 
 
 def build_environment(loader: BaseLoader) -> SandboxedEnvironment:
@@ -92,6 +108,7 @@ def build_environment(loader: BaseLoader) -> SandboxedEnvironment:
     env.filters["date"] = format_date
     env.filters["datetime"] = format_datetime
     env.filters["number"] = format_number
+    env.filters["currency"] = format_currency
     return env
 
 

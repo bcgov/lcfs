@@ -203,6 +203,7 @@ export const apiRoutes = {
   updateComplianceReportPenaltyStatus:
     '/reports/:reportID/summary/penalty-status',
   exportComplianceReport: '/reports/:reportID/export',
+  exportComplianceReportSummaryPdf: '/reports/:reportID/summary-pdf',
   createSupplementalReport: '/reports/:reportID/supplemental',
   createAnalystAdjustment: '/reports/:reportID/adjustment',
   createIdirSupplementalReport: '/reports/:reportID/idir-supplemental',

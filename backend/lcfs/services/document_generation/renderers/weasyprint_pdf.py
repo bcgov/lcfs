@@ -76,7 +76,7 @@ class WeasyPrintPdfRenderer:
         return self.layouts.render(
             request.definition.layout,
             {
-                "title": request.definition.title,
+                "title": request.definition.document_title(request.context),
                 "reference": request.reference,
                 "issued_at": request.issued_at,
                 "context": request.context,
@@ -98,7 +98,10 @@ class WeasyPrintPdfRenderer:
     async def render(self, request: RenderRequest) -> bytes:
         page_html = self.page_html(request)
         variant = request.definition.pdf_variant
-        identifier = request.reference.encode()
+        identifier = (
+            request.reference
+            or f"{request.definition.key}@{request.issued_at.isoformat()}"
+        ).encode()
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.timeout_seconds
         slots = _slots(self.max_concurrency)

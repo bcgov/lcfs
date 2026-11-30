@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>{{ title }}</title>
 <meta name="author" content="Government of British Columbia">
-<meta name="description" content="{{ title }}, document {{ reference }}">
+<meta name="description" content="{{ title }}{% if reference %}, document {{ reference }}{% endif %}">
 <meta name="dcterms.created" content="{{ issued_at.isoformat() }}">
 <style>
 {{ styles }}
@@ -17,8 +17,13 @@
 </header>
 <h1 class="document-title">{{ title }}</h1>
 <p class="document-meta">
-  Document <span class="document-reference">{{ reference }}</span>
-  · <span class="document-issued">Issued {{ issued_at|datetime }}</span>
+  <span class="document-stamp">
+  {%- if reference -%}
+    Document <span class="document-reference">{{ reference }}</span> · Issued {{ issued_at|datetime }}
+  {%- else -%}
+    Generated {{ issued_at|datetime }} from current portal data
+  {%- endif -%}
+  </span>
 </p>
 <main>
 {{ body }}
