@@ -820,42 +820,36 @@ async def test_bceid_evidence_on_a_designated_action_is_not_package_editing(
     no_storage,
     roles,
 ):
-    """Underway is what opens the BCeID evidence of completion submission. A
-    proponent's upload to their designated action, and their own files there,
-    are its evidence, not package edits: the package lock lets them through
-    to the submission's own rules (#5516).
-
-    For now SEC-016 (#5542) lets only government change files on designated
-    actions, so the route refuses the upload before the lock is reached; the
-    evidence submission will open it under its own rules. Both are checked:
-    the route's refusal is SEC-016's 403, not the lock's 409, and the lock
-    itself exempts the evidence write."""
+    """Underway is what opens the BCeID evidence of completion submission.
+    A proponent's own files on their designated action are its evidence, so
+    the package lock leaves them to the submission's rules
+    (test_only_bceid_evidence_on_an_action_passes_an_underway_lock covers
+    uploads too). Until the submission (#5516) opens uploads, develop's
+    government-only rule for designated action files (SEC-016) refuses a
+    BCeID upload before the lock is reached."""
     pkg = await _package(dbsession, UNDERWAY, "IA-26LCKE")
     set_mock_user(fastapi_app, roles)
 
-    response = await client.post(
+    uploaded = await client.post(
         fastapi_app.url_path_for("upload_file", **_parent(pkg, "designatedAction")),
         files={"file": ("evidence.pdf", b"%PDF", "application/pdf")},
     )
-
-    assert response.status_code == status.HTTP_403_FORBIDDEN
-    assert no_storage == []
-
-    user = SimpleNamespace(role_names=list(roles), keycloak_username="proponent")
-    agreement = SimpleNamespace(lifecycle_status=SimpleNamespace(status=UNDERWAY))
-    # No error: a new evidence file, and the proponent's own file, pass the lock.
-    workflow.ensure_package_document_writable(
-        agreement, "designatedAction", user, new_file=True
-    )
-    workflow.ensure_package_document_writable(
-        agreement, "designatedAction", user, file_owner="proponent"
-    )
-    # Someone else's file, or a folder change, is still a package edit.
-    with pytest.raises(HTTPException) as error:
-        workflow.ensure_package_document_writable(
-            agreement, "designatedAction", user, file_owner="analyst"
+    binned = await client.delete(
+        fastapi_app.url_path_for(
+            "soft_delete_document",
+            **_parent(pkg, "designatedAction"),
+            document_id=pkg.designatedAction.live.document_id,
         )
-    assert error.value.status_code == status.HTTP_409_CONFLICT
+    )
+
+    # Refused by the role rule (403), not the package lock (409).
+    assert uploaded.status_code == status.HTTP_403_FORBIDDEN, uploaded.text
+    assert no_storage == []
+    # Not refused by the lock. Develop's bin routes admit proponents but not
+    # signers yet; the evidence submission (#5516) decides that.
+    assert binned.status_code != status.HTTP_409_CONFLICT
+    if RoleEnum.IA_PROPONENT in roles:
+        assert binned.status_code == status.HTTP_204_NO_CONTENT
 
 
 # ---------------------------------------------------------------------------

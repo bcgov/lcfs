@@ -72,9 +72,6 @@ LIFECYCLE_STATUSES_EDITABLE = (
 #   rules govern them (is_eoc_evidence_write).
 EOC_SUBMISSION_ROLES = (RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER)
 
-# Where the files on an agreement's package live, by document parent type.
-PACKAGE_DOCUMENT_PARENT_TYPES = ("initiativeAgreement", "designatedAction")
-
 # --- Change orders (#5555) --------------------------------------------------
 # Staff who prepare an agreement can start a change order on an underway
 # one and edit it. Only the Director accepts it. A manager or the Director

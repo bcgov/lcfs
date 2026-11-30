@@ -123,9 +123,9 @@ async def validate_parent_access(
     handled fails closed rather than silently skipping validation. *write*
     applies each parent's module-specific mutation rules, including the
     supplier Draft window for compliance reports, government-only agreement
-    surfaces and the initiative agreement package lock (#5554), CI
-    application upload windows, and facility restrictions. A write's
-    *document_id* names the file it acts on; without one it is an upload.
+    surfaces, the initiative agreement package lock (#5554), CI application
+    upload windows, and facility restrictions. A write's *document_id* names
+    the file it acts on; without one it is an upload.
     """
     if write and RoleEnum.READ_ONLY in request.user.role_names:
         raise HTTPException(
