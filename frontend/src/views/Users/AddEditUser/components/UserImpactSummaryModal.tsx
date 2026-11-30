@@ -11,7 +11,6 @@ import Close from '@mui/icons-material/Close'
 import InfoOutlined from '@mui/icons-material/InfoOutlined'
 import WarningAmberOutlined from '@mui/icons-material/WarningAmberOutlined'
 import { Link as RouterLink } from 'react-router-dom'
-import PropTypes from 'prop-types'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import BCBox from '@/components/BCBox'
@@ -20,8 +19,11 @@ import BCButton from '@/components/BCButton'
 import BCTypography from '@/components/BCTypography'
 import BCUserInitials from '@/components/BCUserInitials/BCUserInitials'
 import { ROUTES } from '@/routes/routes'
-import { useTargetUserNotificationSubscriptions } from '@/hooks/useNotifications'
-import { useUserAssignedWork } from '@/hooks/useUser'
+import {
+  useTargetUserNotificationSubscriptions,
+  type UserNotificationSubscription
+} from '@/hooks/useNotifications'
+import { useUserAssignedWork, type UserAssignedWork } from '@/hooks/useUser'
 import { roles } from '@/constants/roles'
 import {
   ROLE_NOTIF_TYPES,
@@ -30,14 +32,64 @@ import {
 } from '@/constants/notificationCategories'
 import colors from '@/themes/base/colors'
 
+const notificationTypeConfig: Readonly<
+  Record<string, readonly [string, string, number]>
+> = NOTIF_TYPE_CONFIG
+
 const BASE_ROLES = [
   roles.government.toLowerCase(),
   roles.supplier.toLowerCase()
 ]
-const displayName = (r) =>
+type CurrentUserData = {
+  firstName?: string | null
+  lastName?: string | null
+  isGovernmentUser?: boolean
+  isActive?: boolean
+  roles?: Array<{ name: string }>
+}
+
+export type ModalProps = {
+  open: boolean
+  onClose: () => void
+  onConfirm: () => void
+  currentUserData?: CurrentUserData | null
+  proposedRoles: string[]
+  proposedIsActive: boolean
+  isNewUser?: boolean
+  userId?: number
+  isCurrentUserGovernment?: boolean
+}
+
+const EMPTY_SUBSCRIPTIONS: UserNotificationSubscription[] = []
+
+type LostNotification = {
+  key: string
+  label: string
+  categoryKey: string
+  category: string
+  categoryOrder: number
+  channels: string[]
+}
+
+type NotificationGroup = {
+  key: string
+  label: string
+  order: number
+  subscriptions: LostNotification[]
+}
+
+const displayName = (r: string) =>
   Object.values(roles).find((v) => v.toLowerCase() === r) ?? r
 
-const RoleBadge = ({ role, isGovUser, variant = 'outlined' }) => (
+const RoleBadge = ({
+  role,
+  isGovUser,
+  variant = 'outlined'
+}: {
+  role: string
+  isGovUser: boolean
+  variant?: 'outlined' | 'contained'
+}) => (
   <BCBadge
     badgeContent={displayName(role)}
     color={isGovUser ? 'primary' : 'secondary'}
@@ -54,7 +106,7 @@ const RoleBadge = ({ role, isGovUser, variant = 'outlined' }) => (
   />
 )
 
-const StatusBadge = ({ isActive }) => (
+const StatusBadge = ({ isActive }: { isActive: boolean }) => (
   <BCBadge
     badgeContent={isActive ? 'Active' : 'Inactive'}
     color={isActive ? 'success' : 'error'}
@@ -72,7 +124,7 @@ const StatusBadge = ({ isActive }) => (
   />
 )
 
-const assignedWorkStatusStyle = (status) => {
+const assignedWorkStatusStyle = (status: string) => {
   const normalizedStatus = status?.toLowerCase()
   if (normalizedStatus === 'draft') {
     return { background: colors.grey[200], color: colors.grey[800] }
@@ -120,7 +172,7 @@ export const UserImpactSummaryModal = ({
   isNewUser,
   userId,
   isCurrentUserGovernment = false
-}) => {
+}: ModalProps) => {
   const { t } = useTranslation(['common', 'admin', 'notifications'])
 
   const isGovUser =
@@ -129,10 +181,12 @@ export const UserImpactSummaryModal = ({
       (r) => r.toLowerCase() === roles.government.toLowerCase()
     )
 
-  const { data: userSubscriptions = [], isFetching: isSubscriptionsLoading } =
-    useTargetUserNotificationSubscriptions(
-      open && !isNewUser && isCurrentUserGovernment ? userId : null
-    )
+  const {
+    data: subscriptions = EMPTY_SUBSCRIPTIONS,
+    isFetching: isSubscriptionsLoading
+  } = useTargetUserNotificationSubscriptions(
+    open && !isNewUser && isCurrentUserGovernment ? userId : null
+  )
 
   const {
     data: _assignedWorkRaw,
@@ -142,7 +196,7 @@ export const UserImpactSummaryModal = ({
     open && !isNewUser && isCurrentUserGovernment ? userId : null
   )
 
-  const assignedWork = _assignedWorkRaw
+  const assignedWork: UserAssignedWork = _assignedWorkRaw
     ? {
         complianceReports: Array.isArray(_assignedWorkRaw.complianceReports)
           ? _assignedWorkRaw.complianceReports
@@ -156,7 +210,8 @@ export const UserImpactSummaryModal = ({
   const impact = useMemo(() => {
     if (!open) return null
 
-    const strip = (list) => list.filter((r) => r && !BASE_ROLES.includes(r))
+    const strip = (list: string[]) =>
+      list.filter((r) => r && !BASE_ROLES.includes(r))
     const currentRoles = strip(
       currentUserData?.roles?.map((r) => r.name.toLowerCase()) ?? []
     )
@@ -176,10 +231,10 @@ export const UserImpactSummaryModal = ({
       isDeactivating ||
       (currentRoles.includes(analystRole) && !newRoles.includes(analystRole))
 
-    const coveredBy = (typeName, roleList) =>
+    const coveredBy = (typeName: string, roleList: string[]) =>
       roleList.some((r) => ROLE_NOTIF_TYPES[r]?.has(typeName))
 
-    const removedSubscriptions = userSubscriptions
+    const removedSubscriptions = subscriptions
       .filter(
         (subscription) =>
           subscription.isEnabled &&
@@ -190,7 +245,7 @@ export const UserImpactSummaryModal = ({
         const typeName = subscription.notificationTypeName
         const channelName = subscription.notificationChannelName
 
-        if (!NOTIF_TYPE_CONFIG[typeName]) return false
+        if (!notificationTypeConfig[typeName]) return false
 
         // IN_APP government notifications are not user-configurable; skip them
         if (
@@ -209,28 +264,33 @@ export const UserImpactSummaryModal = ({
       })
 
     const notifsLost = Object.values(
-      removedSubscriptions.reduce((grouped, subscription) => {
-        const typeName = subscription.notificationTypeName
-        const [categoryKey, labelKey, categoryOrder] =
-          NOTIF_TYPE_CONFIG[typeName]
-        const channel =
-          subscription.notificationChannelName === 'IN_APP' ? 'In-app' : 'Email'
+      removedSubscriptions.reduce(
+        (grouped, subscription) => {
+          const typeName = subscription.notificationTypeName
+          const [categoryKey, labelKey, categoryOrder] =
+            notificationTypeConfig[typeName]
+          const channel =
+            subscription.notificationChannelName === 'IN_APP'
+              ? 'In-app'
+              : 'Email'
 
-        if (!grouped[typeName]) {
-          grouped[typeName] = {
-            key: typeName,
-            label: t(`notifications:${categoryKey}.${labelKey}`),
-            categoryKey,
-            category: t(`notifications:${categoryKey}.title`),
-            categoryOrder,
-            channels: []
+          if (!grouped[typeName]) {
+            grouped[typeName] = {
+              key: typeName,
+              label: t(`notifications:${categoryKey}.${labelKey}`),
+              categoryKey,
+              category: t(`notifications:${categoryKey}.title`),
+              categoryOrder,
+              channels: []
+            }
           }
-        }
-        if (!grouped[typeName].channels.includes(channel)) {
-          grouped[typeName].channels.push(channel)
-        }
-        return grouped
-      }, {})
+          if (!grouped[typeName].channels.includes(channel)) {
+            grouped[typeName].channels.push(channel)
+          }
+          return grouped
+        },
+        {} as Record<string, LostNotification>
+      )
     )
       .map((subscription) => ({
         ...subscription,
@@ -244,18 +304,21 @@ export const UserImpactSummaryModal = ({
       )
 
     const notifGroups = Object.values(
-      notifsLost.reduce((grouped, subscription) => {
-        if (!grouped[subscription.categoryKey]) {
-          grouped[subscription.categoryKey] = {
-            key: subscription.categoryKey,
-            label: subscription.category,
-            order: subscription.categoryOrder,
-            subscriptions: []
+      notifsLost.reduce(
+        (grouped, subscription) => {
+          if (!grouped[subscription.categoryKey]) {
+            grouped[subscription.categoryKey] = {
+              key: subscription.categoryKey,
+              label: subscription.category,
+              order: subscription.categoryOrder,
+              subscriptions: []
+            }
           }
-        }
-        grouped[subscription.categoryKey].subscriptions.push(subscription)
-        return grouped
-      }, {})
+          grouped[subscription.categoryKey].subscriptions.push(subscription)
+          return grouped
+        },
+        {} as Record<string, NotificationGroup>
+      )
     ).sort((a, b) => a.order - b.order)
 
     return {
@@ -279,7 +342,7 @@ export const UserImpactSummaryModal = ({
     proposedRoles,
     proposedIsActive,
     isNewUser,
-    userSubscriptions,
+    subscriptions,
     t
   ])
 
@@ -1052,24 +1115,6 @@ export const UserImpactSummaryModal = ({
       </DialogActions>
     </Dialog>
   )
-}
-
-UserImpactSummaryModal.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  onConfirm: PropTypes.func.isRequired,
-  currentUserData: PropTypes.object,
-  proposedRoles: PropTypes.arrayOf(PropTypes.string).isRequired,
-  proposedIsActive: PropTypes.bool.isRequired,
-  isNewUser: PropTypes.bool,
-  userId: PropTypes.number,
-  isCurrentUserGovernment: PropTypes.bool
-}
-
-UserImpactSummaryModal.defaultProps = {
-  isNewUser: false,
-  currentUserData: null,
-  isCurrentUserGovernment: false
 }
 
 export default UserImpactSummaryModal

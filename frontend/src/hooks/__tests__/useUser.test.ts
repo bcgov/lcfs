@@ -1,6 +1,5 @@
 import { waitFor } from '@testing-library/react'
 import { describe, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
-import { useApiService } from '@/services/useApiService'
 import { test } from '@/tests/utils/fixtures'
 import {
   useUser,
@@ -11,7 +10,15 @@ import {
   useUserAssignedWork
 } from '../useUser'
 
-vi.mock('@/services/useApiService')
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  delete: vi.fn()
+}))
+vi.mock('@/services/useApiService', () => ({
+  useApiService: () => mocks
+}))
 
 vi.mock('@/constants/routes', () => ({
   apiRoutes: {
@@ -27,17 +34,12 @@ vi.mock('@/constants/routes', () => ({
 }))
 
 describe('useUser', () => {
-  const mockGet = vi.fn()
-  const mockPost = vi.fn()
-  const mockPut = vi.fn()
+  const mockGet = mocks.get
+  const mockPost = mocks.post
+  const mockPut = mocks.put
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useApiService).mockReturnValue({
-      get: mockGet,
-      post: mockPost,
-      put: mockPut
-    })
   })
 
   afterEach(() => {
@@ -59,7 +61,7 @@ describe('useUser', () => {
       }
       mockGet.mockResolvedValue({ data: mockData })
 
-      const { result } = renderHook(() => useUser(userId), [query])
+      const { result } = renderHook(() => useUser(userId, {}), [query])
 
       await waitFor(() => {
         expect(result.current.isSuccess).toBe(true)
@@ -73,7 +75,7 @@ describe('useUser', () => {
       renderHook,
       query
     }) => {
-      const { result } = renderHook(() => useUser(), [query])
+      const { result } = renderHook(() => useUser(undefined, {}), [query])
 
       // With enabled: !!id, the query should be disabled and not fetch
       expect(result.current.status).toBe('pending')
@@ -86,7 +88,7 @@ describe('useUser', () => {
       const mockError = new Error('User not found')
       mockGet.mockRejectedValue(mockError)
 
-      const { result } = renderHook(() => useUser(userId), [query])
+      const { result } = renderHook(() => useUser(userId, {}), [query])
 
       await waitFor(() => {
         expect(result.current.isError).toBe(true)
@@ -182,13 +184,7 @@ describe('useUser', () => {
     test('should delete user successfully', async ({ renderHook, query }) => {
       const userId = 123
       const mockResponse = { data: { deleted: true } }
-      const mockDelete = vi.fn()
-      vi.mocked(useApiService).mockReturnValue({
-        get: mockGet,
-        post: mockPost,
-        put: mockPut,
-        delete: mockDelete
-      })
+      const mockDelete = mocks.delete
       mockDelete.mockResolvedValue(mockResponse)
 
       const { result } = renderHook(() => useDeleteUser(), [query])
@@ -208,13 +204,7 @@ describe('useUser', () => {
     }) => {
       const userId = 123
       const mockError = new Error('Deletion failed')
-      const mockDelete = vi.fn()
-      vi.mocked(useApiService).mockReturnValue({
-        get: mockGet,
-        post: mockPost,
-        put: mockPut,
-        delete: mockDelete
-      })
+      const mockDelete = mocks.delete
       mockDelete.mockRejectedValue(mockError)
 
       const { result } = renderHook(() => useDeleteUser(), [query])
@@ -239,7 +229,7 @@ describe('useUser', () => {
       }
       mockPost.mockResolvedValue({ data: mockData })
 
-      const { result } = renderHook(() => useUsers(), [query])
+      const { result } = renderHook(() => useUsers({}), [query])
 
       await waitFor(() => {
         expect(result.current.isSuccess).toBe(true)
@@ -253,7 +243,7 @@ describe('useUser', () => {
       const mockError = new Error('Failed to fetch users')
       mockPost.mockRejectedValue(mockError)
 
-      const { result } = renderHook(() => useUsers(), [query])
+      const { result } = renderHook(() => useUsers({}), [query])
 
       await waitFor(() => {
         expect(result.current.isError).toBe(true)
@@ -339,8 +329,8 @@ describe('useUser', () => {
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true))
 
-      expect(result.current.data.complianceReports).toHaveLength(0)
-      expect(result.current.data.ciApplications).toHaveLength(0)
+      expect(result.current.data?.complianceReports).toHaveLength(0)
+      expect(result.current.data?.ciApplications).toHaveLength(0)
     })
   })
 })

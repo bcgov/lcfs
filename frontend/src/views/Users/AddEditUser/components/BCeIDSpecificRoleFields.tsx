@@ -1,3 +1,6 @@
+import type { UseFormReturn } from 'react-hook-form'
+import type { UserFormValues } from '../_schema'
+
 import Box from '@mui/material/Box'
 import Checkbox from '@mui/material/Checkbox'
 import FormControl from '@mui/material/FormControl'
@@ -15,7 +18,17 @@ import {
 // Government-assigned roles rendered indented directly under their parent
 // role. A parent option is only offered when the organization has it
 // available, so its dependent follows the same availability.
-const dependentRoleDefinitions = (t) => [
+type Translate = (key: string) => string
+
+type RoleFieldsProps = {
+  form: UseFormReturn<UserFormValues>
+  disabled: boolean
+  t: Translate
+  isGovernmentUser?: boolean
+  availableRoles?: string[] | null
+}
+
+const dependentRoleDefinitions = (t: Translate) => [
   {
     id: 'ia-signer',
     option: iaSignerOption(t),
@@ -32,9 +45,15 @@ const dependentRoleDefinitions = (t) => [
 
 // Split the main options so each dependent role can be rendered immediately
 // after its parent rather than after the whole checkbox group.
-const groupOptions = (options, dependents) => {
-  const groups = []
-  let current = []
+type RoleOption = ReturnType<typeof bceidRoleOptions>[number]
+type DependentRole = ReturnType<typeof dependentRoleDefinitions>[number]
+
+const groupOptions = (options: RoleOption[], dependents: DependentRole[]) => {
+  const groups: Array<{
+    options: RoleOption[]
+    dependent: DependentRole | null
+  }> = []
+  let current: RoleOption[] = []
   options.forEach((option) => {
     current.push(option)
     const dependent = dependents.find((d) => d.parent === option.value)
@@ -55,7 +74,7 @@ export const BCeIDSpecificRoleFields = ({
   t,
   isGovernmentUser = false,
   availableRoles = null
-}) => {
+}: RoleFieldsProps) => {
   const { control, watch } = form
   const bceidRoles = watch('bceidRoles')
   const groups = groupOptions(
@@ -67,7 +86,7 @@ export const BCeIDSpecificRoleFields = ({
     <Box>
       {groups.map(({ options, dependent }, index) => (
         <Box key={options[0]?.value ?? index}>
-          <BCFormCheckbox
+          <BCFormCheckbox<UserFormValues>
             form={form}
             name="bceidRoles"
             label={index === 0 ? t('admin:Roles') : undefined}

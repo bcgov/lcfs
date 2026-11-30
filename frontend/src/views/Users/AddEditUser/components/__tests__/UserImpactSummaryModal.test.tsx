@@ -1,4 +1,6 @@
 import { test } from '@/tests/utils/fixtures'
+import type { TestRender, ProviderValue } from '@/tests/utils/fixtures'
+import type { ModalProps } from '../UserImpactSummaryModal'
 import 'react'
 import { screen, fireEvent } from '@testing-library/react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
@@ -7,24 +9,41 @@ import { UserImpactSummaryModal } from '../UserImpactSummaryModal'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
+const mocks = vi.hoisted(() => ({
+  subscriptions: vi.fn<
+    () => {
+      data: Array<{
+        isEnabled: boolean
+        notificationTypeName: string
+        notificationChannelName: string
+      }>
+      isFetching: boolean
+    }
+  >(() => ({ data: [], isFetching: false })),
+  assignedWork: vi.fn<
+    () => {
+      data: {
+        complianceReports: Array<{
+          complianceReportId: number
+          organization: string
+          period: string
+          status: string
+        }>
+        ciApplications: never[]
+      } | null
+      isFetching: boolean
+      isError: boolean
+    }
+  >(() => ({ data: null, isFetching: false, isError: false }))
+}))
 vi.mock('@/hooks/useNotifications', () => ({
-  useTargetUserNotificationSubscriptions: vi.fn(() => ({
-    data: [],
-    isFetching: false
-  }))
+  useTargetUserNotificationSubscriptions: mocks.subscriptions
 }))
-
-vi.mock('@/hooks/useUser', () => ({
-  useUserAssignedWork: vi.fn(() => ({
-    data: null,
-    isFetching: false,
-    isError: false
-  }))
-}))
+vi.mock('@/hooks/useUser', () => ({ useUserAssignedWork: mocks.assignedWork }))
 
 vi.mock('@/constants/notificationCategories', () => ({
   ROLE_NOTIF_TYPES: {
@@ -95,7 +114,12 @@ const baseProps = {
   isCurrentUserGovernment: true
 }
 
-const renderModal = (render, theme, props = {}, providers = []) =>
+const renderModal = (
+  render: TestRender,
+  theme: ProviderValue,
+  props: Partial<ModalProps> = {},
+  providers: ProviderValue[] = []
+) =>
   render(<UserImpactSummaryModal {...baseProps} {...props} />, [
     theme,
     ...providers
@@ -222,7 +246,7 @@ describe('UserImpactSummaryModal', () => {
     theme,
     router
   }) => {
-    const { useUserAssignedWork } = await import('@/hooks/useUser')
+    const useUserAssignedWork = mocks.assignedWork
     useUserAssignedWork.mockReturnValue({
       data: {
         complianceReports: [
@@ -261,8 +285,7 @@ describe('UserImpactSummaryModal', () => {
     theme,
     router
   }) => {
-    const { useTargetUserNotificationSubscriptions } =
-      await import('@/hooks/useNotifications')
+    const useTargetUserNotificationSubscriptions = mocks.subscriptions
     useTargetUserNotificationSubscriptions.mockReturnValue({
       data: [
         {
@@ -296,9 +319,8 @@ describe('UserImpactSummaryModal', () => {
     render,
     theme
   }) => {
-    const { useTargetUserNotificationSubscriptions } =
-      await import('@/hooks/useNotifications')
-    const { useUserAssignedWork } = await import('@/hooks/useUser')
+    const useTargetUserNotificationSubscriptions = mocks.subscriptions
+    const useUserAssignedWork = mocks.assignedWork
 
     renderModal(render, theme, { isCurrentUserGovernment: false })
 
@@ -310,8 +332,7 @@ describe('UserImpactSummaryModal', () => {
     render,
     theme
   }) => {
-    const { useTargetUserNotificationSubscriptions } =
-      await import('@/hooks/useNotifications')
+    const useTargetUserNotificationSubscriptions = mocks.subscriptions
     useTargetUserNotificationSubscriptions.mockReturnValue({
       data: [],
       isFetching: true

@@ -1,4 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { useForm } from 'react-hook-form'
+import { defaultValues, type UserFormValues } from '../_schema'
+import type { ReactNode } from 'react'
+import { render, renderHook, screen } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach } from 'vite-plus/test'
 
 import { BCeIDSpecificRoleFields } from '../components/BCeIDSpecificRoleFields'
@@ -13,33 +16,33 @@ import {
 // Our mock for CustomLabel and MUI components uses `data-test` (testIdAttribute config).
 
 vi.mock('@/components/BCForm/CustomLabel', () => ({
-  CustomLabel: ({ header, text }) => (
+  CustomLabel: ({ header, text }: { header: string; text: string }) => (
     <span data-test="custom-label" data-header={header} data-text={text}>
       {header}
     </span>
   )
 }))
 
-vi.mock('react-hook-form', () => ({
-  Controller: ({ control, render: renderFn }) =>
-    renderFn({
-      field: {
-        onChange: vi.fn(),
-        value: control?.__mockValue ?? []
-      }
-    })
-}))
-
 vi.mock('@mui/material/Box', () => ({
-  default: ({ children }) => <div data-test="box">{children}</div>
+  default: ({ children }: { children: ReactNode }) => (
+    <div data-test="box">{children}</div>
+  )
 }))
 
 vi.mock('@mui/material/FormControl', () => ({
-  default: ({ children }) => <div data-test="form-control">{children}</div>
+  default: ({ children }: { children: ReactNode }) => (
+    <div data-test="form-control">{children}</div>
+  )
 }))
 
 vi.mock('@mui/material/FormControlLabel', () => ({
-  default: ({ control: ctrl, label }) => (
+  default: ({
+    control: ctrl,
+    label
+  }: {
+    control: ReactNode
+    label: ReactNode
+  }) => (
     <div data-test="form-control-label">
       {ctrl}
       {label}
@@ -48,7 +51,15 @@ vi.mock('@mui/material/FormControlLabel', () => ({
 }))
 
 vi.mock('@mui/material/Checkbox', () => ({
-  default: ({ id, checked, disabled }) => (
+  default: ({
+    id,
+    checked,
+    disabled
+  }: {
+    id: string
+    checked: boolean
+    disabled: boolean
+  }) => (
     <input
       data-test={`${id}-checkbox`}
       id={id}
@@ -84,7 +95,10 @@ const LCJFIP_APPLICANT_OPTION = {
 
 // Mirrors the real semantics: null availableRoles = no filtering; a parent
 // option is offered only when available to the organization.
-const mockBceidRoleOptions = (_t, availableRoles = null) => [
+const mockBceidRoleOptions = (
+  _t: (key: string) => string,
+  availableRoles: string[] | null = null
+) => [
   MANAGE_USERS_OPTION,
   ...(availableRoles == null || availableRoles.includes('IA Proponent')
     ? [IA_PROPONENT_OPTION]
@@ -94,7 +108,8 @@ const mockBceidRoleOptions = (_t, availableRoles = null) => [
     : [])
 ]
 
-vi.mock('../_schema', () => ({
+vi.mock('../_schema', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../_schema')>()),
   bceidRoleOptions: vi.fn(),
   iaSignerOption: vi.fn(() => ({
     label: 'IA Signer',
@@ -119,27 +134,28 @@ vi.mock('@/constants/roles', () => ({
   }
 }))
 
-const t = vi.fn((key) => key)
+const t = vi.fn((key: string) => key)
 
-function makeForm(watchValue = []) {
-  return {
-    control: { __mockValue: watchValue },
-    watch: vi.fn(() => watchValue)
-  }
+function makeForm(watchValue: string[] = []) {
+  return renderHook(() =>
+    useForm<UserFormValues>({
+      defaultValues: { ...defaultValues, bceidRoles: watchValue }
+    })
+  ).result.current
 }
 
 describe('BCeIDSpecificRoleFields', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     t.mockImplementation((key) => key)
-    bceidRoleOptions.mockImplementation(mockBceidRoleOptions)
-    iaSignerOption.mockReturnValue({
+    vi.mocked(bceidRoleOptions).mockImplementation(mockBceidRoleOptions)
+    vi.mocked(iaSignerOption).mockReturnValue({
       label: 'IA Signer',
       header: 'IA Signer',
       text: 'ia signer desc',
       value: 'ia signer'
     })
-    lcjfipAdministratorOption.mockReturnValue({
+    vi.mocked(lcjfipAdministratorOption).mockReturnValue({
       label: 'LCJFIP Administrator',
       header: 'LCJFIP Administrator',
       text: 'lcjfip administrator desc',

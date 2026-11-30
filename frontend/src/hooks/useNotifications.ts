@@ -94,17 +94,23 @@ export const useDeleteNotificationMessages = (
   })
 }
 
+export type UserNotificationSubscription = {
+  isEnabled: boolean
+  notificationTypeName: string
+  notificationChannelName: string
+}
+
 export const useTargetUserNotificationSubscriptions = (
   userId: number | null | undefined,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<UserNotificationSubscription[]> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<UserNotificationSubscription[]>({
     queryKey: ['notification-subscriptions-user-v2', userId],
     queryFn: async () => {
       if (!userId) return []
       try {
-        const response = await client.get(
+        const response = await client.get<UserNotificationSubscription[]>(
           `${apiRoutes.getUserNotificationSubscriptions}/${userId}`
         )
         return response.data

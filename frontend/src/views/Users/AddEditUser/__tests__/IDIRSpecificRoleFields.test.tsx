@@ -1,5 +1,8 @@
+import { useForm } from 'react-hook-form'
+import { defaultValues, type UserFormValues } from '../_schema'
+import type { ReactNode, ButtonHTMLAttributes } from 'react'
 import React from 'react'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, renderHook, screen, fireEvent } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach } from 'vite-plus/test'
 
 import { IDIRSpecificRoleFields } from '../components/IDIRSpecificRoleFields'
@@ -9,7 +12,13 @@ import { adminRoleOptions, iaRoleOptions } from '../_schema'
 // to its rendered inputs. This lets us assert the new behaviour where IA radio
 // inputs are NOT disabled simply because Director is selected.
 vi.mock('@/components/BCForm/BCFormCheckbox', () => ({
-  BCFormCheckbox: ({ name, options = [] }) =>
+  BCFormCheckbox: ({
+    name,
+    options = []
+  }: {
+    name: string
+    options: Array<{ dataTestId?: string }>
+  }) =>
     React.createElement(
       'div',
       { 'data-test': `${name}-checkbox-group` },
@@ -25,7 +34,15 @@ vi.mock('@/components/BCForm/BCFormCheckbox', () => ({
 }))
 
 vi.mock('@/components/BCForm/BCFormRadio', () => ({
-  BCFormRadio: ({ name, options = [], disabled }) =>
+  BCFormRadio: ({
+    name,
+    options = [],
+    disabled
+  }: {
+    name: string
+    options: Array<{ value: string; dataTestId?: string }>
+    disabled?: boolean
+  }) =>
     React.createElement(
       'div',
       { 'data-test': `${name}-radio-group` },
@@ -44,7 +61,15 @@ vi.mock('@/components/BCForm/BCFormRadio', () => ({
 }))
 
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ children, variant, component }) => (
+  default: ({
+    children,
+    variant,
+    component
+  }: {
+    children: ReactNode
+    variant?: string
+    component?: string
+  }) => (
     <div
       data-test="bc-typography"
       data-variant={variant}
@@ -56,33 +81,32 @@ vi.mock('@/components/BCTypography', () => ({
 }))
 
 vi.mock('@/components/BCForm/CustomLabel', () => ({
-  CustomLabel: ({ header, text }) => (
+  CustomLabel: ({ header, text }: { header: string; text: string }) => (
     <span data-test="custom-label" data-header={header} data-text={text}>
       {header}
     </span>
   )
 }))
 
-vi.mock('react-hook-form', () => ({
-  Controller: ({ control, render: renderFn }) =>
-    renderFn({
-      field: {
-        onChange: vi.fn(),
-        value: control?.__mockIdirRole ?? ''
-      }
-    })
-}))
-
 vi.mock('@mui/material/Box', () => ({
-  default: ({ children }) => <div data-test="box">{children}</div>
+  default: ({ children }: { children: ReactNode }) => (
+    <div data-test="box">{children}</div>
+  )
 }))
 
 vi.mock('@mui/material/Stack', () => ({
-  default: ({ children }) => <div data-test="stack">{children}</div>
+  default: ({ children }: { children: ReactNode }) => (
+    <div data-test="stack">{children}</div>
+  )
 }))
 
 vi.mock('@mui/material/Button', () => ({
-  default: ({ children, onClick, disabled, ...props }) => (
+  default: ({
+    children,
+    onClick,
+    disabled,
+    ...props
+  }: ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button onClick={onClick} disabled={disabled} {...props}>
       {children}
     </button>
@@ -90,11 +114,21 @@ vi.mock('@mui/material/Button', () => ({
 }))
 
 vi.mock('@mui/material/FormControl', () => ({
-  default: ({ children }) => <div data-test="form-control">{children}</div>
+  default: ({ children }: { children: ReactNode }) => (
+    <div data-test="form-control">{children}</div>
+  )
 }))
 
 vi.mock('@mui/material/FormControlLabel', () => ({
-  default: ({ control: ctrl, label, value }) => (
+  default: ({
+    control: ctrl,
+    label,
+    value
+  }: {
+    control: ReactNode
+    label: ReactNode
+    value: string
+  }) => (
     <div data-test="form-control-label" data-value={value}>
       {ctrl}
       {label}
@@ -103,20 +137,21 @@ vi.mock('@mui/material/FormControlLabel', () => ({
 }))
 
 vi.mock('@mui/material/Radio', () => ({
-  default: ({ disabled }) => (
+  default: ({ disabled }: { disabled?: boolean }) => (
     <input data-test="radio" type="radio" disabled={disabled} readOnly />
   )
 }))
 
 vi.mock('@mui/material/RadioGroup', () => ({
-  default: ({ children, value }) => (
+  default: ({ children, value }: { children: ReactNode; value: string }) => (
     <div data-test="radio-group" data-value={value}>
       {children}
     </div>
   )
 }))
 
-vi.mock('../_schema', () => ({
+vi.mock('../_schema', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../_schema')>()),
   adminRoleOptions: vi.fn(() => [
     {
       label: 'Administrator',
@@ -161,19 +196,25 @@ vi.mock('@/constants/roles', () => ({
   }
 }))
 
-const t = vi.fn((key) => key)
+const t = vi.fn((key: string) => key)
 
-function makeForm(idirRoleValue = '', iaRoleValue = '', adminRoleValue = []) {
-  return {
-    control: { __mockIdirRole: idirRoleValue },
-    watch: vi.fn((field) => {
-      if (field === 'idirRole') return idirRoleValue
-      if (field === 'iaRole') return iaRoleValue
-      if (field === 'adminRole') return adminRoleValue
-      return ''
-    }),
-    setValue: vi.fn()
-  }
+function makeForm(
+  idirRoleValue = '',
+  iaRoleValue = '',
+  adminRoleValue: string[] = []
+) {
+  const form = renderHook(() =>
+    useForm<UserFormValues>({
+      defaultValues: {
+        ...defaultValues,
+        idirRole: idirRoleValue,
+        iaRole: iaRoleValue,
+        adminRole: adminRoleValue
+      }
+    })
+  ).result.current
+  vi.spyOn(form, 'setValue')
+  return form
 }
 
 describe('IDIRSpecificRoleFields', () => {
