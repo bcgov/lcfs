@@ -6,14 +6,17 @@ import { ChargingSiteFSEGrid } from './components/ChargingSiteFSEGrid'
 import { useGetChargingSiteById } from '@/hooks/useChargingSite'
 import { useParams } from 'react-router-dom'
 import { BCAlert2 } from '@/components/BCAlert'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Loading from '@/components/Loading'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { govRoles } from '@/constants/roles'
+import type { BCAlert2Handle } from '@/components/BCAlert/BCAlert2'
+import type { ChargingSiteRecord } from './types'
+import axios from 'axios'
 
 export const ViewChargingSite = () => {
   const { t } = useTranslation('chargingSite')
-  const alertRef = useRef(null)
+  const alertRef = useRef<BCAlert2Handle | null>(null)
   const [historyMode, setHistoryMode] = useState(false)
   const { siteId } = useParams()
   const {
@@ -29,22 +32,27 @@ export const ViewChargingSite = () => {
     error,
     refetch
   } = useGetChargingSiteById(siteId, { historyMode })
+  const siteData = chargingSiteData as ChargingSiteRecord | undefined
+  const errorMessage =
+    (axios.isAxiosError(error) ? error.response?.data?.detail : undefined) ||
+    (error instanceof Error ? error.message : undefined) ||
+    t('error')
+  useEffect(() => {
+    if (isError) {
+      alertRef.current?.triggerAlert?.({
+        message: errorMessage,
+        severity: 'error'
+      })
+    }
+  }, [errorMessage, isError])
 
   if (isLoading || isCurrentUserLoading) {
     return <Loading />
   }
   const isIDIR = hasAnyRole(...govRoles)
-  if (isError) {
-    const errorMessage =
-      error?.response?.data?.detail || error?.message || 'Unknown error'
-    alertRef.current?.triggerAlert({
-      message: errorMessage,
-      severity: 'error'
-    })
-  }
 
   return isError ? (
-    <BCAlert2 severity="error" message={t('error')} ref={alertRef} />
+    <BCAlert2 noFade ref={alertRef} />
   ) : (
     <div data-test="view-charging-site-fse">
       <BCAlert2 dismissible={true} ref={alertRef} data-test="alert-box" />
@@ -52,7 +60,7 @@ export const ViewChargingSite = () => {
         {isIDIR ? t('idirSitetitle') : t('viewTitle')}
       </BCTypography>
       <ChargingSiteCard
-        data={chargingSiteData}
+        data={siteData!}
         hasAnyRole={hasAnyRole}
         hasRoles={hasRoles}
         isIDIR={isIDIR}
@@ -61,7 +69,7 @@ export const ViewChargingSite = () => {
         refetch={refetch}
         alertRef={alertRef}
       />
-      <ChargingSiteDocument attachments={chargingSiteData?.documents} />
+      <ChargingSiteDocument attachments={siteData?.documents} />
       <ChargingSiteFSEGrid
         hasAnyRole={hasAnyRole}
         hasRoles={hasRoles}

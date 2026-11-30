@@ -4,6 +4,7 @@ import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { AddEditChargingSite } from '../AddEditChargingSite'
 import { test } from '@/tests/utils/fixtures'
 import ROUTES from '@/routes/routes'
+import type { MutableRefObject, ReactNode } from 'react'
 
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import {
@@ -18,8 +19,21 @@ const mockGridApi = {
   startEditingCell: vi.fn()
 }
 
-vi.mock('react-router-dom', async (orig) => {
-  const actual = await orig()
+interface GridEditorMockProps {
+  gridRef: MutableRefObject<{ api: typeof mockGridApi } | null>
+  onGridReady?: () => void
+  onAddRows: (count: number) => unknown
+  saveButtonProps?: { onSave?: () => void }
+  onAction?: (action: string, params: unknown) => void
+  onCellEditingStopped?: (params: unknown) => void
+}
+
+const asMock = (fn: unknown) =>
+  fn as { mockReturnValue: (value: unknown) => void }
+
+vi.mock('react-router-dom', async () => {
+  const actual =
+    await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return {
     ...actual,
     useNavigate: () => mockNavigate,
@@ -29,7 +43,7 @@ vi.mock('react-router-dom', async (orig) => {
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
@@ -53,77 +67,82 @@ vi.mock('@/hooks/useChargingSite')
 const mockHandleScheduleDelete = vi.fn()
 const mockHandleScheduleSave = vi.fn()
 vi.mock('@/utils/schedules', () => ({
-  handleScheduleDelete: (...args) => mockHandleScheduleDelete(...args),
-  handleScheduleSave: (...args) => mockHandleScheduleSave(...args)
+  handleScheduleDelete: (...args: unknown[]) =>
+    mockHandleScheduleDelete(...args),
+  handleScheduleSave: (...args: unknown[]) => mockHandleScheduleSave(...args)
 }))
 vi.mock('@/components/BCDataGrid/BCGridEditor', () => ({
-  BCGridEditor: React.forwardRef(function BCGridEditorMock(props) {
-    return (
-      <div data-testid="bc-grid-editor">
-        <button
-          onClick={() => {
-            props.gridRef.current = { api: mockGridApi }
-            props.onGridReady?.()
-          }}
-        >
-          Grid Ready
-        </button>
-        <button onClick={() => props.onAddRows(1)}>Add Row</button>
-        <button onClick={() => props.saveButtonProps?.onSave()}>Save</button>
-        <button
-          onClick={() =>
-            props.onAction?.('delete', {
-              node: {
-                data: {
-                  chargingSiteId: 123
-                }
-              },
-              api: {
-                isRowDataEmpty: () => false
-              }
-            })
-          }
-        >
-          Delete
-        </button>
-        <button
-          onClick={() =>
-            props.onCellEditingStopped?.({
-              oldValue: 'Old Allocating Org',
-              newValue: '',
-              node: {
-                data: {
-                  chargingSiteId: 123,
-                  siteName: 'Site A',
-                  streetAddress: '1 Main St',
-                  city: 'Vancouver',
-                  postalCode: 'V6B 1A1',
-                  latitude: 49.28,
-                  longitude: -123.12,
-                  notes: '',
-                  allocatingOrganizationId: null,
-                  allocatingOrganizationName: '',
-                  status: {
-                    status: 'Draft'
+  BCGridEditor: React.forwardRef<HTMLDivElement, GridEditorMockProps>(
+    function BCGridEditorMock(props, ref) {
+      return (
+        <div data-testid="bc-grid-editor" ref={ref}>
+          <button
+            onClick={() => {
+              props.gridRef.current = { api: mockGridApi }
+              props.onGridReady?.()
+            }}
+          >
+            Grid Ready
+          </button>
+          <button onClick={() => props.onAddRows(1)}>Add Row</button>
+          <button onClick={() => props.saveButtonProps?.onSave?.()}>
+            Save
+          </button>
+          <button
+            onClick={() =>
+              props.onAction?.('delete', {
+                node: {
+                  data: {
+                    chargingSiteId: 123
                   }
                 },
-                updateData: vi.fn()
-              },
-              api: {
-                autoSizeAllColumns: vi.fn()
-              }
-            })
-          }
-        >
-          Clear Allocating Org
-        </button>
-      </div>
-    )
-  })
+                api: {
+                  isRowDataEmpty: () => false
+                }
+              })
+            }
+          >
+            Delete
+          </button>
+          <button
+            onClick={() =>
+              props.onCellEditingStopped?.({
+                oldValue: 'Old Allocating Org',
+                newValue: '',
+                node: {
+                  data: {
+                    chargingSiteId: 123,
+                    siteName: 'Site A',
+                    streetAddress: '1 Main St',
+                    city: 'Vancouver',
+                    postalCode: 'V6B 1A1',
+                    latitude: 49.28,
+                    longitude: -123.12,
+                    notes: '',
+                    allocatingOrganizationId: null,
+                    allocatingOrganizationName: '',
+                    status: {
+                      status: 'Draft'
+                    }
+                  },
+                  updateData: vi.fn()
+                },
+                api: {
+                  autoSizeAllColumns: vi.fn()
+                }
+              })
+            }
+          >
+            Clear Allocating Org
+          </button>
+        </div>
+      )
+    }
+  )
 }))
 
 vi.mock('@/components/Role', () => ({
-  Role: ({ children }) => <div>{children}</div>,
+  Role: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   __esModule: true
 }))
 
@@ -142,19 +161,19 @@ describe('AddEditChargingSite', () => {
   const mockProps = {
     isEditMode: false,
     setIsEditMode: vi.fn(),
-    data: null,
+    data: undefined,
     refetch: vi.fn()
   }
 
   beforeEach(() => {
     vi.clearAllMocks()
-    useCurrentUser.mockReturnValue({
+    asMock(useCurrentUser).mockReturnValue({
       data: { organization: { organizationId: 1 } },
       isLoading: false,
       hasRoles: vi.fn(),
       hasAnyRole: vi.fn()
     })
-    useGetAllocationOrganizations.mockReturnValue({
+    asMock(useGetAllocationOrganizations).mockReturnValue({
       data: [
         { organization_id: 1, name: 'Org 1' },
         { organization_id: 2, name: 'Org 2' }
@@ -162,7 +181,7 @@ describe('AddEditChargingSite', () => {
       isLoading: false,
       isFetched: true
     })
-    useSaveChargingSite.mockReturnValue({
+    asMock(useSaveChargingSite).mockReturnValue({
       mutateAsync: vi.fn()
     })
     mockHandleScheduleDelete.mockResolvedValue(false)

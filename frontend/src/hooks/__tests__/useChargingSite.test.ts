@@ -1,6 +1,8 @@
 import { act, waitFor } from '@testing-library/react'
 import { describe, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
 import { useApiService } from '../../services/useApiService'
+import type { ApiServiceInstance } from '../../services/useApiService'
+import axios from 'axios'
 import { test } from '@/tests/utils/fixtures'
 import {
   useGetChargingSiteById,
@@ -19,11 +21,13 @@ describe('useChargingSite', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useApiService).mockReturnValue({
+    const mockApiService: ApiServiceInstance = Object.assign(axios.create(), {
       get: mockGet,
       post: mockPost,
-      patch: mockPatch
+      patch: mockPatch,
+      download: vi.fn()
     })
+    vi.mocked(useApiService).mockReturnValue(mockApiService)
   })
 
   afterEach(() => {
@@ -373,7 +377,8 @@ describe('useChargingSite', () => {
         try {
           await result.current.mutateAsync({ newStatus: 'Validated' })
         } catch (err) {
-          expect(err.message).toBe('Charging site ID is required')
+          expect(err).toBeInstanceOf(Error)
+          expect((err as Error).message).toBe('Charging site ID is required')
         }
       })
 

@@ -38,7 +38,7 @@ interface ImportVariables {
   isOverwrite: boolean
 }
 
-interface ImportHookOptions {
+export interface ImportHookOptions {
   onSuccess: (data: unknown) => void
   onError: (error: Error) => void
 }

@@ -4,6 +4,53 @@ import '@/components/ClearFiltersButton'
 import { roles, govRoles } from '@/constants/roles'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faFilterCircleXmark } from '@fortawesome/free-solid-svg-icons'
+import type { ReactNode } from 'react'
+
+interface EquipmentRow {
+  status: { status: string }
+  chargingEquipmentId: number
+}
+
+interface ButtonAction {
+  variant: string
+  color: string
+  id: string
+  label: string
+  startIcon?: ReactNode
+  disabled: boolean
+  handler: () => void
+  title: string
+}
+
+interface ButtonActionContext {
+  t: (key: string) => string
+  hasAnyRole?: (...roles: string[]) => boolean
+  hasRoles?: (role?: string) => boolean
+  equipmentList: EquipmentRow[]
+  selectedRows: number[]
+  isUpdating: boolean
+  canValidate: boolean
+  canReturnToDraft: boolean
+  canSubmit: boolean
+  canSetToDecommission: boolean
+  isGovernmentUser?: boolean
+  setModalData: (data: Record<string, unknown>) => void
+  handleToggleSelectByStatus: (statuses: string | string[]) => void
+  handleBulkStatusUpdate: (status: string) => void
+  handleClearFilters: () => void
+  handleCreateFSE: () => void
+  [key: string]: unknown
+}
+
+interface ButtonActionConfig {
+  style: { variant: string; color: string }
+  id: string
+  label: string
+  icon?: ReactNode
+  disabled?: boolean
+  handler: () => void
+  tooltip?: string
+}
 
 // =============================================================================
 // USER TYPE DETECTION
@@ -17,11 +64,14 @@ const USER_TYPES = {
   IDIR_ADMIN: 'idir_admin'
 }
 
-function getUserType(context) {
+function getUserType(context: ButtonActionContext) {
   const isGovernmentUser = context.hasAnyRole && context.hasAnyRole(...govRoles)
 
   if (isGovernmentUser) {
-    if (context.hasRoles && context.hasRoles(roles.fs_admin))
+    if (
+      context.hasRoles &&
+      context.hasRoles((roles as typeof roles & { fs_admin?: string }).fs_admin)
+    )
       return USER_TYPES.IDIR_ADMIN
     if (context.hasRoles && context.hasRoles(roles.compliance_manager))
       return USER_TYPES.IDIR_MANAGER
@@ -51,11 +101,13 @@ const BUTTON_STYLES = {
 // =============================================================================
 
 class ButtonActionFactory {
-  constructor(context) {
+  context: ButtonActionContext
+
+  constructor(context: ButtonActionContext) {
     this.context = context
   }
 
-  createButton(config) {
+  createButton(config: ButtonActionConfig): ButtonAction {
     return {
       ...config.style,
       id: config.id,
@@ -332,7 +384,10 @@ const BUTTON_RULES = {
 // CONDITION CHECKING
 // =============================================================================
 
-function shouldShowButton(buttonName, context) {
+function shouldShowButton(
+  buttonName: string,
+  context: ButtonActionContext
+): boolean {
   switch (buttonName) {
     case 'createFSE':
       // Only show for non-government users (BCeID)
@@ -353,7 +408,7 @@ function shouldShowButton(buttonName, context) {
       // Only show if some equipment is selected and can be validated
       return (
         (context.selectedRows.length > 0 && context.canValidate) ||
-        context.isGovernmentUser
+        !!context.isGovernmentUser
       )
 
     case 'returnSelectedToDraft':
@@ -361,7 +416,7 @@ function shouldShowButton(buttonName, context) {
       // BCeID users can modify their own organization's equipment
       return (
         (context.selectedRows.length > 0 && context.canReturnToDraft) ||
-        context.isGovernmentUser
+        !!context.isGovernmentUser
       )
 
     case 'clearFilters':
@@ -377,14 +432,16 @@ function shouldShowButton(buttonName, context) {
 // MAIN CONFIGURATION FUNCTION
 // =============================================================================
 
-export const equipmentButtonConfigFn = (context) => {
+export const equipmentButtonConfigFn = (
+  context: ButtonActionContext
+): ButtonAction[] => {
   const actionFactory = new ButtonActionFactory(context)
   const userType = getUserType(context)
 
   // Get buttons for the user type (using DEFAULT since equipment can have mixed statuses)
   const userButtons = BUTTON_RULES.DEFAULT[userType] || []
 
-  const buttons = []
+  const buttons: ButtonAction[] = []
 
   // Process each potential button
   for (const buttonName of userButtons) {
@@ -394,7 +451,11 @@ export const equipmentButtonConfigFn = (context) => {
     }
 
     // Create the button
-    const button = actionFactory[buttonName]?.()
+    const actionFactoryMethods = actionFactory as unknown as Record<
+      string,
+      () => ButtonAction | undefined
+    >
+    const button = actionFactoryMethods[buttonName]?.()
     if (button) {
       buttons.push(button)
     }
@@ -426,7 +487,7 @@ export const buildButtonContext = ({
   handleBulkStatusUpdate,
   handleClearFilters,
   handleCreateFSE
-}) => {
+}: ButtonActionContext): ButtonActionContext => {
   const isGovernmentUser = hasAnyRole && hasAnyRole(...govRoles)
 
   return {

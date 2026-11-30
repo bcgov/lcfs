@@ -5,7 +5,7 @@ import AccordionDetails from '@mui/material/AccordionDetails'
 import AccordionSummary from '@mui/material/AccordionSummary'
 import IconButton from '@mui/material/IconButton'
 import List from '@mui/material/List'
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type SyntheticEvent } from 'react'
 import colors from '@/themes/base/colors'
 import Edit from '@mui/icons-material/Edit'
 import ExpandMore from '@mui/icons-material/ExpandMore'
@@ -18,6 +18,17 @@ import { useDownloadDocument } from '@/hooks/useDocuments'
 import DocumentUploadDialog from '@/components/Documents/DocumentUploadDialog'
 import DocumentPreviewButton from '@/components/Documents/DocumentPreviewButton'
 
+interface ChargingSiteAttachment {
+  documentId: number
+  fileName: string
+  createDate: string
+  createUser: string
+}
+
+interface ChargingSiteDocumentProps {
+  attachments?: ChargingSiteAttachment[]
+}
+
 const accordionStyles = {
   '& .Mui-disabled': {
     backgroundColor: colors.light.main,
@@ -28,18 +39,21 @@ const accordionStyles = {
   }
 }
 
-export const ChargingSiteDocument = ({ attachments }) => {
+export const ChargingSiteDocument = ({
+  attachments
+}: ChargingSiteDocumentProps) => {
   const { t } = useTranslation('chargingSite')
-  const [expanded, setExpanded] = useState(
+  const [expanded, setExpanded] = useState<string | false>(
     attachments?.length ? 'document' : ''
   )
   const [isFileDialogOpen, setFileDialogOpen] = useState(false)
   const { siteId } = useParams()
   const downloadDocument = useDownloadDocument('charging_site', siteId)
 
-  const handleChange = (panel) => (event, isExpanded) => {
-    setExpanded(isExpanded ? panel : false)
-  }
+  const handleChange =
+    (panel: string) => (_event: SyntheticEvent, isExpanded: boolean) => {
+      setExpanded(isExpanded ? panel : false)
+    }
   const handleFileDialogOpen = useCallback(() => {
     setFileDialogOpen(true)
   }, [])
@@ -78,7 +92,6 @@ export const ChargingSiteDocument = ({ attachments }) => {
             >
               <IconButton
                 color="primary"
-                label="edit"
                 sx={{ px: 2 }}
                 aria-label="edit"
                 className="small-icon"
@@ -124,7 +137,7 @@ export const ChargingSiteDocument = ({ attachments }) => {
                   </BCTypography>
                   <DocumentPreviewButton
                     parentType="charging_site"
-                    parentID={siteId}
+                    parentID={siteId as string}
                     document={file}
                   />
                   <BCTypography
@@ -143,7 +156,7 @@ export const ChargingSiteDocument = ({ attachments }) => {
       </Accordion>
       {/* Document Upload Dialog */}
       <DocumentUploadDialog
-        parentID={siteId}
+        parentID={siteId as string}
         parentType="charging_site"
         open={isFileDialogOpen}
         close={handleFileDialogClose}

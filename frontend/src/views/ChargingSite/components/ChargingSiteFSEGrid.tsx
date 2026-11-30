@@ -16,55 +16,121 @@ import BCModal from '@/components/BCModal'
 import { BCAlert2 } from '@/components/BCAlert'
 import ROUTES from '@/routes/routes'
 import colors from '@/themes/base/colors'
+import type { CellClickedEvent, GridApi, GridOptions } from 'ag-grid-community'
+import type { AgGridReact } from 'ag-grid-react'
+import type {
+  BCGridQueryData,
+  BCGridRow,
+  BCPaginationOptions
+} from '@/components/BCDataGrid/types'
+import type { BCAlert2Handle } from '@/components/BCAlert/BCAlert2'
 
-const initialPaginationOptions = {
+interface ChargingEquipmentRow extends BCGridRow {
+  chargingEquipmentId: number
+  registrationNumber?: string | number
+  status: { status: string }
+  version?: number
+  complianceYears?: Array<string | number>
+  serialNumber?: string
+  manufacturer?: string
+  model?: string
+  levelOfEquipment?: { name?: string }
+  ports?: string
+  intendedUseTypes?: Array<{ type?: string }>
+  intendedUses?: Array<{ type?: string }>
+  intendedUserTypes?: Array<{ typeName?: string }>
+  intendedUsers?: Array<{ typeName?: string }>
+  latitude?: number | string
+  longitude?: number | string
+  notes?: string
+  rowKey?: string
+  diff?: string[]
+  isHistoryVersion?: boolean
+  isHistoryGroupStart?: boolean
+  isHistoryGroupEnd?: boolean
+}
+
+type EquipmentLabelValue =
+  | string
+  | number
+  | { type?: string; typeName?: string }
+
+interface ChargingEquipmentQueryData {
+  equipments?: ChargingEquipmentRow[]
+  pagination?: Record<string, unknown>
+  status?: { status?: string }
+  chargingSiteStatus?: string
+  organizationId?: number | null
+}
+
+interface ChargingSiteFSEGridProps {
+  hasAnyRole?: (...roles: string[]) => boolean
+  hasRoles?: (...roles: string[]) => boolean
+  historyMode?: boolean
+  isIDIR?: boolean
+  currentUser?: { userId?: number | string }
+}
+
+const initialPaginationOptions: BCPaginationOptions = {
   page: 1,
   size: 25,
-  sortOrders: [],
-  filters: []
+  sortOrders: [] as Array<{ field?: string; direction?: string }>,
+  filters: [] as Array<{
+    field?: string
+    filterType?: string
+    type?: string
+    filter?: unknown
+  }>
 }
-const EMPTY_EQUIPMENT_LIST = []
+const EMPTY_EQUIPMENT_LIST: ChargingEquipmentRow[] = []
 
-const arrayOfStrings = (values = [], selector) =>
+const arrayOfStrings = (
+  values: EquipmentLabelValue[] = [],
+  selector?: (value: EquipmentLabelValue) => unknown
+) =>
   [...values]
     .map((value) => (selector ? selector(value) : value))
     .filter(Boolean)
     .map(String)
     .sort()
 
-const historyFieldConfig = {
+const historyFieldConfig: Record<
+  string,
+  (row: ChargingEquipmentRow) => unknown
+> = {
   status: (row) => row?.status?.status ?? '',
   version: (row) => row?.version ?? '',
-  complianceYears: (row) => arrayOfStrings(row?.complianceYears),
+  complianceYears: (row) => arrayOfStrings(row?.complianceYears || []),
   serialNumber: (row) => row?.serialNumber ?? '',
   manufacturer: (row) => row?.manufacturer ?? '',
   model: (row) => row?.model ?? '',
   levelOfEquipment: (row) => row?.levelOfEquipment?.name ?? '',
   ports: (row) => row?.ports ?? '',
   intendedUseTypes: (row) =>
-    arrayOfStrings(
-      row?.intendedUseTypes || row?.intendedUses,
-      (item) => item?.type || item
+    arrayOfStrings(row?.intendedUseTypes || row?.intendedUses, (item) =>
+      typeof item === 'object' ? item.type || item : item
     ),
   intendedUserTypes: (row) =>
-    arrayOfStrings(
-      row?.intendedUserTypes || row?.intendedUsers,
-      (item) => item?.typeName || item
+    arrayOfStrings(row?.intendedUserTypes || row?.intendedUsers, (item) =>
+      typeof item === 'object' ? item.typeName || item : item
     ),
   latitude: (row) => row?.latitude ?? '',
   longitude: (row) => row?.longitude ?? '',
   notes: (row) => row?.notes ?? ''
 }
 
-const areValuesEqual = (left, right) => {
+const areValuesEqual = (left: unknown, right: unknown): boolean => {
   if (Array.isArray(left) || Array.isArray(right)) {
     return JSON.stringify(left || []) === JSON.stringify(right || [])
   }
   return left === right
 }
 
-const buildHistoryRows = (equipments = [], expandedRows = new Set()) => {
-  const groups = new Map()
+const buildHistoryRows = (
+  equipments: ChargingEquipmentRow[] = [],
+  expandedRows: Set<string | number> = new Set()
+): ChargingEquipmentRow[] => {
+  const groups = new Map<string | number, ChargingEquipmentRow[]>()
 
   equipments.forEach((equipment) => {
     const registrationNumber =
@@ -78,7 +144,7 @@ const buildHistoryRows = (equipments = [], expandedRows = new Set()) => {
     const sortedVersions = [...versions].sort(
       (a, b) => (b.version || 0) - (a.version || 0)
     )
-    const currentVersion = sortedVersions[0]
+    const currentVersion = sortedVersions[0]!
     const hasHistory = sortedVersions.length > 1
     const isExpanded = expandedRows.has(registrationNumber)
 
@@ -99,7 +165,7 @@ const buildHistoryRows = (equipments = [], expandedRows = new Set()) => {
     }
 
     const historyRows = sortedVersions.slice(1).map((versionRow, index) => {
-      const compareTo = sortedVersions[index]
+      const compareTo = sortedVersions[index]!
       const diff = Object.entries(historyFieldConfig)
         .filter(
           ([, getter]) => !areValuesEqual(getter(versionRow), getter(compareTo))
@@ -131,20 +197,23 @@ export const ChargingSiteFSEGrid = ({
   historyMode = false,
   isIDIR,
   currentUser
-}) => {
+}: ChargingSiteFSEGridProps) => {
   const { t } = useTranslation(['chargingSite'])
   const navigate = useNavigate()
   const location = useLocation()
-  const gridRef = useRef(null)
-  const alertRef = useRef(null)
+  const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
+  const alertRef = useRef<BCAlert2Handle | null>(null)
   const historyModeInitializedRef = useRef(false)
 
-  const [modalData, setModalData] = useState(null)
-  const [selectedRows, setSelectedRows] = useState([])
-  const [expandedHistoryRows, setExpandedHistoryRows] = useState(new Set())
-  const [paginationOptions, setPaginationOptions] = useState(
-    initialPaginationOptions
+  const [modalData, setModalData] = useState<Record<string, unknown> | null>(
+    null
   )
+  const [selectedRows, setSelectedRows] = useState<number[]>([])
+  const [expandedHistoryRows, setExpandedHistoryRows] = useState<
+    Set<string | number>
+  >(new Set())
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>(initialPaginationOptions)
 
   const { siteId } = useParams()
   const equipmentQuery = useChargingSiteEquipmentPaginated(
@@ -152,12 +221,17 @@ export const ChargingSiteFSEGrid = ({
     paginationOptions,
     { historyMode }
   )
-  const { data: equipmentData, refetch } = equipmentQuery
+  const { data: rawEquipmentData, refetch } = equipmentQuery
+  const equipmentData = rawEquipmentData as
+    | ChargingEquipmentQueryData
+    | undefined
+  const viewerQueryData =
+    equipmentQuery as unknown as BCGridQueryData<BCGridRow>
 
   const { mutateAsync: bulkUpdateStatus, isPending: isUpdating } =
     useBulkUpdateEquipmentStatus()
 
-  const equipmentList = useMemo(
+  const equipmentList = useMemo<ChargingEquipmentRow[]>(
     () => equipmentData?.equipments || EMPTY_EQUIPMENT_LIST,
     [equipmentData?.equipments]
   )
@@ -231,17 +305,17 @@ export const ChargingSiteFSEGrid = ({
   }, [historyMode, selectedRows, equipmentList])
 
   // Handle row selection for bulk operations
-  const handleSelectionChanged = useCallback((api) => {
+  const handleSelectionChanged = useCallback((api: GridApi<BCGridRow>) => {
     const selectedNodes = api.getSelectedNodes()
-    const selectedIds = selectedNodes.map(
-      (node) => node.data.chargingEquipmentId
-    )
+    const selectedIds = selectedNodes
+      .map((node) => node.data?.chargingEquipmentId)
+      .filter((id): id is number => typeof id === 'number')
     setSelectedRows(selectedIds)
   }, [])
 
   // Toggle select all equipment by status (accepts a single status string or array of statuses)
   const handleToggleSelectByStatus = useCallback(
-    (status) => {
+    (status: string | string[]) => {
       const statuses = Array.isArray(status) ? status : [status]
       const equipmentWithStatus = equipmentList.filter((equipment) =>
         statuses.includes(equipment.status.status)
@@ -269,9 +343,8 @@ export const ChargingSiteFSEGrid = ({
       // Update grid selection
       if (gridRef.current) {
         gridRef.current.api.forEachNode((node) => {
-          const isSelected = newSelection.includes(
-            node.data.chargingEquipmentId
-          )
+          const id = node.data?.chargingEquipmentId
+          const isSelected = typeof id === 'number' && newSelection.includes(id)
           node.setSelected(isSelected)
         })
       }
@@ -280,11 +353,14 @@ export const ChargingSiteFSEGrid = ({
   )
 
   // Handle pagination changes
-  const handlePaginationChange = useCallback((newPaginationOptions) => {
-    setPaginationOptions(newPaginationOptions)
-    setSelectedRows([])
-    setExpandedHistoryRows(new Set())
-  }, [])
+  const handlePaginationChange = useCallback(
+    (newPaginationOptions: BCPaginationOptions) => {
+      setPaginationOptions(newPaginationOptions)
+      setSelectedRows([])
+      setExpandedHistoryRows(new Set())
+    },
+    []
+  )
 
   // Clear all selections and filters
   const handleClearFilters = useCallback(() => {
@@ -303,24 +379,27 @@ export const ChargingSiteFSEGrid = ({
     }
   }, [setPaginationOptions])
 
-  const handleToggleHistory = useCallback((registrationNumber) => {
-    setExpandedHistoryRows((prev) => {
-      const next = new Set(prev)
-      if (next.has(registrationNumber)) {
-        next.delete(registrationNumber)
-      } else {
-        next.add(registrationNumber)
-      }
-      return next
-    })
-  }, [])
+  const handleToggleHistory = useCallback(
+    (registrationNumber: string | number) => {
+      setExpandedHistoryRows((prev) => {
+        const next = new Set(prev)
+        if (next.has(registrationNumber)) {
+          next.delete(registrationNumber)
+        } else {
+          next.add(registrationNumber)
+        }
+        return next
+      })
+    },
+    []
+  )
 
   // Navigate to create FSE page with siteId pre-selected
   const handleCreateFSE = useCallback(() => {
     navigate(`${ROUTES.REPORTS.LIST}/fse/add`, {
       state: {
         returnTo: location.pathname,
-        chargingSiteId: parseInt(siteId)
+        chargingSiteId: parseInt(siteId!)
       }
     })
   }, [navigate, location.pathname, siteId])
@@ -353,13 +432,13 @@ export const ChargingSiteFSEGrid = ({
 
   // Bulk status update handlers
   const handleBulkStatusUpdate = useCallback(
-    async (newStatus) => {
+    async (newStatus: string) => {
       if (historyMode) return
       if (selectedRows.length === 0) return
 
       try {
         await bulkUpdateStatus({
-          siteId: parseInt(siteId),
+          siteId: parseInt(siteId!),
           equipmentIds: selectedRows,
           newStatus
         })
@@ -385,8 +464,27 @@ export const ChargingSiteFSEGrid = ({
         })
       } catch (error) {
         console.error('Failed to update equipment status:', error)
+        const response =
+          typeof error === 'object' && error !== null && 'response' in error
+            ? error.response
+            : undefined
+        const detail =
+          typeof response === 'object' &&
+          response !== null &&
+          'data' in response
+            ? response.data
+            : undefined
+        const message =
+          typeof detail === 'object' && detail !== null && 'detail' in detail
+            ? detail.detail
+            : error instanceof Error
+              ? error.message
+              : 'Unable to update equipment status.'
         alertRef.current?.triggerAlert({
-          message: error.response?.data?.detail || error.message,
+          message:
+            typeof message === 'string'
+              ? message
+              : 'Unable to update equipment status.',
           severity: 'error'
         })
       } finally {
@@ -406,7 +504,7 @@ export const ChargingSiteFSEGrid = ({
     ]
   )
 
-  const gridOptions = useMemo(
+  const gridOptions = useMemo<GridOptions<BCGridRow>>(
     () => ({
       rowSelection: historyMode
         ? undefined
@@ -414,8 +512,16 @@ export const ChargingSiteFSEGrid = ({
             checkboxes: true,
             mode: 'multiRow',
             headerCheckbox: true,
-            isRowSelectable: (params) =>
-              params.data?.status?.status !== 'Submitted' || isIDIR
+            isRowSelectable: (params) => {
+              const status = params.data?.status
+              const statusName =
+                typeof status === 'object' &&
+                status !== null &&
+                'status' in status
+                  ? status.status
+                  : undefined
+              return statusName !== 'Submitted' || Boolean(isIDIR)
+            }
           },
       selectionColumnDef: historyMode
         ? undefined
@@ -428,13 +534,13 @@ export const ChargingSiteFSEGrid = ({
         ? undefined
         : (event) => handleSelectionChanged(event.api),
       getRowId: (params) =>
-        params.data?.rowKey || params.data.chargingEquipmentId
+        String(params.data?.rowKey || params.data?.chargingEquipmentId)
     }),
     [handleSelectionChanged, historyMode, isIDIR]
   )
 
   const handleCellClicked = useCallback(
-    (params) => {
+    (params: CellClickedEvent<BCGridRow>) => {
       // For IDIR users, prevent navigation - they don't need edit access
       if (isIDIR || historyMode) {
         return
@@ -442,7 +548,7 @@ export const ChargingSiteFSEGrid = ({
 
       const colId = params?.column?.getColId?.()
       if (colId === 'ag-Grid-ControlsColumn') return
-      const { chargingEquipmentId } = params.data
+      const chargingEquipmentId = params.data?.chargingEquipmentId
       navigate(`${ROUTES.REPORTS.LIST}/fse/${chargingEquipmentId}/edit`, {
         state: {
           returnTo: location.pathname,
@@ -517,7 +623,7 @@ export const ChargingSiteFSEGrid = ({
       organizationId: equipmentData?.organizationId || null,
       currentUser: buttonContextInputs.currentUser,
       hasAnyRole: buttonContextInputs.hasAnyRole,
-      hasRoles: buttonContextInputs.hasRoles,
+      hasRoles: (role) => buttonContextInputs.hasRoles?.(role ?? '') ?? false,
       handleToggleSelectByStatus,
       handleBulkStatusUpdate,
       handleClearFilters,
@@ -584,7 +690,7 @@ export const ChargingSiteFSEGrid = ({
                 key={button.id}
               >
                 <BCButton
-                  variant={button.variant}
+                  variant={button.variant as 'contained' | 'outlined'}
                   color={button.color}
                   type="button"
                   startIcon={button.startIcon}
@@ -629,7 +735,7 @@ export const ChargingSiteFSEGrid = ({
                       }
                     }
                   }
-                : equipmentQuery
+                : viewerQueryData
             }
             dataKey="equipments"
             getRowId={(params) =>
@@ -653,23 +759,25 @@ export const ChargingSiteFSEGrid = ({
               resizable: true,
               minWidth: 100
             }}
-            getRowStyle={(params) =>
-              historyMode
-                ? {
-                    backgroundColor: params.data?.isHistoryVersion
-                      ? params.data?.diff?.length > 0
-                        ? colors.alerts.warning.background
-                        : '#f6f8fb'
-                      : undefined,
-                    borderTop: params.data?.isHistoryGroupStart
-                      ? `2px solid ${colors.grey[600]}`
-                      : undefined,
-                    borderBottom: params.data?.isHistoryGroupEnd
-                      ? `2px solid ${colors.grey[600]}`
-                      : undefined
-                  }
-                : undefined
-            }
+            getRowStyle={(params) => {
+              const row = params.data as ChargingEquipmentRow | undefined
+              if (!historyMode) return undefined
+
+              const style: Record<string, string | number> = {}
+              if (row?.isHistoryVersion) {
+                const backgroundColor = row.diff?.length
+                  ? colors.alerts.warning.background
+                  : '#f6f8fb'
+                if (backgroundColor) style.backgroundColor = backgroundColor
+              }
+              if (row?.isHistoryGroupStart) {
+                style.borderTop = `2px solid ${colors.grey[600]}`
+              }
+              if (row?.isHistoryGroupEnd) {
+                style.borderBottom = `2px solid ${colors.grey[600]}`
+              }
+              return style
+            }}
           />
         </BCBox>
       </Grid>

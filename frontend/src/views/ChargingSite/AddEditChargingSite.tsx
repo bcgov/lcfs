@@ -17,6 +17,7 @@ import { useApiService } from '@/services/useApiService'
 import { apiRoutes } from '@/constants/routes/index'
 import BCButton from '@/components/BCButton/index.jsx'
 import ImportDialog from '@/components/ImportDialog'
+import type { ImportHookOptions } from '@/components/ImportDialog'
 
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/constants/config'
 import {
@@ -25,6 +26,74 @@ import {
   useGetChargingSitesImportJobStatus
 } from '@/hooks/useChargingSite'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
+import type { AgGridReact } from 'ag-grid-react'
+import type {
+  BCGridEditContext,
+  BCPaginationFilter,
+  BCPaginationOptions
+} from '@/components/BCDataGrid/types'
+import type {
+  FirstDataRenderedEvent,
+  ColDef,
+  GridOptions
+} from 'ag-grid-community'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
+import type { ScheduleGridParams, ScheduleSaveParams } from '@/utils/schedules'
+import type { BCGridRow } from '@/components/BCDataGrid/types'
+
+interface ImportJobSummary {
+  jobId?: string | number
+  created: number
+  progress: number
+  status: string
+  rejected: number
+  skipped?: number
+  errors: string[]
+}
+
+type ChargingSiteAlertHandle = FloatingAlertHandle & { clearAlert?: () => void }
+
+const useChargingSitesImportStatus = (jobId: string | number | null) => {
+  const query = useGetChargingSitesImportJobStatus(
+    jobId === null ? null : String(jobId)
+  )
+  return {
+    data: query.data as ImportJobSummary | undefined,
+    refetch: async () => {
+      await query.refetch()
+    }
+  }
+}
+
+const useChargingSitesImportHook = (
+  organizationId: number | string | null | undefined,
+  options: ImportHookOptions
+) => {
+  const mutation = useImportChargingSites(organizationId, {
+    onSuccess: (data) => options.onSuccess(data),
+    onError: options.onError
+  })
+  return { mutate: mutation.mutate }
+}
+
+type ChargingSiteRow = BCGridRow & {
+  id?: string
+  chargingSiteId?: number | string | null
+  organizationId?: number | null
+  siteName?: string
+  status?: { status?: string }
+  currentStatus?: string
+  validationStatus?: string
+  modified?: boolean
+  [key: string]: unknown
+}
+
+interface AddEditChargingSiteProps {
+  isEditMode?: boolean
+  setIsEditMode?: (value: boolean) => void
+  data?: ChargingSiteRow
+  refetch?: () => unknown
+}
 
 // Sent even when blank so the backend can clear them (see onCellEditingStopped).
 const ALLOCATING_ORG_FIELDS = [
@@ -32,31 +101,24 @@ const ALLOCATING_ORG_FIELDS = [
   'allocatingOrganizationName'
 ]
 
-/**
- * @typedef {Object} AddEditChargingSiteProps
- * @property {boolean} [isEditMode]
- * @property {(value: boolean) => void} [setIsEditMode]
- * @property {Record<string, unknown>} [data]
- * @property {() => unknown} [refetch]
- */
-
-/** @param {AddEditChargingSiteProps} props */
-export const AddEditChargingSite = (props) => {
+export const AddEditChargingSite = (props: AddEditChargingSiteProps) => {
   const { isEditMode = false, setIsEditMode, data, refetch } = props
-  const [rowData, setRowData] = useState([])
-  const gridRef = useRef(null)
-  const [errors, setErrors] = useState({})
-  const [warnings, setWarnings] = useState({})
-  const [columnDefs, setColumnDefs] = useState([])
+  const [rowData, setRowData] = useState<ChargingSiteRow[]>([])
+  const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
+  const [errors, setErrors] = useState<Record<string | number, string[]>>({})
+  const [warnings, setWarnings] = useState<Record<string | number, string[]>>(
+    {}
+  )
+  const [columnDefs, setColumnDefs] = useState<ColDef<BCGridRow>[]>([])
   const [isGridReady, setGridReady] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
   const [isOverwrite, setIsOverwrite] = useState(false)
   const apiService = useApiService()
 
-  const alertRef = useRef()
+  const alertRef = useRef<ChargingSiteAlertHandle | null>(null)
   const importResultAppliedRef = useRef(false)
-  const lastImportSummaryRef = useRef(null)
+  const lastImportSummaryRef = useRef<ImportJobSummary | null>(null)
   const location = useLocation()
   const { siteId } = useParams()
   const { t } = useTranslation(['common', 'chargingSite'])
@@ -71,15 +133,9 @@ export const AddEditChargingSite = (props) => {
 
   const { mutateAsync: saveRow } = useSaveChargingSite(organizationId)
 
-  const gridOptions = useMemo(
+  const gridOptions = useMemo<GridOptions<BCGridRow>>(
     () => ({
-      overlayNoRowsTemplate: t('chargingSite:noSitesFound'),
-      autoSizeStrategy: {
-        type: 'fitCellContents',
-        defaultMinWidth: 50,
-        defaultMaxWidth: 600,
-        scaleUpToFitGridWidth: true
-      }
+      overlayNoRowsTemplate: t('chargingSite:noSitesFound')
     }),
     [t]
   )
@@ -117,7 +173,7 @@ export const AddEditChargingSite = (props) => {
     const timeout = setTimeout(() => {
       const lastRowIndex = gridApi?.getLastDisplayedRowIndex?.()
       if (typeof lastRowIndex === 'number') {
-        gridApi.startEditingCell({
+        gridApi?.startEditingCell({
           rowIndex: lastRowIndex,
           colKey: 'siteName'
         })
@@ -128,20 +184,25 @@ export const AddEditChargingSite = (props) => {
   }, [isGridReady, isEditMode, data, rowData, organizationId])
 
   useEffect(() => {
-    const updatedColumnDefs = chargingSiteColDefs(errors, warnings, isGridReady)
+    const updatedColumnDefs = chargingSiteColDefs(errors, warnings)
     setColumnDefs(updatedColumnDefs)
   }, [errors, warnings, isGridReady])
 
-  const onFirstDataRendered = useCallback((params) => {
-    params.api?.autoSizeAllColumns?.({ scaleUpToFitGridWidth: true })
-  }, [])
+  const onFirstDataRendered = useCallback(
+    (params: FirstDataRenderedEvent<BCGridRow>) => {
+      params.api?.autoSizeAllColumns?.({ scaleUpToFitGridWidth: true })
+    },
+    []
+  )
 
   const onCellEditingStopped = useCallback(
-    async (params) => {
+    async (params: BCGridEditContext<BCGridRow>) => {
       if (params.oldValue === params.newValue) return
 
+      const siteRow = params.node.data as ChargingSiteRow
+
       params.node.updateData({
-        ...params.node.data,
+        ...siteRow,
         validationStatus: 'pending'
       })
 
@@ -154,13 +215,13 @@ export const AddEditChargingSite = (props) => {
       // payload. The allocating organization fields are the exception: the
       // backend treats a missing key as "unchanged", so a cleared value must
       // be sent explicitly as null or the old value silently survives.
-      const updatedData = {
-        ...Object.entries(params.node.data)
+      const updatedData: ChargingSiteRow = {
+        ...Object.entries(siteRow)
           .filter(([key, value]) => {
             if (ALLOCATING_ORG_FIELDS.includes(key)) return true
             return value !== null && value !== '' && value !== undefined
           })
-          .reduce((acc, [key, value]) => {
+          .reduce<Record<string, unknown>>((acc, [key, value]) => {
             acc[key] = ALLOCATING_ORG_FIELDS.includes(key)
               ? value === '' || value === undefined
                 ? null
@@ -169,27 +230,44 @@ export const AddEditChargingSite = (props) => {
             return acc
           }, {}),
         currentStatus:
-          params.node.data?.status?.status ||
-          params.node.data?.currentStatus ||
-          'Draft',
+          siteRow.status?.status || siteRow.currentStatus || 'Draft',
         organizationId
       }
 
+      const scheduleParams: ScheduleSaveParams<ChargingSiteRow> = {
+        node: {
+          data: siteRow,
+          rowIndex: params.node.rowIndex
+        },
+        api: {
+          forEachNode: (callback) =>
+            params.api.forEachNode((node) => {
+              if (node.data)
+                callback({
+                  data: node.data as ChargingSiteRow,
+                  rowIndex: node.rowIndex
+                })
+            })
+        }
+      }
       const responseData = await handleScheduleSave({
         alertRef,
         idField: 'chargingSiteId',
         labelPrefix: 'chargingSite:columnLabels',
-        params,
+        params: scheduleParams,
         setErrors,
         setWarnings,
-        saveRow,
+        saveRow: async (row) => {
+          const response = await saveRow(row)
+          return { data: response.data }
+        },
         t,
         updatedData
       })
 
       // Only clear alert and set to valid if the save was successful
       if (responseData.validationStatus === 'success') {
-        alertRef.current?.clearAlert()
+        alertRef.current?.clearAlert?.()
         setRowData([responseData])
         params.node.updateData({ ...responseData, validationStatus: 'valid' })
         if (
@@ -201,7 +279,7 @@ export const AddEditChargingSite = (props) => {
           navigate(
             ROUTES.REPORTS.CHARGING_SITE.VIEW.replace(
               ':siteId',
-              responseData.chargingSiteId
+              String(responseData.chargingSiteId)
             ),
             { replace: true }
           )
@@ -216,13 +294,15 @@ export const AddEditChargingSite = (props) => {
   )
 
   const onAction = useCallback(
-    async (action, params) => {
+    async (action: string, params?: unknown) => {
       if (action !== 'delete') {
         return
       }
 
+      const scheduleParams = params as ScheduleGridParams<ChargingSiteRow>
+
       const deletionSucceeded = await handleScheduleDelete(
-        params,
+        scheduleParams,
         'chargingSiteId',
         saveRow,
         alertRef,
@@ -236,7 +316,7 @@ export const AddEditChargingSite = (props) => {
       if (
         deletionSucceeded &&
         isEditMode &&
-        params?.node?.data?.chargingSiteId
+        scheduleParams.node.data.chargingSiteId
       ) {
         const successMessage = t('chargingSite:messages.siteDeleted', {
           defaultValue: 'Charging site deleted successfully.'
@@ -277,7 +357,7 @@ export const AddEditChargingSite = (props) => {
     }
   }
 
-  const openFileImportDialog = (isOverwrite) => {
+  const openFileImportDialog = (isOverwrite: boolean) => {
     setIsImportDialogOpen(true)
     setIsOverwrite(isOverwrite)
     importResultAppliedRef.current = false
@@ -285,7 +365,7 @@ export const AddEditChargingSite = (props) => {
   }
 
   const loadImportedChargingSites = useCallback(
-    async (jobSummary = null) => {
+    async (jobSummary: ImportJobSummary | null = null) => {
       if (jobSummary) {
         lastImportSummaryRef.current = jobSummary
       } else if (lastImportSummaryRef.current) {
@@ -326,7 +406,9 @@ export const AddEditChargingSite = (props) => {
       }
 
       try {
-        const paginationPayload = {
+        const paginationPayload: BCPaginationOptions & {
+          filters: BCPaginationFilter[]
+        } = {
           page: 1,
           size: createdCount,
           sortOrders: [
@@ -353,11 +435,11 @@ export const AddEditChargingSite = (props) => {
 
         const response = await apiService.post(endpoint, paginationPayload)
         const payload = response?.data ?? response
-        const sites = payload?.chargingSites || []
+        const sites: ChargingSiteRow[] = payload?.chargingSites || []
 
         const limitedSites = sites.slice(0, createdCount).reverse()
 
-        const formattedRows = limitedSites.map((site) => ({
+        const formattedRows: ChargingSiteRow[] = limitedSites.map((site) => ({
           ...site,
           id: uuid(),
           organizationId: site.organizationId ?? organizationId,
@@ -421,7 +503,10 @@ export const AddEditChargingSite = (props) => {
       const latestSiteId = rowData?.[0]?.chargingSiteId
       if (latestSiteId && siteId && String(latestSiteId) !== String(siteId)) {
         navigate(
-          ROUTES.REPORTS.CHARGING_SITE.VIEW.replace(':siteId', latestSiteId),
+          ROUTES.REPORTS.CHARGING_SITE.VIEW.replace(
+            ':siteId',
+            String(latestSiteId)
+          ),
           { replace: true }
         )
         return
@@ -434,15 +519,13 @@ export const AddEditChargingSite = (props) => {
   }, [isEditMode, navigate, refetch, rowData, setIsEditMode, siteId])
 
   const onAddRows = useCallback(
-    (numRows) => {
-      return Array(numRows)
-        .fill()
-        .map(() => ({
-          id: uuid(),
-          organizationId,
-          validationStatus: 'error',
-          modified: true
-        }))
+    (numRows: number) => {
+      return Array.from({ length: numRows }).map(() => ({
+        id: uuid(),
+        organizationId,
+        validationStatus: 'error',
+        modified: true
+      }))
     },
     [organizationId]
   )
@@ -451,7 +534,7 @@ export const AddEditChargingSite = (props) => {
     <Grid2 className="add-edit-charging-site-container">
       <div className="header">
         <BCTypography variant="h5" color="primary">
-          {isEditMode ? data.siteName : t('chargingSite:addNewSite')}
+          {isEditMode ? data?.siteName : t('chargingSite:addNewSite')}
         </BCTypography>
         {!isEditMode && (
           <BCBox my={2.5} component="div">
@@ -496,6 +579,12 @@ export const AddEditChargingSite = (props) => {
           rowData={rowData}
           onAddRows={onAddRows}
           gridOptions={gridOptions}
+          autoSizeStrategy={{
+            type: 'fitCellContents',
+            defaultMinWidth: 50,
+            defaultMaxWidth: 600,
+            scaleUpToFitGridWidth: true
+          }}
           onCellEditingStopped={onCellEditingStopped}
           onAction={onAction}
           onFirstDataRendered={onFirstDataRendered}
@@ -514,8 +603,8 @@ export const AddEditChargingSite = (props) => {
         close={handleImportComplete}
         complianceReportId={organizationId}
         isOverwrite={isOverwrite}
-        importHook={useImportChargingSites}
-        getJobStatusHook={useGetChargingSitesImportJobStatus}
+        importHook={useChargingSitesImportHook}
+        getJobStatusHook={useChargingSitesImportStatus}
         onComplete={loadImportedChargingSites}
       />
     </Grid2>

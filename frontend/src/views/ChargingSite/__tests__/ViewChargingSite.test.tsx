@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useImperativeHandle, useState } from 'react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
 import { ViewChargingSite } from '../ViewChargingSite'
@@ -7,10 +7,19 @@ import { test } from '@/tests/utils/fixtures'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useGetChargingSiteById } from '@/hooks/useChargingSite'
 
+interface AlertMockHandle {
+  triggerAlert: (payload: { message: string; severity: string }) => void
+  clearAlert: () => void
+}
+
+const asMock = (fn: unknown) =>
+  fn as { mockReturnValue: (value: unknown) => void }
+
 const mockNavigate = vi.fn()
 
-vi.mock('react-router-dom', async (orig) => {
-  const actual = await orig()
+vi.mock('react-router-dom', async () => {
+  const actual =
+    await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return {
     ...actual,
     useParams: () => ({ siteId: '123' }),
@@ -20,18 +29,21 @@ vi.mock('react-router-dom', async (orig) => {
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
 vi.mock('@/components/BCAlert', () => ({
-  BCAlert2: React.forwardRef(function BCAlert2Mock({ message }, ref) {
-    return (
-      <div data-testid="bc-alert" ref={ref}>
-        {message}
-      </div>
-    )
-  })
+  BCAlert2: React.forwardRef<AlertMockHandle, object>(
+    function BCAlert2Mock(_props, ref) {
+      const [message, setMessage] = useState('')
+      useImperativeHandle(ref, () => ({
+        triggerAlert: ({ message: nextMessage }) => setMessage(nextMessage),
+        clearAlert: () => setMessage('')
+      }))
+      return <div data-testid="bc-alert">{message}</div>
+    }
+  )
 }))
 
 vi.mock('@/hooks/useCurrentUser')
@@ -63,13 +75,13 @@ describe('ViewChargingSite', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    useCurrentUser.mockReturnValue({
+    asMock(useCurrentUser).mockReturnValue({
       data: { organization: { organizationId: 1 } },
       isLoading: false,
       hasRoles: vi.fn(),
       hasAnyRole: vi.fn(() => false)
     })
-    useGetChargingSiteById.mockReturnValue({
+    asMock(useGetChargingSiteById).mockReturnValue({
       data: mockChargingSiteData,
       isLoading: false,
       isError: false,
@@ -78,7 +90,7 @@ describe('ViewChargingSite', () => {
   })
 
   test('renders loading state', ({ render, theme, router }) => {
-    useGetChargingSiteById.mockReturnValue({
+    asMock(useGetChargingSiteById).mockReturnValue({
       data: null,
       isLoading: true,
       isError: false,
@@ -96,7 +108,7 @@ describe('ViewChargingSite', () => {
     localization,
     router
   }) => {
-    useGetChargingSiteById.mockReturnValue({
+    asMock(useGetChargingSiteById).mockReturnValue({
       data: null,
       isLoading: false,
       isError: true,
@@ -129,7 +141,7 @@ describe('ViewChargingSite', () => {
     localization,
     router
   }) => {
-    useCurrentUser.mockReturnValue({
+    asMock(useCurrentUser).mockReturnValue({
       data: { organization: { organizationId: 1 } },
       isLoading: false,
       hasRoles: vi.fn(),

@@ -8,6 +8,20 @@ import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import BCButton from '@/components/BCButton'
 import { useUpdateChargingSiteStatus } from '@/hooks/useChargingSite'
+import axios from 'axios'
+import type { RefObject } from 'react'
+import type { BCAlert2Handle } from '@/components/BCAlert/BCAlert2'
+import type { ChargingSiteRecord } from '../types'
+
+interface ChargingSiteProfileProps {
+  alertRef?: RefObject<BCAlert2Handle | null>
+  data: ChargingSiteRecord
+  hasAnyRole?: (...roles: string[]) => boolean
+  hasRoles?: (...roles: string[]) => boolean
+  historyMode?: boolean
+  isIDIR?: boolean
+  refetch?: () => unknown
+}
 
 export const ChargingSiteProfile = ({
   alertRef: alertRefProp,
@@ -16,8 +30,8 @@ export const ChargingSiteProfile = ({
   historyMode = false,
   isIDIR,
   refetch
-}) => {
-  const localAlertRef = useRef(null)
+}: ChargingSiteProfileProps) => {
+  const localAlertRef = useRef<BCAlert2Handle | null>(null)
   const alertRef = alertRefProp ?? localAlertRef
   const { t } = useTranslation('chargingSite')
   const { siteId } = useParams()
@@ -32,8 +46,8 @@ export const ChargingSiteProfile = ({
     },
     onError: (err) => {
       const message =
-        err?.response?.data?.detail ||
-        err?.message ||
+        (axios.isAxiosError(err) ? err.response?.data?.detail : undefined) ||
+        (err instanceof Error ? err.message : undefined) ||
         t('messages.statusUpdateError')
       alertRef?.current?.triggerAlert?.({ message, severity: 'error' })
     }

@@ -3,6 +3,23 @@ import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import { screen, fireEvent } from '@testing-library/react'
 import { ChargingSiteCard } from '../../components/ChargingSiteCard'
 import { test } from '@/tests/utils/fixtures'
+import type { ReactNode } from 'react'
+
+interface ProfileMockProps {
+  data?: { version?: number }
+  historyMode?: boolean
+}
+
+interface WidgetCardMockProps {
+  content?: ReactNode
+  editButton?: { onClick?: () => void; text?: string }
+  sx?: Record<string, unknown>
+}
+
+interface WidgetStyleMockData {
+  maxHeight: number
+  '& .MuiCardContent-root': { overflowY: string }
+}
 
 // Complete react-router-dom mock
 vi.mock('react-router-dom', () => ({
@@ -13,12 +30,12 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
 vi.mock('../../components/ChargingSiteProfile', () => ({
-  ChargingSiteProfile: ({ data, historyMode }) => (
+  ChargingSiteProfile: ({ data, historyMode }: ProfileMockProps) => (
     <div data-testid="charging-site-profile">
       {historyMode ? `History Profile ${data?.version ?? ''}` : 'Profile'}
     </div>
@@ -58,7 +75,7 @@ vi.mock('@/constants/roles', () => ({
 // Mock BCWidgetCard
 vi.mock('@/components/BCWidgetCard/BCWidgetCard', () => ({
   __esModule: true,
-  default: ({ content, editButton, sx }) => (
+  default: ({ content, editButton, sx }: WidgetCardMockProps) => (
     <div data-testid="widget-card" data-sx={JSON.stringify(sx)}>
       {editButton && (
         <button onClick={editButton.onClick}>{editButton.text}</button>
@@ -241,7 +258,10 @@ describe('ChargingSiteCard', () => {
     ])
 
     const card = container.querySelector('[data-testid="widget-card"]')
-    const sx = JSON.parse(card.getAttribute('data-sx'))
+    if (!card) throw new Error('Expected the widget card')
+    const sxText = card.getAttribute('data-sx')
+    if (!sxText) throw new Error('Expected widget style data')
+    const sx = JSON.parse(sxText) as WidgetStyleMockData
     expect(sx.maxHeight).toBe(640)
     expect(sx['& .MuiCardContent-root'].overflowY).toBe('auto')
   })

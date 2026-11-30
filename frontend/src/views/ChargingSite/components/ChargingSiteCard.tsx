@@ -10,6 +10,21 @@ import Grid2 from '@mui/material/Grid2'
 import Switch from '@mui/material/Switch'
 import ChargingSitesMap from './ChargingSitesMap'
 import { AddEditChargingSite } from '../AddEditChargingSite'
+import type { ChargingSiteRecord } from '../types'
+import type { RefObject } from 'react'
+import type { BCAlert2Handle } from '@/components/BCAlert/BCAlert2'
+
+interface ChargingSiteCardProps {
+  addMode?: boolean
+  data: ChargingSiteRecord
+  hasAnyRole: (...roles: string[]) => boolean
+  hasRoles: (...roles: string[]) => boolean
+  historyMode?: boolean
+  isIDIR?: boolean
+  onHistoryModeChange?: (enabled: boolean) => void
+  refetch?: () => unknown
+  alertRef?: RefObject<BCAlert2Handle | null>
+}
 
 export const ChargingSiteCard = ({
   addMode = false,
@@ -21,8 +36,8 @@ export const ChargingSiteCard = ({
   onHistoryModeChange,
   refetch,
   alertRef: alertRefProp
-}) => {
-  const localAlertRef = useRef(null)
+}: ChargingSiteCardProps) => {
+  const localAlertRef = useRef<BCAlert2Handle | null>(null)
   const alertRef = alertRefProp ?? localAlertRef
   const { t } = useTranslation('chargingSite')
   const [isEditMode, setIsEditMode] = useState(addMode)

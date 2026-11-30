@@ -8,6 +8,19 @@ import {
   useChargingSiteEquipmentPaginated,
   useBulkUpdateEquipmentStatus
 } from '@/hooks/useChargingSite'
+import type { ReactNode, ButtonHTMLAttributes } from 'react'
+
+interface GridViewerMockProps {
+  onCellClicked?: (params: { data: { chargingEquipmentId: number } }) => void
+}
+
+interface ButtonMockProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  startIcon?: ReactNode
+  fullWidth?: boolean
+}
+
+const asMock = (fn: unknown) =>
+  fn as { mockReturnValue: (value: unknown) => void }
 
 const mockNavigate = vi.fn()
 const mockPathname = '/compliance-reporting/charging-sites/123'
@@ -20,13 +33,19 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
 vi.mock('@/components/BCButton', () => ({
   __esModule: true,
-  default: ({ children, onClick, startIcon, fullWidth, ...props }) => (
+  default: ({
+    children,
+    onClick,
+    startIcon,
+    fullWidth,
+    ...props
+  }: ButtonMockProps) => (
     <button
       type="button"
       onClick={onClick}
@@ -41,23 +60,25 @@ vi.mock('@/components/BCButton', () => ({
 
 vi.mock('@/hooks/useChargingSite')
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: React.forwardRef(function BCGridViewerMock(props) {
-    return (
-      <div data-testid="bc-grid-viewer">
-        <button
-          onClick={() =>
-            props.onCellClicked?.({
-              data: {
-                chargingEquipmentId: 456
-              }
-            })
-          }
-        >
-          Row Click
-        </button>
-      </div>
-    )
-  })
+  BCGridViewer: React.forwardRef<HTMLDivElement, GridViewerMockProps>(
+    function BCGridViewerMock(props, ref) {
+      return (
+        <div data-testid="bc-grid-viewer" ref={ref}>
+          <button
+            onClick={() =>
+              props.onCellClicked?.({
+                data: {
+                  chargingEquipmentId: 456
+                }
+              })
+            }
+          >
+            Row Click
+          </button>
+        </div>
+      )
+    }
+  )
 }))
 
 vi.mock('@/components/BCAlert', () => ({
@@ -88,12 +109,12 @@ describe('ChargingSiteFSEGrid', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    useChargingSiteEquipmentPaginated.mockReturnValue({
+    asMock(useChargingSiteEquipmentPaginated).mockReturnValue({
       data: mockEquipmentData,
       isLoading: false,
       refetch: vi.fn()
     })
-    useBulkUpdateEquipmentStatus.mockReturnValue({
+    asMock(useBulkUpdateEquipmentStatus).mockReturnValue({
       mutateAsync: vi.fn(),
       isPending: false
     })

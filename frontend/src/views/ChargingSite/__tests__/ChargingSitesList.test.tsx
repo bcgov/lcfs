@@ -6,12 +6,32 @@ import { ChargingSitesList } from '../ChargingSitesList'
 import { test } from '@/tests/utils/fixtures'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 
+interface MockChargingSite {
+  chargingSiteId: number
+  siteName?: string
+  organizationId?: number
+}
+
+interface MockOrganization {
+  organizationId: number
+  name: string
+}
+
+interface MockGridViewerProps {
+  onRowClicked?: (params: { data: { chargingSiteId: number } }) => void
+  paginationOptions?: { page?: number; size?: number }
+}
+
+const asMock = (fn: unknown) =>
+  fn as { mockReturnValue: (value: unknown) => void }
+
 const mockNavigate = vi.fn()
 const mockUseLocation = vi.fn()
 const mockUseOutletContext = vi.fn()
 
-vi.mock('react-router-dom', async (orig) => {
-  const actual = await orig()
+vi.mock('react-router-dom', async () => {
+  const actual =
+    await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return {
     ...actual,
     useNavigate: () => mockNavigate,
@@ -23,14 +43,22 @@ vi.mock('react-router-dom', async (orig) => {
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
 // Mock the map component
 vi.mock('../components/ChargingSitesMap', () => ({
   __esModule: true,
-  default: ({ sites, showLegend, height }) => (
+  default: ({
+    sites,
+    showLegend,
+    height
+  }: {
+    sites?: MockChargingSite[]
+    showLegend?: boolean
+    height?: string
+  }) => (
     <div data-testid="charging-sites-map">
       Map - Sites: {sites?.length || 0}, Legend: {showLegend ? 'Yes' : 'No'},
       Height: {height}
@@ -40,28 +68,31 @@ vi.mock('../components/ChargingSitesMap', () => ({
 
 // Mock grid to keep tests focused
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: React.forwardRef(function BCGridViewerMock(props) {
-    return (
-      <div
-        data-testid="bc-grid-viewer"
-        onClick={() =>
-          props.onRowClicked?.({
-            data: {
-              chargingSiteId: 123
-            }
-          })
-        }
-      >
-        Grid - Page: {props.paginationOptions?.page}, Size:{' '}
-        {props.paginationOptions?.size}
-      </div>
-    )
-  })
+  BCGridViewer: React.forwardRef<HTMLDivElement, MockGridViewerProps>(
+    function BCGridViewerMock(props, ref) {
+      return (
+        <div
+          data-testid="bc-grid-viewer"
+          ref={ref}
+          onClick={() =>
+            props.onRowClicked?.({
+              data: {
+                chargingSiteId: 123
+              }
+            })
+          }
+        >
+          Grid - Page: {props.paginationOptions?.page}, Size:{' '}
+          {props.paginationOptions?.size}
+        </div>
+      )
+    }
+  )
 }))
 
 // Mock the clear filters button
 vi.mock('@/components/ClearFiltersButton', () => ({
-  ClearFiltersButton: ({ onClick }) => (
+  ClearFiltersButton: ({ onClick }: { onClick?: () => void }) => (
     <button onClick={onClick} data-testid="clear-filters-btn">
       common:ClearFilters
     </button>
@@ -69,7 +100,7 @@ vi.mock('@/components/ClearFiltersButton', () => ({
 }))
 
 // Module-scoped controllable mocks
-let orgNamesData = []
+let orgNamesData: MockOrganization[] = []
 let orgNamesLoading = false
 vi.mock('@/hooks/useOrganizations', () => ({
   useOrganizationNames: () => ({
@@ -78,7 +109,10 @@ vi.mock('@/hooks/useOrganizations', () => ({
   })
 }))
 
-let chargingSitesData = {
+let chargingSitesData: {
+  chargingSites: MockChargingSite[]
+  pagination: { page: number; size: number; total: number; totalPages: number }
+} | null = {
   chargingSites: [],
   pagination: { page: 1, size: 10, total: 0, totalPages: 1 }
 }
@@ -98,13 +132,13 @@ vi.mock('@/hooks/useCurrentUser')
 
 // Mock sessionStorage
 const mockSessionStorage = (() => {
-  let store = {}
+  let store: Record<string, string> = {}
   return {
-    getItem: vi.fn((key) => store[key] || null),
-    setItem: vi.fn((key, value) => {
+    getItem: vi.fn((key: string) => store[key] || null),
+    setItem: vi.fn((key: string, value: string) => {
       store[key] = value
     }),
-    removeItem: vi.fn((key) => {
+    removeItem: vi.fn((key: string) => {
       delete store[key]
     }),
     clear: vi.fn(() => {
@@ -115,7 +149,7 @@ const mockSessionStorage = (() => {
 Object.defineProperty(window, 'sessionStorage', { value: mockSessionStorage })
 
 describe('ChargingSitesList', () => {
-  let mockAlertRef
+  let mockAlertRef: { current: { triggerAlert: ReturnType<typeof vi.fn> } }
   beforeEach(() => {
     vi.clearAllMocks()
     mockSessionStorage.clear()
@@ -145,7 +179,7 @@ describe('ChargingSitesList', () => {
 
   describe('IDIR User View', () => {
     beforeEach(() => {
-      useCurrentUser.mockReturnValue({
+      asMock(useCurrentUser).mockReturnValue({
         hasAnyRole: () => true,
         data: { organization: { organizationId: 1 } }
       })
@@ -242,7 +276,7 @@ describe('ChargingSitesList', () => {
 
   describe('BCeID User View', () => {
     beforeEach(() => {
-      useCurrentUser.mockReturnValue({
+      asMock(useCurrentUser).mockReturnValue({
         hasAnyRole: () => false,
         data: { organization: { organizationId: 1 } }
       })
@@ -281,7 +315,7 @@ describe('ChargingSitesList', () => {
 
   describe('Row Click Navigation', () => {
     beforeEach(() => {
-      useCurrentUser.mockReturnValue({
+      asMock(useCurrentUser).mockReturnValue({
         hasAnyRole: () => true,
         data: { organization: { organizationId: 1 } }
       })
@@ -313,7 +347,7 @@ describe('ChargingSitesList', () => {
       router
     }) => {
       orgNamesLoading = true
-      useCurrentUser.mockReturnValue({
+      asMock(useCurrentUser).mockReturnValue({
         hasAnyRole: () => true,
         data: { organization: { organizationId: 1 } }
       })
@@ -331,7 +365,7 @@ describe('ChargingSitesList', () => {
       router
     }) => {
       orgNamesData = []
-      useCurrentUser.mockReturnValue({
+      asMock(useCurrentUser).mockReturnValue({
         hasAnyRole: () => true,
         data: { organization: { organizationId: 1 } }
       })
@@ -352,7 +386,7 @@ describe('ChargingSitesList', () => {
         chargingSites: [],
         pagination: { page: 1, size: 10, total: 0, totalPages: 1 }
       }
-      useCurrentUser.mockReturnValue({
+      asMock(useCurrentUser).mockReturnValue({
         hasAnyRole: () => true,
         data: { organization: { organizationId: 1 } }
       })
@@ -365,7 +399,7 @@ describe('ChargingSitesList', () => {
 
   describe('Map Component Integration', () => {
     beforeEach(() => {
-      useCurrentUser.mockReturnValue({
+      asMock(useCurrentUser).mockReturnValue({
         hasAnyRole: () => true,
         data: { organization: { organizationId: 1 } }
       })
@@ -419,7 +453,7 @@ describe('ChargingSitesList', () => {
       localization,
       router
     }) => {
-      useCurrentUser.mockReturnValue({
+      asMock(useCurrentUser).mockReturnValue({
         hasAnyRole: () => false,
         data: { organization: null }
       })
@@ -437,7 +471,7 @@ describe('ChargingSitesList', () => {
       router
     }) => {
       chargingSitesData = null
-      useCurrentUser.mockReturnValue({
+      asMock(useCurrentUser).mockReturnValue({
         hasAnyRole: () => true,
         data: { organization: { organizationId: 1 } }
       })

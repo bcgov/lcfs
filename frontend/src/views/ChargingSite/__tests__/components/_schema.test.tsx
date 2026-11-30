@@ -1,6 +1,8 @@
 import 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vite-plus/test'
+import type { ReactNode } from 'react'
+import type { ColDef } from 'ag-grid-community'
 import {
   chargingSiteColDefs,
   chargingEquipmentColDefs,
@@ -14,12 +16,12 @@ import {
 // ---------------------------------------------------------------------------
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@/i18n', () => ({
-  default: { t: (key) => key },
-  t: (key) => key
+  default: { t: (key: string) => key },
+  t: (key: string) => key
 }))
 
 vi.mock('@/hooks/useChargingSite', () => ({
@@ -36,7 +38,15 @@ vi.mock(
 
 vi.mock('@/components/BCButton', () => ({
   __esModule: true,
-  default: ({ children, title, onClick }) => (
+  default: ({
+    children,
+    title,
+    onClick
+  }: {
+    children?: ReactNode
+    title?: string
+    onClick?: () => void
+  }) => (
     <button type="button" aria-label={title} onClick={onClick}>
       {children}
     </button>
@@ -47,19 +57,98 @@ vi.mock('@/components/BCButton', () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const mockT = (key) => key
-const mockErrors = {}
-const mockWarnings = {}
+const mockT = (key: string) => key
+const mockErrors: Record<string | number, string[]> = {}
+const mockWarnings: Record<string | number, string[]> = {}
 
 /** Extract field names from a column-def array, skipping cols with no field. */
-const fields = (colDefs) => colDefs.map((c) => c.field).filter(Boolean)
+const fields = (colDefs: ColDef[]): string[] =>
+  colDefs
+    .map((column) => column.field)
+    .filter((field): field is string => Boolean(field))
+
+type TestRow = Record<string, unknown>
+type GetterColumn = Omit<ColDef, 'valueGetter'> & {
+  valueGetter: (params: { data?: TestRow }) => unknown
+}
+type SetterColumn = Omit<ColDef, 'valueSetter'> & {
+  valueSetter: (params: {
+    newValue: unknown
+    data?: TestRow
+    colDef?: ColDef
+  }) => boolean
+}
+type FormatterColumn = Omit<ColDef, 'valueFormatter'> & {
+  valueFormatter: (params: { value?: unknown }) => unknown
+}
+type RendererColumn = Omit<ColDef, 'cellRenderer'> & {
+  cellRenderer: (params: Record<string, unknown>) => ReactNode | string
+}
+
+const findColumn = (colDefs: ColDef[], field: string): ColDef => {
+  const column = colDefs.find((definition) => definition.field === field)
+  if (!column) throw new Error(`Missing column: ${field}`)
+  return column
+}
+
+const findGetterColumn = (colDefs: ColDef[], field: string): GetterColumn => {
+  const column = findColumn(colDefs, field)
+  if (typeof column.valueGetter !== 'function') {
+    throw new Error(`Column ${field} has no value getter`)
+  }
+  return column as GetterColumn
+}
+
+const findSetterColumn = (colDefs: ColDef[], field: string): SetterColumn => {
+  const column = findColumn(colDefs, field)
+  if (typeof column.valueSetter !== 'function') {
+    throw new Error(`Column ${field} has no value setter`)
+  }
+  return column as SetterColumn
+}
+
+const findGetterFormatterColumn = (
+  colDefs: ColDef[],
+  field: string
+): GetterColumn & FormatterColumn => {
+  const column = findGetterColumn(colDefs, field)
+  if (typeof column.valueFormatter !== 'function') {
+    throw new Error(`Column ${field} has no value formatter`)
+  }
+  return column as GetterColumn & FormatterColumn
+}
+
+const findGetterSetterColumn = (
+  colDefs: ColDef[],
+  field: string
+): GetterColumn & SetterColumn => {
+  const column = findColumn(colDefs, field)
+  if (
+    typeof column.valueGetter !== 'function' ||
+    typeof column.valueSetter !== 'function'
+  ) {
+    throw new Error(`Column ${field} must have a getter and setter`)
+  }
+  return column as GetterColumn & SetterColumn
+}
+
+const findRendererColumn = (
+  colDefs: ColDef[],
+  field: string
+): RendererColumn => {
+  const column = findColumn(colDefs, field)
+  if (typeof column.cellRenderer !== 'function') {
+    throw new Error(`Column ${field} has no cell renderer`)
+  }
+  return column as RendererColumn
+}
 
 // ---------------------------------------------------------------------------
 // chargingSiteColDefs
 // ---------------------------------------------------------------------------
 
 describe('chargingSiteColDefs', () => {
-  const colDefs = () => chargingSiteColDefs(mockErrors, mockWarnings, true)
+  const colDefs = () => chargingSiteColDefs(mockErrors, mockWarnings)
 
   it('returns a non-empty array', () => {
     expect(Array.isArray(colDefs())).toBe(true)
@@ -83,12 +172,12 @@ describe('chargingSiteColDefs', () => {
 
   describe('hidden / utility columns', () => {
     it('hides the id column', () => {
-      const col = colDefs().find((c) => c.field === 'id')
+      const col = findColumn(colDefs(), 'id')
       expect(col.hide).toBe(true)
     })
 
     it('hides the chargingSiteId column', () => {
-      const col = colDefs().find((c) => c.field === 'chargingSiteId')
+      const col = findColumn(colDefs(), 'chargingSiteId')
       expect(col.hide).toBe(true)
     })
   })
@@ -104,15 +193,15 @@ describe('chargingSiteColDefs', () => {
       'allocatingOrganization',
       'notes'
     ])('marks "%s" as editable', (field) => {
-      const col = colDefs().find((c) => c.field === field)
+      const col = findColumn(colDefs(), field)
       expect(col?.editable).toBe(true)
     })
   })
 
   describe('postalCode valueSetter', () => {
     it('converts input to uppercase', () => {
-      const col = colDefs().find((c) => c.field === 'postalCode')
-      const data = {}
+      const col = findSetterColumn(colDefs(), 'postalCode')
+      const data: TestRow = {}
       col.valueSetter({
         newValue: 'v5k 1a1',
         data,
@@ -122,7 +211,7 @@ describe('chargingSiteColDefs', () => {
     })
 
     it('returns true (AG-Grid expects truthy to accept the change)', () => {
-      const col = colDefs().find((c) => c.field === 'postalCode')
+      const col = findSetterColumn(colDefs(), 'postalCode')
       const result = col.valueSetter({
         newValue: 'a1b2c3',
         data: {},
@@ -133,10 +222,11 @@ describe('chargingSiteColDefs', () => {
   })
 
   describe('streetAddress valueSetter', () => {
-    let col, data
+    let col: SetterColumn
+    let data: TestRow
 
     beforeEach(() => {
-      col = colDefs().find((c) => c.field === 'streetAddress')
+      col = findSetterColumn(colDefs(), 'streetAddress')
       data = {}
     })
 
@@ -188,10 +278,10 @@ describe('chargingSiteColDefs', () => {
   })
 
   describe('allocatingOrganization valueGetter and valueSetter', () => {
-    let col
+    let col: GetterColumn & SetterColumn
 
     beforeEach(() => {
-      col = colDefs().find((c) => c.field === 'allocatingOrganization')
+      col = findGetterSetterColumn(colDefs(), 'allocatingOrganization')
     })
 
     it('valueGetter returns allocatingOrganizationName', () => {
@@ -205,7 +295,7 @@ describe('chargingSiteColDefs', () => {
     })
 
     it('valueSetter with org object sets id and name', () => {
-      const data = {}
+      const data: TestRow = {}
       col.valueSetter({
         newValue: { organizationId: 5, name: 'FortisBC' },
         data
@@ -215,7 +305,7 @@ describe('chargingSiteColDefs', () => {
     })
 
     it('valueSetter with plain string sets only name, clears id', () => {
-      const data = { allocatingOrganizationId: 99 }
+      const data: TestRow = { allocatingOrganizationId: 99 }
       col.valueSetter({ newValue: 'Custom Org Name', data })
       expect(data.allocatingOrganizationId).toBeNull()
       expect(data.allocatingOrganizationName).toBe('Custom Org Name')
@@ -224,7 +314,7 @@ describe('chargingSiteColDefs', () => {
     it('valueSetter with empty string clears both id and name to null', () => {
       // Clearing the cell must not leave '' behind - the save payload drops
       // empty strings, which would make the clear invisible to the backend.
-      const data = {
+      const data: TestRow = {
         allocatingOrganizationId: 99,
         allocatingOrganizationName: 'Old Org'
       }
@@ -317,8 +407,9 @@ describe('chargingEquipmentColDefs', () => {
 
   describe('allocatingOrganizationName valueGetter', () => {
     const allocCol = () =>
-      chargingEquipmentColDefs(mockT).find(
-        (c) => c.field === 'allocatingOrganizationName'
+      findGetterColumn(
+        chargingEquipmentColDefs(mockT),
+        'allocatingOrganizationName'
       )
 
     it('prefers chargingSite.allocatingOrganizationName', () => {
@@ -370,14 +461,15 @@ describe('chargingEquipmentColDefs', () => {
 
     it('renders expand action for collapsed current rows', () => {
       const onToggleHistory = vi.fn()
-      const col = chargingEquipmentColDefs(mockT, false, {
-        historyMode: true,
-        onToggleHistory,
-        expandedRows: new Set()
-      }).find((c) => c.field === '__historyToggle__')
-
       render(
-        col.cellRenderer({
+        findRendererColumn(
+          chargingEquipmentColDefs(mockT, false, {
+            historyMode: true,
+            onToggleHistory,
+            expandedRows: new Set()
+          }),
+          '__historyToggle__'
+        ).cellRenderer({
           data: {
             registrationNumber: 'REG-1',
             isCurrentVersionRow: true,
@@ -394,11 +486,14 @@ describe('chargingEquipmentColDefs', () => {
     })
 
     it('renders collapse action for expanded current rows', () => {
-      const col = chargingEquipmentColDefs(mockT, false, {
-        historyMode: true,
-        onToggleHistory: vi.fn(),
-        expandedRows: new Set(['REG-1'])
-      }).find((c) => c.field === '__historyToggle__')
+      const col = findRendererColumn(
+        chargingEquipmentColDefs(mockT, false, {
+          historyMode: true,
+          onToggleHistory: vi.fn(),
+          expandedRows: new Set(['REG-1'])
+        }),
+        '__historyToggle__'
+      )
 
       render(
         col.cellRenderer({
@@ -418,12 +513,13 @@ describe('chargingEquipmentColDefs', () => {
     })
 
     it('prefixes registration number for history rows', () => {
-      const col = chargingEquipmentColDefs(mockT, false, {
-        historyMode: true
-      }).find((c) => c.field === 'registrationNumber')
-
       expect(
-        col.cellRenderer({
+        findRendererColumn(
+          chargingEquipmentColDefs(mockT, false, {
+            historyMode: true
+          }),
+          'registrationNumber'
+        ).cellRenderer({
           value: 'REG-1',
           data: { isHistoryVersion: true }
         })
@@ -501,7 +597,7 @@ describe('chargingEquipmentColDefs', () => {
 
   describe('status column valueGetter', () => {
     const statusCol = () =>
-      chargingEquipmentColDefs(mockT).find((c) => c.field === 'status')
+      findGetterColumn(chargingEquipmentColDefs(mockT), 'status')
 
     it('reads nested status.status', () => {
       expect(
@@ -522,7 +618,7 @@ describe('chargingEquipmentColDefs', () => {
 
   describe('siteName column valueGetter', () => {
     const siteCol = () =>
-      chargingEquipmentColDefs(mockT).find((c) => c.field === 'siteName')
+      findGetterColumn(chargingEquipmentColDefs(mockT), 'siteName')
 
     it('prefers chargingSite.siteName', () => {
       expect(
@@ -543,9 +639,7 @@ describe('chargingEquipmentColDefs', () => {
 
   describe('levelOfEquipment column valueGetter', () => {
     const levelCol = () =>
-      chargingEquipmentColDefs(mockT).find(
-        (c) => c.field === 'levelOfEquipment'
-      )
+      findGetterColumn(chargingEquipmentColDefs(mockT), 'levelOfEquipment')
 
     it('reads nested levelOfEquipment.name', () => {
       expect(
@@ -568,8 +662,9 @@ describe('chargingEquipmentColDefs', () => {
 
   describe('intendedUse column valueGetter and valueFormatter', () => {
     const intendedCol = () =>
-      chargingEquipmentColDefs(mockT, false, { showIntendedUsers: true }).find(
-        (c) => c.field === 'intendedUse'
+      findGetterFormatterColumn(
+        chargingEquipmentColDefs(mockT, false, { showIntendedUsers: true }),
+        'intendedUse'
       )
 
     it('maps array of intendedUseTypes to type strings', () => {
@@ -606,8 +701,9 @@ describe('chargingEquipmentColDefs', () => {
 
   describe('intendedUsers column valueGetter', () => {
     const intendedUsersCol = () =>
-      chargingEquipmentColDefs(mockT, false, { showIntendedUsers: true }).find(
-        (c) => c.field === 'intendedUsers'
+      findGetterFormatterColumn(
+        chargingEquipmentColDefs(mockT, false, { showIntendedUsers: true }),
+        'intendedUsers'
       )
 
     it('maps intendedUsers array to typeName values', () => {
@@ -658,15 +754,17 @@ describe('indexChargingSitesColDefs', () => {
 
   describe('organization column visibility', () => {
     it('is hidden for BCeID (isIDIR=false)', () => {
-      const col = indexChargingSitesColDefs(false, orgMap).find(
-        (c) => c.field === 'organization'
+      const col = findColumn(
+        indexChargingSitesColDefs(false, orgMap),
+        'organization'
       )
       expect(col.hide).toBe(true)
     })
 
     it('is visible for IDIR (isIDIR=true)', () => {
-      const col = indexChargingSitesColDefs(true, orgMap).find(
-        (c) => c.field === 'organization'
+      const col = findColumn(
+        indexChargingSitesColDefs(true, orgMap),
+        'organization'
       )
       expect(col.hide).toBe(false)
     })
@@ -674,8 +772,9 @@ describe('indexChargingSitesColDefs', () => {
 
   describe('organization column valueGetter', () => {
     const orgCol = (isIDIR = false) =>
-      indexChargingSitesColDefs(isIDIR, orgMap).find(
-        (c) => c.field === 'organization'
+      findGetterColumn(
+        indexChargingSitesColDefs(isIDIR, orgMap),
+        'organization'
       )
 
     it('prefers organization.name from nested object', () => {
@@ -701,8 +800,9 @@ describe('indexChargingSitesColDefs', () => {
 
   describe('allocatingOrganization column valueGetter', () => {
     const allocCol = () =>
-      indexChargingSitesColDefs(false, orgMap).find(
-        (c) => c.field === 'allocatingOrganization'
+      findGetterColumn(
+        indexChargingSitesColDefs(false, orgMap),
+        'allocatingOrganization'
       )
 
     it('prefers allocatingOrganization.name from nested object', () => {
@@ -731,16 +831,18 @@ describe('indexChargingSitesColDefs', () => {
 
   describe('column properties', () => {
     it('allocatingOrganization column supports filter and sort', () => {
-      const col = indexChargingSitesColDefs(false, orgMap).find(
-        (c) => c.field === 'allocatingOrganization'
+      const col = findColumn(
+        indexChargingSitesColDefs(false, orgMap),
+        'allocatingOrganization'
       )
       expect(col.filter).toBe(true)
       expect(col.sortable).toBe(true)
     })
 
     it('organization column supports filter and sort', () => {
-      const col = indexChargingSitesColDefs(true, orgMap).find(
-        (c) => c.field === 'organization'
+      const col = findColumn(
+        indexChargingSitesColDefs(true, orgMap),
+        'organization'
       )
       expect(col.filter).toBe(true)
       expect(col.sortable).toBe(true)

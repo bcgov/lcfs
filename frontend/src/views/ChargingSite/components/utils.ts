@@ -2,7 +2,9 @@ import L from 'leaflet'
 
 // Leaflet's default icon
 export const fixLeafletIcons = () => {
-  delete L.Icon.Default.prototype._getIconUrl
+  delete (
+    L.Icon.Default.prototype as L.Icon.Default & { _getIconUrl?: () => string }
+  )._getIconUrl
   L.Icon.Default.mergeOptions({
     iconRetinaUrl:
       'https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon-2x.png',
@@ -12,7 +14,7 @@ export const fixLeafletIcons = () => {
 }
 
 // Create a marker icons map to avoid URL imports
-export const createMarkerIcon = (color) => {
+export const createMarkerIcon = (color: string) => {
   return new L.Icon({
     iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-${color}.png`,
     shadowUrl:

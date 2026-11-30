@@ -5,7 +5,7 @@ import {
 } from '../../components/buttonConfig'
 
 describe('buttonConfig', () => {
-  const mockT = (key) => key
+  const mockT = (key: string) => key
 
   const createMockContext = (overrides = {}) => ({
     t: mockT,
@@ -26,6 +26,7 @@ describe('buttonConfig', () => {
     handleToggleSelectByStatus: vi.fn(),
     handleBulkStatusUpdate: vi.fn(),
     handleClearFilters: vi.fn(),
+    handleCreateFSE: vi.fn(),
     ...overrides
   })
 
@@ -49,7 +50,8 @@ describe('buttonConfig', () => {
         currentUser: { userId: 1 },
         handleToggleSelectByStatus: vi.fn(),
         handleBulkStatusUpdate: vi.fn(),
-        handleClearFilters: vi.fn()
+        handleClearFilters: vi.fn(),
+        handleCreateFSE: vi.fn()
       })
 
       expect(context.isGovernmentUser).toBe(true)

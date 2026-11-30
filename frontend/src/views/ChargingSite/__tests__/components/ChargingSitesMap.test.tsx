@@ -2,8 +2,16 @@ import 'react'
 import { describe, expect, vi } from 'vite-plus/test'
 import ChargingSitesMap from '../../components/ChargingSitesMap'
 import { test as fixtureTest } from '@/tests/utils/fixtures'
+import type { ReactNode } from 'react'
+import type { TestFixtures, TestRender } from '@/tests/utils/fixtures'
 
-const test = (name, callback) =>
+interface MapTestArgs {
+  render: TestRender
+  theme: TestFixtures['theme']
+  router: TestFixtures['router']
+}
+
+const test = (name: string, callback: (args: MapTestArgs) => void) =>
   fixtureTest(name, ({ render, theme, router }) =>
     callback({
       render: (ui, providers = [], options = {}) =>
@@ -15,12 +23,16 @@ const test = (name, callback) =>
 
 // Minimal mocks
 vi.mock('react-leaflet', () => ({
-  MapContainer: ({ children }) => (
+  MapContainer: ({ children }: { children?: ReactNode }) => (
     <div data-testid="map-container">{children}</div>
   ),
   TileLayer: () => <div data-testid="tile-layer" />,
-  Marker: ({ children }) => <div data-testid="marker">{children}</div>,
-  Popup: ({ children }) => <div data-testid="popup">{children}</div>,
+  Marker: ({ children }: { children?: ReactNode }) => (
+    <div data-testid="marker">{children}</div>
+  ),
+  Popup: ({ children }: { children?: ReactNode }) => (
+    <div data-testid="popup">{children}</div>
+  ),
   useMap: () => ({
     setView: vi.fn(),
     fitBounds: vi.fn(),
@@ -31,25 +43,25 @@ vi.mock('react-leaflet', () => ({
 }))
 
 vi.mock('react-leaflet-cluster', () => ({
-  default: ({ children }) => (
+  default: ({ children }: { children?: ReactNode }) => (
     <div data-testid="marker-cluster-group">{children}</div>
   )
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('react-dom', () => ({
-  createPortal: (children) => children
+  createPortal: (children: ReactNode) => children
 }))
 
 vi.mock('leaflet', () => ({
-  Control: class {
-    constructor() {
-      this.onAdd = vi.fn()
-      this.onRemove = vi.fn()
-    }
+  Control: class MockControl {
+    onAdd = vi.fn()
+    onRemove = vi.fn()
+
+    constructor(_options?: Record<string, unknown>) {}
   },
   DomEvent: {
     disableClickPropagation: vi.fn(),

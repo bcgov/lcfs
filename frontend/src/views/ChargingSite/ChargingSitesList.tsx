@@ -23,6 +23,41 @@ import {
 } from './components/_schema'
 import { useGetAllChargingSites } from '@/hooks/useChargingSite'
 import ChargingSitesMap from './components/ChargingSitesMap'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
+import type {
+  BCGridQueryData,
+  BCGridRow,
+  BCPaginationOptions
+} from '@/components/BCDataGrid/types'
+import type { AgGridReact } from 'ag-grid-react'
+import type { RowClickedEvent } from 'ag-grid-community'
+import type { ChargingSiteRecord } from './types'
+import type { HTMLAttributes } from 'react'
+import type { FilterSelectConfig } from '@/components/FilterToolbar/FilterToolbar'
+import type { FilterToolbarPill } from '@/components/FilterToolbar/filterUtils'
+
+interface ChargingSiteOrganization {
+  organizationId: number
+  name: string
+  orgType?: string
+  org_type?: string
+  orgTypes?: string[]
+}
+
+const isChargingSiteOrganization = (
+  option: unknown
+): option is ChargingSiteOrganization =>
+  typeof option === 'object' && option !== null && 'organizationId' in option
+
+interface OutletAlertContext {
+  alertRef?: React.MutableRefObject<FloatingAlertHandle | null>
+}
+
+declare global {
+  interface Window {
+    navigateToFSEProcessing?: (siteId: string) => void
+  }
+}
 
 const EXCLUDED_ORG_TYPES = new Set([
   'exempted_supplier',
@@ -33,7 +68,7 @@ const EXCLUDED_ORG_TYPES = new Set([
 export const ChargingSitesList = () => {
   const navigate = useNavigate()
   const location = useLocation()
-  const outletContext = useOutletContext?.() || {}
+  const outletContext = useOutletContext<OutletAlertContext>() || {}
   const alertRef = outletContext?.alertRef
   const { t } = useTranslation(['chargingSite'])
   const { data: currentUser, hasAnyRole } = useCurrentUser()
@@ -55,10 +90,13 @@ export const ChargingSitesList = () => {
       }
     }
   }, [navigate, isIDIR])
-  const gridRef = useRef(null)
+  const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
 
   // Enhanced state management with caching
-  const [selectedOrg, setSelectedOrg] = useState(() => {
+  const [selectedOrg, setSelectedOrg] = useState<{
+    id: number | null
+    label: string | null
+  }>(() => {
     // Try to restore from sessionStorage on initial load
     const cached = sessionStorage.getItem('selectedOrganization')
     if (cached) {
@@ -71,12 +109,13 @@ export const ChargingSitesList = () => {
     return { id: null, label: null }
   })
 
-  const [paginationOptions, setPaginationOptions] = useState({
-    page: 1,
-    size: 10,
-    sortOrders: [],
-    filters: []
-  })
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>({
+      page: 1,
+      size: 10,
+      sortOrders: [],
+      filters: []
+    })
 
   useEffect(() => {
     if (!alertRef?.current || !location.state?.message) {
@@ -99,11 +138,12 @@ export const ChargingSitesList = () => {
   const isOnNestedRoute =
     location.pathname !== ROUTES.REPORTS.CHARGING_SITE.INDEX
 
-  const { data: orgNames = [], isLoading: orgLoading } = useOrganizationNames(
-    null,
-    { orgFilter: 'all' },
-    { enabled: isIDIR }
-  )
+  const { data: orgNames = [], isLoading: orgLoading } =
+    useOrganizationNames<ChargingSiteOrganization>(
+      null,
+      { orgFilter: 'all' },
+      { enabled: isIDIR }
+    )
 
   const filteredOrgNames = useMemo(
     () =>
@@ -134,21 +174,29 @@ export const ChargingSitesList = () => {
     }
   }, [filteredOrgNames, selectedOrg.id])
 
-  const renderOrganizationOption = useCallback((props, option) => {
-    return (
-      <li {...props}>
-        <Box display="flex" flexDirection="column">
-          <BCTypography variant="body2">{option?.name || ''}</BCTypography>
-        </Box>
-      </li>
-    )
-  }, [])
+  const renderOrganizationOption = useCallback(
+    (
+      props: HTMLAttributes<HTMLLIElement> & { key: string },
+      option: unknown
+    ) => {
+      return (
+        <li {...props}>
+          <Box display="flex" flexDirection="column">
+            <BCTypography variant="body2">
+              {isChargingSiteOrganization(option) ? option.name : ''}
+            </BCTypography>
+          </Box>
+        </li>
+      )
+    },
+    []
+  )
 
-  const onRowClicked = (params) => {
+  const onRowClicked = (params: RowClickedEvent<BCGridRow>) => {
     navigate(
       ROUTES.REPORTS.CHARGING_SITE.VIEW.replace(
         ':siteId',
-        params.data.chargingSiteId
+        String(params.data?.chargingSiteId)
       )
     )
   }
@@ -199,32 +247,50 @@ export const ChargingSitesList = () => {
       enabled: true
     }
   )
+  const queryPayload = queryData.data as
+    | {
+        chargingSites?: ChargingSiteRecord[]
+        pagination?: BCPaginationOptions
+        total_count?: number
+        [key: string]: unknown
+      }
+    | undefined
+  const siteRows = queryPayload?.chargingSites ?? []
+  const gridQueryData: BCGridQueryData<BCGridRow> = {
+    data: { ...queryPayload, chargingSites: siteRows },
+    error: queryData.error,
+    isError: queryData.isError,
+    isLoading: queryData.isLoading
+  }
 
   // Enhanced organization change handler with caching
-  const handleOrganizationChange = useCallback((event, option) => {
-    const id = option?.organizationId || null
-    const label = option?.name || null
-    const newSelectedOrg = { id, label }
+  const handleOrganizationChange = useCallback(
+    (_event: unknown, option: ChargingSiteOrganization | null) => {
+      const id = option?.organizationId || null
+      const label = option?.name || null
+      const newSelectedOrg = { id, label }
 
-    // Update state
-    setSelectedOrg(newSelectedOrg)
+      // Update state
+      setSelectedOrg(newSelectedOrg)
 
-    // Cache the selection in sessionStorage
-    if (id && label) {
-      sessionStorage.setItem(
-        'selectedOrganization',
-        JSON.stringify(newSelectedOrg)
-      )
-    } else {
-      sessionStorage.removeItem('selectedOrganization')
-    }
+      // Cache the selection in sessionStorage
+      if (id && label) {
+        sessionStorage.setItem(
+          'selectedOrganization',
+          JSON.stringify(newSelectedOrg)
+        )
+      } else {
+        sessionStorage.removeItem('selectedOrganization')
+      }
 
-    // Reset pagination but preserve existing grid filters
-    setPaginationOptions((prev) => ({
-      ...prev,
-      page: 1
-    }))
-  }, [])
+      // Reset pagination but preserve existing grid filters
+      setPaginationOptions((prev) => ({
+        ...prev,
+        page: 1
+      }))
+    },
+    []
+  )
 
   const handleClearFilters = useCallback(() => {
     setPaginationOptions({ page: 1, size: 10, sortOrders: [], filters: [] })
@@ -234,7 +300,7 @@ export const ChargingSitesList = () => {
     sessionStorage.removeItem('selectedOrganization')
 
     try {
-      gridRef.current?.clearFilters?.()
+      gridRef.current?.api?.setFilterModel(null)
     } catch {
       // no-op
     }
@@ -252,24 +318,33 @@ export const ChargingSitesList = () => {
   const filterToolbarConfig = useMemo(() => {
     if (!isIDIR) return null
 
-    const selectFilters = [
+    const selectFilters: FilterSelectConfig[] = [
       {
         id: 'organization',
         label: t('filtersLabel'),
         placeholder: t('selectOrgPlaceholder', 'Select organization'),
         value: selectedOrgOption,
         options: filteredOrgNames,
-        onChange: (option) => handleOrganizationChange(null, option),
-        getOptionLabel: (option) => option?.name || '',
+        onChange: (option: unknown) => {
+          const selected = Array.isArray(option) ? option[0] : option
+          handleOrganizationChange(
+            null,
+            isChargingSiteOrganization(selected) ? selected : null
+          )
+        },
+        getOptionLabel: (option: unknown) =>
+          isChargingSiteOrganization(option) ? option.name : '',
         renderOption: renderOrganizationOption,
         isLoading: orgLoading,
         width: 320,
-        isOptionEqualToValue: (option, value) =>
-          option?.organizationId === value?.organizationId
+        isOptionEqualToValue: (option: unknown, value: unknown) =>
+          isChargingSiteOrganization(option) &&
+          isChargingSiteOrganization(value) &&
+          option.organizationId === value.organizationId
       }
     ]
 
-    const additionalPills =
+    const additionalPills: FilterToolbarPill[] =
       selectedOrg.id && selectedOrg.label
         ? [
             {
@@ -337,7 +412,7 @@ export const ChargingSitesList = () => {
           onRowClicked={onRowClicked}
           columnDefs={idirColumnDefs}
           defaultColDef={indexDefaultColDef}
-          queryData={queryData}
+          queryData={gridQueryData}
           dataKey="chargingSites"
           paginationOptions={paginationOptions}
           onPaginationChange={setPaginationOptions}
@@ -346,18 +421,14 @@ export const ChargingSitesList = () => {
               p.data?.groupUuid ||
                 p.data?.siteCode ||
                 p.data?.chargingSiteId ||
-                p.node?.id
+                p.data?.id
             )
           }
           filterToolbarConfig={filterToolbarConfig || undefined}
           onClearFilters={handleClearFilters}
         />
       </BCBox>
-      <ChargingSitesMap
-        sites={queryData?.data?.chargingSites || []}
-        showLegend={false}
-        height={500}
-      />
+      <ChargingSitesMap sites={siteRows} showLegend={false} height={500} />
     </>
   )
 }

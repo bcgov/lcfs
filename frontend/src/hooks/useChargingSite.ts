@@ -121,7 +121,7 @@ export const useSaveChargingSite = (
   organizationId: number | string | undefined | null,
   options: ExtMutationOptions<
     unknown,
-    Record<string, unknown> & { chargingSiteId?: number | string }
+    Record<string, unknown> & { chargingSiteId?: number | string | null }
   > = {}
 ) => {
   const client = useApiService()
@@ -138,7 +138,9 @@ export const useSaveChargingSite = (
 
   return useMutation({
     mutationFn: async (
-      data: Record<string, unknown> & { chargingSiteId?: number | string }
+      data: Record<string, unknown> & {
+        chargingSiteId?: number | string | null
+      }
     ) => {
       if (!organizationId) {
         throw new Error('Organization ID is required')

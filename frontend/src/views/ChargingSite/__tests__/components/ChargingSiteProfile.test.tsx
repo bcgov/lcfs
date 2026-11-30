@@ -3,21 +3,24 @@ import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import { screen, fireEvent } from '@testing-library/react'
 import { ChargingSiteProfile } from '../../components/ChargingSiteProfile'
 import { test } from '@/tests/utils/fixtures'
+import type { ReactNode } from 'react'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
 vi.mock('@/utils/grid/createStatusRenderer', () => ({
   createStatusRenderer:
     () =>
-    ({ data }) => <span>{data?.status?.status}</span>
+    ({ data }: { data?: { status?: { status?: string } } }) => (
+      <span>{data?.status?.status}</span>
+    )
 }))
 
 vi.mock('@/components/Role', () => ({
-  Role: ({ children }) => <div>{children}</div>
+  Role: ({ children }: { children?: ReactNode }) => <div>{children}</div>
 }))
 
 const mockMutate = vi.fn()
@@ -35,6 +38,7 @@ vi.mock('react-router-dom', () => ({
 
 describe('ChargingSiteProfile', () => {
   const mockData = {
+    chargingSiteId: 57,
     siteName: 'Test Charging Site',
     status: { status: 'Draft' },
     version: 1,
@@ -200,6 +204,7 @@ describe('ChargingSiteProfile', () => {
     router
   }) => {
     const incompleteData = {
+      chargingSiteId: 57,
       siteName: 'Test Site',
       status: { status: 'Draft' },
       streetAddress: '',

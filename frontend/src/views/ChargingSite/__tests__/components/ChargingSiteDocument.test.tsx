@@ -3,13 +3,14 @@ import 'react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import { screen, fireEvent } from '@testing-library/react'
 import { ChargingSiteDocument } from '../../components/ChargingSiteDocument'
+import type { ReactNode } from 'react'
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ siteId: '123' })
 }))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
@@ -28,12 +29,12 @@ vi.mock('@/components/Documents/DocumentPreviewButton', () => ({
 
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
   __esModule: true,
-  default: ({ open }) =>
+  default: ({ open }: { open: boolean }) =>
     open ? <div data-testid="document-upload-dialog">Upload Dialog</div> : null
 }))
 
 vi.mock('@/components/Role', () => ({
-  Role: ({ children }) => <div>{children}</div>
+  Role: ({ children }: { children?: ReactNode }) => <div>{children}</div>
 }))
 
 describe('ChargingSiteDocument', () => {

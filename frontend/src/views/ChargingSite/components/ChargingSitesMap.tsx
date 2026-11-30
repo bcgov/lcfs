@@ -25,6 +25,31 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { ROUTES } from '@/routes/routes'
 import colors from '@/themes/base/colors'
+import type { ReactNode, ComponentType, MouseEvent } from 'react'
+import type { SlideProps } from '@mui/material/Slide'
+import type { ControlPosition, LatLngExpression } from 'leaflet'
+import type { ChargingSiteRecord } from '../types'
+
+interface SiteMapProps {
+  sites?: ChargingSiteRecord[] | ChargingSiteRecord
+  showLegend?: boolean
+  isFullscreen?: boolean
+  height?: number | string
+  width?: number | string
+  showFullscreenButton?: boolean
+}
+
+interface SiteListProps extends Omit<SiteMapProps, 'sites'> {
+  sites: ChargingSiteRecord[]
+  isFullscreen: boolean
+  showLegend: boolean
+}
+
+interface MapControlProps {
+  position?: ControlPosition
+  disableClickPropagation?: boolean
+  children: ReactNode
+}
 
 // Fix Leaflet icon issue
 fixLeafletIcons()
@@ -67,17 +92,19 @@ if (typeof document !== 'undefined') {
 }
 
 // Slide transition for the dialog
-const Transition = React.forwardRef(function Transition(props, ref) {
-  return <Slide direction="up" ref={ref} {...props} />
-})
+const Transition = React.forwardRef<HTMLElement, SlideProps>(
+  function Transition(props, ref) {
+    return <Slide direction="up" ref={ref} {...props} />
+  }
+)
 
 // Custom Control component using React portals
 const MapControl = ({
   position = 'topright',
   disableClickPropagation = false,
   children
-}) => {
-  const [container, setContainer] = useState(null)
+}: MapControlProps) => {
+  const [container, setContainer] = useState<HTMLElement | null>(null)
   const map = useMap()
 
   useEffect(() => {
@@ -114,7 +141,13 @@ const MapControl = ({
 }
 
 // Fullscreen toggle control
-const FullscreenControl = ({ onToggleFullscreen, isFullscreen }) => {
+const FullscreenControl = ({
+  onToggleFullscreen,
+  isFullscreen
+}: {
+  onToggleFullscreen: () => void
+  isFullscreen: boolean
+}) => {
   return (
     <MapControl position="topleft" disableClickPropagation={true}>
       <Paper elevation={2} sx={{ display: 'flex' }}>
@@ -138,7 +171,7 @@ const FullscreenControl = ({ onToggleFullscreen, isFullscreen }) => {
 }
 
 // Component to fit the map bounds when locations change
-const MapBoundsHandler = ({ sites }) => {
+const MapBoundsHandler = ({ sites }: SiteListProps) => {
   const map = useMap()
 
   useEffect(() => {
@@ -147,18 +180,24 @@ const MapBoundsHandler = ({ sites }) => {
         (site) =>
           site.latitude != null &&
           site.longitude != null &&
-          !isNaN(site.latitude) &&
-          !isNaN(site.longitude) &&
-          Math.abs(site.latitude) <= 90 &&
-          Math.abs(site.longitude) <= 180
+          !isNaN(Number(site.latitude)) &&
+          !isNaN(Number(site.longitude)) &&
+          Math.abs(Number(site.latitude)) <= 90 &&
+          Math.abs(Number(site.longitude)) <= 180
       )
 
       if (validSites.length === 1) {
         // Single site - center on it with reasonable zoom
-        map.setView([validSites[0].latitude, validSites[0].longitude], 10)
+        map.setView(
+          [Number(validSites[0].latitude), Number(validSites[0].longitude)],
+          10
+        )
       } else if (validSites.length > 1) {
         // Multiple sites - fit bounds to show all
-        const bounds = validSites.map((site) => [site.latitude, site.longitude])
+        const bounds: Array<[number, number]> = validSites.map((site) => [
+          Number(site.latitude),
+          Number(site.longitude)
+        ])
         map.fitBounds(bounds, { padding: [50, 50] })
       }
     }
@@ -177,36 +216,39 @@ const MapBoundsHandler = ({ sites }) => {
 }
 
 // Legend component
-const ChargingSitesLegend = ({ sites, isFullscreen }) => {
+const ChargingSitesLegend = ({ sites, isFullscreen }: SiteListProps) => {
   useTranslation(['chargingSite'])
   const validSites = sites.filter(
     (site) =>
       site.latitude != null &&
       site.longitude != null &&
-      !isNaN(site.latitude) &&
-      !isNaN(site.longitude) &&
-      Math.abs(site.latitude) <= 90 &&
-      Math.abs(site.longitude) <= 180
+      !isNaN(Number(site.latitude)) &&
+      !isNaN(Number(site.longitude)) &&
+      Math.abs(Number(site.latitude)) <= 90 &&
+      Math.abs(Number(site.longitude)) <= 180
   )
 
   const invalidSites = sites.filter(
     (site) =>
       site.latitude == null ||
       site.longitude == null ||
-      isNaN(site.latitude) ||
-      isNaN(site.longitude) ||
-      Math.abs(site.latitude) > 90 ||
-      Math.abs(site.longitude) > 180
+      isNaN(Number(site.latitude)) ||
+      isNaN(Number(site.longitude)) ||
+      Math.abs(Number(site.latitude)) > 90 ||
+      Math.abs(Number(site.longitude)) > 180
   )
 
   // Get unique statuses for legend
-  const statusCounts = validSites.reduce((acc, site) => {
-    const status = site.status?.status || 'Unknown'
-    acc[status] = (acc[status] || 0) + 1
-    return acc
-  }, {})
+  const statusCounts = validSites.reduce<Record<string, number>>(
+    (acc, site) => {
+      const status = site.status?.status || 'Unknown'
+      acc[status] = (acc[status] || 0) + 1
+      return acc
+    },
+    {}
+  )
 
-  const getStatusColor = (status) => {
+  const getStatusColor = (status: string) => {
     switch (status?.toLowerCase()) {
       case 'validated':
         return colors.badgeColors.success.background // Green
@@ -305,7 +347,13 @@ const ChargingSitesLegend = ({ sites, isFullscreen }) => {
 }
 
 // Individual marker component
-const ChargingSiteMarker = ({ site, isFullscreen }) => {
+const ChargingSiteMarker = ({
+  site,
+  isFullscreen
+}: {
+  site: ChargingSiteRecord
+  isFullscreen: boolean
+}) => {
   const { t } = useTranslation('chargingSite')
   const navigate = useNavigate()
 
@@ -313,28 +361,31 @@ const ChargingSiteMarker = ({ site, isFullscreen }) => {
   if (
     site.latitude == null ||
     site.longitude == null ||
-    isNaN(site.latitude) ||
-    isNaN(site.longitude) ||
-    Math.abs(site.latitude) > 90 ||
-    Math.abs(site.longitude) > 180
+    isNaN(Number(site.latitude)) ||
+    isNaN(Number(site.longitude)) ||
+    Math.abs(Number(site.latitude)) > 90 ||
+    Math.abs(Number(site.longitude)) > 180
   ) {
     return null
   }
 
-  const position = [site.latitude, site.longitude]
+  const position: LatLngExpression = [
+    Number(site.latitude),
+    Number(site.longitude)
+  ]
 
   // Handle click to navigate to site page
-  const handleOpenSiteInfo = (e) => {
+  const handleOpenSiteInfo = (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault()
     const sitePath = ROUTES.REPORTS.CHARGING_SITE.VIEW.replace(
       ':siteId',
-      site.chargingSiteId
+      String(site.chargingSiteId)
     )
     navigate(sitePath)
   }
 
   // Determine marker color based on status
-  const getMarkerIcon = (status) => {
+  const getMarkerIcon = (status?: string) => {
     switch (status?.toLowerCase()) {
       case 'validated':
         return markerIcons.green
@@ -350,7 +401,7 @@ const ChargingSiteMarker = ({ site, isFullscreen }) => {
     }
   }
 
-  const getStatusColor = (status) => {
+  const getStatusColor = (status?: string) => {
     switch (status?.toLowerCase()) {
       case 'validated':
         return colors.badgeColors.success.background
@@ -429,7 +480,8 @@ const ChargingSiteMarker = ({ site, isFullscreen }) => {
           {/* Coordinates */}
           <BCTypography variant="caption" component="div" sx={{ mb: 2 }}>
             <strong>{t('cardLabels.coordinates')}:</strong>{' '}
-            {site.latitude?.toFixed(6)}, {site.longitude?.toFixed(6)}
+            {Number(site.latitude).toFixed(6)},{' '}
+            {Number(site.longitude).toFixed(6)}
           </BCTypography>
 
           {/* Intended Users */}
@@ -557,7 +609,7 @@ const ChargingSiteMarker = ({ site, isFullscreen }) => {
 }
 
 // Cluster icon function (matching FSE map style)
-const createClusterIcon = (cluster) => {
+const createClusterIcon = (cluster: { getChildCount: () => number }) => {
   const count = cluster.getChildCount()
   let cls = 'cs-cluster-sm'
   let size = 32
@@ -581,9 +633,20 @@ const createClusterIcon = (cluster) => {
   })
 }
 
+const TypedMarkerClusterGroup = MarkerClusterGroup as ComponentType<{
+  children?: ReactNode
+  chunkedLoading?: boolean
+  iconCreateFunction?: (cluster: { getChildCount: () => number }) => L.DivIcon
+  maxClusterRadius?: number
+  spiderfyOnMaxZoom?: boolean
+  showCoverageOnHover?: boolean
+  zoomToBoundsOnClick?: boolean
+  animate?: boolean
+}>
+
 // Map content component (extracted for reuse)
-const MapContent = ({ sites, showLegend, isFullscreen }) => {
-  const sitesArray = Array.isArray(sites) ? sites : [sites]
+const MapContent = ({ sites, showLegend, isFullscreen }: SiteListProps) => {
+  const sitesArray = sites
 
   return (
     <>
@@ -592,14 +655,22 @@ const MapContent = ({ sites, showLegend, isFullscreen }) => {
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
 
-      <MapBoundsHandler sites={sitesArray} />
+      <MapBoundsHandler
+        sites={sitesArray}
+        isFullscreen={isFullscreen}
+        showLegend={showLegend}
+      />
 
       {showLegend && (
-        <ChargingSitesLegend sites={sitesArray} isFullscreen={isFullscreen} />
+        <ChargingSitesLegend
+          sites={sitesArray}
+          isFullscreen={isFullscreen}
+          showLegend={showLegend}
+        />
       )}
 
       {/* Render markers for all valid sites with clustering */}
-      <MarkerClusterGroup
+      <TypedMarkerClusterGroup
         chunkedLoading
         iconCreateFunction={createClusterIcon}
         maxClusterRadius={50}
@@ -615,7 +686,7 @@ const MapContent = ({ sites, showLegend, isFullscreen }) => {
             isFullscreen={isFullscreen}
           />
         ))}
-      </MarkerClusterGroup>
+      </TypedMarkerClusterGroup>
     </>
   )
 }
@@ -627,16 +698,20 @@ const ChargingSitesMap = ({
   width = '100%',
   showLegend = true,
   showFullscreenButton = true
-}) => {
+}: SiteMapProps) => {
   const [isFullscreen, setIsFullscreen] = useState(false)
   const theme = useTheme()
   useMediaQuery(theme.breakpoints.down('sm'))
 
   // Ensure sites is always an array
-  const sitesArray = Array.isArray(sites) ? sites : [sites]
+  const sitesArray: ChargingSiteRecord[] = Array.isArray(sites)
+    ? sites
+    : sites
+      ? [sites]
+      : []
 
   // Default center (BC center)
-  const defaultCenter = [53.7267, -127.6476]
+  const defaultCenter: LatLngExpression = [53.7267, -127.6476]
   const defaultZoom = 6
 
   const handleToggleFullscreen = () => {
@@ -649,7 +724,7 @@ const ChargingSitesMap = ({
 
   // Handle escape key
   useEffect(() => {
-    const handleKeyDown = (event) => {
+    const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && isFullscreen) {
         setIsFullscreen(false)
       }
@@ -659,7 +734,7 @@ const ChargingSitesMap = ({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [isFullscreen])
 
-  if (sites && sites.length < 1) {
+  if (sitesArray.length < 1) {
     return <></>
   }
   return (

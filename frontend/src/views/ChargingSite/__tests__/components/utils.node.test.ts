@@ -7,19 +7,19 @@ import {
 
 // Mock Leaflet
 vi.mock('leaflet', () => {
-  const MockIconDefault = class {
-    constructor() {
-      this._getIconUrl = vi.fn()
-    }
+  class MockIconDefault {
+    _getIconUrl = vi.fn()
+    static mergeOptions = vi.fn()
   }
-  MockIconDefault.mergeOptions = vi.fn()
 
-  const MockIcon = class {
-    constructor(options) {
+  class MockIcon {
+    static Default = MockIconDefault
+    options: unknown
+
+    constructor(options: unknown) {
       this.options = options
     }
   }
-  MockIcon.Default = MockIconDefault
 
   return {
     default: {
