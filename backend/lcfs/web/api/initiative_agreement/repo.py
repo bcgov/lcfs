@@ -5,9 +5,10 @@ from decimal import Decimal, InvalidOperation
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from fastapi import Depends
-from sqlalchemy import BigInteger, Numeric
+from sqlalchemy import BigInteger
 from sqlalchemy import Date as SADate
 from sqlalchemy import (
+    Numeric,
     String,
     and_,
     asc,
@@ -279,8 +280,11 @@ class InitiativeAgreementRepository:
 
     @repo_handler
     async def get_initiative_agreement_by_id(
-        self, initiative_agreement_id: int
+        self, initiative_agreement_id: int, *, for_update: bool = False
     ) -> Optional[InitiativeAgreement]:
+        """The agreement, or None. ``for_update`` locks its row until the
+        transaction ends and re-reads it, so a lifecycle change sees the
+        status another request may have just committed."""
         query = (
             select(InitiativeAgreement)
             .options(
@@ -300,6 +304,10 @@ class InitiativeAgreementRepository:
                 InitiativeAgreement.initiative_agreement_id == initiative_agreement_id
             )
         )
+        if for_update:
+            query = query.with_for_update(of=InitiativeAgreement).execution_options(
+                populate_existing=True
+            )
         result = await self.db.execute(query)
         return result.scalars().first()
 
@@ -995,49 +1003,148 @@ class InitiativeAgreementRepository:
         await self.db.refresh(requirement)
         return requirement
 
+    async def _lock_agreement(self, initiative_agreement_id: int) -> None:
+        """Row-lock the agreement so concurrent note saves queue up rather
+        than both passing the number check."""
+        locked = await self.db.scalar(
+            select(InitiativeAgreement.initiative_agreement_id)
+            .where(
+                InitiativeAgreement.initiative_agreement_id == initiative_agreement_id
+            )
+            .with_for_update()
+        )
+        if locked is None:
+            raise DataNotFoundException(
+                f"Initiative Agreement with id {initiative_agreement_id} not found"
+            )
+
+    async def _ensure_note_number_free(
+        self,
+        initiative_agreement_id: int,
+        note_number: Decimal,
+        exclude_note_id: Optional[int] = None,
+    ) -> None:
+        query = select(InitiativeAgreementNote.initiative_agreement_note_id).where(
+            InitiativeAgreementNote.initiative_agreement_id == initiative_agreement_id,
+            InitiativeAgreementNote.note_number == note_number,
+        )
+        if exclude_note_id is not None:
+            query = query.where(
+                InitiativeAgreementNote.initiative_agreement_note_id != exclude_note_id
+            )
+        if await self.db.scalar(query) is not None:
+            raise ValueError(
+                f"Note number {note_number} is already in use for this "
+                "initiative agreement."
+            )
+
+    @repo_handler
+    async def next_note_number(self, initiative_agreement_id: int) -> Decimal:
+        """The number after the agreement's highest note."""
+        highest = await self.db.scalar(
+            select(func.max(InitiativeAgreementNote.note_number)).where(
+                InitiativeAgreementNote.initiative_agreement_id
+                == initiative_agreement_id
+            )
+        )
+        return (highest or Decimal(0)) + Decimal(1)
+
+    @repo_handler
+    async def get_notes_with_editors(
+        self, initiative_agreement_id: int, note_id: Optional[int] = None
+    ) -> List[Tuple[InitiativeAgreementNote, Optional[UserProfile]]]:
+        """An agreement's notes in number order, each with the user who last
+        edited it. Notes record that user as the audit ``update_user``
+        (a Keycloak username), so the profile is joined on it; it is None
+        for a user no longer on file."""
+        query = (
+            select(InitiativeAgreementNote, UserProfile)
+            .outerjoin(
+                UserProfile,
+                UserProfile.keycloak_username == InitiativeAgreementNote.update_user,
+            )
+            .where(
+                InitiativeAgreementNote.initiative_agreement_id
+                == initiative_agreement_id
+            )
+            .order_by(asc(InitiativeAgreementNote.note_number))
+            .execution_options(populate_existing=True)
+        )
+        if note_id is not None:
+            query = query.where(
+                InitiativeAgreementNote.initiative_agreement_note_id == note_id
+            )
+        return [(note, editor) for note, editor in (await self.db.execute(query)).all()]
+
+    @repo_handler
+    async def update_initiative_agreement_note(
+        self,
+        initiative_agreement_id: int,
+        note_id: int,
+        note_text: str,
+        note_number: Decimal,
+        username: Optional[str] = None,
+    ) -> InitiativeAgreementNote:
+        """Change a note's number or text; the editor is recorded as the
+        audit ``update_user``."""
+        await self._lock_agreement(initiative_agreement_id)
+        note = await self.db.scalar(
+            select(InitiativeAgreementNote)
+            .where(
+                InitiativeAgreementNote.initiative_agreement_note_id == note_id,
+                InitiativeAgreementNote.initiative_agreement_id
+                == initiative_agreement_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+        if note is None:
+            raise DataNotFoundException(f"Note with id {note_id} not found")
+
+        if note.note_number == note_number and note.note_text == note_text:
+            # Nothing changed, so the last edit must not move to this user.
+            return note
+        if note.note_number != note_number:
+            await self._ensure_note_number_free(
+                initiative_agreement_id, note_number, exclude_note_id=note_id
+            )
+        note.note_number = note_number
+        note.note_text = note_text
+        note.update_user = username
+        await self.db.flush()
+        await self.db.refresh(note)
+        return note
+
+    @repo_handler
+    async def delete_initiative_agreement_note(
+        self, initiative_agreement_id: int, note_id: int
+    ) -> None:
+        note = await self.db.scalar(
+            select(InitiativeAgreementNote).where(
+                InitiativeAgreementNote.initiative_agreement_note_id == note_id,
+                InitiativeAgreementNote.initiative_agreement_id
+                == initiative_agreement_id,
+            )
+        )
+        if note is None:
+            raise DataNotFoundException(f"Note with id {note_id} not found")
+        await self.db.delete(note)
+        await self.db.flush()
+
     @repo_handler
     async def add_initiative_agreement_note(
         self,
         initiative_agreement_id: int,
         note_text: str,
         note_number: Optional[Decimal] = None,
-        designated_action_ids: Sequence[int] = (),
         username: Optional[str] = None,
+        designated_action_ids: Sequence[int] = (),
     ) -> InitiativeAgreementNote:
         """Create a note, serializing number allocation per agreement."""
-        agreement = await self.db.scalar(
-            select(InitiativeAgreement)
-            .where(
-                InitiativeAgreement.initiative_agreement_id == initiative_agreement_id
-            )
-            .with_for_update()
-        )
-        if agreement is None:
-            raise DataNotFoundException(
-                f"Initiative Agreement with id {initiative_agreement_id} not found"
-            )
+        await self._lock_agreement(initiative_agreement_id)
 
         if note_number is None:
-            highest = await self.db.scalar(
-                select(func.max(InitiativeAgreementNote.note_number)).where(
-                    InitiativeAgreementNote.initiative_agreement_id
-                    == initiative_agreement_id
-                )
-            )
-            note_number = (highest or Decimal(0)) + Decimal(1)
-
-        duplicate = await self.db.scalar(
-            select(InitiativeAgreementNote.initiative_agreement_note_id).where(
-                InitiativeAgreementNote.initiative_agreement_id
-                == initiative_agreement_id,
-                InitiativeAgreementNote.note_number == note_number,
-            )
-        )
-        if duplicate is not None:
-            raise ValueError(
-                f"Note number {note_number} is already in use for this "
-                "initiative agreement."
-            )
+            note_number = await self.next_note_number(initiative_agreement_id)
+        await self._ensure_note_number_free(initiative_agreement_id, note_number)
 
         action_ids = tuple(dict.fromkeys(designated_action_ids or ()))
         actions = []
@@ -1056,6 +1163,10 @@ class InitiativeAgreementRepository:
             if len(actions) != len(action_ids):
                 raise ValueError(
                     "Every designated action must belong to this initiative agreement."
+                )
+            if len({action.group_uuid for action in actions}) != len(actions):
+                raise ValueError(
+                    "Only one version of each designated action may be linked."
                 )
 
         note = InitiativeAgreementNote(

@@ -215,6 +215,12 @@ class InitiativeAgreement(BaseModel, Auditable, EffectiveDates):
     lifecycle_history = relationship(
         "InitiativeAgreementLifecycleHistory", back_populates="initiative_agreement"
     )
+    notes = relationship(
+        "InitiativeAgreementNote",
+        back_populates="initiative_agreement",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
     initiative_agreement_internal_comments = relationship(
         "InitiativeAgreementInternalComment", back_populates="initiative_agreement"
     )

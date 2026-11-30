@@ -168,6 +168,38 @@ async def test_note_da_link_follows_action_version_group(dbsession):
 
 
 @pytest.mark.anyio
+async def test_note_rejects_multiple_versions_of_same_action(dbsession):
+    agreement = await _create_agreement(dbsession)
+    original = await _create_action(dbsession, agreement)
+    amendment = await _create_action(
+        dbsession, agreement, version=1, group_uuid=original.group_uuid
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await _service(dbsession).create_initiative_agreement_note(
+            agreement.initiative_agreement_id,
+            "<p>Invalid link</p>",
+            designated_action_ids=[
+                original.designated_action_id,
+                amendment.designated_action_id,
+            ],
+        )
+    assert error.value.status_code == 400
+    assert error.value.detail == (
+        "Only one version of each designated action may be linked."
+    )
+    assert (
+        await dbsession.scalar(
+            select(InitiativeAgreementNote.initiative_agreement_note_id).where(
+                InitiativeAgreementNote.initiative_agreement_id
+                == agreement.initiative_agreement_id
+            )
+        )
+        is None
+    )
+
+
+@pytest.mark.anyio
 async def test_note_da_link_rejects_an_action_from_another_agreement(dbsession):
     first_agreement = await _create_agreement(dbsession)
     second_agreement = await _create_agreement(dbsession)

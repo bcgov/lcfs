@@ -1,7 +1,7 @@
-"""Add initiative agreement notes and designated action links.
+"""Add designated action links to initiative agreement notes.
 
 Revision ID: d009f44301a9
-Revises: b7a04f59fdf3
+Revises: 573dc510e543
 Create Date: 2026-11-24 10:00:00.000000
 """
 
@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "d009f44301a9"
-down_revision = "b7a04f59fdf3"
+down_revision = "573dc510e543"
 branch_labels = None
 depends_on = None
 
@@ -24,62 +24,10 @@ def upgrade() -> None:
             "group_uuid",
         ],
     )
-    op.create_table(
+    op.create_unique_constraint(
+        "uq_ia_note_id_agreement_id",
         "initiative_agreement_note",
-        sa.Column(
-            "initiative_agreement_note_id",
-            sa.Integer(),
-            primary_key=True,
-            autoincrement=True,
-        ),
-        sa.Column("initiative_agreement_id", sa.Integer(), nullable=False),
-        sa.Column(
-            "note_number",
-            sa.Numeric(),
-            nullable=False,
-            comment="Numeric note number, unique within its initiative agreement",
-        ),
-        sa.Column(
-            "note_text",
-            sa.Text(),
-            nullable=False,
-            comment="Rich-text note content stored as Quill-compatible HTML",
-        ),
-        sa.Column(
-            "create_date",
-            sa.TIMESTAMP(timezone=True),
-            server_default=sa.text("now()"),
-        ),
-        sa.Column(
-            "update_date",
-            sa.TIMESTAMP(timezone=True),
-            server_default=sa.text("now()"),
-        ),
-        sa.Column("create_user", sa.String(), nullable=True),
-        sa.Column("update_user", sa.String(), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["initiative_agreement_id"],
-            ["initiative_agreement.initiative_agreement_id"],
-            name=op.f(
-                "fk_initiative_agreement_note_initiative_agreement_id_"
-                "initiative_agreement"
-            ),
-            ondelete="CASCADE",
-        ),
-        sa.UniqueConstraint(
-            "initiative_agreement_note_id",
-            "initiative_agreement_id",
-            name="uq_ia_note_id_agreement_id",
-        ),
-        sa.UniqueConstraint(
-            "initiative_agreement_id",
-            "note_number",
-            name="uq_ia_note_agreement_number",
-        ),
-        comment=(
-            "Staff notes associated with initiative agreements and "
-            "designated action version groups."
-        ),
+        ["initiative_agreement_note_id", "initiative_agreement_id"],
     )
     op.create_index(
         op.f("ix_initiative_agreement_note_initiative_agreement_id"),
@@ -167,7 +115,11 @@ def downgrade() -> None:
         op.f("ix_initiative_agreement_note_initiative_agreement_id"),
         table_name="initiative_agreement_note",
     )
-    op.drop_table("initiative_agreement_note")
+    op.drop_constraint(
+        "uq_ia_note_id_agreement_id",
+        "initiative_agreement_note",
+        type_="unique",
+    )
     op.drop_constraint(
         "uq_designated_action_id_agreement_group",
         "designated_action",

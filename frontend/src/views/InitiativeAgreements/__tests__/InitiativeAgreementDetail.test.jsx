@@ -42,7 +42,8 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
     ],
     isError: false
   }),
-  useUpdateAgreement: () => ({ mutate: vi.fn(), isPending: false })
+  useUpdateAgreement: () => ({ mutate: vi.fn(), isPending: false }),
+  useSetAgreementUnderway: () => ({ mutateAsync: vi.fn() })
 }))
 
 const mockDocuments = vi.fn()
@@ -75,6 +76,15 @@ vi.mock('../components/DeletedItems', () => ({
     <div data-test="deleted-items-for-action" data-parent-id={parentID}>
       {heading}
     </div>
+  )
+}))
+
+vi.mock('../components/NotesAccordion', () => ({
+  NotesAccordion: ({ initiativeAgreementId }) => (
+    <div
+      data-test="notes-accordion"
+      data-agreement-id={initiativeAgreementId}
+    />
   )
 }))
 
@@ -379,15 +389,49 @@ describe('InitiativeAgreementDetail', () => {
     )
   })
 
-  test('offers to add an action while the agreement is underway (#5186)', ({
+  test('offers to add an action while the agreement is underway', ({
     render,
     app
   }) => {
-    // Agreements government enters start Underway, so that is where the
-    // schedule is set out.
     render(<InitiativeAgreementDetail />, app)
     expect(screen.getByTestId('add-designated-action')).toBeInTheDocument()
   })
+
+  test('offers Set to Underway to a director on a draft (#5553)', ({
+    render,
+    app
+  }) => {
+    mockRoles = [{ name: roles.director }]
+    mockAgreement.mockReturnValue({
+      data: { ...agreement, lifecycleStatus: { status: 'Draft' } },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+    render(<InitiativeAgreementDetail />, app)
+    expect(screen.getByTestId('set-underway-button')).toBeInTheDocument()
+  })
+
+  test.for([
+    ['an IA analyst on a draft', roles.ia_analyst, 'Draft'],
+    ['an IA manager on a draft', roles.ia_manager, 'Draft'],
+    ['a director once underway', roles.director, 'Underway']
+  ])(
+    'does not offer Set to Underway to %s',
+    ([, role, status], { render, app }) => {
+      mockRoles = [{ name: role }]
+      mockAgreement.mockReturnValue({
+        data: { ...agreement, lifecycleStatus: { status } },
+        isLoading: false,
+        isError: false,
+        error: null
+      })
+      render(<InitiativeAgreementDetail />, app)
+      expect(
+        screen.queryByTestId('set-underway-button')
+      ).not.toBeInTheDocument()
+    }
+  )
 
   test.for(['Completed', 'Terminated'])(
     'does not offer to add an action to a %s agreement',
@@ -427,6 +471,26 @@ describe('InitiativeAgreementDetail', () => {
     expect(
       screen.queryByTestId('designated-actions-grid')
     ).not.toBeInTheDocument()
+  })
+
+  test('shows the notes accordion to a director', ({ render, app }) => {
+    mockRoles = [{ name: roles.director }]
+    render(<InitiativeAgreementDetail />, app)
+
+    expect(screen.getByTestId('notes-accordion')).toHaveAttribute(
+      'data-agreement-id',
+      '5'
+    )
+  })
+
+  test('hides the notes accordion from a BCeID proponent', ({
+    render,
+    app
+  }) => {
+    mockRoles = [{ name: roles.ia_proponent }]
+    render(<InitiativeAgreementDetail />, app)
+
+    expect(screen.queryByTestId('notes-accordion')).not.toBeInTheDocument()
   })
 
   test('shows the dual-mode comment thread to IDIR IA roles', ({
