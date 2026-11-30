@@ -282,7 +282,6 @@ export const ActivityLinksList = ({
         close={() => {
           setIsOpen(false)
         }}
-        onUploadSuccess={() => {}}
       />
     </>
   )

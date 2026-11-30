@@ -59,13 +59,11 @@ vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
   default: ({
     open,
     close,
-    onUploadSuccess,
     parentID,
     parentType
   }: {
     open: boolean
     close: () => void
-    onUploadSuccess: () => void
     parentID?: string | number
     parentType: string
   }) => (
@@ -74,7 +72,6 @@ vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
         <>
           <div>Upload Dialog Open</div>
           <button onClick={close}>Close</button>
-          <button onClick={() => onUploadSuccess()}>Upload Success</button>
           <div>Parent ID: {parentID}</div>
           <div>Parent Type: {parentType}</div>
         </>
@@ -693,28 +690,6 @@ describe('ActivityLinksList', () => {
 
       await user.click(screen.getByText('Close'))
       expect(screen.queryByText('Upload Dialog Open')).not.toBeInTheDocument()
-    })
-
-    test('handles upload success callback', async ({
-      render,
-      query,
-      theme,
-      localization,
-      router
-    }) => {
-      const user = userEvent.setup()
-      render(<ActivityLinksList currentStatus="Draft" />, [
-        query,
-        theme,
-        localization,
-        router
-      ])
-
-      await user.click(screen.getByText('report:activityLists.uploadDocuments'))
-      await user.click(screen.getByText('Upload Success'))
-
-      // Should not crash - callback is empty but valid
-      expect(screen.getByText('Upload Dialog Open')).toBeInTheDocument()
     })
   })
 
