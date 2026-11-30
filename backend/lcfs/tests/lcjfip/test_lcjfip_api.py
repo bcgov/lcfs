@@ -717,6 +717,7 @@ async def test_comment_thread_follows_the_application_visibility(
     # Another organization cannot read it.
     _switch_user(fastapi_app, APPLICANT, {"organization_id": 2})
     assert (await client.get(thread_url)).status_code == status.HTTP_403_FORBIDDEN
+    assert (await client.get(attachments_url)).status_code == status.HTTP_403_FORBIDDEN
 
     # Government reads the thread, and the files on its comments, only once
     # the application is submitted.
