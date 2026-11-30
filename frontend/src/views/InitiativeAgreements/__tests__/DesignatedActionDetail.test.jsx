@@ -38,10 +38,13 @@ vi.mock('react-router-dom', async (importOriginal) => {
 })
 
 const mockProfile = vi.fn()
+const mockMarkUnderReview = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useDesignatedActionProfile: () => mockProfile(),
   useSetRecommendedCredits: () => ({ mutate: vi.fn() }),
-  useMarkDesignatedActionUnderReview: () => ({ mutate: vi.fn() }),
+  useMarkDesignatedActionUnderReview: () => ({
+    mutate: mockMarkUnderReview
+  }),
   useEvidenceRequirements: () => ({
     data: [
       {
@@ -174,6 +177,24 @@ describe('DesignatedActionDetail', () => {
       screen.getByText('initiativeAgreement:actionDetail.upTo')
     ).toBeInTheDocument()
     expect(screen.getByText('DA1-IA5')).toBeInTheDocument()
+  })
+
+  test('records an opening once when the profile refreshes', ({
+    render,
+    app
+  }) => {
+    const { rerender } = render(<DesignatedActionDetail />, app)
+    expect(mockMarkUnderReview).toHaveBeenCalledTimes(1)
+
+    mockProfile.mockReturnValue({
+      data: { ...action, recommendedCredits: 1200 },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+    rerender(<DesignatedActionDetail />)
+
+    expect(mockMarkUnderReview).toHaveBeenCalledTimes(1)
   })
 
   test('completes stepper milestones up to the current status', ({

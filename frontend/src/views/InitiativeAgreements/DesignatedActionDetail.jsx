@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -106,10 +106,18 @@ const DesignatedActionDetailBase = () => {
   const { hasRoles } = useCurrentUser()
   const { mutate: markUnderReview } =
     useMarkDesignatedActionUnderReview(designatedActionId)
+  const underReviewMarkedFor = useRef(null)
   useEffect(() => {
-    if (action && !isLoading) {
-      markUnderReview()
+    if (
+      !action ||
+      isLoading ||
+      String(action.designatedActionId) !== String(designatedActionId) ||
+      underReviewMarkedFor.current === designatedActionId
+    ) {
+      return
     }
+    underReviewMarkedFor.current = designatedActionId
+    markUnderReview()
   }, [designatedActionId, action, isLoading, markUnderReview])
   const canRecommend =
     hasRoles?.(roles.ia_analyst) || hasRoles?.(roles.ia_manager)

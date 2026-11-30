@@ -1,10 +1,10 @@
 """Designated action grid, analyst assignment and change log (#4896)."""
 
+from datetime import date, datetime, timezone
+
 import pytest
 from fastapi import FastAPI, status
 from httpx import AsyncClient
-from datetime import date, datetime, timezone
-
 from sqlalchemy import select
 
 from lcfs.db.base import ActionTypeEnum
@@ -20,21 +20,21 @@ from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     EVENT_ANALYST_ASSIGNED,
     EVENT_ANALYST_REASSIGNED,
     EVENT_ANALYST_UNASSIGNED,
+    EVENT_RETURNED_TO_ANALYST,
+    EVENT_RETURNED_TO_MANAGER,
     EVENT_UNDER_REVIEW,
     DesignatedActionHistory,
 )
-from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
-    EvidenceRequirement,
-)
+from lcfs.db.models.initiative_agreement.EvidenceRequirement import EvidenceRequirement
 from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.user.Role import Role, RoleEnum
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.user.UserRole import UserRole
 from lcfs.tests.initiative_agreement.test_initiative_agreement_api import (
     IDIR_IA_ANALYST,
-    _lifecycle_status_id,
     PAGINATION_BODY,
     _action_status_id,
+    _lifecycle_status_id,
     _seed_agreement,
     _two_org_ids,
 )
@@ -331,24 +331,37 @@ async def test_manager_assignment_writes_the_change_log(
 
 
 @pytest.mark.anyio
-async def test_assigned_analyst_opening_records_under_review_once(
+async def test_under_review_openings_reset_after_returns_and_reassignment(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
     org_id, _ = await _two_org_ids(dbsession)
     agreement = await _seed_agreement(dbsession, org_id, "IA-26UNDER")
     action = await _seed_action(dbsession, agreement, 1, "Commission station")
-    analyst = await _seed_ia_analyst(dbsession, "under1", "Under", "Review")
-
-    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
-    assign_url = fastapi_app.url_path_for(
-        "assign_designated_action_analyst",
-        designated_action_id=action.designated_action_id,
+    previous_analyst = await _seed_ia_analyst(dbsession, "under1", "Under", "Review")
+    analyst = await _seed_ia_analyst(dbsession, "under2", "Second", "Analyst")
+    action.assigned_analyst_id = analyst.user_profile_id
+    dbsession.add_all(
+        [
+            DesignatedActionHistory(
+                designated_action_id=action.designated_action_id,
+                designated_action_group_uuid=action.group_uuid,
+                event=EVENT_UNDER_REVIEW,
+                user_profile_id=previous_analyst.user_profile_id,
+                status_id=action.current_status_id,
+                snapshot={"status_id": action.current_status_id},
+            ),
+            DesignatedActionHistory(
+                designated_action_id=action.designated_action_id,
+                designated_action_group_uuid=action.group_uuid,
+                event=EVENT_ANALYST_REASSIGNED,
+                snapshot={
+                    "from_analyst_id": previous_analyst.user_profile_id,
+                    "to_analyst_id": analyst.user_profile_id,
+                },
+            ),
+        ]
     )
-    assigned = await client.put(
-        assign_url, json={"assignedAnalystId": analyst.user_profile_id}
-    )
-    assert assigned.status_code == status.HTTP_200_OK
-
+    await dbsession.flush()
     set_mock_user(
         fastapi_app,
         IDIR_IA_ANALYST,
@@ -368,6 +381,40 @@ async def test_assigned_analyst_opening_records_under_review_once(
     assert first_open.status_code == status.HTTP_200_OK
     assert second_open.status_code == status.HTTP_200_OK
 
+    for return_event, return_count in (
+        (EVENT_RETURNED_TO_ANALYST, 3),
+        (EVENT_RETURNED_TO_MANAGER, 4),
+    ):
+        dbsession.add(
+            DesignatedActionHistory(
+                designated_action_id=action.designated_action_id,
+                designated_action_group_uuid=action.group_uuid,
+                event=return_event,
+                status_id=action.current_status_id,
+            )
+        )
+        await dbsession.flush()
+        returned_open = await client.put(under_review_url)
+        repeated_open = await client.put(under_review_url)
+        assert returned_open.status_code == status.HTTP_200_OK
+        assert repeated_open.status_code == status.HTTP_200_OK
+
+        current_events = (
+            (
+                await dbsession.execute(
+                    select(DesignatedActionHistory).where(
+                        DesignatedActionHistory.designated_action_id
+                        == action.designated_action_id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert (
+            sum(e.event == EVENT_UNDER_REVIEW for e in current_events) == return_count
+        )
+
     events = (
         (
             await dbsession.execute(
@@ -383,7 +430,12 @@ async def test_assigned_analyst_opening_records_under_review_once(
         .all()
     )
     under_review_events = [e for e in events if e.event == EVENT_UNDER_REVIEW]
-    assert len(under_review_events) == 1
+    assert [e.user_profile_id for e in under_review_events] == [
+        previous_analyst.user_profile_id,
+        analyst.user_profile_id,
+        analyst.user_profile_id,
+        analyst.user_profile_id,
+    ]
 
     # The version must not move: assignment is operational state, not a
     # change order.

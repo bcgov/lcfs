@@ -14,12 +14,13 @@ from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     EVENT_ANALYST_ASSIGNED,
     EVENT_ANALYST_REASSIGNED,
     EVENT_ANALYST_UNASSIGNED,
+    EVENT_APPROVED,
     EVENT_CREDITS_ISSUED,
     EVENT_DETAILS_EDITED,
-    EVENT_APPROVED,
     EVENT_RECOMMENDED_TO_DIRECTOR,
-    EVENT_RETURNED_TO_MANAGER,
     EVENT_RETURNED_TO_ANALYST,
+    EVENT_RETURNED_TO_MANAGER,
+    EVENT_STATUS_CHANGE,
     EVENT_UNDER_REVIEW,
     DesignatedActionHistory,
 )
@@ -56,15 +57,15 @@ from lcfs.web.api.base import (
 )
 from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
 from lcfs.web.api.initiative_agreement.schema import (
-    AllDesignatedActionsListSchema,
-    AssignedAnalystSchema,
-    DesignatedActionListItemSchema,
     AgreementCreateSchema,
     AgreementUpdateSchema,
+    AllDesignatedActionsListSchema,
     AnalystAssignmentSchema,
+    AssignedAnalystSchema,
     CreateInitiativeAgreementHistorySchema,
     DesignatedActionCreateSchema,
     DesignatedActionHistorySchema,
+    DesignatedActionListItemSchema,
     DesignatedActionProfileSchema,
     DesignatedActionSchema,
     DesignatedActionsListSchema,
@@ -1502,17 +1503,25 @@ class InitiativeAgreementServices:
             return DesignatedActionSchema.model_validate(action)
 
         history = await self.repo.get_designated_action_history(designated_action_id)
-        latest_status_change_id = max(
+        latest_review_cycle_boundary_id = max(
             (
                 entry.designated_action_history_id
                 for entry in history
-                if entry.event == "STATUS_CHANGE"
+                if entry.event
+                in {
+                    EVENT_STATUS_CHANGE,
+                    EVENT_RETURNED_TO_MANAGER,
+                    EVENT_RETURNED_TO_ANALYST,
+                    EVENT_ANALYST_ASSIGNED,
+                    EVENT_ANALYST_REASSIGNED,
+                    EVENT_ANALYST_UNASSIGNED,
+                }
             ),
             default=0,
         )
         already_recorded = any(
             entry.event == EVENT_UNDER_REVIEW
-            and entry.designated_action_history_id > latest_status_change_id
+            and entry.designated_action_history_id > latest_review_cycle_boundary_id
             and (entry.snapshot or {}).get("status_id") == action.current_status_id
             for entry in history
         )
