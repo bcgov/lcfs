@@ -19,6 +19,7 @@ def _services():
     repo = MagicMock()
     repo.get_report_periods = AsyncMock(return_value=[])
     repo.get_report_a1_periods = AsyncMock(return_value=[])
+    repo.get_report_agreement_months = AsyncMock(return_value=[])
     repo.get_holder_balances = AsyncMock(return_value=[])
     repo.get_total_credits_issued = AsyncMock(return_value=0)
     repo.get_report_all_time = AsyncMock(
