@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<meta name="author" content="Government of British Columbia">
+<meta name="description" content="{{ title }}, document {{ reference }}">
+<meta name="dcterms.created" content="{{ issued_at.isoformat() }}">
+<style>
+{{ styles }}
+</style>
+</head>
+<body>
+<header class="letterhead">
+  <p class="letterhead-government">Government of British Columbia</p>
+  <p class="letterhead-program">Low Carbon Fuel Standard</p>
+</header>
+<h1 class="document-title">{{ title }}</h1>
+<p class="document-meta">
+  Document <span class="document-reference">{{ reference }}</span>
+  · <span class="document-issued">Issued {{ issued_at|datetime }}</span>
+</p>
+<main>
+{{ body }}
+</main>
+</body>
+</html>

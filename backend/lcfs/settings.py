@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     # Anonymous form link keys
     link_key_ttl_days: int = Field(90, ge=1)
     pdf_render_timeout_seconds: float = Field(30.0, gt=0)
+    # Concurrent WeasyPrint renders per worker process (CPU-bound).
+    pdf_render_concurrency: int = Field(2, ge=1)
 
     compliance_reindex_enabled: bool = True
     compliance_reindex_months: str = "1,4,7,10"

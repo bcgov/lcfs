@@ -1,0 +1,189 @@
+/*
+ * Print styles for generated documents (WeasyPrint, CSS Paged Media).
+ *
+ * The body classes below (.document-section, .facts, .data-table, .callout,
+ * .signature) are shared with the portal, which shows the same body fragment
+ * with screen styles, so keep their names stable.
+ *
+ * Colours follow the BC Design System tokens.
+ */
+
+@page {
+  size: Letter;
+  margin: 22mm 20mm 24mm 20mm;
+
+  @top-left {
+    content: string(document-title);
+    font: 8pt "BC Sans", "DejaVu Sans", sans-serif;
+    color: #474543;
+  }
+  @top-right {
+    content: string(document-reference);
+    font: 8pt "BC Sans", "DejaVu Sans", sans-serif;
+    color: #474543;
+  }
+  @bottom-left {
+    content: "Document " string(document-reference) " · " string(document-issued);
+    font: 7.5pt "BC Sans", "DejaVu Sans", sans-serif;
+    color: #474543;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font: 7.5pt "BC Sans", "DejaVu Sans", sans-serif;
+    color: #474543;
+  }
+}
+
+/* The letterhead carries the title and reference on page 1. */
+@page :first {
+  @top-left { content: none; }
+  @top-right { content: none; }
+}
+
+html {
+  font-family: "BC Sans", "DejaVu Sans", sans-serif;
+  font-size: 10pt;
+  line-height: 1.45;
+  color: #2d2d2d;
+}
+
+body {
+  margin: 0;
+}
+
+/* --- Letterhead (layout only, not part of the portal fragment) ---------- */
+
+.letterhead {
+  border-bottom: 3px solid #fcba19;
+  padding-bottom: 6mm;
+  margin-bottom: 8mm;
+}
+
+.letterhead-government {
+  margin: 0;
+  font-size: 9pt;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #013366;
+}
+
+.letterhead-program {
+  margin: 0;
+  font-size: 9pt;
+  color: #474543;
+}
+
+.document-title {
+  string-set: document-title content();
+  margin: 0 0 1mm;
+  font-size: 17pt;
+  line-height: 1.2;
+  color: #013366;
+}
+
+.document-meta {
+  margin: 0 0 7mm;
+  color: #474543;
+}
+
+.document-reference {
+  string-set: document-reference content();
+}
+
+.document-issued {
+  string-set: document-issued content();
+}
+
+/* --- Shared body classes -------------------------------------------------- */
+
+h2,
+.document-section > h2 {
+  margin: 8mm 0 3mm;
+  padding-bottom: 1.5mm;
+  border-bottom: 1px solid #d8d8d8;
+  font-size: 11pt;
+  color: #013366;
+  break-after: avoid;
+}
+
+h3 {
+  margin: 5mm 0 2mm;
+  font-size: 10pt;
+  color: #013366;
+  break-after: avoid;
+}
+
+p {
+  margin: 0 0 2.5mm;
+  orphans: 3;
+  widows: 3;
+}
+
+dl.facts {
+  display: grid;
+  grid-template-columns: 48mm 1fr;
+  gap: 1.6mm 4mm;
+  margin: 0;
+}
+
+dl.facts dt {
+  font-weight: 700;
+  color: #474543;
+}
+
+dl.facts dd {
+  margin: 0;
+}
+
+table.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.8pt;
+}
+
+table.data-table thead {
+  display: table-header-group;
+}
+
+table.data-table th {
+  padding: 2mm;
+  border-bottom: 1.5px solid #013366;
+  background: #f3f2f1;
+  text-align: left;
+  font-weight: 700;
+}
+
+table.data-table td {
+  padding: 1.8mm 2mm;
+  border-bottom: 1px solid #e3e3e3;
+  vertical-align: top;
+}
+
+table.data-table .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+table.data-table tr {
+  break-inside: avoid;
+}
+
+.callout {
+  padding: 4mm 5mm;
+  border-left: 3px solid #013366;
+  background: #f7f9fc;
+}
+
+.callout p:last-child {
+  margin-bottom: 0;
+}
+
+.signature {
+  margin-top: 10mm;
+  break-inside: avoid;
+}
+
+.signature-name {
+  font-weight: 700;
+}
