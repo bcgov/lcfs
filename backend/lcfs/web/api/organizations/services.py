@@ -402,7 +402,20 @@ class OrganizationsService:
         requires_bceid = self._requires_bceid(org_types)
         requires_special_address = self._requires_special_address(org_types)
 
-        if requires_special_address:
+        existing_types = organization.org_types or (
+            [organization.org_type] if organization.org_type else []
+        )
+        previously_required_head_office = self._requires_special_address(existing_types)
+        previously_required_service_address = (
+            self._requires_bceid(existing_types) and not previously_required_head_office
+        )
+
+        # Preserve omitted legacy addresses on unrelated edits. Submitted addresses
+        # and newly required addresses must still satisfy the current rules.
+        if requires_special_address and (
+            "attorney_address" in organization_data.model_fields_set
+            or not previously_required_head_office
+        ):
             head_office = (
                 organization_data.attorney_address
                 if "attorney_address" in organization_data.model_fields_set
@@ -412,7 +425,14 @@ class OrganizationsService:
                 raise ValueError(
                     "Head office address is required for Fuel producer and LCJFIP organizations"
                 )
-        elif requires_bceid:
+        elif (
+            requires_bceid
+            and not requires_special_address
+            and (
+                "address" in organization_data.model_fields_set
+                or not previously_required_service_address
+            )
+        ):
             service_address = (
                 organization_data.address
                 if "address" in organization_data.model_fields_set

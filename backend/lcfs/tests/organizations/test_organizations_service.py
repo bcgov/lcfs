@@ -291,6 +291,100 @@ async def test_mixed_bceid_create_preserves_attorney_address_requirement(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("existing_address", [None, _address(postal=None)])
+async def test_role_withdrawal_preserves_omitted_legacy_service_address(
+    organizations_service, mock_repo, existing_address
+):
+    organization = _listed_organization()
+    organization.org_address = (
+        SimpleNamespace(**existing_address) if existing_address else None
+    )
+    organization.org_attorney_address = None
+    org_type = SimpleNamespace(
+        organization_type_id=1,
+        org_type="fuel_supplier",
+        is_bceid_user=True,
+        display_order=1,
+    )
+    organization.org_types = [org_type]
+    _prepare_update_repo(mock_repo, organization)
+    mock_repo.get_organization_types_by_ids = AsyncMock(return_value=[org_type])
+    mock_repo.get_role_ids_by_enums = AsyncMock(
+        return_value={
+            RoleEnum.TRANSFER: 10,
+            RoleEnum.COMPLIANCE_REPORTING: 20,
+        }
+    )
+    mock_repo.get_available_role_ids = AsyncMock(return_value={10, 20})
+    original_address = organization.org_address
+
+    with patch(
+        "lcfs.web.api.organizations.services.FastAPICache.clear", new_callable=AsyncMock
+    ):
+        await organizations_service.update_organization(
+            1,
+            OrganizationUpdateSchema(
+                has_early_issuance=False,
+                organization_type_ids=[1],
+                available_roles=["Compliance Reporting"],
+            ),
+        )
+
+    assert organization.org_address is original_address
+    mock_repo.set_available_roles.assert_awaited_once_with(1, [20])
+    mock_repo.delete_user_roles_for_org.assert_awaited_once_with(1, [10])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "previous_key,previous_bceid,new_key,new_bceid,error",
+    [
+        ("exempted_supplier", False, "fuel_supplier", True, "Address is required"),
+        ("lcjfip", True, "fuel_supplier", True, "Address is required"),
+        ("fuel_supplier", True, "fuel_producer", False, "Head office address"),
+    ],
+)
+async def test_type_change_enforces_newly_required_addresses(
+    organizations_service,
+    mock_repo,
+    previous_key,
+    previous_bceid,
+    new_key,
+    new_bceid,
+    error,
+):
+    organization = _listed_organization()
+    organization.org_types = [
+        SimpleNamespace(
+            org_type=previous_key,
+            is_bceid_user=previous_bceid,
+        )
+    ]
+    organization.org_address = None
+    organization.org_attorney_address = None
+    _prepare_update_repo(mock_repo, organization)
+    mock_repo.get_organization_types_by_ids = AsyncMock(
+        return_value=[
+            SimpleNamespace(
+                organization_type_id=2,
+                org_type=new_key,
+                is_bceid_user=new_bceid,
+                display_order=1,
+            )
+        ]
+    )
+    with pytest.raises(ValueError, match=error):
+        await organizations_service.update_organization(
+            1,
+            OrganizationUpdateSchema(
+                has_early_issuance=False,
+                organization_type_ids=[2],
+            ),
+        )
+    mock_repo.update_organization.assert_not_awaited()
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("address", [{}, None])
 async def test_update_special_org_clears_service_address_without_losing_head_office(
     organizations_service, mock_repo, address
