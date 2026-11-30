@@ -3,15 +3,25 @@ import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { FuelCodeDetail } from '../FuelCodeDetail'
 import { test } from '@/tests/utils/fixtures'
+import type { BCGridViewerProps } from '@/components/BCDataGrid/types'
+import type { useFuelCodePageStore } from '@/stores/useFuelCodePageStore'
 
-const mockGridViewer = vi.fn(() => <div data-test="iterations-grid">Grid</div>)
+const mockGridViewer = vi.fn((_props: BCGridViewerProps) => (
+  <div data-test="iterations-grid">Grid</div>
+))
 
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: (props) => mockGridViewer(props)
+  BCGridViewer: (props: BCGridViewerProps) => mockGridViewer(props)
 }))
 
+interface ChartMockProps {
+  option?: {
+    series?: Array<{ name?: string; data?: number[] }>
+  }
+}
+
 vi.mock('echarts-for-react', () => ({
-  default: ({ option }) => {
+  default: ({ option }: ChartMockProps) => {
     const seriesName = option?.series?.[0]?.name ?? ''
     const testId = /compliance/i.test(seriesName)
       ? 'compliance-units-chart'
@@ -21,7 +31,7 @@ vi.mock('echarts-for-react', () => ({
 }))
 
 vi.mock('@/utils/withRole', () => ({
-  default: (Component) => Component
+  default: <Component,>(component: Component) => component
 }))
 
 vi.mock('@/views/CarbonIntensity/components/FuelCodesTabs', () => ({
@@ -35,8 +45,8 @@ vi.mock('react-router-dom', async () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => {
-      const translations = {
+    t: (key: string) => {
+      const translations: Record<string, string> = {
         'fuelCode:detail.iteration': 'Iteration',
         'fuelCode:detail.iterationsSuffix': 'Iterations',
         'fuelCode:detail.allIterationsTitle': 'All iterations',
@@ -66,13 +76,18 @@ vi.mock('react-i18next', () => ({
   })
 }))
 
-const mockUseGetFuelCodeGroup = vi.fn()
-const mockUseGetFuelCode = vi.fn()
+type FuelCodeQueryArgs = [
+  fuelCodeId: string | undefined,
+  options: { enabled: boolean }
+]
+const mockUseGetFuelCodeGroup = vi.fn<(...args: FuelCodeQueryArgs) => unknown>()
+const mockUseGetFuelCode = vi.fn<(...args: FuelCodeQueryArgs) => unknown>()
 const mockUseCurrentUser = vi.fn()
 
 vi.mock('@/hooks/useFuelCode', () => ({
-  useGetFuelCodeGroup: (...args) => mockUseGetFuelCodeGroup(...args),
-  useGetFuelCode: (...args) => mockUseGetFuelCode(...args),
+  useGetFuelCodeGroup: (...args: FuelCodeQueryArgs) =>
+    mockUseGetFuelCodeGroup(...args),
+  useGetFuelCode: (...args: FuelCodeQueryArgs) => mockUseGetFuelCode(...args),
   useFuelCodeStatuses: vi.fn(() => ({
     data: [{ status: 'Approved' }, { status: 'Draft' }]
   }))
@@ -82,8 +97,13 @@ vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => mockUseCurrentUser()
 }))
 
+type FuelCodeTitleState = Pick<
+  ReturnType<typeof useFuelCodePageStore.getState>,
+  'setFuelCodeTitle'
+>
+
 vi.mock('@/stores/useFuelCodePageStore', () => ({
-  useFuelCodePageStore: (selector) =>
+  useFuelCodePageStore: (selector: (state: FuelCodeTitleState) => unknown) =>
     selector({
       setFuelCodeTitle: vi.fn()
     })
@@ -191,6 +211,7 @@ describe('FuelCodeDetail', () => {
     router
   }) => {
     render(<FuelCodeDetail />, [router])
+    expect(mockGridViewer).toHaveBeenCalled()
     const gridProps = mockGridViewer.mock.calls[0][0]
 
     expect(gridProps.enablePageCaching).toBe(false)
@@ -204,7 +225,7 @@ describe('FuelCodeDetail', () => {
       pagination: true,
       paginationPageSize: 10
     })
-    expect(gridProps.queryData.data.pagination).toEqual({
+    expect(gridProps.queryData?.data?.pagination).toEqual({
       page: 1,
       size: 10,
       total: 2

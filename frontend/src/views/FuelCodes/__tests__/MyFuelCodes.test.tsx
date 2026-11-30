@@ -1,14 +1,20 @@
+import { MyFuelCodes } from '@/views/FuelCodes/MyFuelCodes'
 import 'react'
 import { afterEach, beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
 import { roles } from '@/constants/roles'
 import { test } from '@/tests/utils/fixtures'
+import type { ReactNode } from 'react'
+import type { RenderOptions, RenderResult } from '@testing-library/react'
+import type { BCGridViewerProps } from '@/components/BCDataGrid/types'
 
-import { MyFuelCodes } from '@/views/FuelCodes/MyFuelCodes.jsx'
+type MyFuelCodeRenderOptions = Omit<RenderOptions, 'wrapper'> & {
+  fixtureOptions?: undefined
+}
 
-let render
+let render: (ui: ReactNode, options?: MyFuelCodeRenderOptions) => RenderResult
 const fixtureOptions = undefined
-const it = (name, fn) =>
+const it = (name: string, fn: () => unknown) =>
   test(name, ({ render: fixtureRender, theme }) => {
     render = (ui, options) => fixtureRender(ui, [theme], options)
     return fn()
@@ -16,8 +22,8 @@ const it = (name, fn) =>
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => {
-      const translations = {
+    t: (key: string) => {
+      const translations: Record<string, string> = {
         'fuelCode:myFuelCodesTitle': "My organization's fuel codes",
         'fuelCode:noFuelCodesFound': 'No fuel codes found',
         'fuelCode:fuelCodeLoadFailMsg': 'Failed to load fuel code information.'
@@ -37,16 +43,16 @@ vi.mock('@react-keycloak/web', () => ({
   })
 }))
 
-let mockUserRoles = [{ name: roles.ci_applicant }]
+let mockUserRoles: Array<{ name: string }> = [{ name: roles.ci_applicant }]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockUserRoles }
   })
 }))
 
-const mockBCGridViewer = vi.fn()
+const mockBCGridViewer = vi.fn((_props: BCGridViewerProps) => undefined)
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: (props) => {
+  BCGridViewer: (props: BCGridViewerProps) => {
     mockBCGridViewer(props)
     const { dataKey, gridKey } = props
     return (
@@ -68,7 +74,13 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
 }))
 
 vi.mock('@/components/BCBox', () => ({
-  default: ({ children, ...props }) => <div {...props}>{children}</div>
+  default: ({
+    children,
+    ...props
+  }: {
+    children?: ReactNode
+    [key: string]: unknown
+  }) => <div {...props}>{children}</div>
 }))
 
 vi.mock('@/views/CarbonIntensity/components/FuelCodesTabs', () => ({
@@ -76,20 +88,43 @@ vi.mock('@/views/CarbonIntensity/components/FuelCodesTabs', () => ({
 }))
 
 const mockNavigate = vi.fn()
-const mockLocationState = { state: null }
+const mockLocationState: {
+  state: { message?: string; severity?: string } | null
+} = { state: null }
 vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('react-router-dom')>()
   return {
     ...actual,
     useNavigate: () => mockNavigate,
     useLocation: () => mockLocationState,
-    Navigate: ({ to }) => <div data-test="redirect" data-to={to} />
+    Navigate: ({ to }: { to: string }) => (
+      <div data-test="redirect" data-to={to} />
+    )
   }
 })
 
-const mockUseGetMyFuelCodes = vi.fn()
+interface MockMyFuelCodesQuery {
+  data?: {
+    pagination: { total: number; page: number; size: number }
+    fuelCodes: Array<Record<string, unknown>>
+  }
+  isLoading: boolean
+  isError: boolean
+  error: { message: string } | null
+}
+const mockUseGetMyFuelCodes = vi.fn(
+  (..._args: unknown[]): MockMyFuelCodesQuery => ({
+    data: {
+      pagination: { total: 0, page: 1, size: 10 },
+      fuelCodes: []
+    },
+    isLoading: false,
+    isError: false,
+    error: null
+  })
+)
 vi.mock('@/hooks/useFuelCode', () => ({
-  useGetMyFuelCodes: (...args) => mockUseGetMyFuelCodes(...args),
+  useGetMyFuelCodes: (...args: unknown[]) => mockUseGetMyFuelCodes(...args),
   useFuelCodeStatuses: vi.fn(() => ({ data: [] })),
   useTransportModes: vi.fn(() => ({ data: [] }))
 }))
@@ -164,7 +199,8 @@ describe('MyFuelCodes', () => {
   it('does not turn rows into navigation links (no detail page yet)', () => {
     render(<MyFuelCodes />, { fixtureOptions })
 
-    const gridProps = mockBCGridViewer.mock.calls.at(-1)[0]
+    const gridProps =
+      mockBCGridViewer.mock.calls[mockBCGridViewer.mock.calls.length - 1]![0]
     expect(gridProps.defaultColDef).toBeUndefined()
   })
 

@@ -1,17 +1,89 @@
 import { describe, it, expect, vi, beforeEach } from 'vite-plus/test'
+import type { ColDef } from 'ag-grid-community'
+import type { OptionsData } from '@/types/schema'
 import {
   fuelCodeColDefs,
   normalizeTransportModeDistances,
   normalizeTransportModeDistancesForSave
 } from '../_schema'
 
+type FuelCodeTestRow = Record<string, unknown> & {
+  prefix?: string
+  prefixId?: number
+  fuelCodePrefixId?: number
+  fuelSuffix?: string
+  fuelProductionFacilityCountry?: string
+  fuelTypeId?: number
+  fuelType?: string
+  coProcessed?: string
+}
+
+type FuelCodeTestOptions = Omit<
+  OptionsData,
+  'fuelTypes' | 'transportModes' | 'fieldOptions'
+> & {
+  fuelTypes: Array<{ fuelTypeId: number; fuelType: string }>
+  transportModes: Array<{ transportMode: string; transportModeId: number }>
+  fieldOptions: NonNullable<OptionsData['fieldOptions']> & {
+    company: string[]
+    contactName: string[]
+    contactEmail: string[]
+  }
+}
+
+type FuelCodeTestColumn = Omit<
+  ColDef<FuelCodeTestRow>,
+  | 'cellEditorParams'
+  | 'valueGetter'
+  | 'valueSetter'
+  | 'editable'
+  | 'tooltipValueGetter'
+> & {
+  cellEditorParams?:
+    | Record<string, unknown>
+    | ((params: { api: unknown }) => Record<string, unknown>)
+  valueGetter?: (params: { data?: FuelCodeTestRow }) => unknown
+  valueSetter?: (params: {
+    newValue?: string | null
+    oldValue?: string
+    data: FuelCodeTestRow
+  }) => boolean
+  editable?: (params: { data?: FuelCodeTestRow }) => boolean
+  tooltipValueGetter?: (params: { data?: FuelCodeTestRow }) => string
+}
+
+type FuelCodeTestSetterParams = {
+  newValue?: string | null
+  oldValue?: string
+  data: FuelCodeTestRow
+}
+
+const getColumn = (
+  columns: FuelCodeTestColumn[],
+  field: string
+): FuelCodeTestColumn => {
+  const column = columns.find((item) => item.field === field)
+  if (!column) throw new Error(`Expected column "${field}" to exist`)
+  return column
+}
+
+const getEditorParams = (
+  column: FuelCodeTestColumn,
+  params: { api: unknown }
+): Record<string, unknown> => {
+  const editorParams = column.cellEditorParams
+  return typeof editorParams === 'function'
+    ? editorParams(params)
+    : (editorParams ?? {})
+}
+
 // Mock dependencies
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@/i18n', () => ({
-  default: { t: (key) => key }
+  default: { t: (key: string) => key }
 }))
 
 vi.mock('@/constants/routes', () => ({
@@ -60,7 +132,7 @@ vi.mock('@/utils/grid/cellRenderers', () => ({
 }))
 
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ children }) => children
+  default: ({ children }: { children: unknown }) => children
 }))
 
 vi.mock('@/components/BCDataGrid/columns', () => ({
@@ -69,11 +141,11 @@ vi.mock('@/components/BCDataGrid/columns', () => ({
 }))
 
 vi.mock('@/utils/formatters', () => ({
-  numberFormatter: (params) => params.value
+  numberFormatter: (params: { value: unknown }) => params.value
 }))
 
 describe('fuelCodeColDefs', () => {
-  const mockOptionsData = {
+  const mockOptionsData: FuelCodeTestOptions = {
     fuelCodePrefixes: [
       { fuelCodePrefixId: 1, prefix: 'BCLCF', nextFuelCode: '100.0' },
       { fuelCodePrefixId: 2, prefix: 'PROXY', nextFuelCode: '200.0' },
@@ -94,10 +166,17 @@ describe('fuelCodeColDefs', () => {
     facilityNameplateCapacityUnits: ['L/year', 'kg/year']
   }
 
-  let columnDefs
+  let columnDefs: FuelCodeTestColumn[]
 
   beforeEach(() => {
-    columnDefs = fuelCodeColDefs(mockOptionsData, {}, true, true, false, true)
+    columnDefs = fuelCodeColDefs(
+      mockOptionsData as unknown as OptionsData,
+      {},
+      true,
+      true,
+      false,
+      true
+    ) as FuelCodeTestColumn[]
   })
 
   it('should handle option data that has not loaded yet', () => {
@@ -112,48 +191,48 @@ describe('fuelCodeColDefs', () => {
       true,
       false,
       true
-    )
+    ) as FuelCodeTestColumn[]
 
     expect(
-      loadingColumnDefs.find((col) => col.field === 'feedstock')
-        .cellEditorParams.options
+      getEditorParams(getColumn(loadingColumnDefs, 'feedstock'), { api: {} })
+        .options
     ).toEqual([])
-    const formerCompanyCol = loadingColumnDefs.find(
-      (col) => col.field === 'formerCompany'
-    )
-    expect(formerCompanyCol.cellEditorParams({ api: {} }).queryKey).toBe(
+    const formerCompanyCol = getColumn(loadingColumnDefs, 'formerCompany')
+    expect(getEditorParams(formerCompanyCol, { api: {} }).queryKey).toBe(
       'former-company-search'
     )
-    expect(formerCompanyCol.cellEditorParams({ api: {} }).optionLabel).toBe(
+    expect(getEditorParams(formerCompanyCol, { api: {} }).optionLabel).toBe(
       'label'
     )
-    expect(formerCompanyCol.cellEditorParams({ api: {} }).valueKey).toBe(
+    expect(getEditorParams(formerCompanyCol, { api: {} }).valueKey).toBe(
       'value'
     )
     expect(
-      formerCompanyCol.cellEditorParams({ api: {} }).groupBy({
+      (
+        getEditorParams(formerCompanyCol, { api: {} }).groupBy as (value: {
+          source: string
+        }) => string
+      )({
         source: 'organization'
       })
     ).toBe('Organizations')
     expect(
-      loadingColumnDefs
-        .find((col) => col.field === 'prefix')
-        .valueGetter({ data: { prefixId: 1, prefix: 'BCLCF' } })
+      getColumn(loadingColumnDefs, 'prefix').valueGetter?.({
+        data: { prefixId: 1, prefix: 'BCLCF' }
+      })
     ).toBe('BCLCF')
     expect(
-      loadingColumnDefs
-        .find((col) => col.field === 'fuelType')
-        .valueGetter({ data: { fuelTypeId: 1, fuelType: 'Diesel' } })
+      getColumn(loadingColumnDefs, 'fuelType').valueGetter?.({
+        data: { fuelTypeId: 1, fuelType: 'Diesel' }
+      })
     ).toBe('Diesel')
   })
 
   describe('fuelProductionFacilityCountry field', () => {
-    let countryColumn
+    let countryColumn: FuelCodeTestColumn
 
     beforeEach(() => {
-      countryColumn = columnDefs.find(
-        (col) => col.field === 'fuelProductionFacilityCountry'
-      )
+      countryColumn = getColumn(columnDefs, 'fuelProductionFacilityCountry')
     })
 
     it('should have a valueSetter defined', () => {
@@ -164,7 +243,7 @@ describe('fuelCodeColDefs', () => {
 
     describe('valueSetter - BCLCF prefix behavior', () => {
       it('should change BCLCF to C-BCLCF when country is set to Canada', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: 'Canada',
           data: {
             prefix: 'BCLCF',
@@ -173,7 +252,7 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        const result = countryColumn.valueSetter(params)
+        const result = countryColumn.valueSetter?.(params)
 
         expect(result).toBe(true)
         expect(params.data.fuelProductionFacilityCountry).toBe('Canada')
@@ -184,7 +263,7 @@ describe('fuelCodeColDefs', () => {
       })
 
       it('should change BCLCF to C-BCLCF with case-insensitive Canada match', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: 'CANADA',
           data: {
             prefix: 'BCLCF',
@@ -193,13 +272,13 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        countryColumn.valueSetter(params)
+        countryColumn.valueSetter?.(params)
 
         expect(params.data.prefix).toBe('C-BCLCF')
       })
 
       it('should change BCLCF to C-BCLCF with trimmed Canada value', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: '  Canada  ',
           data: {
             prefix: 'BCLCF',
@@ -208,7 +287,7 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        countryColumn.valueSetter(params)
+        countryColumn.valueSetter?.(params)
 
         expect(params.data.fuelProductionFacilityCountry).toBe('Canada')
         expect(params.data.prefix).toBe('C-BCLCF')
@@ -217,7 +296,7 @@ describe('fuelCodeColDefs', () => {
 
     describe('valueSetter - C-BCLCF prefix behavior', () => {
       it('should change C-BCLCF back to BCLCF when country is not Canada', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: 'United States',
           data: {
             prefix: 'C-BCLCF',
@@ -226,7 +305,7 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        const result = countryColumn.valueSetter(params)
+        const result = countryColumn.valueSetter?.(params)
 
         expect(result).toBe(true)
         expect(params.data.fuelProductionFacilityCountry).toBe('United States')
@@ -237,7 +316,7 @@ describe('fuelCodeColDefs', () => {
       })
 
       it('should change C-BCLCF back to BCLCF when country is cleared', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: '',
           data: {
             prefix: 'C-BCLCF',
@@ -246,14 +325,14 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        countryColumn.valueSetter(params)
+        countryColumn.valueSetter?.(params)
 
         expect(params.data.prefix).toBe('BCLCF')
         expect(params.data.prefixId).toBe(1)
       })
 
       it('should keep C-BCLCF when country remains Canada', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: 'Canada',
           data: {
             prefix: 'C-BCLCF',
@@ -262,7 +341,7 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        countryColumn.valueSetter(params)
+        countryColumn.valueSetter?.(params)
 
         expect(params.data.prefix).toBe('C-BCLCF')
         expect(params.data.prefixId).toBe(3)
@@ -271,7 +350,7 @@ describe('fuelCodeColDefs', () => {
 
     describe('valueSetter - PROXY prefix behavior (should never change)', () => {
       it('should NOT change PROXY prefix when country is set to Canada', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: 'Canada',
           data: {
             prefix: 'PROXY',
@@ -280,7 +359,7 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        const result = countryColumn.valueSetter(params)
+        const result = countryColumn.valueSetter?.(params)
 
         expect(result).toBe(true)
         expect(params.data.fuelProductionFacilityCountry).toBe('Canada')
@@ -290,7 +369,7 @@ describe('fuelCodeColDefs', () => {
       })
 
       it('should NOT change PROXY prefix when country is set to any value', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: 'United States',
           data: {
             prefix: 'PROXY',
@@ -299,7 +378,7 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        countryColumn.valueSetter(params)
+        countryColumn.valueSetter?.(params)
 
         expect(params.data.prefix).toBe('PROXY')
         expect(params.data.prefixId).toBe(2)
@@ -308,7 +387,7 @@ describe('fuelCodeColDefs', () => {
 
     describe('valueSetter - C-PROXY prefix behavior (should never change)', () => {
       it('should NOT change C-PROXY prefix when country is set to Canada', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: 'Canada',
           data: {
             prefix: 'C-PROXY',
@@ -317,7 +396,7 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        const result = countryColumn.valueSetter(params)
+        const result = countryColumn.valueSetter?.(params)
 
         expect(result).toBe(true)
         expect(params.data.fuelProductionFacilityCountry).toBe('Canada')
@@ -326,7 +405,7 @@ describe('fuelCodeColDefs', () => {
       })
 
       it('should NOT change C-PROXY prefix when country is not Canada', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: 'Mexico',
           data: {
             prefix: 'C-PROXY',
@@ -335,7 +414,7 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        countryColumn.valueSetter(params)
+        countryColumn.valueSetter?.(params)
 
         expect(params.data.prefix).toBe('C-PROXY')
         expect(params.data.prefixId).toBe(4)
@@ -344,7 +423,7 @@ describe('fuelCodeColDefs', () => {
 
     describe('valueSetter - edge cases', () => {
       it('should handle null newValue', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: null,
           data: {
             prefix: 'BCLCF',
@@ -353,7 +432,7 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        const result = countryColumn.valueSetter(params)
+        const result = countryColumn.valueSetter?.(params)
 
         expect(result).toBe(true)
         expect(params.data.fuelProductionFacilityCountry).toBe('')
@@ -361,7 +440,7 @@ describe('fuelCodeColDefs', () => {
       })
 
       it('should handle undefined newValue', () => {
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: undefined,
           data: {
             prefix: 'BCLCF',
@@ -370,7 +449,7 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        const result = countryColumn.valueSetter(params)
+        const result = countryColumn.valueSetter?.(params)
 
         expect(result).toBe(true)
         expect(params.data.fuelProductionFacilityCountry).toBe('')
@@ -386,18 +465,19 @@ describe('fuelCodeColDefs', () => {
           ]
         }
         const limitedColumnDefs = fuelCodeColDefs(
-          limitedOptions,
+          limitedOptions as unknown as OptionsData,
           {},
           true,
           true,
           false,
           true
-        )
-        const limitedCountryColumn = limitedColumnDefs.find(
-          (col) => col.field === 'fuelProductionFacilityCountry'
+        ) as FuelCodeTestColumn[]
+        const limitedCountryColumn = getColumn(
+          limitedColumnDefs,
+          'fuelProductionFacilityCountry'
         )
 
-        const params = {
+        const params: FuelCodeTestSetterParams = {
           newValue: 'Canada',
           data: {
             prefix: 'BCLCF',
@@ -406,7 +486,7 @@ describe('fuelCodeColDefs', () => {
           }
         }
 
-        limitedCountryColumn.valueSetter(params)
+        limitedCountryColumn.valueSetter?.(params)
 
         // Prefix should remain unchanged since C-BCLCF wasn't found
         expect(params.data.prefix).toBe('BCLCF')
@@ -416,28 +496,28 @@ describe('fuelCodeColDefs', () => {
 
   describe('coProcessed field', () => {
     it('is a closed dropdown of the four approved values', () => {
-      const col = columnDefs.find((c) => c.field === 'coProcessed')
+      const col = getColumn(columnDefs, 'coProcessed')
 
-      expect(col.cellEditorParams.options).toEqual([
+      expect(getEditorParams(col, { api: {} }).options).toEqual([
         'No',
         'Yes - DHT',
         'Yes - FCC',
         'Yes - Other'
       ])
-      expect(col.cellEditorParams.freeSolo).toBe(false)
-      expect(col.cellEditorParams.multiple).toBe(false)
+      expect(getEditorParams(col, { api: {} }).freeSolo).toBe(false)
+      expect(getEditorParams(col, { api: {} }).multiple).toBe(false)
     })
   })
 
   describe('prefix field', () => {
-    let prefixColumn
+    let prefixColumn: FuelCodeTestColumn
 
     beforeEach(() => {
-      prefixColumn = columnDefs.find((col) => col.field === 'prefix')
+      prefixColumn = getColumn(columnDefs, 'prefix')
     })
 
     it('should have a valueSetter that sets country to Canada for C-BCLCF', () => {
-      const params = {
+      const params: FuelCodeTestSetterParams = {
         newValue: 'C-BCLCF',
         oldValue: 'BCLCF',
         data: {
@@ -446,14 +526,14 @@ describe('fuelCodeColDefs', () => {
         }
       }
 
-      prefixColumn.valueSetter(params)
+      prefixColumn.valueSetter?.(params)
 
       expect(params.data.prefix).toBe('C-BCLCF')
       expect(params.data.fuelProductionFacilityCountry).toBe('Canada')
     })
 
     it('should NOT set country for PROXY prefix', () => {
-      const params = {
+      const params: FuelCodeTestSetterParams = {
         newValue: 'PROXY',
         oldValue: 'BCLCF',
         data: {
@@ -463,7 +543,7 @@ describe('fuelCodeColDefs', () => {
         }
       }
 
-      prefixColumn.valueSetter(params)
+      prefixColumn.valueSetter?.(params)
 
       expect(params.data.prefix).toBe('PROXY')
       // Country should remain unchanged
@@ -472,12 +552,10 @@ describe('fuelCodeColDefs', () => {
   })
 
   describe('country field editability', () => {
-    let countryColumn
+    let countryColumn: FuelCodeTestColumn
 
     beforeEach(() => {
-      countryColumn = columnDefs.find(
-        (col) => col.field === 'fuelProductionFacilityCountry'
-      )
+      countryColumn = getColumn(columnDefs, 'fuelProductionFacilityCountry')
     })
 
     it('should not be editable when prefix is C-BCLCF', () => {
@@ -485,7 +563,7 @@ describe('fuelCodeColDefs', () => {
         data: { prefix: 'C-BCLCF' }
       }
 
-      expect(countryColumn.editable(params)).toBe(false)
+      expect(countryColumn.editable?.(params)).toBe(false)
     })
 
     it('should be editable when prefix is BCLCF', () => {
@@ -493,7 +571,7 @@ describe('fuelCodeColDefs', () => {
         data: { prefix: 'BCLCF' }
       }
 
-      expect(countryColumn.editable(params)).toBe(true)
+      expect(countryColumn.editable?.(params)).toBe(true)
     })
 
     it('should be editable when prefix is PROXY', () => {
@@ -501,7 +579,7 @@ describe('fuelCodeColDefs', () => {
         data: { prefix: 'PROXY' }
       }
 
-      expect(countryColumn.editable(params)).toBe(true)
+      expect(countryColumn.editable?.(params)).toBe(true)
     })
 
     it('should be editable when prefix is C-PROXY', () => {
@@ -509,17 +587,15 @@ describe('fuelCodeColDefs', () => {
         data: { prefix: 'C-PROXY' }
       }
 
-      expect(countryColumn.editable(params)).toBe(true)
+      expect(countryColumn.editable?.(params)).toBe(true)
     })
   })
 
   describe('country field tooltip', () => {
-    let countryColumn
+    let countryColumn: FuelCodeTestColumn
 
     beforeEach(() => {
-      countryColumn = columnDefs.find(
-        (col) => col.field === 'fuelProductionFacilityCountry'
-      )
+      countryColumn = getColumn(columnDefs, 'fuelProductionFacilityCountry')
     })
 
     it('should show tooltip for C-BCLCF prefix', () => {
@@ -527,7 +603,7 @@ describe('fuelCodeColDefs', () => {
         data: { prefix: 'C-BCLCF' }
       }
 
-      expect(countryColumn.tooltipValueGetter(params)).toBe(
+      expect(countryColumn.tooltipValueGetter?.(params)).toBe(
         'Cannot change country for C-BCLCF fuel codes'
       )
     })
@@ -537,7 +613,7 @@ describe('fuelCodeColDefs', () => {
         data: { prefix: 'PROXY' }
       }
 
-      expect(countryColumn.tooltipValueGetter(params)).toBe('')
+      expect(countryColumn.tooltipValueGetter?.(params)).toBe('')
     })
   })
 })

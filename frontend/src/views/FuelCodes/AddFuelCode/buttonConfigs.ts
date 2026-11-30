@@ -8,6 +8,97 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import { FUEL_CODE_STATUSES } from '@/constants/statuses'
 import { roles } from '@/constants/roles'
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
+import type { RoleName } from '@/constants/roles'
+import type { ModalData } from '@/components/BCModal'
+
+type FuelCodeButtonName =
+  | 'edit'
+  | 'save'
+  | 'recommendToDirector'
+  | 'delete'
+  | 'approve'
+  | 'returnToAnalyst'
+
+type FuelCodeUserType = 'analyst' | 'director'
+type ButtonVariant = 'contained' | 'outlined'
+type ButtonColor = 'primary' | 'success' | 'warning' | 'error'
+
+export interface FuelCodeButtonContext {
+  currentStatus: string
+  status?: string
+  hasRoles?: (role: RoleName) => boolean
+  t: (key: string) => string
+  setModalData: (data: ModalData) => void
+  handleSave: () => void | Promise<unknown>
+  handleRecommend: () => void | Promise<unknown>
+  handleApprove: () => void | Promise<unknown>
+  handleEdit: () => void | Promise<unknown>
+  handleDelete: () => void | Promise<unknown>
+  handleReturnToAnalyst: () => void | Promise<unknown>
+  hasChanges?: boolean
+  hasValidationErrors: boolean
+  isComplete: boolean
+  canEdit?: boolean
+  canDelete: boolean
+  shouldShowEditButton: boolean
+  shouldShowSaveButton: boolean
+  isInEditMode?: boolean
+  isUpdating?: boolean
+  isButtonOperationInProgress?: boolean
+  currentButtonOperation?: string | null
+  isLocked?: boolean
+  fuelCode?: { fuelCodeStatus?: { status?: string } } | null
+}
+
+type FuelCodeButtonContextOptions = Pick<
+  FuelCodeButtonContext,
+  | 't'
+  | 'setModalData'
+  | 'handleSave'
+  | 'handleRecommend'
+  | 'handleApprove'
+  | 'handleEdit'
+  | 'handleDelete'
+  | 'handleReturnToAnalyst'
+> &
+  Partial<
+    Omit<
+      FuelCodeButtonContext,
+      | 'currentStatus'
+      | 'status'
+      | 'fuelCode'
+      | 't'
+      | 'setModalData'
+      | 'handleSave'
+      | 'handleRecommend'
+      | 'handleApprove'
+      | 'handleEdit'
+      | 'handleDelete'
+      | 'handleReturnToAnalyst'
+    >
+  > & {
+    fuelCode?: FuelCodeButtonContext['fuelCode']
+  }
+
+interface FuelCodeButtonConfig {
+  style: { variant: ButtonVariant; color: ButtonColor }
+  id: string
+  label: string
+  icon: IconDefinition
+  disabled?: boolean
+  handler: () => void | Promise<unknown>
+}
+
+interface FuelCodeButton {
+  variant: ButtonVariant
+  color: ButtonColor
+  id: string
+  label: string
+  startIcon: IconDefinition
+  disabled: boolean
+  handler: () => void | Promise<unknown>
+}
 
 /**
  * This system manages button visibility based on:
@@ -23,9 +114,9 @@ import { roles } from '@/constants/roles'
 const USER_TYPES = {
   ANALYST: 'analyst',
   DIRECTOR: 'director'
-}
+} as const
 
-function getUserType(context) {
+function getUserType(context: FuelCodeButtonContext): FuelCodeUserType | null {
   if (context.hasRoles && context.hasRoles(roles.director)) {
     return USER_TYPES.DIRECTOR
   }
@@ -46,18 +137,20 @@ const BUTTON_STYLES = {
   PRIMARY_OUTLINED: { variant: 'outlined', color: 'primary' },
   ERROR_OUTLINED: { variant: 'outlined', color: 'error' },
   WARNING_OUTLINED: { variant: 'outlined', color: 'warning' }
-}
+} as const
 
 // =============================================================================
 // BUTTON ACTION FACTORY
 // =============================================================================
 
 class FuelCodeButtonActionFactory {
-  constructor(context) {
+  context: FuelCodeButtonContext
+
+  constructor(context: FuelCodeButtonContext) {
     this.context = context
   }
 
-  createButton(config) {
+  createButton(config: FuelCodeButtonConfig): FuelCodeButton {
     return {
       ...config.style,
       id: config.id,
@@ -184,7 +277,10 @@ class FuelCodeButtonActionFactory {
 // SIMPLIFIED BUTTON CONFIGURATION RULES
 // =============================================================================
 
-const FUEL_CODE_BUTTON_RULES = {
+const FUEL_CODE_BUTTON_RULES: Record<
+  string,
+  Partial<Record<FuelCodeUserType, FuelCodeButtonName[]>>
+> = {
   [FUEL_CODE_STATUSES.DRAFT]: {
     [USER_TYPES.ANALYST]: ['edit', 'save', 'recommendToDirector', 'delete'],
     [USER_TYPES.DIRECTOR]: ['save', 'edit', 'approve']
@@ -205,7 +301,10 @@ const FUEL_CODE_BUTTON_RULES = {
 // CONDITION CHECKING
 // =============================================================================
 
-function shouldShowButton(buttonName, context) {
+function shouldShowButton(
+  buttonName: FuelCodeButtonName,
+  context: FuelCodeButtonContext
+): boolean {
   switch (buttonName) {
     case 'save':
       // Show save button if in edit mode or creating new fuel code, and there are changes
@@ -241,7 +340,9 @@ function shouldShowButton(buttonName, context) {
 // MAIN CONFIGURATION FUNCTION
 // =============================================================================
 
-export const fuelCodeButtonConfigFn = (context) => {
+export const fuelCodeButtonConfigFn = (
+  context: FuelCodeButtonContext
+): Record<string, FuelCodeButton[]> => {
   const actionFactory = new FuelCodeButtonActionFactory(context)
   const userType = getUserType(context)
   const currentStatus = context.currentStatus
@@ -259,7 +360,7 @@ export const fuelCodeButtonConfigFn = (context) => {
   const statusRules = FUEL_CODE_BUTTON_RULES[currentStatus] || {}
   const userButtons = statusRules[userType] || []
 
-  const buttons = []
+  const buttons: FuelCodeButton[] = []
 
   // Process each potential button
   for (const buttonName of userButtons) {
@@ -307,7 +408,7 @@ export const buildFuelCodeButtonContext = ({
   isButtonOperationInProgress = false,
   currentButtonOperation = null,
   isLocked = false
-}) => ({
+}: FuelCodeButtonContextOptions): FuelCodeButtonContext => ({
   currentStatus: fuelCode?.fuelCodeStatus?.status || FUEL_CODE_STATUSES.DRAFT,
   hasRoles,
   t,

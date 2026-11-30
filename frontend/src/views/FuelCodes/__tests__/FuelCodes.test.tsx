@@ -1,3 +1,4 @@
+import '@/views/FuelCodes/FuelCodes'
 import 'react'
 import { afterEach, beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
@@ -6,12 +7,24 @@ import { formatTransportModeDistances } from '../fuelCodeGridUtils'
 import { roles } from '@/constants/roles'
 import { test } from '@/tests/utils/fixtures'
 import { ROUTES } from '@/routes/routes'
+import type { ReactNode } from 'react'
+import type { RenderOptions, RenderResult } from '@testing-library/react'
+import type { BCGridViewerProps } from '@/components/BCDataGrid/types'
 
-import '@/views/FuelCodes/FuelCodes.jsx'
+type FuelCodeRenderOptions = Omit<RenderOptions, 'wrapper'> & {
+  fixtureOptions?: undefined
+}
+interface TestFilterModelEntry {
+  filterType?: string
+  type?: string
+  filter?: unknown
+  dateFrom?: string
+  dateTo?: string
+}
 
-let render
+let render: (ui: ReactNode, options?: FuelCodeRenderOptions) => RenderResult
 const fixtureOptions = undefined
-const it = (name, fn) =>
+const it = (name: string, fn: () => unknown) =>
   test(name, ({ render: fixtureRender, theme }) => {
     render = (ui, options) => fixtureRender(ui, [theme], options)
     return fn()
@@ -19,8 +32,8 @@ const it = (name, fn) =>
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => {
-      const translations = {
+    t: (key: string) => {
+      const translations: Record<string, string> = {
         FuelCodes: 'Fuel codes',
         'fuelCode:fuelCodes': 'Fuel codes',
         'fuelCode:currentFuelCodes': 'Current fuel codes',
@@ -38,7 +51,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('@/i18n', () => ({
-  default: { t: (key) => key }
+  default: { t: (key: string) => key }
 }))
 
 vi.mock('@react-keycloak/web', () => ({
@@ -51,19 +64,21 @@ vi.mock('@react-keycloak/web', () => ({
   })
 }))
 
-const mockUserRoleNames = [roles.government, roles.analyst]
+const mockUserRoleNames: string[] = [roles.government, roles.analyst]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: {
       roles: mockUserRoleNames.map((name) => ({ name }))
     },
-    hasAnyRole: (...names) => names.some((n) => mockUserRoleNames.includes(n)),
-    hasRoles: (...names) => names.every((n) => mockUserRoleNames.includes(n))
+    hasAnyRole: (...names: string[]) =>
+      names.some((n) => mockUserRoleNames.includes(n)),
+    hasRoles: (...names: string[]) =>
+      names.every((n) => mockUserRoleNames.includes(n))
   })
 }))
 
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: ({ dataKey, className }) => (
+  BCGridViewer: ({ dataKey, className }: BCGridViewerProps) => (
     <div
       data-test="bc-grid-container"
       className={className || 'ag-theme-material'}
@@ -75,7 +90,11 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
 }))
 
 const mockNavigate = vi.fn()
-const mockLocationState = {
+const mockLocationState: {
+  state: { message?: string; severity?: string } | null
+  pathname: string
+  search: string
+} = {
   state: null,
   pathname: ROUTES.FUEL_CODES.LIST,
   search: ''
@@ -87,7 +106,16 @@ vi.mock('react-router-dom', () => ({
 }))
 
 let mockDownloadMutate = vi.fn()
-let mockGetFuelCodesData = {
+interface MockFuelCodeQuery {
+  data?: {
+    pagination: { total: number; page: number; size: number }
+    fuelCodes: Array<{ fuelCodeId: string | number; name?: string }>
+  }
+  isLoading: boolean
+  error: { message: string; response?: { status: number } } | null
+  isError: boolean
+}
+let mockGetFuelCodesData: MockFuelCodeQuery = {
   data: {
     pagination: {
       total: 100,
@@ -126,7 +154,13 @@ vi.mock('@/hooks/useFuelCode', () => ({
 }))
 
 vi.mock('@/components/BCBox', () => ({
-  default: ({ children, ...props }) => {
+  default: ({
+    children,
+    ...props
+  }: {
+    children?: ReactNode
+    [key: string]: unknown
+  }) => {
     delete props.jsx
     return <div {...props}>{children}</div>
   }
@@ -147,7 +181,7 @@ describe('FuelCodes Component Tests', () => {
   describe('Utility Functions', () => {
     describe('Filter conversion logic', () => {
       it('should handle empty filter model correctly', () => {
-        const emptyModel = {}
+        const emptyModel: Record<string, TestFilterModelEntry> = {}
         const result = Object.entries(emptyModel).map(([field, cfg]) => ({
           field,
           filterType: cfg.filterType || 'text',
@@ -160,7 +194,7 @@ describe('FuelCodes Component Tests', () => {
       })
 
       it('should convert filter model with single filter', () => {
-        const model = {
+        const model: Record<string, TestFilterModelEntry> = {
           name: {
             filterType: 'text',
             type: 'contains',
@@ -188,7 +222,7 @@ describe('FuelCodes Component Tests', () => {
       })
 
       it('should convert filter model with date filters', () => {
-        const model = {
+        const model: Record<string, TestFilterModelEntry> = {
           applicationDate: {
             filterType: 'date',
             type: 'inRange',
@@ -217,7 +251,7 @@ describe('FuelCodes Component Tests', () => {
       })
 
       it('should handle missing filterType with default text type', () => {
-        const model = {
+        const model: Record<string, TestFilterModelEntry> = {
           code: {
             type: 'equals',
             filter: '001'
@@ -597,7 +631,11 @@ describe('FuelCodes Component Tests', () => {
     })
 
     it('should handle undefined grid reference', () => {
-      const gridRef = { current: null }
+      const gridRef: {
+        current: {
+          api?: { getFilterModel?: () => Record<string, TestFilterModelEntry> }
+        } | null
+      } = { current: null }
       const filterModel = gridRef.current?.api?.getFilterModel?.() || {}
       const filters = Object.entries(filterModel).map(([field, cfg]) => ({
         field,

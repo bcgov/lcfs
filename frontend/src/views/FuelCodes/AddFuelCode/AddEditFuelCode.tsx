@@ -4,13 +4,20 @@ import Stack from '@mui/material/Stack'
 import Grid2 from '@mui/material/Grid2'
 import { v4 as uuid } from 'uuid'
 import { BCGridEditor } from '@/components/BCDataGrid/BCGridEditor'
+import type {
+  BCGridEditContext,
+  BCGridEditorProps,
+  BCGridRef,
+  BCGridRow
+} from '@/components/BCDataGrid/types'
 import Loading from '@/components/Loading'
 import { roles } from '@/constants/roles'
 import { ROUTES } from '@/routes/routes'
 import {
   useFuelCodeMutation,
   useFuelCodeOptions,
-  useGetFuelCode
+  useGetFuelCode,
+  type FuelCodeDetailData
 } from '@/hooks/useFuelCode'
 import withRole from '@/utils/withRole'
 import {
@@ -21,24 +28,99 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import BCAlert from '@/components/BCAlert'
+import type { AlertSeverity } from '@/components/BCAlert/BCAlertRoot'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
 import BCButton from '@/components/BCButton'
-import BCModal from '@/components/BCModal'
+import BCModal, { type ModalData } from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
-import { FUEL_CODE_STATUSES } from '@/constants/statuses'
+import { FUEL_CODE_STATUSES, type FuelCodeStatus } from '@/constants/statuses'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
+import type { OptionsData } from '@/types/schema'
+import type { GridErrors } from '@/utils/grid/errorRenderers'
+import type {
+  CellClickedEvent,
+  CellValueChangedEvent,
+  ColDef,
+  Column,
+  EditableCallbackParams,
+  GetRowIdParams,
+  GridApi,
+  RowClassParams,
+  RowDataTransaction
+} from 'ag-grid-community'
 import Papa from 'papaparse'
 import {
   fuelCodeButtonConfigFn,
   buildFuelCodeButtonContext
 } from './buttonConfigs'
 
-const NON_EDITABLE_STATUSES = [
+type FuelCodeRow = BCGridRow & {
+  id?: string
+  fuelCodeId?: number | string | null
+  prefix?: string
+  fuelSuffix?: string
+  notes?: string | null
+  modified?: boolean
+  validationStatus?: 'pending' | 'success' | 'warning' | 'error'
+}
+
+type FilteredFuelCodeRow = FuelCodeRow & { fuelCodeId?: number | string }
+type FuelCodeEditEvent = Pick<
+  BCGridEditContext<FuelCodeRow>,
+  'node' | 'oldValue' | 'newValue'
+>
+type FuelCodeActionEvent = Pick<
+  CellClickedEvent<FuelCodeRow>,
+  'api' | 'node' | 'data'
+>
+type FuelCodeButtonOperation =
+  | 'save'
+  | 'edit'
+  | 'recommend'
+  | 'approve'
+  | 'delete'
+  | 'return'
+
+interface FuelCodeEditorState {
+  rowData: FuelCodeRow[]
+  errors: GridErrors
+  columnDefs: ColDef<BCGridRow>[]
+  isGridReady: boolean
+  modalData: ModalData | null
+  initialized: boolean
+  isInEditMode: boolean
+  originalStatus: FuelCodeStatus | null
+  pendingUpdates: Set<string>
+  isUpdating: boolean
+  isButtonOperationInProgress: boolean
+  currentButtonOperation: FuelCodeButtonOperation | null
+}
+
+type FuelCodeErrorDetail =
+  | string
+  | { loc?: string | (string | number)[]; msg?: string }[]
+
+interface FuelCodeRequestError {
+  message?: string
+  response?: {
+    data?: {
+      errors?: { fields?: string[]; message?: string }[]
+      detail?: FuelCodeErrorDetail
+    }
+  }
+}
+
+type PastedFuelCodeRow = Record<string, string | number | undefined>
+
+const NON_EDITABLE_STATUSES: (FuelCodeStatus | undefined)[] = [
   FUEL_CODE_STATUSES.APPROVED,
   FUEL_CODE_STATUSES.RECOMMENDED
 ]
 const DEFAULT_PREFIX = 'BCLCF'
 
-const transformExistingFuelCodeData = (existingFuelCode) => {
+const transformExistingFuelCodeData = (
+  existingFuelCode: FuelCodeDetailData | undefined
+): FuelCodeRow | null => {
   if (!existingFuelCode) return null
 
   return {
@@ -57,7 +139,9 @@ const transformExistingFuelCodeData = (existingFuelCode) => {
   }
 }
 
-const createDefaultRow = (optionsData) => {
+const createDefaultRow = (
+  optionsData: OptionsData | undefined
+): FuelCodeRow => {
   const defaultPrefix = optionsData?.fuelCodePrefixes?.find(
     (item) => item.prefix === DEFAULT_PREFIX
   )
@@ -72,8 +156,8 @@ const createDefaultRow = (optionsData) => {
   }
 }
 
-const filterNonNullValues = (data) => {
-  const result = {}
+const filterNonNullValues = (data: FuelCodeRow): FilteredFuelCodeRow => {
+  const result: FilteredFuelCodeRow = {}
   for (const [key, value] of Object.entries(data)) {
     if (value !== null && value !== '') {
       result[key] = value
@@ -82,7 +166,7 @@ const filterNonNullValues = (data) => {
   return result
 }
 
-const normalizeFuelCodeRowForSave = (row) => ({
+const normalizeFuelCodeRowForSave = (row: FilteredFuelCodeRow) => ({
   ...row,
   feedstockFuelTransportMode: normalizeTransportModeDistancesForSave(
     row.feedstockFuelTransportMode
@@ -92,7 +176,7 @@ const normalizeFuelCodeRowForSave = (row) => ({
   )
 })
 
-const formatFastApiDetail = (detail) => {
+const formatFastApiDetail = (detail: FuelCodeErrorDetail | undefined) => {
   if (!Array.isArray(detail)) return detail
   return detail
     .map((item) => {
@@ -105,18 +189,23 @@ const formatFastApiDetail = (detail) => {
 
 // The API's explanation when it has one (e.g. why a fuel code is locked),
 // else the generic request error.
-const describeApiError = (error) =>
-  formatFastApiDetail(error.response?.data?.detail) || error.message
+const describeApiError = (error: unknown) => {
+  const requestError = error as FuelCodeRequestError
+  return (
+    formatFastApiDetail(requestError.response?.data?.detail) ||
+    requestError.message
+  )
+}
 
 const AddEditFuelCodeBase = () => {
   const { fuelCodeID } = useParams()
-  const gridRef = useRef(null)
-  const alertRef = useRef()
+  const gridRef: BCGridRef = useRef(null)
+  const alertRef = useRef<FloatingAlertHandle | null>(null)
   const { t } = useTranslation(['common', 'fuelCode'])
   const navigate = useNavigate()
 
   // Consolidated state
-  const [state, setState] = useState({
+  const [state, setState] = useState<FuelCodeEditorState>({
     rowData: [],
     errors: {},
     columnDefs: [],
@@ -145,22 +234,35 @@ const AddEditFuelCodeBase = () => {
   } = state
 
   // state setters
-  const updateState = useCallback((updates) => {
-    setState((prev) => ({
-      ...prev,
-      ...(typeof updates === 'function' ? updates(prev) : updates)
-    }))
-  }, [])
+  const updateState = useCallback(
+    (
+      updates:
+        | Partial<FuelCodeEditorState>
+        | ((prev: FuelCodeEditorState) => Partial<FuelCodeEditorState>)
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        ...(typeof updates === 'function' ? updates(prev) : updates)
+      }))
+    },
+    []
+  )
 
-  const updatePendingUpdates = useCallback((updater) => {
-    setState((prev) => ({
-      ...prev,
-      pendingUpdates:
-        typeof updater === 'function' ? updater(prev.pendingUpdates) : updater
-    }))
-  }, [])
+  const updatePendingUpdates = useCallback(
+    (updater: Set<string> | ((prev: Set<string>) => Set<string>)) => {
+      setState((prev) => ({
+        ...prev,
+        pendingUpdates:
+          typeof updater === 'function' ? updater(prev.pendingUpdates) : updater
+      }))
+    },
+    []
+  )
   const setButtonOperationState = useCallback(
-    (isLoading, operationName = null) => {
+    (
+      isLoading: boolean,
+      operationName: FuelCodeButtonOperation | null = null
+    ) => {
       setState((prev) => ({
         ...prev,
         isButtonOperationInProgress: isLoading,
@@ -186,10 +288,10 @@ const AddEditFuelCodeBase = () => {
     refetch
   } = useGetFuelCode(fuelCodeID)
 
-  const getRowId = useCallback((params) => {
-    if (params.data.id) return params.data.id
+  const getRowId = useCallback(({ data }: GetRowIdParams<FuelCodeRow>) => {
+    if (data.id) return data.id
     const newId = uuid()
-    params.data.id = newId
+    data.id = newId
     return newId
   }, [])
 
@@ -292,12 +394,12 @@ const AddEditFuelCodeBase = () => {
 
     return updatedColumnDefs.map((colDef) => ({
       ...colDef,
-      editable: (params) => {
-        const isRowUpdating = pendingUpdates.has(params.data.id)
+      editable: (params: EditableCallbackParams<FuelCodeRow>) => {
+        const isRowUpdating = pendingUpdates.has(params.data!.id!)
         const originalEditable =
           typeof colDef.editable === 'function'
             ? colDef.editable(params)
-            : colDef.editable
+            : (colDef.editable ?? defaultColDef.editable)
         return originalEditable && !isRowUpdating && !isUpdating
       }
     }))
@@ -332,8 +434,8 @@ const AddEditFuelCodeBase = () => {
   )
 
   const getRowStyle = useCallback(
-    (params) => {
-      const isRowUpdating = pendingUpdates.has(params.data.id)
+    (params: RowClassParams<FuelCodeRow>) => {
+      const isRowUpdating = pendingUpdates.has(params.data!.id!)
       return {
         opacity: isRowUpdating ? 0.6 : 1,
         pointerEvents: isRowUpdating ? 'none' : 'auto',
@@ -349,14 +451,20 @@ const AddEditFuelCodeBase = () => {
     updateState({ isGridReady: true })
   }, [updateState])
 
-  const handleError = useCallback((error, message, severity = 'error') => {
-    console.error('Error:', error)
-    alertRef.current?.triggerAlert({ message, severity })
-  }, [])
+  const handleError = useCallback(
+    (error: unknown, message: string, severity: AlertSeverity = 'error') => {
+      console.error('Error:', error)
+      alertRef.current?.triggerAlert({ message, severity })
+    },
+    []
+  )
 
   const updateRowWithValidation = useCallback(
-    async (params, updatedData) => {
-      const rowId = params.node.data.id || uuid()
+    async (
+      params: FuelCodeEditEvent,
+      updatedData: FilteredFuelCodeRow
+    ): Promise<FuelCodeRow> => {
+      const rowId = params.node.data!.id || uuid()
 
       try {
         // Add to pending updates
@@ -382,11 +490,11 @@ const AddEditFuelCodeBase = () => {
           fuelCodeId: saveData.fuelCodeId
         })
 
-        const finalData = {
+        const finalData: FuelCodeRow = {
           ...saveData,
           id: rowId,
-          fuelCodeId: result.data.fuelCodeId,
-          fuelSuffix: result.data.fuelSuffix,
+          fuelCodeId: result!.data.fuelCodeId,
+          fuelSuffix: result!.data.fuelSuffix,
           validationStatus: 'success',
           isNewRow: false,
           modified: false
@@ -399,19 +507,21 @@ const AddEditFuelCodeBase = () => {
 
         return finalData
       } catch (error) {
+        const requestError = error as FuelCodeRequestError
         const isNewRow = !updatedData.fuelCodeId
         const severity = isNewRow ? 'warning' : 'error'
 
         let errMsg = 'Unable to save row'
-        if (error.response?.data?.errors?.[0]) {
-          const { fields, message } = error.response.data.errors[0]
+        if (requestError.response?.data?.errors?.[0]) {
+          const { fields, message } = requestError.response.data.errors[0]
           const fieldLabels = fields?.map((field) =>
             t(`fuelCode:fuelCodeColLabels.${field}`)
           )
           errMsg = `Unable to save row: ${fieldLabels?.length === 1 ? fieldLabels[0] : ''} ${message}`
         } else {
           errMsg = `Unable to save row: ${
-            formatFastApiDetail(error.response?.data?.detail) || error.message
+            formatFastApiDetail(requestError.response?.data?.detail) ||
+            requestError.message
           }`
         }
 
@@ -421,7 +531,9 @@ const AddEditFuelCodeBase = () => {
           errors: {
             ...prev.errors,
             [rowId]:
-              error.response?.data?.errors?.flatMap((e) => e.fields ?? []) ?? []
+              requestError.response?.data?.errors?.flatMap(
+                (e) => e.fields ?? []
+              ) ?? []
           }
         }))
 
@@ -452,7 +564,7 @@ const AddEditFuelCodeBase = () => {
   )
 
   const onCellValueChanged = useCallback(
-    (params) => {
+    (params: CellValueChangedEvent<FuelCodeRow>) => {
       const rowId = params.data.id || uuid()
       if (!params.data.id) {
         params.data.id = rowId
@@ -477,12 +589,12 @@ const AddEditFuelCodeBase = () => {
   )
 
   const onCellEditingStopped = useCallback(
-    async (params) => {
+    async (params: FuelCodeEditEvent) => {
       if (params.oldValue === params.newValue) return
 
-      const rowId = params.node.data.id || uuid()
-      if (!params.node.data.id) {
-        params.node.data.id = rowId
+      const rowId = params.node.data!.id || uuid()
+      if (!params.node.data!.id) {
+        params.node.data!.id = rowId
       }
 
       if (pendingUpdates.has(rowId)) {
@@ -503,7 +615,7 @@ const AddEditFuelCodeBase = () => {
         severity: 'pending'
       })
 
-      const filteredData = filterNonNullValues(params.node.data)
+      const filteredData = filterNonNullValues(params.node.data!)
       const finalData = await updateRowWithValidation(params, filteredData)
       params.node.updateData(finalData)
     },
@@ -527,7 +639,10 @@ const AddEditFuelCodeBase = () => {
   }, [refetch, fuelCodeID, t, navigate, updateState])
 
   const handleDeleteFuelCode = useCallback(
-    async (fuelCodeId, params) => {
+    async (
+      fuelCodeId: FuelCodeRow['fuelCodeId'],
+      params: FuelCodeActionEvent
+    ) => {
       if (fuelCodeId) {
         try {
           await fuelCodeMutation.mutateAsync({ action: 'delete', fuelCodeId })
@@ -536,22 +651,22 @@ const AddEditFuelCodeBase = () => {
             severity: 'success'
           })
         } catch (error) {
-          handleError(error, `Error deleting row: ${error.message}`)
+          handleError(error, `Error deleting row: ${(error as Error).message}`)
           return
         }
       }
 
-      params.api.applyTransaction({ remove: [params.node.data] })
+      params.api.applyTransaction({ remove: [params.node.data!] })
       updateState((prev) => ({
         modalData: null,
-        errors: { ...prev.errors, [params.node.data.id]: undefined }
+        errors: { ...prev.errors, [params.node.data!.id!]: undefined }
       }))
     },
     [fuelCodeMutation, handleError, updateState]
   )
 
   const openDeleteModal = useCallback(
-    (fuelCodeId, params) => {
+    (fuelCodeId: FuelCodeRow['fuelCodeId'], params: FuelCodeActionEvent) => {
       updateState({
         modalData: {
           primaryButtonAction: () => handleDeleteFuelCode(fuelCodeId, params),
@@ -574,35 +689,43 @@ const AddEditFuelCodeBase = () => {
     [handleDeleteFuelCode, t, updateState]
   )
 
-  const parsePastedData = useCallback((pastedData, headerRow) => {
-    return Papa.parse(headerRow + '\n' + pastedData, {
-      delimiter: '\t',
-      header: true,
-      transform: (value, field) => {
-        const dateRegex = /^\d{4}-\d{2}-\d{2}$/
-        if (field.toLowerCase().includes('date') && !dateRegex.test(value)) {
-          const parsedDate = new Date(value)
-          if (!isNaN(parsedDate)) {
-            return parsedDate.toISOString().split('T')[0]
+  const parsePastedData = useCallback(
+    (pastedData: string, headerRow: string) => {
+      return Papa.parse<PastedFuelCodeRow>(headerRow + '\n' + pastedData, {
+        delimiter: '\t',
+        header: true,
+        transform: (value: string, field: string) => {
+          const dateRegex = /^\d{4}-\d{2}-\d{2}$/
+          if (field.toLowerCase().includes('date') && !dateRegex.test(value)) {
+            const parsedDate = new Date(value)
+            if (!isNaN(+parsedDate)) {
+              return parsedDate.toISOString().split('T')[0]
+            }
           }
-        }
-        const num = Number(value)
-        return isNaN(num) ? value : num
-      },
-      skipEmptyLines: true
-    })
-  }, [])
+          const num = Number(value)
+          return isNaN(num) ? value : num
+        },
+        skipEmptyLines: true
+      })!
+    },
+    []
+  )
 
-  const handlePaste = useCallback(
-    (event, { api }) => {
+  const handlePaste = useCallback<
+    NonNullable<BCGridEditorProps['handlePaste']>
+  >(
+    (event, context) => {
+      const { api } = context as { api: GridApi<BCGridRow> }
       if (isUpdating) return
 
-      const clipboardData = event.clipboardData || window.clipboardData
+      const clipboardData =
+        event.clipboardData ||
+        (window as Window & { clipboardData?: DataTransfer }).clipboardData!
       const pastedData = clipboardData.getData('text/plain')
 
       const headerRow = api
         .getAllDisplayedColumns()
-        .map((column) => column.colDef.field)
+        .map((column) => (column as Column & { colDef: ColDef }).colDef.field)
         .filter(Boolean)
         .join('\t')
 
@@ -636,7 +759,7 @@ const AddEditFuelCodeBase = () => {
       }))
 
       const transactions = api.applyTransaction({ add: newData })
-      transactions.add.forEach((node) => {
+      transactions!.add.forEach((node) => {
         onCellEditingStopped({
           node,
           oldValue: '',
@@ -648,14 +771,16 @@ const AddEditFuelCodeBase = () => {
   )
 
   const duplicateFuelCode = useCallback(
-    async (params) => {
-      const originalData = params.data
+    async (
+      params: FuelCodeActionEvent
+    ): Promise<RowDataTransaction<BCGridRow> | null> => {
+      const originalData: FuelCodeRow = params.data!
       const originalPrefix = originalData.prefix || DEFAULT_PREFIX
       const newRowId = uuid()
 
       try {
         const updatedOptions = await refetchOptions()
-        const selectedPrefix = updatedOptions.data.fuelCodePrefixes?.find(
+        const selectedPrefix = updatedOptions.data!.fuelCodePrefixes?.find(
           (p) => p.prefix === originalPrefix
         )
 
@@ -685,7 +810,7 @@ const AddEditFuelCodeBase = () => {
           return {
             add: [
               {
-                ...response.data,
+                ...response!.data,
                 id: newRowId,
                 modified: false,
                 isNewRow: false,
@@ -697,26 +822,29 @@ const AddEditFuelCodeBase = () => {
 
         return { add: [newRow] }
       } catch (error) {
-        handleError(error, `Error duplicating row: ${error.message}`)
+        handleError(error, `Error duplicating row: ${(error as Error).message}`)
         return null
       }
     },
     [refetchOptions, fuelCodeMutation, handleError]
   )
 
-  const onAction = useCallback(
+  const onAction = useCallback<NonNullable<BCGridEditorProps['onAction']>>(
     async (action, params) => {
       switch (action) {
         case 'duplicate':
-          return await duplicateFuelCode(params)
+          return await duplicateFuelCode(params as FuelCodeActionEvent)
 
-        case 'delete':
-          openDeleteModal(params.data.fuelCodeId, params)
+        case 'delete': {
+          const actionEvent = params as FuelCodeActionEvent
+          const row: FuelCodeRow = actionEvent.data!
+          openDeleteModal(row.fuelCodeId, actionEvent)
           break
+        }
 
         case 'add': {
           const updatedOptions = await refetchOptions()
-          const defaultPrefix = updatedOptions.data.fuelCodePrefixes.find(
+          const defaultPrefix = updatedOptions.data!.fuelCodePrefixes!.find(
             (item) => item.prefix === DEFAULT_PREFIX
           )
 
@@ -724,9 +852,9 @@ const AddEditFuelCodeBase = () => {
             add: [
               {
                 id: uuid(),
-                prefixId: defaultPrefix.fuelCodePrefixId,
-                prefix: defaultPrefix.prefix,
-                fuelSuffix: defaultPrefix.nextFuelCode,
+                prefixId: defaultPrefix!.fuelCodePrefixId,
+                prefix: defaultPrefix!.prefix,
+                fuelSuffix: defaultPrefix!.nextFuelCode,
                 modified: true,
                 isNewRow: true,
                 validationStatus: 'error',
@@ -776,7 +904,7 @@ const AddEditFuelCodeBase = () => {
             })
           }
           if (
-            existingFuelCode.fuelCodeStatus.status !== FUEL_CODE_STATUSES.DRAFT
+            existingFuelCode!.fuelCodeStatus.status !== FUEL_CODE_STATUSES.DRAFT
           ) {
             await fuelCodeMutation.mutateAsync({
               action: 'update',
@@ -910,7 +1038,7 @@ const AddEditFuelCodeBase = () => {
       fuelCode: existingFuelCode,
       hasRoles,
       t,
-      setModalData: (data) => updateState({ modalData: data }),
+      setModalData: (data: ModalData) => updateState({ modalData: data }),
       ...baseHandlers,
       hasChanges: rowData.some((row) => row.modified),
       hasValidationErrors:
@@ -1000,13 +1128,13 @@ const AddEditFuelCodeBase = () => {
               data-test="fuel-code-legacy-lock"
             >
               {t(`fuelCode:legacyLock.${computedValues.legacyLockReason}`)}
-              {existingFuelCode.openCiApplicationId && (
+              {existingFuelCode!.openCiApplicationId && (
                 <>
                   {' '}
                   <Link
                     to={ROUTES.CI_APPLICATIONS.EDIT.replace(
                       ':ciApplicationId',
-                      existingFuelCode.openCiApplicationId
+                      String(existingFuelCode!.openCiApplicationId)
                     )}
                   >
                     {t('fuelCode:legacyLock.ciApplicationLink')}
@@ -1035,7 +1163,6 @@ const AddEditFuelCodeBase = () => {
           gridOptions={gridOptions}
           getRowStyle={getRowStyle}
           loading={isUpdating}
-          loadingText="Updating data..."
           showMandatoryColumns={isInEditMode}
           popupParent={popupParent}
         />

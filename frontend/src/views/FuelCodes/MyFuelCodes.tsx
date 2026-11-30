@@ -9,11 +9,19 @@ import withRole from '@/utils/withRole'
 import { FuelCodesTabs } from '@/views/CarbonIntensity/components/FuelCodesTabs'
 import Grid2 from '@mui/material/Grid2'
 import { useEffect, useRef, useState } from 'react'
+import type { GetRowIdParams } from 'ag-grid-community'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
 import { myFuelCodeColDefs, defaultSortModel } from './_schema'
+import type {
+  BCGridRef,
+  BCPaginationOptions,
+  BCGridRow,
+  BCGridQueryData
+} from '@/components/BCDataGrid/types'
+import type { AlertSeverity } from '@/components/BCAlert/BCAlertRoot'
 
-const initialPaginationOptions = {
+const initialPaginationOptions: BCPaginationOptions = {
   page: 1,
   size: 10,
   sortOrders: defaultSortModel,
@@ -21,22 +29,26 @@ const initialPaginationOptions = {
 }
 
 const MyFuelCodesBase = () => {
-  const gridRef = useRef(null)
+  const gridRef = useRef<BCGridRef['current']>(null)
 
   const [alertMessage, setAlertMessage] = useState('')
-  const [alertSeverity, setAlertSeverity] = useState('info')
+  const [alertSeverity, setAlertSeverity] = useState<AlertSeverity>('info')
 
-  const [paginationOptions, setPaginationOptions] = useState(
-    initialPaginationOptions
-  )
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>(initialPaginationOptions)
 
   const { t } = useTranslation(['common', 'fuelCode'])
   const location = useLocation()
 
   const queryData = useGetMyFuelCodes(paginationOptions, {
-    cacheTime: 0,
     staleTime: 0
   })
+  const gridQueryData: BCGridQueryData = {
+    data: queryData.data,
+    error: queryData.error,
+    isError: queryData.isError,
+    isLoading: queryData.isLoading
+  }
 
   useEffect(() => {
     if (location.state?.message) {
@@ -54,7 +66,8 @@ const MyFuelCodesBase = () => {
     }
   }, [queryData.isError, queryData.error, t])
 
-  const getRowId = (params) => params.data.fuelCodeId.toString()
+  const getRowId = (params: GetRowIdParams<BCGridRow>) =>
+    (params.data.fuelCodeId as string | number).toString()
 
   return (
     <Grid2 className="fuel-code-container" mx={-1}>
@@ -76,7 +89,7 @@ const MyFuelCodesBase = () => {
           columnDefs={myFuelCodeColDefs(t)}
           getRowId={getRowId}
           overlayNoRowsTemplate={t('fuelCode:noFuelCodesFound')}
-          queryData={queryData}
+          queryData={gridQueryData}
           dataKey="fuelCodes"
           paginationOptions={paginationOptions}
           onPaginationChange={(newPagination) =>

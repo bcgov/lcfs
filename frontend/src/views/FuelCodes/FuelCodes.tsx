@@ -15,6 +15,11 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import Stack from '@mui/material/Stack'
 import Grid2 from '@mui/material/Grid2'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type {
+  GetRowIdParams,
+  ICellRendererParams,
+  ColDef
+} from 'ag-grid-community'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { fuelCodeColDefs, defaultSortModel } from './_schema'
@@ -22,8 +27,25 @@ import '@/constants/schedules'
 import { FuelCodesTabs } from '@/views/CarbonIntensity/components/FuelCodesTabs'
 import { ArchivedFuelCodes } from '@/views/FuelCodeBulletins/components/ArchivedFuelCodes'
 import { CurrentFuelCodes } from '@/views/FuelCodeBulletins/components/CurrentFuelCodes'
+import type {
+  BCGridRef,
+  BCPaginationOptions,
+  BCGridRow,
+  BCGridQueryData
+} from '@/components/BCDataGrid/types'
+import type { AlertSeverity } from '@/components/BCAlert/BCAlertRoot'
 
-const convertToBackendFilters = (model = {}) =>
+interface GridFilterModelEntry {
+  filterType?: string
+  type?: string
+  filter?: unknown
+  dateFrom?: string
+  dateTo?: string
+}
+
+const convertToBackendFilters = (
+  model: Record<string, GridFilterModelEntry> = {}
+) =>
   Object.entries(model).map(([field, cfg]) => ({
     field,
     filterType: cfg.filterType || 'text',
@@ -33,7 +55,7 @@ const convertToBackendFilters = (model = {}) =>
     dateTo: cfg.dateTo
   }))
 
-const initialPaginationOptions = {
+const initialPaginationOptions: BCPaginationOptions = {
   page: 1,
   size: 10,
   sortOrders: defaultSortModel,
@@ -41,17 +63,16 @@ const initialPaginationOptions = {
 }
 
 const FuelCodesBase = () => {
-  const gridRef = useRef(null)
+  const gridRef = useRef<BCGridRef['current']>(null)
 
   const [isDownloading, setIsDownloading] = useState(false)
 
   const [alertMessage, setAlertMessage] = useState('')
-  const [alertSeverity, setAlertSeverity] = useState('info')
-  const downloadButtonRef = useRef(null)
+  const [alertSeverity, setAlertSeverity] = useState<AlertSeverity>('info')
+  const downloadButtonRef = useRef<HTMLButtonElement | null>(null)
 
-  const [paginationOptions, setPaginationOptions] = useState(
-    initialPaginationOptions
-  )
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>(initialPaginationOptions)
 
   const { t } = useTranslation(['common', 'fuelCode'])
   const navigate = useNavigate()
@@ -65,10 +86,15 @@ const FuelCodesBase = () => {
     { ...paginationOptions },
     {
       enabled: !isArchived && !isCurrent,
-      cacheTime: 0,
       staleTime: 0
     }
   )
+  const gridQueryData: BCGridQueryData = {
+    data: queryData.data,
+    error: queryData.error,
+    isError: queryData.isError,
+    isLoading: queryData.isLoading
+  }
   const { mutateAsync: downloadFuelCodes } = useDownloadFuelCodes()
 
   useEffect(() => {
@@ -85,15 +111,16 @@ const FuelCodesBase = () => {
     }
   }, [queryData.isError, queryData.error])
 
-  const getRowId = (params) => {
-    return params.data.fuelCodeId.toString()
+  const getRowId = (params: GetRowIdParams<BCGridRow>) => {
+    return (params.data.fuelCodeId as string | number).toString()
   }
 
-  const defaultColDef = useMemo(
+  const defaultColDef = useMemo<ColDef<BCGridRow>>(
     () => ({
       cellRenderer: LinkRenderer,
       cellRendererParams: {
-        url: (data) => data.data.fuelCodeId
+        url: (data: ICellRendererParams<BCGridRow>) =>
+          data.data?.fuelCodeId as string | number
       }
     }),
     []
@@ -188,7 +215,7 @@ const FuelCodesBase = () => {
               getRowId={getRowId}
               overlayNoRowsTemplate={t('fuelCode:noFuelCodesFound')}
               defaultColDef={defaultColDef}
-              queryData={queryData}
+              queryData={gridQueryData}
               dataKey="fuelCodes"
               paginationOptions={paginationOptions}
               onPaginationChange={(newPagination) =>
