@@ -803,7 +803,7 @@ async def test_the_shared_delete_route_cannot_bypass_hard_delete_ownership(
     )
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
-    assert "document bin" in response.json()["detail"]
+    assert response.json()["detail"] == "Forbidden resource"
     survivor = await dbsession.get(Document, not_owned.document_id)
     assert survivor is not None
     assert survivor.deleted_date is not None
