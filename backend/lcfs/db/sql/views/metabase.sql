@@ -157,7 +157,8 @@ JOIN compliance_report_status crs
     ON rv.current_status_id = crs.compliance_report_status_id
 JOIN status_dates sd
     ON rv.compliance_report_id = sd.compliance_report_id
-WHERE sd.submitted_date IS NOT NULL;
+WHERE sd.submitted_date IS NOT NULL
+  AND crs.status::text <> 'Draft';
 
 GRANT SELECT ON vw_compliance_report_versions TO basic_lcfs_reporting_role;
 
@@ -326,6 +327,9 @@ WITH time_diff AS (
         compliance_report_history crh
         JOIN compliance_report cr ON crh.compliance_report_id = cr.compliance_report_id
         JOIN compliance_period cp ON cr.compliance_period_id = cp.compliance_period_id
+        JOIN compliance_report_status current_crs
+            ON cr.current_status_id = current_crs.compliance_report_status_id
+            AND current_crs.status <> 'Draft'::compliancereportstatusenum
 )
 SELECT
     compliance_report_id,
@@ -867,6 +871,177 @@ ORDER BY cp.description DESC, org.name, ft.fuel_type, fc.category;
 GRANT SELECT ON vw_fuels_other_use_base TO basic_lcfs_reporting_role;
 
 -- ==========================================
+-- LCJFIP Application Base View
+-- ==========================================
+-- One row per LCJFIP application that has left Draft. Drafts are the
+-- applicant's private work and are excluded, as on the IDIR side of the portal.
+-- Labels are resolved from the lookups, totals are rolled up from the purchase
+-- details, and timestamps are converted to Pacific time. Applicant and fuel
+-- supplier contact details are deliberately left out.
+CREATE OR REPLACE VIEW vw_lcjfip_application_base AS
+WITH purchase_totals AS (
+    SELECT
+        pd.lcjfip_application_id,
+        COUNT(*) AS purchase_detail_count,
+        SUM(pd.estimated_volume) AS total_estimated_volume,
+        MIN(pd.anticipated_delivery_date) AS first_anticipated_delivery_date,
+        MAX(pd.anticipated_delivery_date) AS last_anticipated_delivery_date
+    FROM lcjfip_purchase_detail pd
+    GROUP BY pd.lcjfip_application_id
+),
+car_types AS (
+    SELECT
+        act.lcjfip_application_id,
+        STRING_AGG(ct.name, ', ' ORDER BY ct.display_order, ct.name) AS car_types
+    FROM lcjfip_application_car_type act
+    JOIN lcjfip_car_type ct ON ct.lcjfip_car_type_id = act.car_type_id
+    GROUP BY act.lcjfip_application_id
+),
+status_dates AS (
+    SELECT
+        h.lcjfip_application_id,
+        MIN(h.create_date) FILTER (WHERE s.status = 'Submitted') AS first_submitted_date,
+        MAX(h.create_date) FILTER (WHERE s.status IN ('Approved', 'Rejected')) AS decision_date
+    FROM lcjfip_application_history h
+    JOIN lcjfip_application_status s
+        ON s.lcjfip_application_status_id = h.status_id
+    GROUP BY h.lcjfip_application_id
+)
+SELECT
+    a.lcjfip_application_id,
+    'JF-' || a.lcjfip_application_id AS application_number,
+    st.status AS application_status,
+    a.application_period_id,
+    ap.description AS application_period,
+    a.organization_id,
+    org.name AS organization_name,
+    ct.car_types,
+    cert.name AS certificate_type,
+    io.name AS incentive_option,
+    io.incentive_type::text AS incentive_type,
+    CASE io.incentive_type
+        WHEN 'Cash' THEN 'CAD'
+        WHEN 'Credit' THEN 'Credits'
+    END AS incentive_unit,
+    a.estimated_carbon_intensity,
+    CASE
+        WHEN fc.fuel_code_id IS NOT NULL THEN fcp.prefix || fc.fuel_suffix
+    END AS fuel_code,
+    COALESCE(pt.purchase_detail_count, 0) AS purchase_detail_count,
+    pt.total_estimated_volume,
+    a.requested_incentive_volume,
+    a.estimated_incentive_amount,
+    CASE WHEN io.incentive_type = 'Cash' THEN a.estimated_incentive_amount END AS estimated_incentive_cad,
+    CASE WHEN io.incentive_type = 'Credit' THEN a.estimated_incentive_amount END AS estimated_incentive_credits,
+    rate.max_rate_per_litre AS max_incentive_rate_per_litre,
+    a.requested_incentive_volume * rate.max_rate_per_litre AS max_eligible_incentive_amount,
+    a.fuel_supplier_organization_id,
+    COALESCE(fso.name, a.fuel_supplier_legal_name) AS fuel_supplier_name,
+    (a.fuel_supplier_organization_id IS NOT NULL) AS fuel_supplier_is_lcfs_organization,
+    pt.first_anticipated_delivery_date,
+    pt.last_anticipated_delivery_date,
+    (sd.first_submitted_date AT TIME ZONE 'America/Vancouver') AS first_submitted_date,
+    (a.signed_date AT TIME ZONE 'America/Vancouver') AS last_submitted_date,
+    (sd.decision_date AT TIME ZONE 'America/Vancouver') AS decision_date,
+    (a.create_date AT TIME ZONE 'America/Vancouver') AS create_date,
+    (a.update_date AT TIME ZONE 'America/Vancouver') AS update_date
+FROM lcjfip_application a
+JOIN lcjfip_application_status st
+    ON st.lcjfip_application_status_id = a.status_id
+JOIN organization org
+    ON org.organization_id = a.organization_id
+LEFT JOIN lcjfip_application_period ap
+    ON ap.lcjfip_application_period_id = a.application_period_id
+LEFT JOIN lcjfip_certificate_type cert
+    ON cert.lcjfip_certificate_type_id = a.certificate_type_id
+LEFT JOIN lcjfip_incentive_option io
+    ON io.lcjfip_incentive_option_id = a.incentive_option_id
+LEFT JOIN fuel_code fc
+    ON fc.fuel_code_id = a.fuel_code_id
+LEFT JOIN fuel_code_prefix fcp
+    ON fcp.fuel_code_prefix_id = fc.prefix_id
+LEFT JOIN organization fso
+    ON fso.organization_id = a.fuel_supplier_organization_id
+LEFT JOIN purchase_totals pt
+    ON pt.lcjfip_application_id = a.lcjfip_application_id
+LEFT JOIN car_types ct
+    ON ct.lcjfip_application_id = a.lcjfip_application_id
+LEFT JOIN status_dates sd
+    ON sd.lcjfip_application_id = a.lcjfip_application_id
+-- The rate band in effect on the (Pacific) submission date. expiration_date is
+-- the first day a rate no longer applies, so it is compared exclusively.
+LEFT JOIN LATERAL (
+    SELECT r.max_rate_per_litre
+    FROM lcjfip_incentive_rate r
+    WHERE r.incentive_type = io.incentive_type
+      AND (r.ci_lower_bound IS NULL OR a.estimated_carbon_intensity > r.ci_lower_bound)
+      AND (r.ci_upper_bound IS NULL OR a.estimated_carbon_intensity <= r.ci_upper_bound)
+      AND (r.effective_date IS NULL
+           OR r.effective_date <= (COALESCE(a.signed_date, now()) AT TIME ZONE 'America/Vancouver')::date)
+      AND (r.expiration_date IS NULL
+           OR r.expiration_date > (COALESCE(a.signed_date, now()) AT TIME ZONE 'America/Vancouver')::date)
+    ORDER BY r.effective_date DESC NULLS LAST
+    LIMIT 1
+) rate ON TRUE
+WHERE st.status <> 'Draft';
+
+GRANT SELECT ON vw_lcjfip_application_base TO basic_lcfs_reporting_role;
+
+-- ==========================================
+-- LCJFIP Purchase Detail Base View
+-- ==========================================
+-- One row per LCJF purchase detail on an LCJFIP application that has left
+-- Draft. A purchase can name several feedstock sources, so they are listed in
+-- one column: summing estimated_volume by feedstock would count blended
+-- purchases more than once.
+CREATE OR REPLACE VIEW vw_lcjfip_purchase_detail_base AS
+WITH feedstocks AS (
+    SELECT
+        pdf.lcjfip_purchase_detail_id,
+        STRING_AGG(fs.name, ', ' ORDER BY fs.display_order, fs.name) AS feedstock_sources,
+        COUNT(*) AS feedstock_source_count
+    FROM lcjfip_purchase_detail_feedstock pdf
+    JOIN lcjfip_feedstock_source fs
+        ON fs.lcjfip_feedstock_source_id = pdf.feedstock_source_id
+    GROUP BY pdf.lcjfip_purchase_detail_id
+)
+SELECT
+    pd.lcjfip_purchase_detail_id,
+    a.lcjfip_application_id,
+    'JF-' || a.lcjfip_application_id AS application_number,
+    st.status AS application_status,
+    a.application_period_id,
+    ap.description AS application_period,
+    a.organization_id,
+    org.name AS organization_name,
+    pd.estimated_volume,
+    pd.anticipated_delivery_date,
+    EXTRACT(YEAR FROM pd.anticipated_delivery_date)::int AS anticipated_delivery_year,
+    f.feedstock_sources,
+    COALESCE(f.feedstock_source_count, 0) AS feedstock_source_count,
+    pd.estimated_blend_percentage,
+    pd.assumed_jet_a_price,
+    pd.price_premium_from,
+    pd.price_premium_to,
+    pd.price_premium_to - pd.price_premium_from AS price_premium_range_width,
+    (pd.create_date AT TIME ZONE 'America/Vancouver') AS create_date,
+    (pd.update_date AT TIME ZONE 'America/Vancouver') AS update_date
+FROM lcjfip_purchase_detail pd
+JOIN lcjfip_application a
+    ON a.lcjfip_application_id = pd.lcjfip_application_id
+JOIN lcjfip_application_status st
+    ON st.lcjfip_application_status_id = a.status_id
+JOIN organization org
+    ON org.organization_id = a.organization_id
+LEFT JOIN lcjfip_application_period ap
+    ON ap.lcjfip_application_period_id = a.application_period_id
+LEFT JOIN feedstocks f
+    ON f.lcjfip_purchase_detail_id = pd.lcjfip_purchase_detail_id
+WHERE st.status <> 'Draft';
+
+GRANT SELECT ON vw_lcjfip_purchase_detail_base TO basic_lcfs_reporting_role;
+
+-- ==========================================
 -- LEVEL 2: Views depending on Level 1 views
 -- ==========================================
 
@@ -1053,8 +1228,7 @@ WITH
     FROM
       fuel_supply fs
     WHERE
-      action_type <> 'DELETE'
-      AND fs.compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
+      fs.compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
     GROUP BY
       fs.group_uuid
   ),
@@ -1283,7 +1457,9 @@ LEFT JOIN provision_of_the_act ON fuel_supply.provision_of_the_act_id = provisio
           LEFT JOIN end_use_type ON fuel_supply.end_use_id = end_use_type.end_use_type_id
        
 WHERE
-          compliance_report.current_status_id IN (2, 3, 4, 5)
+            fuel_supply.action_type != 'DELETE'
+            AND
+            compliance_report.current_status_id IN (2, 3, 4, 5)
       ) AS "source"
       LEFT JOIN "fuel_code" AS "Fuel Code - fuel_code_id" ON "source"."fuel_code_id" = "Fuel Code - fuel_code_id"."fuel_code_id";
 
@@ -1345,6 +1521,8 @@ LEFT JOIN provision_of_the_act ON fuel_supply.provision_of_the_act_id = provisio
       LEFT JOIN end_use_type ON fuel_supply.end_use_id = end_use_type.end_use_type_id
    
 WHERE
+      fuel_supply.action_type != 'DELETE'
+      AND
       compliance_report.current_status_id IN (2, 3, 4, 5);
 
 GRANT SELECT ON vw_fuel_supply_base TO basic_lcfs_reporting_role;
@@ -1487,7 +1665,7 @@ SELECT
       max(VERSION) AS max_version
     FROM
       COMPLIANCE_REPORT
-   
+
 GROUP BY
       COMPLIANCE_REPORT.compliance_report_group_uuid;
 
@@ -1544,6 +1722,9 @@ WITH ordered_history AS (
     FROM
         compliance_report_history crh
         JOIN compliance_report cr ON crh.compliance_report_id = cr.compliance_report_id
+        JOIN compliance_report_status current_crs
+            ON cr.current_status_id = current_crs.compliance_report_status_id
+            AND current_crs.status <> 'Draft'::compliancereportstatusenum
         JOIN compliance_report_status crs ON crh.status_id = crs.compliance_report_status_id
         JOIN compliance_period cp ON cr.compliance_period_id = cp.compliance_period_id
 )
@@ -1775,6 +1956,8 @@ WITH categorized AS (
         END AS workflow_state
     FROM
         v_compliance_report
+    WHERE
+        report_status <> 'Draft'::compliancereportstatusenum
 )
 SELECT
     compliance_period_id,
@@ -2180,7 +2363,7 @@ LEFT JOIN "allocation_agreement" AS "Allocation Agreement - Group UUID" ON (
    AND (
         "source"."max" = "Allocation Agreement - Group UUID"."version"
       )
-      LEFT JOIN (
+   LEFT JOIN (
         SELECT
           "compliance_report"."compliance_report_id" AS "compliance_report_id",
           "compliance_report"."compliance_period_id" AS "compliance_period_id",
@@ -2650,12 +2833,15 @@ LEFT JOIN "transaction" AS "Transaction" ON "compliance_report"."transaction_id"
       INNER JOIN (
         SELECT
           compliance_report_group_uuid AS group_uuid,
-          max(VERSION) AS max_version
+          max(cr.version) AS max_version
         FROM
-          COMPLIANCE_REPORT
+          compliance_report cr
+          JOIN compliance_report_status crs
+            ON cr.current_status_id = crs.compliance_report_status_id
+            AND crs.status <> 'Draft'::compliancereportstatusenum
        
 GROUP BY
-          COMPLIANCE_REPORT.compliance_report_group_uuid
+          cr.compliance_report_group_uuid
       ) AS "Compliance Reports Chained - Compliance Report Group UUID" ON (
         "compliance_report"."compliance_report_group_uuid" = "Compliance Reports Chained - Compliance Report Group UUID"."group_uuid"
       )
@@ -2804,7 +2990,6 @@ CREATE OR REPLACE VIEW vw_allocation_agreement_duplicate_check AS
 WITH latest_aa AS (
     SELECT DISTINCT ON (group_uuid) *
     FROM allocation_agreement
-    WHERE action_type != 'DELETE'
     ORDER BY group_uuid, version DESC
 ),
 base_data AS (
@@ -2823,6 +3008,7 @@ base_data AS (
      AND lr.report_status != 'Draft'
     JOIN organization       o  ON o.organization_id       = lr.organization_id
     JOIN compliance_period  cp ON cp.compliance_period_id = lr.compliance_period_id
+    WHERE aa.action_type != 'DELETE'
 ),
 address_duplicates AS (
     SELECT 
@@ -3141,12 +3327,13 @@ SELECT
         ORDER BY
           "allocation_agreement"."group_uuid" ASC
       ) AS "source"
-      LEFT JOIN "allocation_agreement" AS "Allocation Agreement - Group UUID" ON (
+      INNER JOIN "allocation_agreement" AS "Allocation Agreement - Group UUID" ON (
         "source"."group_uuid" = "Allocation Agreement - Group UUID"."group_uuid"
       )
       AND (
         "source"."max" = "Allocation Agreement - Group UUID"."version"
       )
+      AND "Allocation Agreement - Group UUID"."action_type" != 'DELETE'
       LEFT JOIN (
         SELECT
           "compliance_report"."compliance_report_id" AS "compliance_report_id",
@@ -3297,12 +3484,15 @@ SELECT
           LEFT JOIN "organization" AS "Organization" ON "compliance_report"."organization_id" = "Organization"."organization_id"
           INNER JOIN (
             SELECT
-              compliance_report_group_uuid AS group_uuid,
-              max(VERSION) AS max_version
+              cr.compliance_report_group_uuid AS group_uuid,
+              max(cr.version) AS max_version
             FROM
-              COMPLIANCE_REPORT
+              compliance_report cr
+              JOIN compliance_report_status crs
+                ON cr.current_status_id = crs.compliance_report_status_id
+                AND crs.status <> 'Draft'::compliancereportstatusenum
             GROUP BY
-              COMPLIANCE_REPORT.compliance_report_group_uuid
+              cr.compliance_report_group_uuid
           ) AS "Compliance Reports Chained - Compliance Report Group UUID" ON (
             "compliance_report"."compliance_report_group_uuid" = "Compliance Reports Chained - Compliance Report Group UUID"."group_uuid"
           )
@@ -3375,8 +3565,7 @@ WITH
     FROM
       fuel_supply fs
     WHERE
-      action_type <> 'DELETE'
-    AND fs.compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
+      fs.compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
     GROUP BY
       fs.group_uuid
   ),
@@ -3475,7 +3664,7 @@ SELECT DISTINCT
   fc.feedstock,
   fc.feedstock_location,
   fc.feedstock_misc,
-  fc.co_processed,
+  COALESCE(fc.co_processed, 'No') AS co_processed,
   fc.effective_date,
   fc.application_date,
   fc.approval_date,
@@ -3699,8 +3888,7 @@ WITH
     FROM
       fuel_export fe
     WHERE
-      action_type <> 'DELETE'
-    AND fe.compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
+      fe.compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
     GROUP BY
       fe.group_uuid
   ),
@@ -3826,8 +4014,7 @@ WITH
     FROM
       allocation_agreement aa
     WHERE
-      action_type <> 'DELETE'
-    AND aa.compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
+      aa.compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
     GROUP BY
       aa.group_uuid
   ),
@@ -3950,9 +4137,13 @@ WITH
   latest_aa AS (
     SELECT DISTINCT ON (group_uuid) *
     FROM allocation_agreement
-    WHERE action_type != 'DELETE'
-      AND compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
+    WHERE compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
     ORDER BY group_uuid, version DESC
+),
+  selected_aa AS (
+    SELECT *
+    FROM latest_aa
+    WHERE action_type != 'DELETE'
 )
 SELECT
     aa.allocation_agreement_id,
@@ -3976,7 +4167,7 @@ SELECT
     cr.current_status_id,
     cp.description AS compliance_period,
     org.name AS organization_name
-FROM latest_aa aa
+FROM selected_aa aa
 LEFT JOIN compliance_report cr ON aa.compliance_report_id = cr.compliance_report_id
 LEFT JOIN compliance_period cp ON cr.compliance_period_id = cp.compliance_period_id
 LEFT JOIN organization org ON cr.organization_id = org.organization_id;
@@ -4349,8 +4540,8 @@ WITH
       fs.group_uuid,
       MAX(fs.version) AS max_version
     FROM fuel_supply fs
-    WHERE action_type <> 'DELETE'
-    AND fs.compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
+    WHERE
+      fs.compliance_report_id IN (SELECT compliance_report_id FROM grouped_reports)
     GROUP BY fs.group_uuid
   ),
   selected_fs AS (
