@@ -7,13 +7,13 @@ import { COMPLIANCE_REPORT_STATUSES } from '@/constants/statuses'
 
 vi.mock('@/i18n', () => ({
   default: {
-    t: (key) => key
+    t: (key: string) => key
   },
-  t: (key) => key
+  t: (key: string) => key
 }))
 
 describe('FinalSupplyEquipment _schema', () => {
-  const t = (key) => key
+  const t = (key: string) => key
 
   it('adds status column first for IDIR users when report is submitted', () => {
     const colDefs = finalSupplyEquipmentSummaryColDefs(

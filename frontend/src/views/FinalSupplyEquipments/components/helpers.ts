@@ -5,13 +5,137 @@
 import { STATUS_CONFIG, CHARGING_LEVELS } from './constants'
 import { markerIcons } from './utils'
 
+type ApiValue = string | number | null | undefined
+interface EquipmentApiRecord {
+  [key: string]: unknown
+  chargingEquipmentId?: ApiValue
+  charging_equipment_id?: ApiValue
+  chargingSiteId?: ApiValue
+  charging_site_id?: ApiValue
+  siteLatitude?: ApiValue
+  site_latitude?: ApiValue
+  siteLongitude?: ApiValue
+  site_longitude?: ApiValue
+  siteName?: string
+  site_name?: string
+  chargingSiteName?: string
+  organizationName?: string
+  organization_name?: string
+  organization?: { name?: string }
+  registrationNumber?: ApiValue
+  registration_number?: ApiValue
+  equipmentNumber?: ApiValue
+  serialNumber?: ApiValue
+  serial_number?: ApiValue
+  manufacturer?: ApiValue
+  model?: ApiValue
+  levelOfEquipmentName?: string
+  levelOfEquipment?: string
+  level_of_equipment?: string
+  ports?: ApiValue
+  status?: string | { status?: string } | null
+  intendedUses?: unknown[]
+  intended_uses?: unknown[]
+  intendedUsers?: unknown[]
+  intended_users?: unknown[]
+  capacityKw?: ApiValue
+  capacity_kw?: ApiValue
+  maxPowerKw?: ApiValue
+  max_power_kw?: ApiValue
+  latitude?: ApiValue
+  longitude?: ApiValue
+  streetAddress?: string
+  street_address?: string
+  address?: string
+  siteAddress?: string
+  site_address?: string
+  city?: string
+  town?: string
+  locality?: string
+  siteCity?: string
+  site_city?: string
+  province?: string
+  provinceState?: string
+  state?: string
+  siteProvince?: string
+  site_province?: string
+  postalCode?: string
+  postal_code?: string
+  sitePostalCode?: string
+  site_postal_code?: string
+  finalSupplyEquipments?: EquipmentApiRecord[] | null
+}
+
+export interface EquipmentLocation {
+  id?: ApiValue
+  siteId?: ApiValue
+  siteName?: string
+  organization?: string
+  lat: number
+  lng: number
+  siteLat: number | null
+  siteLng: number | null
+  regNumber?: ApiValue
+  serial?: ApiValue
+  manufacturer?: ApiValue
+  model?: ApiValue
+  level?: ApiValue
+  ports?: ApiValue
+  status: unknown
+  intendedUses: unknown[]
+  intendedUsers: unknown[]
+  streetAddress?: string | null
+  city?: string | null
+  province?: string | null
+  postalCode?: string | null
+  capacityKw?: ApiValue
+}
+
+interface ChargingSiteLocation {
+  siteId?: ApiValue
+  siteName?: string
+  organization?: string
+  lat: number
+  lng: number
+  streetAddress?: string | null
+  city?: string | null
+  province?: string | null
+  postalCode?: string | null
+  status: unknown
+  isEmpty: true
+}
+
+interface GroupedSite {
+  key: string | number
+  items: EquipmentLocation[]
+  siteName?: string
+  siteId?: ApiValue
+  organization?: string
+  streetAddress?: string | null
+  city?: string | null
+  province?: string | null
+  postalCode?: string | null
+  lat?: number
+  lng?: number
+  siteLat?: number | null
+  siteLng?: number | null
+  isEmpty?: boolean
+  status?: unknown
+  totalCapacity?: number
+}
+
 /**
  * Transforms API response into normalized equipment objects
  */
-export const transformData = (data) => {
+export const transformData = (
+  data:
+    | { finalSupplyEquipments?: EquipmentApiRecord[] | null }
+    | null
+    | undefined
+): EquipmentLocation[] => {
   if (!data?.finalSupplyEquipments) return []
 
-  const normalizeAddressField = (item) =>
+  const normalizeAddressField = (item: EquipmentApiRecord): string | null =>
     item.streetAddress ||
     item.street_address ||
     item.address ||
@@ -19,7 +143,7 @@ export const transformData = (data) => {
     item.site_address ||
     null
 
-  const normalizeCityField = (item) =>
+  const normalizeCityField = (item: EquipmentApiRecord): string | null =>
     item.city ||
     item.town ||
     item.locality ||
@@ -27,7 +151,7 @@ export const transformData = (data) => {
     item.site_city ||
     null
 
-  const normalizeProvinceField = (item) =>
+  const normalizeProvinceField = (item: EquipmentApiRecord): string | null =>
     item.province ||
     item.provinceState ||
     item.state ||
@@ -35,7 +159,7 @@ export const transformData = (data) => {
     item.site_province ||
     null
 
-  const normalizePostalField = (item) =>
+  const normalizePostalField = (item: EquipmentApiRecord): string | null =>
     item.postalCode ||
     item.postal_code ||
     item.sitePostalCode ||
@@ -43,15 +167,19 @@ export const transformData = (data) => {
     null
 
   return data.finalSupplyEquipments
-    .map((item) => ({
+    .map((item): EquipmentLocation => ({
       id: item.chargingEquipmentId || item.charging_equipment_id,
       siteId: item.chargingSiteId || item.charging_site_id,
       siteName: item.siteName || item.site_name || item.chargingSiteName,
       organization: item.organizationName || item.organization_name,
-      lat: parseFloat(item.latitude) || 0,
-      lng: parseFloat(item.longitude) || 0,
-      siteLat: parseFloat(item.siteLatitude || item.site_latitude) || null,
-      siteLng: parseFloat(item.siteLongitude || item.site_longitude) || null,
+      lat: parseFloat(String(item.latitude ?? '')) || 0,
+      lng: parseFloat(String(item.longitude ?? '')) || 0,
+      siteLat:
+        parseFloat(String(item.siteLatitude || item.site_latitude || '')) ||
+        null,
+      siteLng:
+        parseFloat(String(item.siteLongitude || item.site_longitude || '')) ||
+        null,
       regNumber:
         item.registrationNumber ||
         item.registration_number ||
@@ -92,26 +220,34 @@ export const transformData = (data) => {
 /**
  * Transform charging sites data to normalized format
  */
-export const transformChargingSites = (sites) => {
+export const transformChargingSites = (
+  sites: EquipmentApiRecord[] | null | undefined
+): ChargingSiteLocation[] => {
   if (!sites || !Array.isArray(sites)) return []
 
   return sites
-    .map((site) => {
-      const lat = parseFloat(site.latitude)
-      const lng = parseFloat(site.longitude)
+    .map((site): ChargingSiteLocation => {
+      const lat = parseFloat(String(site.latitude ?? ''))
+      const lng = parseFloat(String(site.longitude ?? ''))
 
       return {
         siteId: site.chargingSiteId || site.charging_site_id,
         siteName: site.siteName || site.site_name,
-        organization: site.organization?.name || site.organizationName,
+        organization:
+          site.organization && typeof site.organization === 'object'
+            ? site.organization.name || site.organizationName
+            : site.organizationName,
         lat: isNaN(lat) ? 0 : lat,
         lng: isNaN(lng) ? 0 : lng,
         streetAddress: site.streetAddress || site.street_address,
         city: site.city,
         province: 'BC', // Default to BC for Canadian sites
         postalCode: site.postalCode || site.postal_code,
-        status: site.status?.status || site.status || 'Draft',
-        isEmpty: true // Mark as empty site (no equipment)
+        status:
+          (typeof site.status === 'object' && site.status !== null
+            ? site.status.status || site.status
+            : site.status) || 'Draft',
+        isEmpty: true as const // Mark as empty site (no equipment)
       }
     })
     .filter(
@@ -129,8 +265,11 @@ export const transformChargingSites = (sites) => {
  * Groups equipment by charging site and calculates site-level aggregates
  * Also includes empty charging sites (sites with no equipment)
  */
-export const groupBySite = (locations, allChargingSites = []) => {
-  const grouped = {}
+export const groupBySite = (
+  locations: EquipmentLocation[],
+  allChargingSites: ChargingSiteLocation[] = []
+): Record<string, GroupedSite> => {
+  const grouped: Record<string, GroupedSite> = {}
 
   // First, add all charging sites (including empty ones)
   allChargingSites.forEach((site) => {
@@ -209,11 +348,14 @@ export const groupBySite = (locations, allChargingSites = []) => {
       group.status = group.status || 'Draft'
     } else {
       // Site has equipment - determine status from equipment
-      const statusCounts = group.items.reduce((acc, item) => {
-        const status = item.status || 'Draft'
-        acc[status] = (acc[status] || 0) + 1
-        return acc
-      }, {})
+      const statusCounts = group.items.reduce<Record<string, number>>(
+        (acc, item) => {
+          const status = String(item.status || 'Draft')
+          acc[status] = (acc[status] || 0) + 1
+          return acc
+        },
+        {}
+      )
 
       const statuses = Object.keys(statusCounts)
       if (statuses.length === 0) {
@@ -235,7 +377,17 @@ export const groupBySite = (locations, allChargingSites = []) => {
 /**
  * Builds formatted address string
  */
-export const buildAddressLine = (data) => {
+export const buildAddressLine = (
+  data:
+    | {
+        streetAddress?: unknown
+        city?: unknown
+        province?: unknown
+        postalCode?: unknown
+      }
+    | null
+    | undefined
+): string | null => {
   if (!data) return null
   const parts = [
     data.streetAddress,
@@ -250,13 +402,16 @@ export const buildAddressLine = (data) => {
 /**
  * Formats coordinates for display
  */
-export const formatCoordinates = (lat, lng, precision = 6) =>
-  `${lat.toFixed(precision)}, ${lng.toFixed(precision)}`
+export const formatCoordinates = (
+  lat: number,
+  lng: number,
+  precision = 6
+): string => `${lat.toFixed(precision)}, ${lng.toFixed(precision)}`
 
 /**
  * Gets charging level display info
  */
-export const getLevelInfo = (level) => {
+export const getLevelInfo = (level: string | null | undefined) => {
   if (!level) return { short: '—', full: 'Unknown' }
   const lower = level.toLowerCase()
   for (const [key, value] of Object.entries(CHARGING_LEVELS)) {
@@ -268,15 +423,23 @@ export const getLevelInfo = (level) => {
 /**
  * Gets marker icon based on status
  */
-export const getMarkerIconForStatus = (status) => {
-  const config = STATUS_CONFIG[status] || STATUS_CONFIG.Draft
+export const getMarkerIconForStatus = (
+  status: string | undefined
+): (typeof markerIcons)[keyof typeof markerIcons] => {
+  const statusConfigs: Record<
+    string,
+    (typeof STATUS_CONFIG)[keyof typeof STATUS_CONFIG]
+  > = STATUS_CONFIG
+  const config = statusConfigs[status ?? ''] || STATUS_CONFIG.Draft
   return markerIcons[config.markerColor] || markerIcons.grey
 }
 
 /**
  * Generates URL for site details
  */
-export const getSiteUrl = (siteId) => {
+export const getSiteUrl = (
+  siteId: string | number | null | undefined
+): string | null => {
   if (!siteId) return null
   return `/compliance-reporting/charging-sites/${siteId}`
 }
@@ -284,7 +447,9 @@ export const getSiteUrl = (siteId) => {
 /**
  * Generates URL for equipment details
  */
-export const getEquipmentUrl = (equipmentId) => {
+export const getEquipmentUrl = (
+  equipmentId: string | number | null | undefined
+): string | null => {
   if (!equipmentId) return null
   return `/compliance-reporting/fse/${equipmentId}/edit`
 }

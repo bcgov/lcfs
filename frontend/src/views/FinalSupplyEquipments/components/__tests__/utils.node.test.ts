@@ -10,31 +10,48 @@ import {
   sortMixedStrings
 } from '../utils'
 
+interface MockLeafletIconConstructor {
+  (options: {
+    iconUrl: string
+    shadowUrl: string
+    iconSize: number[]
+    iconAnchor: number[]
+    popupAnchor: number[]
+  }): unknown
+  Default: {
+    prototype: { _getIconUrl: ReturnType<typeof vi.fn> }
+    mergeOptions: ReturnType<typeof vi.fn>
+  }
+}
+
 // Mock Leaflet
 vi.mock('leaflet', () => {
-  const mockDefaultIcon = vi.fn().mockImplementation(function () {
-    return {
-      type: 'default-icon'
-    }
-  })
+  const mockDefaultIcon = Object.assign(
+    vi.fn(function DefaultIcon() {
+      return { type: 'default-icon' }
+    }),
+    { mergeOptions: vi.fn(), prototype: { _getIconUrl: vi.fn() } }
+  )
 
-  const mockIcon = vi.fn().mockImplementation(function (options) {
-    return {
-      options,
-      iconUrl: options.iconUrl,
-      shadowUrl: options.shadowUrl,
-      iconSize: options.iconSize,
-      iconAnchor: options.iconAnchor,
-      popupAnchor: options.popupAnchor
-    }
-  })
-
-  mockDefaultIcon.prototype = {
-    _getIconUrl: vi.fn()
-  }
-  mockDefaultIcon.mergeOptions = vi.fn()
-
-  mockIcon.Default = mockDefaultIcon
+  const mockIcon = Object.assign(
+    vi.fn(function Icon(options: {
+      iconUrl: string
+      shadowUrl: string
+      iconSize: number[]
+      iconAnchor: number[]
+      popupAnchor: number[]
+    }) {
+      return {
+        options,
+        iconUrl: options.iconUrl,
+        shadowUrl: options.shadowUrl,
+        iconSize: options.iconSize,
+        iconAnchor: options.iconAnchor,
+        popupAnchor: options.popupAnchor
+      }
+    }),
+    { Default: mockDefaultIcon }
+  )
 
   const L = {
     Icon: mockIcon
@@ -54,7 +71,9 @@ describe('FinalSupplyEquipments utils.js', () => {
 
   describe('fixLeafletIcons', () => {
     it('should delete _getIconUrl and merge options', async () => {
-      const L = (await import('leaflet')).default
+      const L = (await import('leaflet')).default as unknown as {
+        Icon: MockLeafletIconConstructor
+      }
 
       fixLeafletIcons()
 
@@ -71,7 +90,9 @@ describe('FinalSupplyEquipments utils.js', () => {
 
   describe('createMarkerIcon', () => {
     it('should create marker icon with correct color and properties', async () => {
-      const L = (await import('leaflet')).default
+      const L = (await import('leaflet')).default as unknown as {
+        Icon: MockLeafletIconConstructor
+      }
       const color = 'red'
 
       createMarkerIcon(color)
@@ -87,7 +108,9 @@ describe('FinalSupplyEquipments utils.js', () => {
     })
 
     it('should work with different color values', async () => {
-      const L = (await import('leaflet')).default
+      const L = (await import('leaflet')).default as unknown as {
+        Icon: MockLeafletIconConstructor
+      }
 
       createMarkerIcon('blue')
       createMarkerIcon('green')

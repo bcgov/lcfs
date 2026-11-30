@@ -6,6 +6,21 @@ import CheckIcon from '@mui/icons-material/Check'
 import PendingIcon from '@mui/icons-material/Schedule'
 import DraftIcon from '@mui/icons-material/Edit'
 import BlockIcon from '@mui/icons-material/Block'
+import type { SvgIconComponent } from '@mui/icons-material'
+
+type EquipmentStatus =
+  | 'Validated'
+  | 'Submitted'
+  | 'Draft'
+  | 'Updated'
+  | 'Decommissioned'
+type StatusConfiguration = {
+  color: string
+  bg: string
+  icon: SvgIconComponent
+  labelKey: string
+  markerColor: 'green' | 'blue' | 'grey' | 'orange' | 'red'
+}
 
 /**
  * Theme configuration following BC Government design standards
@@ -62,7 +77,7 @@ export const theme = {
  * Status configuration for FSE equipment states
  * Maps status to display properties and marker colors
  */
-export const STATUS_CONFIG = {
+export const STATUS_CONFIG: Record<EquipmentStatus, StatusConfiguration> = {
   Validated: {
     color: theme.colors.success,
     bg: theme.colors.successBg,

@@ -6,8 +6,17 @@ import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Paper from '@mui/material/Paper'
+import type { SupplyUnit, OverlapPeriod } from './types'
 
-export const ExcelStyledTable = ({ uniqueSupplyUnits, overlapMap }) => {
+interface ExcelStyledTableProps {
+  uniqueSupplyUnits: Record<string, SupplyUnit>
+  overlapMap: Record<string, OverlapPeriod[]>
+}
+
+export const ExcelStyledTable = ({
+  uniqueSupplyUnits,
+  overlapMap
+}: ExcelStyledTableProps) => {
   return (
     <TableContainer component={Paper} sx={{ maxHeight: 200, borderRadius: 0 }}>
       <Table
@@ -56,7 +65,9 @@ export const ExcelStyledTable = ({ uniqueSupplyUnits, overlapMap }) => {
         <TableBody>
           {Object.values(uniqueSupplyUnits).map((unit, index) => {
             const sortedRecords = [...unit.records].sort(
-              (a, b) => new Date(a.supplyFromDate) - new Date(b.supplyFromDate)
+              (a, b) =>
+                new Date(a.supplyFromDate).getTime() -
+                new Date(b.supplyFromDate).getTime()
             )
 
             return (

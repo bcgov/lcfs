@@ -1,19 +1,50 @@
 import { useEffect, useState } from 'react'
 import { useMap, Marker, Popup, TileLayer } from 'react-leaflet'
 import { createPortal } from 'react-dom'
-import { Control, DomEvent, DomUtil } from 'leaflet'
+import { Control, DomEvent, DomUtil, latLngBounds } from 'leaflet'
+import type { Icon as LeafletIcon } from 'leaflet'
 import Paper from '@mui/material/Paper'
 import CircularProgress from '@mui/material/CircularProgress'
 import BCTypography from '@/components/BCTypography'
 import { markerIcons } from './utils'
+import type {
+  MapLocation,
+  PopupContentGenerator,
+  GeofencingStatus
+} from './types'
+import type { ReactNode } from 'react'
+import type { LatLngExpression } from 'leaflet'
+
+interface MapControlProps {
+  position?: 'topleft' | 'topright' | 'bottomleft' | 'bottomright'
+  disableClickPropagation?: boolean
+  children?: ReactNode
+}
+
+interface CoordinateGroup {
+  lat: number
+  lng: number
+}
+
+interface MapBoundsHandlerProps {
+  groupedLocations: Record<string, CoordinateGroup[]>
+}
+
+interface MapMarkersProps {
+  groupedLocations: Record<string, MapLocation[]>
+  geofencingStatus: GeofencingStatus
+  geofencingResults: Record<string, boolean | undefined>
+  overlapMap: Record<string, unknown[] | undefined>
+  generatePopupContent: PopupContentGenerator
+}
 
 // Custom Control component using React portals
 export const MapControl = ({
   position = 'topright',
   disableClickPropagation = false,
   children
-}) => {
-  const [container, setContainer] = useState(null)
+}: MapControlProps) => {
+  const [container, setContainer] = useState<HTMLElement | null>(null)
   const map = useMap()
 
   useEffect(() => {
@@ -50,18 +81,19 @@ export const MapControl = ({
 }
 
 // Component to fit the map bounds when locations change
-export const MapBoundsHandler = ({ groupedLocations }) => {
+export const MapBoundsHandler = ({
+  groupedLocations
+}: MapBoundsHandlerProps) => {
   const map = useMap()
 
   useEffect(() => {
     if (Object.keys(groupedLocations).length > 0) {
-      const bounds = Object.values(groupedLocations).map((group) => [
-        group[0].lat,
-        group[0].lng
-      ])
+      const bounds: [number, number][] = Object.values(groupedLocations).map(
+        (group) => [group[0].lat, group[0].lng] as [number, number]
+      )
 
       if (bounds.length > 0) {
-        map.fitBounds(bounds)
+        map.fitBounds(latLngBounds(bounds))
       }
     }
   }, [map, groupedLocations])
@@ -70,7 +102,11 @@ export const MapBoundsHandler = ({ groupedLocations }) => {
 }
 
 // Legend component for react-leaflet
-export const MapLegend = ({ geofencingStatus }) => {
+export const MapLegend = ({
+  geofencingStatus
+}: {
+  geofencingStatus: GeofencingStatus
+}) => {
   const legendItems = [
     // The grey pin means "no verdict yet" while geofencing runs and "never
     // resolved" once it finishes — it is no longer reused for out-of-province
@@ -131,22 +167,21 @@ export const MapMarkers = ({
   geofencingResults,
   overlapMap,
   generatePopupContent
-}) => {
+}: MapMarkersProps) => {
   return (
     <>
       {Object.entries(groupedLocations).map(([coordKey, locGroup]) => {
         const firstLoc = locGroup[0]
-        const position = [firstLoc.lat, firstLoc.lng]
+        const position: LatLngExpression = [firstLoc.lat, firstLoc.lng]
 
         // Determine marker icon based on geofencing results and overlap status
-        let icon = markerIcons.grey // Default to loading icon
+        let icon: LeafletIcon | typeof markerIcons.default = markerIcons.grey // Default to loading icon
 
         if (geofencingStatus === 'completed') {
           const isInBC = geofencingResults[coordKey]
 
           const hasAnyOverlaps = locGroup.some(
-            (loc) =>
-              overlapMap[loc.uniqueId] && overlapMap[loc.uniqueId].length > 0
+            (loc) => (overlapMap[loc.uniqueId]?.length ?? 0) > 0
           )
 
           // Only an explicit `false` means out of province. A missing result

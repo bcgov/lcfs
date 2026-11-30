@@ -1,25 +1,57 @@
 import { describe, it, expect, vi } from 'vite-plus/test'
 import { finalSupplyEquipmentColDefs } from '../_schema'
 import { DateEditor } from '@/components/BCDataGrid/components/Editors/DateEditor'
+import type { OptionsData } from '@/types/schema'
+import type { ColDef } from 'ag-grid-community'
+
+interface MockGridRow {
+  [key: string]: unknown
+  organizationName?: string
+  streetAddress?: string
+  city?: string
+  latitude?: number
+  longitude?: number
+  postalCode?: string
+}
+
+const callValueGetter = (column: ColDef, params: object) => {
+  const getter = column.valueGetter
+  if (typeof getter !== 'function') throw new Error('Expected a value getter')
+  return getter(params as Parameters<typeof getter>[0])
+}
+
+const callValueSetter = (column: ColDef, params: object) => {
+  const setter = column.valueSetter
+  if (typeof setter !== 'function') throw new Error('Expected a value setter')
+  return setter(params as Parameters<typeof setter>[0])
+}
+
+const callValueFormatter = (column: ColDef, params: object) => {
+  const formatter = column.valueFormatter
+  if (typeof formatter !== 'function')
+    throw new Error('Expected a value formatter')
+  return formatter(params as Parameters<typeof formatter>[0])
+}
 
 // Mock i18n.t function
 vi.mock('i18next', () => ({
   default: {
-    t: (key) => key
+    t: (key: string) => key
   }
 }))
 
 // Mock dayjs
 vi.mock('dayjs', () => {
   return {
-    default: (date) => ({
+    default: (date: string | Date) => ({
       toDate: () => new Date(date)
     })
   }
 })
 
 describe('finalSupplyEquipmentColDefs', () => {
-  const mockOptionsData = {
+  const mockOptionsData: OptionsData = {
+    fuelTypes: [],
     organizationNames: ['Organization 1', 'Organization 2'],
     levelsOfEquipment: [{ name: 'Level 1' }, { name: 'Level 2' }],
     intendedUseTypes: [{ type: 'Use Type 1' }, { type: 'Use Type 2' }],
@@ -41,15 +73,14 @@ describe('finalSupplyEquipmentColDefs', () => {
       mockCompliancePeriod,
       mockErrors,
       mockWarnings,
-      mockGridReady,
-      null
+      mockGridReady
     )
 
     // Find the supplyFromDate and supplyToDate columns
     const supplyFromDateCol = colDefs.find(
       (col) => col.field === 'supplyFromDate'
-    )
-    const supplyToDateCol = colDefs.find((col) => col.field === 'supplyToDate')
+    )!
+    const supplyToDateCol = colDefs.find((col) => col.field === 'supplyToDate')!
 
     // Verify supplyFrom column doesn't exist anymore (replaced by the two date columns)
     const supplyFromCol = colDefs.find((col) => col.field === 'supplyFrom')
@@ -71,28 +102,28 @@ describe('finalSupplyEquipmentColDefs', () => {
       }
     }
 
-    expect(supplyFromDateCol.valueGetter(mockParams)).toBe('2023-02-01')
-    expect(supplyToDateCol.valueGetter(mockParams)).toBe('2023-11-30')
+    expect(callValueGetter(supplyFromDateCol, mockParams)).toBe('2023-02-01')
+    expect(callValueGetter(supplyToDateCol, mockParams)).toBe('2023-11-30')
 
     // Test valueSetters
     const fromParams = {
       ...mockParams,
       newValue: '2023-03-01'
     }
-    supplyFromDateCol.valueSetter(fromParams)
+    callValueSetter(supplyFromDateCol, fromParams)
     expect(fromParams.data.supplyFromDate).toBe('2023-03-01')
 
     const toParams = {
       ...mockParams,
       newValue: '2023-10-15'
     }
-    supplyToDateCol.valueSetter(toParams)
+    callValueSetter(supplyToDateCol, toParams)
     expect(toParams.data.supplyToDate).toBe('2023-10-15')
 
     // Check defaults
     const emptyParams = { data: {} }
-    expect(supplyFromDateCol.valueGetter(emptyParams)).toBe('2023-01-01')
-    expect(supplyToDateCol.valueGetter(emptyParams)).toBe('2023-12-31')
+    expect(callValueGetter(supplyFromDateCol, emptyParams)).toBe('2023-01-01')
+    expect(callValueGetter(supplyToDateCol, emptyParams)).toBe('2023-12-31')
   })
 
   it('organizationName column handles valid and custom entries', () => {
@@ -101,19 +132,24 @@ describe('finalSupplyEquipmentColDefs', () => {
       mockCompliancePeriod,
       mockErrors,
       mockWarnings,
-      true,
-      null
+      true
     )
 
-    const orgCol = colDefs.find((c) => c.field === 'organizationName')
+    const orgCol = colDefs.find((c) => c.field === 'organizationName')!
     expect(orgCol).toBeDefined()
 
-    const paramsValid = { data: {}, newValue: 'Organization 1' }
-    expect(orgCol.valueSetter(paramsValid)).toBe(true)
+    const paramsValid: { data: MockGridRow; newValue: string } = {
+      data: {},
+      newValue: 'Organization 1'
+    }
+    callValueSetter(orgCol, paramsValid)
     expect(paramsValid.data.organizationName).toBe('Organization 1')
 
-    const paramsCustom = { data: {}, newValue: 'Custom Org' }
-    expect(orgCol.valueSetter(paramsCustom)).toBe(true)
+    const paramsCustom: { data: MockGridRow; newValue: string } = {
+      data: {},
+      newValue: 'Custom Org'
+    }
+    callValueSetter(orgCol, paramsCustom)
     expect(paramsCustom.data.organizationName).toBe('Custom Org')
   })
 
@@ -123,16 +159,15 @@ describe('finalSupplyEquipmentColDefs', () => {
       mockCompliancePeriod,
       mockErrors,
       mockWarnings,
-      true,
-      null
+      true
     )
 
-    const kwhCol = colDefs.find((c) => c.field === 'kwhUsage')
+    const kwhCol = colDefs.find((c) => c.field === 'kwhUsage')!
     expect(kwhCol).toBeDefined()
     expect(kwhCol.type).toBe('numericColumn')
 
     // valueFormatter adds thousand separators
-    const formatted = kwhCol.valueFormatter({ value: 12345 })
+    const formatted = callValueFormatter(kwhCol, { value: 12345 })
     expect(formatted).toContain('12')
 
     // Editor params
@@ -151,7 +186,7 @@ describe('finalSupplyEquipmentColDefs', () => {
 
     colDefs.forEach((col) => {
       const params = {
-        data: { [col.field]: 'test', organizationName: 'Organization 1' },
+        data: { organizationName: 'Organization 1' } as MockGridRow,
         value: 'test',
         newValue: 'newTest',
         colDef: col,
@@ -162,15 +197,32 @@ describe('finalSupplyEquipmentColDefs', () => {
       }
 
       // Execute all function properties to boost coverage
-      if (typeof col.cellRenderer === 'function') col.cellRenderer(params)
-      if (typeof col.valueGetter === 'function') col.valueGetter(params)
-      if (typeof col.valueSetter === 'function') col.valueSetter(params)
+      if (typeof col.cellRenderer === 'function')
+        col.cellRenderer(
+          params as unknown as Parameters<typeof col.cellRenderer>[0]
+        )
+      if (typeof col.valueGetter === 'function')
+        col.valueGetter(
+          params as unknown as Parameters<typeof col.valueGetter>[0]
+        )
+      if (typeof col.valueSetter === 'function')
+        col.valueSetter(
+          params as unknown as Parameters<typeof col.valueSetter>[0]
+        )
       if (typeof col.cellEditorParams === 'function')
-        col.cellEditorParams(params)
-      if (typeof col.cellStyle === 'function') col.cellStyle(params)
-      if (typeof col.valueFormatter === 'function') col.valueFormatter(params)
+        col.cellEditorParams(
+          params as unknown as Parameters<typeof col.cellEditorParams>[0]
+        )
+      if (typeof col.cellStyle === 'function')
+        col.cellStyle(params as unknown as Parameters<typeof col.cellStyle>[0])
+      if (typeof col.valueFormatter === 'function')
+        col.valueFormatter(
+          params as unknown as Parameters<typeof col.valueFormatter>[0]
+        )
       if (typeof col.tooltipValueGetter === 'function')
-        col.tooltipValueGetter(params)
+        col.tooltipValueGetter(
+          params as unknown as Parameters<typeof col.tooltipValueGetter>[0]
+        )
     })
 
     expect(colDefs.length).toBeGreaterThan(0)
@@ -184,21 +236,21 @@ describe('finalSupplyEquipmentColDefs', () => {
       mockWarnings,
       true
     )
-    const streetCol = colDefs.find((c) => c.field === 'streetAddress')
+    const streetCol = colDefs.find((c) => c.field === 'streetAddress')!
 
     // Test empty string case
-    const emptyParams = { data: {} }
-    streetCol.valueSetter({ ...emptyParams, newValue: '' })
+    const emptyParams: { data: MockGridRow } = { data: {} }
+    callValueSetter(streetCol, { ...emptyParams, newValue: '' })
     expect(emptyParams.data.streetAddress).toBe('')
 
     // Test string case
-    const stringParams = { data: {} }
-    streetCol.valueSetter({ ...stringParams, newValue: 'Custom Street' })
+    const stringParams: { data: MockGridRow } = { data: {} }
+    callValueSetter(streetCol, { ...stringParams, newValue: 'Custom Street' })
     expect(stringParams.data.streetAddress).toBe('Custom Street')
 
     // Test object case with coordinates
-    const objParams = { data: {} }
-    streetCol.valueSetter({
+    const objParams: { data: MockGridRow } = { data: {} }
+    callValueSetter(streetCol, {
       ...objParams,
       newValue: {
         label: 'Main St, Vancouver, BC',
@@ -219,10 +271,13 @@ describe('finalSupplyEquipmentColDefs', () => {
       mockWarnings,
       true
     )
-    const postalCol = colDefs.find((c) => c.field === 'postalCode')
+    const postalCol = colDefs.find((c) => c.field === 'postalCode')!
 
-    const params = { data: {}, colDef: postalCol }
-    postalCol.valueSetter({ ...params, newValue: 'v6b1a1' })
+    const params: { data: MockGridRow; colDef: ColDef | undefined } = {
+      data: {},
+      colDef: postalCol
+    }
+    callValueSetter(postalCol, { ...params, newValue: 'v6b1a1' })
     expect(params.data.postalCode).toBe('V6B1A1')
   })
 })

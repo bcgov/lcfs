@@ -1,20 +1,27 @@
 import { render, screen } from '@testing-library/react'
 import { describe, it, expect } from 'vite-plus/test'
 import { ExcelStyledTable } from '../TableComponent'
+import type { SupplyRecord } from '../types'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k) => k }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k: string) => k })
+}))
 
 describe('ExcelStyledTable', () => {
-  const createMockUnit = (serialNum, hasOverlap, records) => ({
+  const createMockUnit = (
+    serialNum: string,
+    hasOverlap: boolean,
+    records: SupplyRecord[]
+  ) => ({
     serialNum,
     hasOverlap,
     records
   })
 
   const createMockRecord = (
-    uniqueId,
-    fromDate,
-    toDate,
+    uniqueId: string,
+    fromDate: string,
+    toDate: string,
     hasOverlap = false
   ) => ({
     uniqueId,
@@ -114,6 +121,7 @@ describe('ExcelStyledTable', () => {
         cell.textContent.includes('2023-07-01 → 2023-12-31')
     )
 
+    if (!periodCell) throw new Error('Period cell was not rendered')
     const periodDivs = periodCell.querySelectorAll('div')
     const overlappingPeriod = Array.from(periodDivs).find(
       (div) => div.textContent === '2023-01-01 → 2023-06-30'

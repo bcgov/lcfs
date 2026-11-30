@@ -9,21 +9,31 @@ import {
   ErrorState,
   NoDataState
 } from '../StatusComponent'
+import type { HTMLAttributes, ButtonHTMLAttributes } from 'react'
 
 // Mock external components
 vi.mock('@/components/BCButton', () => ({
-  default: ({ children, ...rest }) => <button {...rest}>{children}</button>
+  default: ({ children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button {...rest}>{children}</button>
+  )
 }))
 
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ children, ...rest }) => {
+  default: ({
+    children,
+    ...rest
+  }: HTMLAttributes<HTMLDivElement> & { gutterBottom?: boolean }) => {
     delete rest.gutterBottom
     return <div {...rest}>{children}</div>
   }
 }))
 
 vi.mock('@mui/material/Alert', () => ({
-  default: ({ children, severity, ...rest }) => (
+  default: ({
+    children,
+    severity,
+    ...rest
+  }: HTMLAttributes<HTMLDivElement> & { severity?: string }) => (
     <div data-test="alert" data-severity={severity} {...rest}>
       {children}
     </div>
@@ -31,7 +41,9 @@ vi.mock('@mui/material/Alert', () => ({
 }))
 
 vi.mock('@mui/material/CircularProgress', () => ({
-  default: ({ size }) => <div data-test="progress" data-size={size} />
+  default: ({ size }: { size?: number }) => (
+    <div data-test="progress" data-size={size} />
+  )
 }))
 
 describe('StatusComponent', () => {

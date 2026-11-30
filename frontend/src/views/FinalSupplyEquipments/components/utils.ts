@@ -1,8 +1,11 @@
 import L from 'leaflet'
+import type { Icon } from 'leaflet'
 
 // Leaflet's default icon
 export const fixLeafletIcons = () => {
-  delete L.Icon.Default.prototype._getIconUrl
+  delete (
+    L.Icon.Default.prototype as L.Icon.Default & { _getIconUrl?: () => string }
+  )._getIconUrl
   L.Icon.Default.mergeOptions({
     iconRetinaUrl:
       'https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon-2x.png',
@@ -17,7 +20,7 @@ export const fixLeafletIcons = () => {
  * @param {string} color - Marker color (red, orange, grey, blue, green, violet, etc.)
  * @returns {L.Icon} Leaflet icon instance
  */
-export const createMarkerIcon = (color) => {
+export const createMarkerIcon = (color: string): Icon => {
   return new L.Icon({
     iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-${color}.png`,
     shadowUrl:
@@ -49,7 +52,7 @@ export const markerIcons = {
   violet: createMarkerIcon('violet')
 }
 
-const normalizeNumber = (value) => {
+const normalizeNumber = (value: unknown): number | null => {
   if (value === null || value === undefined || value === '') {
     return null
   }
@@ -59,7 +62,12 @@ const normalizeNumber = (value) => {
 }
 
 // Check if date ranges overlap between two locations
-export const datesOverlap = (start1, end1, start2, end2) => {
+export const datesOverlap = (
+  start1: string,
+  end1: string,
+  start2: string,
+  end2: string
+): boolean => {
   const s1 = new Date(start1)
   const e1 = new Date(end1)
   const s2 = new Date(start2)
@@ -69,7 +77,41 @@ export const datesOverlap = (start1, end1, start2, end2) => {
 }
 
 // Transform API data to match the expected format
-export const transformApiData = (data) => {
+interface FinalSupplyEquipmentApiRecord {
+  chargingEquipmentId?: string | number | null
+  serialNumber?: string | number | null
+  streetAddress?: string | null
+  city?: string | null
+  postalCode?: string | null
+  latitude?: string | number | null
+  longitude?: string | number | null
+  supplyFromDate?: string | null
+  supplyToDate?: string | null
+  kwhUsage?: unknown
+  powerOutput?: unknown
+}
+
+interface FinalSupplyEquipmentApiResponse {
+  finalSupplyEquipments?: FinalSupplyEquipmentApiRecord[] | null
+}
+
+export interface SupplyLocation {
+  id: string
+  uniqueId: string
+  name: string
+  lat: number
+  lng: number
+  chargingEquipmentId: string | number
+  serialNumber: string | number
+  supplyFromDate: string
+  supplyToDate: string
+  kwhUsage: number | null
+  powerOutput: number | null
+}
+
+export const transformApiData = (
+  data: FinalSupplyEquipmentApiResponse | null | undefined
+): SupplyLocation[] => {
   if (!data || !data.finalSupplyEquipments) return []
 
   return data.finalSupplyEquipments.map((row, index) => {
@@ -89,8 +131,8 @@ export const transformApiData = (data) => {
         `${row.streetAddress || ''}, ${row.city || ''}, ${
           row.postalCode || ''
         }`.trim() || `Location ${index}`,
-      lat: parseFloat(row.latitude) || 0,
-      lng: parseFloat(row.longitude) || 0,
+      lat: parseFloat(String(row.latitude ?? '')) || 0,
+      lng: parseFloat(String(row.longitude ?? '')) || 0,
       supplyFromDate:
         row.supplyFromDate || new Date().toISOString().split('T')[0],
       supplyToDate: row.supplyToDate || new Date().toISOString().split('T')[0],
@@ -109,12 +151,18 @@ export const transformApiData = (data) => {
  * @param {{lat: number, lng: number}} location
  * @returns {string} Coordinate key
  */
-export const getCoordinateKey = (location) =>
-  `${location.lat.toFixed(6)},${location.lng.toFixed(6)}`
+export const getCoordinateKey = (location: {
+  lat: number
+  lng: number
+}): string => `${location.lat.toFixed(6)},${location.lng.toFixed(6)}`
 
 // Group locations by their coordinates
-export const groupLocationsByCoordinates = (locations) => {
-  const grouped = {}
+export const groupLocationsByCoordinates = <
+  T extends { lat: number; lng: number }
+>(
+  locations: T[]
+): Record<string, T[]> => {
+  const grouped: Record<string, T[]> = {}
 
   locations.forEach((location) => {
     const key = getCoordinateKey(location)
@@ -130,7 +178,18 @@ export const groupLocationsByCoordinates = (locations) => {
 }
 
 // Find all overlapping periods for a given location, only considering same ID
-export const findOverlappingPeriods = (currentLoc, allLocations) => {
+interface OverlappingLocation {
+  id: string
+  uniqueId: string
+  name: string
+  supplyFromDate: string
+  supplyToDate: string
+}
+
+export const findOverlappingPeriods = (
+  currentLoc: OverlappingLocation,
+  allLocations: OverlappingLocation[]
+) => {
   const currentFseId = currentLoc.id.split('_')[0]
   const currentSerialNum = currentLoc.id.split('_')[1]
 
@@ -172,7 +231,7 @@ export const findOverlappingPeriods = (currentLoc, allLocations) => {
  * @param {string[]} arr - Array of strings to sort
  * @returns {string[]} - Sorted array
  */
-export const sortMixedStrings = (arr) => {
+export const sortMixedStrings = (arr: string[]): string[] => {
   return arr.slice().sort((a, b) => {
     const aStartsWithNumber = /^\d/.test(a)
     const bStartsWithNumber = /^\d/.test(b)
@@ -185,8 +244,8 @@ export const sortMixedStrings = (arr) => {
     }
 
     if (aStartsWithNumber && bStartsWithNumber) {
-      const aNumPrefix = parseInt(a.match(/^\d+/)[0])
-      const bNumPrefix = parseInt(b.match(/^\d+/)[0])
+      const aNumPrefix = parseInt(a.match(/^\d+/)?.[0] ?? '0')
+      const bNumPrefix = parseInt(b.match(/^\d+/)?.[0] ?? '0')
 
       if (aNumPrefix !== bNumPrefix) {
         return aNumPrefix - bNumPrefix

@@ -103,6 +103,7 @@ declare module '@mui/material/styles' {
 
 declare module '@mui/material/Typography' {
   interface TypographyPropsVariantOverrides {
+    body: true
     body3: true
     body4: true
     body5: true

@@ -14,11 +14,32 @@ import CheckIcon from '@mui/icons-material/Check'
 import BCTypography from '@/components/BCTypography'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { SvgIconComponent } from '@mui/icons-material'
+
+interface PopupTypeBadgeProps {
+  icon: SvgIconComponent
+  labelKey: string
+}
+
+interface PopupStatusConfig {
+  color: string
+  bg: string
+  labelKey: string
+}
+
+interface CoordinatesDisplayProps {
+  lat: number
+  lng: number
+  googleMapsUrl: string
+}
 
 /**
  * Type badge for popup headers (e.g., "Charging site", "Final supply equipment")
  */
-export const PopupTypeBadge = ({ icon: Icon, labelKey }) => {
+export const PopupTypeBadge = ({
+  icon: Icon,
+  labelKey
+}: PopupTypeBadgeProps) => {
   const { t } = useTranslation(['fse'])
 
   return (
@@ -46,7 +67,13 @@ export const PopupTypeBadge = ({ icon: Icon, labelKey }) => {
 /**
  * Status badge component for inline display
  */
-export const StatusBadge = ({ statusConfig, t }) => (
+export const StatusBadge = ({
+  statusConfig,
+  t
+}: {
+  statusConfig: PopupStatusConfig
+  t: (key: string) => string
+}) => (
   <Box
     sx={{
       display: 'inline-flex',
@@ -75,7 +102,9 @@ export const PopupCloseButton = () => (
   <IconButton
     size="small"
     onClick={() => {
-      const popup = document.querySelector('.leaflet-popup-close-button')
+      const popup = document.querySelector<HTMLButtonElement>(
+        '.leaflet-popup-close-button'
+      )
       if (popup) popup.click()
     }}
     sx={{
@@ -111,7 +140,11 @@ export const DetailSectionDivider = () => (
 /**
  * Address display component
  */
-export const SiteAddressDisplay = ({ addressLine }) => {
+export const SiteAddressDisplay = ({
+  addressLine
+}: {
+  addressLine?: string | null
+}) => {
   if (!addressLine) return null
 
   return (
@@ -132,11 +165,15 @@ export const SiteAddressDisplay = ({ addressLine }) => {
 /**
  * Coordinates display with Google Maps link and copy functionality
  */
-export const CoordinatesDisplay = ({ lat, lng, googleMapsUrl }) => {
+export const CoordinatesDisplay = ({
+  lat,
+  lng,
+  googleMapsUrl
+}: CoordinatesDisplayProps) => {
   const { t } = useTranslation(['fse'])
   const [copied, setCopied] = useState(false)
 
-  const handleCopy = async (e) => {
+  const handleCopy = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
     try {
       await navigator.clipboard.writeText(

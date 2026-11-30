@@ -14,6 +14,8 @@ import {
   BaseMap
 } from '../MapComponents'
 import { markerIcons } from '../utils'
+import type { ReactNode } from 'react'
+import type { Map } from 'leaflet'
 
 // Mock external dependencies
 vi.mock('react-dom', () => ({
@@ -22,8 +24,12 @@ vi.mock('react-dom', () => ({
 
 vi.mock('react-leaflet', () => ({
   useMap: vi.fn(),
-  Marker: vi.fn(({ children }) => <div data-test="marker">{children}</div>),
-  Popup: vi.fn(({ children }) => <div data-test="popup">{children}</div>),
+  Marker: vi.fn(({ children }: { children?: ReactNode }) => (
+    <div data-test="marker">{children}</div>
+  )),
+  Popup: vi.fn(({ children }: { children?: ReactNode }) => (
+    <div data-test="popup">{children}</div>
+  )),
   TileLayer: vi.fn(() => <div data-test="tile-layer" />)
 }))
 
@@ -35,11 +41,14 @@ vi.mock('leaflet', () => ({
   },
   DomUtil: {
     create: vi.fn(() => document.createElement('div'))
-  }
+  },
+  latLngBounds: vi.fn((bounds: [number, number][]) => bounds)
 }))
 
 vi.mock('@mui/material/Paper', () => ({
-  default: ({ children }) => <div data-test="paper">{children}</div>
+  default: ({ children }: { children?: ReactNode }) => (
+    <div data-test="paper">{children}</div>
+  )
 }))
 
 vi.mock('@mui/material/CircularProgress', () => ({
@@ -47,7 +56,9 @@ vi.mock('@mui/material/CircularProgress', () => ({
 }))
 
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ children }) => <span data-test="bc-typography">{children}</span>
+  default: ({ children }: { children?: ReactNode }) => (
+    <span data-test="bc-typography">{children}</span>
+  )
 }))
 
 vi.mock('../utils', () => ({
@@ -60,17 +71,20 @@ vi.mock('../utils', () => ({
 }))
 
 describe('MapComponents', () => {
-  let mockMap
-  let mockControl
-  let mockSection
+  let mockMap: Pick<Map, 'addControl' | 'removeControl' | 'fitBounds'>
+  let mockControl: {
+    onAdd: ReturnType<typeof vi.fn<() => HTMLElement>>
+    onRemove: ReturnType<typeof vi.fn<() => void>>
+  }
+  let mockSection: HTMLElement
 
   beforeEach(() => {
     vi.clearAllMocks()
 
     mockSection = document.createElement('div')
     mockControl = {
-      onAdd: vi.fn(),
-      onRemove: vi.fn()
+      onAdd: vi.fn<() => HTMLElement>(),
+      onRemove: vi.fn<() => void>()
     }
     mockMap = {
       addControl: vi.fn(),
@@ -78,9 +92,11 @@ describe('MapComponents', () => {
       fitBounds: vi.fn()
     }
 
-    vi.mocked(useMap).mockReturnValue(mockMap)
+    vi.mocked(useMap).mockReturnValue(
+      mockMap as unknown as ReturnType<typeof useMap>
+    )
     vi.mocked(Control).mockImplementation(function () {
-      return mockControl
+      return mockControl as unknown as Control
     })
     vi.mocked(DomUtil.create).mockReturnValue(mockSection)
   })

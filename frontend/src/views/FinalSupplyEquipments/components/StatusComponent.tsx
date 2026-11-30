@@ -2,9 +2,14 @@ import Alert from '@mui/material/Alert'
 import CircularProgress from '@mui/material/CircularProgress'
 import BCTypography from '@/components/BCTypography'
 import BCButton from '@/components/BCButton'
+import type { GeofencingStatus as GeofencingState } from './types'
 
 // Geofencing Status component
-export const GeofencingStatus = ({ status }) => {
+export const GeofencingStatus = ({
+  status
+}: {
+  status?: GeofencingState | string | null
+}) => {
   if (status === 'loading') {
     return (
       <Alert
@@ -41,7 +46,19 @@ export const GeofencingStatus = ({ status }) => {
 }
 
 // Summary of overlapping periods
-export const OverlapSummary = ({ overlapStats }) => {
+interface OverlapStats {
+  total: number
+  overlapping: number
+  nonOverlapping: number
+  bcOverlapping: number
+  nonBcOverlapping: number
+}
+
+export const OverlapSummary = ({
+  overlapStats
+}: {
+  overlapStats: OverlapStats
+}) => {
   return (
     <Alert
       severity={overlapStats.overlapping > 0 ? 'warning' : 'success'}
@@ -88,7 +105,15 @@ export const LoadingState = () => (
   </Alert>
 )
 
-export const ErrorState = ({ error, refetch, resetGeofencing }) => (
+export const ErrorState = ({
+  error,
+  refetch,
+  resetGeofencing
+}: {
+  error?: { message?: string } | null
+  refetch: () => void
+  resetGeofencing: () => void
+}) => (
   <div>
     <Alert severity="error" sx={{ mb: 2 }}>
       <BCTypography variant="subtitle1" fontWeight="bold">
@@ -113,7 +138,13 @@ export const ErrorState = ({ error, refetch, resetGeofencing }) => (
   </div>
 )
 
-export const NoDataState = ({ refetch, resetGeofencing }) => (
+export const NoDataState = ({
+  refetch,
+  resetGeofencing
+}: {
+  refetch: () => void
+  resetGeofencing: () => void
+}) => (
   <div>
     <Alert severity="warning" sx={{ mb: 2 }}>
       <BCTypography variant="subtitle1" fontWeight="bold">
