@@ -352,7 +352,7 @@ describe('PublicMarketData', () => {
     )
   })
 
-  test('places classifications immediately before the recorded monthly table in the PDF clone', ({
+  test('groups classifications and the recorded monthly table in the PDF landscape block', ({
     render,
     theme
   }) => {
@@ -365,8 +365,9 @@ describe('PublicMarketData', () => {
     const monthly = clone.querySelector('[data-pdf-table="monthly"]')
     const quarterly = clone.querySelector('[data-pdf-table="quarterly"]')
     const annual = clone.querySelector('[data-pdf-table="annual"]')
-    expect(classifications?.nextElementSibling).toBe(monthly)
-    expect(monthly).toHaveClass('pdf-landscape')
+    expect(classifications).toHaveClass('pdf-landscape')
+    expect(monthly?.parentElement).toBe(classifications)
+    expect(monthly).not.toHaveClass('pdf-landscape')
     expect(quarterly?.parentElement).toHaveClass('pdf-fit-page')
     expect(annual?.parentElement).toBe(quarterly?.parentElement)
     expect(quarterly?.parentElement?.nextElementSibling).toBe(classifications)
@@ -437,6 +438,72 @@ describe('PublicMarketData', () => {
       expect.any(Number),
       expect.any(Number),
       expect.any(Number)
+    )
+  })
+
+  test('captures definitions and the monthly table together on a landscape page', async ({
+    render,
+    theme
+  }) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 100
+    canvas.height = 100
+    vi.mocked(JsPdf).mockClear()
+    vi.mocked(html2canvas).mockReset()
+    let capturedLandscape: {
+      hasLandscapeClass: boolean
+      text: string
+      hasMonthlyTable: boolean
+    } | null = null
+    vi.mocked(html2canvas).mockImplementation(async (element, options) => {
+      const clonedDoc = document.implementation.createHTMLDocument()
+      clonedDoc.body.innerHTML = document.body.innerHTML
+      const root = clonedDoc.querySelector<HTMLElement>(
+        '[data-pdf-root="true"]'
+      )
+      const classifications = clonedDoc.querySelector<HTMLElement>(
+        '.pdf-classifications-section'
+      )
+      if (!root || !classifications) throw new Error('Missing PDF sections')
+      root.getBoundingClientRect = () =>
+        ({ top: 0, bottom: 100, width: 100 }) as DOMRect
+      classifications.getBoundingClientRect = () =>
+        ({ top: 50, bottom: 75, width: 100 }) as DOMRect
+      const target = element.classList.contains('pdf-classifications-section')
+        ? classifications
+        : root
+      await options?.onclone?.(clonedDoc, target)
+      if (target === classifications) {
+        capturedLandscape = {
+          hasLandscapeClass: target.classList.contains('pdf-landscape'),
+          text: target.textContent ?? '',
+          hasMonthlyTable: !!target.querySelector('[data-pdf-table="monthly"]')
+        }
+      }
+      return canvas
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(
+      'data:image/png;base64,'
+    )
+    render(<PublicMarketData />, [theme])
+    fireEvent.click(screen.getByTestId('download-pdf'))
+
+    await waitFor(() => {
+      const pdf = vi.mocked(JsPdf).mock.results[0]?.value
+      expect(pdf?.save).toHaveBeenCalled()
+    })
+    expect(capturedLandscape).toEqual({
+      hasLandscapeClass: true,
+      text: expect.stringContaining(
+        'publicDashboard.marketData.classifications.a.title'
+      ),
+      hasMonthlyTable: true
+    })
+    const pdf = vi.mocked(JsPdf).mock.results[0]?.value
+    expect(pdf?.addPage).toHaveBeenCalledWith('a4', 'l')
+    expect(screen.getByTestId('transfer-classifications')).not.toHaveClass(
+      'pdf-landscape'
     )
   })
 

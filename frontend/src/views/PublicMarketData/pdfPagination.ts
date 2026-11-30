@@ -51,6 +51,9 @@ export const reorderReportTablesForPdf = (root: HTMLElement) => {
   annual.classList.remove('pdf-fit-page')
   group.append(quarterly, annual)
   classifications.before(group)
-  classifications.after(monthly)
+  classifications.classList.add('pdf-landscape')
+  monthly.classList.remove('pdf-landscape', 'pdf-fit-page')
+  monthly.style.padding = '0 24px'
+  classifications.append(monthly)
   detailedReports.style.display = 'none'
 }

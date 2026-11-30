@@ -1294,21 +1294,33 @@ export const PublicMarketData = () => {
         return clonedRoot
       }
 
-      // Landscape blocks (the wide monthly table) are captured on their own at
-      // a wider layout and spliced into the page sequence where they appear.
+      // Capture the monthly table with its definitions at landscape width.
       const landscapeNodes = Array.from(
         node.querySelectorAll<HTMLElement>('.pdf-landscape')
       )
       const landscapeCanvases: HTMLCanvasElement[] = []
       for (const landscapeNode of landscapeNodes) {
+        const isMonthly = landscapeNode.dataset.pdfTable === 'monthly'
+        const captureNode = isMonthly
+          ? node.querySelector<HTMLElement>('.pdf-classifications-section')
+          : landscapeNode
+        if (!captureNode) {
+          throw new Error('Unable to capture market classifications for PDF')
+        }
         landscapeCanvases.push(
-          await html2canvas(landscapeNode, {
+          await html2canvas(captureNode, {
             scale: 2,
             useCORS: true,
             backgroundColor: '#ffffff',
             windowWidth: PDF_LANDSCAPE_EXPORT_WIDTH_PX,
             onclone: (clonedDoc) => {
-              prepareClone(clonedDoc, PDF_LANDSCAPE_EXPORT_WIDTH_PX)
+              const clonedRoot = prepareClone(
+                clonedDoc,
+                PDF_LANDSCAPE_EXPORT_WIDTH_PX
+              )
+              if (isMonthly && clonedRoot) {
+                reorderReportTablesForPdf(clonedRoot)
+              }
             }
           })
         )
