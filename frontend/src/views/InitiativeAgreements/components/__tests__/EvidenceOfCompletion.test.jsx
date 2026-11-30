@@ -1072,10 +1072,20 @@ describe('EvidenceOfCompletion', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
   })
 
-  test('hides Add EOC from directors', ({ render, app }) => {
-    mockRoles = [roles.director]
-    render(<EvidenceOfCompletion designatedActionId="9" />, app)
+  test('hides Add EOC when the caller may not edit the package', ({
+    render,
+    app
+  }) => {
+    render(<EvidenceOfCompletion designatedActionId="9" canEdit={false} />, app)
     expect(screen.queryByTestId('eoc-add-button')).not.toBeInTheDocument()
+  })
+
+  test('offers Add EOC when the caller may edit the package', ({
+    render,
+    app
+  }) => {
+    render(<EvidenceOfCompletion designatedActionId="9" canEdit />, app)
+    expect(screen.getByTestId('eoc-add-button')).toBeInTheDocument()
   })
 
   test('shows an empty state when no EOC has been added', ({ render, app }) => {

@@ -13,11 +13,13 @@ vi.unmock('@/components/BCForm/BCFormText')
 
 const mockUpdate = vi.fn()
 const mockUseUpdateAgreement = vi.fn()
+const mockCreate = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useUpdateAgreement: (...args) => {
     mockUseUpdateAgreement(...args)
     return { mutate: mockUpdate, isPending: false }
-  }
+  },
+  useCreateAgreement: () => ({ mutate: mockCreate, isPending: false })
 }))
 
 const mockUseOrganizationNames = vi.fn()
@@ -37,7 +39,6 @@ vi.mock('@/hooks/useOrganizations', () => ({
 const agreement = {
   initiativeAgreementId: 7,
   iaCode: 'IA-26001',
-  agreementType: 'Initiative Agreement',
   title: 'Seaweed harvest',
   projectLocation: 'Haida Gwaii',
   projectDescription: 'Harvesting pilot',
@@ -107,22 +108,26 @@ describe('AgreementEditForm', () => {
     render,
     app
   }) => {
-    mockUpdate.mockImplementation((_payload, handlers) => handlers.onSuccess())
+    mockUpdate.mockImplementation((_payload, handlers) =>
+      handlers.onSuccess(agreement)
+    )
     renderForm(render, app, { agreement: { ...agreement, organization: null } })
 
     expect(
       screen.queryByTestId('agreement-organization')
     ).not.toBeInTheDocument()
     expect(
-      screen.getByText('initiativeAgreement:edit.organizationHint')
-    ).toBeInTheDocument()
+      screen.queryByText('initiativeAgreement:edit.organizationHint')
+    ).not.toBeInTheDocument()
     expect(mockUseOrganizationNames).toHaveBeenCalledWith(null, {
-      orgFilter: 'all'
+      orgFilter: 'initiative_agreement_holder'
     })
     pickOrganization('First Org')
     save()
 
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('IA-26001'))
+    await waitFor(() =>
+      expect(onSaved).toHaveBeenCalledWith('IA-26001', agreement)
+    )
     expect(mockUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ organizationId: 3 }),
       expect.anything()
@@ -145,18 +150,21 @@ describe('AgreementEditForm', () => {
     render,
     app
   }) => {
-    mockUpdate.mockImplementation((_payload, handlers) => handlers.onSuccess())
+    mockUpdate.mockImplementation((_payload, handlers) =>
+      handlers.onSuccess(agreement)
+    )
     renderForm(render, app)
 
     change('iaCode', '  IA-26001-R  ')
     change('title', 'Kelp harvest')
     save()
 
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('IA-26001-R'))
+    await waitFor(() =>
+      expect(onSaved).toHaveBeenCalledWith('IA-26001-R', agreement)
+    )
     expect(mockUpdate).toHaveBeenCalledWith(
       {
         iaCode: 'IA-26001-R',
-        agreementType: 'Initiative Agreement',
         title: 'Kelp harvest',
         projectLocation: 'Haida Gwaii',
         projectDescription: 'Harvesting pilot',
@@ -270,5 +278,173 @@ describe('AgreementEditForm', () => {
 
     expect(onCancel).toHaveBeenCalledTimes(1)
     expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  describe('creating a new agreement', () => {
+    const renderCreate = (render, app) =>
+      render(<AgreementEditForm onCancel={onCancel} onSaved={onSaved} />, app)
+
+    test('opens blank, with the organization required and no agreement type', ({
+      render,
+      app
+    }) => {
+      renderCreate(render, app)
+
+      expect(screen.getByTestId('agreement-create-form')).toBeInTheDocument()
+      expect(field('iaCode')).toHaveValue('')
+      expect(field('title')).toHaveValue('')
+      expect(field('projectLocation')).toHaveValue('')
+      expect(field('projectDescription')).toHaveValue('')
+      expect(field('agreementStartDate')).toHaveValue('')
+      expect(field('agreementEndDate')).toHaveValue('')
+      expect(screen.queryByTestId('agreementType')).not.toBeInTheDocument()
+      expect(mockUseOrganizationNames).toHaveBeenCalledWith(null, {
+        orgFilter: 'initiative_agreement_holder'
+      })
+      expect(
+        screen.getByText('initiativeAgreement:create.organizationLabel', {
+          exact: false
+        })
+      ).not.toHaveTextContent('(optional)')
+    })
+
+    test('will not create without an organization', async ({ render, app }) => {
+      renderCreate(render, app)
+
+      change('iaCode', 'IA-26NEW1')
+      save()
+
+      expect(
+        await screen.findByText(
+          'initiativeAgreement:create.organizationRequired'
+        )
+      ).toBeInTheDocument()
+      expect(mockCreate).not.toHaveBeenCalled()
+    })
+
+    test('will not create without a code', async ({ render, app }) => {
+      renderCreate(render, app)
+
+      pickOrganization('First Org')
+      save()
+
+      expect(
+        await screen.findByText('initiativeAgreement:edit.codeRequired')
+      ).toBeInTheDocument()
+      expect(mockCreate).not.toHaveBeenCalled()
+    })
+
+    test('creates the agreement and hands back what the API returned', async ({
+      render,
+      app
+    }) => {
+      const created = { initiativeAgreementId: 12, iaCode: 'IA-26NEW1' }
+      mockCreate.mockImplementation((_payload, handlers) =>
+        handlers.onSuccess(created)
+      )
+      renderCreate(render, app)
+
+      pickOrganization('First Org')
+      change('iaCode', '  IA-26NEW1  ')
+      change('title', 'Sustainable Aviation Fuel Facility')
+      change('projectLocation', 'Vancouver')
+      change('projectDescription', 'Builds a renewable fuel facility.')
+      change('agreementStartDate', '2026-06-19')
+      change('agreementEndDate', '2027-05-03')
+      save()
+
+      await waitFor(() =>
+        expect(onSaved).toHaveBeenCalledWith('IA-26NEW1', created)
+      )
+      expect(mockCreate).toHaveBeenCalledWith(
+        {
+          organizationId: 3,
+          iaCode: 'IA-26NEW1',
+          title: 'Sustainable Aviation Fuel Facility',
+          projectLocation: 'Vancouver',
+          projectDescription: 'Builds a renewable fuel facility.',
+          agreementStartDate: '2026-06-19',
+          agreementEndDate: '2027-05-03'
+        },
+        expect.anything()
+      )
+      expect(mockUpdate).not.toHaveBeenCalled()
+    })
+
+    test('sends null for the optional fields left blank', async ({
+      render,
+      app
+    }) => {
+      renderCreate(render, app)
+
+      pickOrganization('First Org')
+      change('iaCode', 'IA-26NEW2')
+      save()
+
+      await waitFor(() => expect(mockCreate).toHaveBeenCalled())
+      expect(mockCreate).toHaveBeenCalledWith(
+        {
+          organizationId: 3,
+          iaCode: 'IA-26NEW2',
+          title: null,
+          projectLocation: null,
+          projectDescription: null,
+          agreementStartDate: null,
+          agreementEndDate: null
+        },
+        expect.anything()
+      )
+    })
+
+    test('shows the reason the API refused and stays open', async ({
+      render,
+      app
+    }) => {
+      mockCreate.mockImplementation((_payload, handlers) =>
+        handlers.onError({
+          response: {
+            data: { detail: "Agreement code 'IA-26NEW3' is already in use." }
+          }
+        })
+      )
+      renderCreate(render, app)
+
+      pickOrganization('First Org')
+      change('iaCode', 'IA-26NEW3')
+      save()
+
+      expect(
+        await screen.findByTestId('create-agreement-error')
+      ).toHaveTextContent('already in use')
+      expect(onSaved).not.toHaveBeenCalled()
+    })
+
+    test('falls back to a generic message when the API gives no detail', async ({
+      render,
+      app
+    }) => {
+      mockCreate.mockImplementation((_payload, handlers) =>
+        handlers.onError({})
+      )
+      renderCreate(render, app)
+
+      pickOrganization('First Org')
+      change('iaCode', 'IA-26NEW4')
+      save()
+
+      expect(
+        await screen.findByTestId('create-agreement-error')
+      ).toHaveTextContent('initiativeAgreement:create.failed')
+    })
+
+    test('cancel leaves without creating', ({ render, app }) => {
+      renderCreate(render, app)
+
+      change('iaCode', 'IA-26NEW5')
+      fireEvent.click(screen.getByTestId('cancel-agreement-edit'))
+
+      expect(onCancel).toHaveBeenCalledTimes(1)
+      expect(mockCreate).not.toHaveBeenCalled()
+    })
   })
 })

@@ -4,7 +4,6 @@ import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 
 import { EditDesignatedAction } from '../EditDesignatedAction'
-import { roles } from '@/constants/roles'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
@@ -18,15 +17,6 @@ vi.mock('@/components/BCAlert', () => ({
   FloatingAlert: React.forwardRef(function FloatingAlertMock(_props, ref) {
     React.useImperativeHandle(ref, () => ({ triggerAlert: mockTriggerAlert }))
     return null
-  })
-}))
-
-let mockRoles = [roles.ia_analyst]
-vi.mock('@/hooks/useCurrentUser', () => ({
-  useCurrentUser: () => ({
-    data: { roles: mockRoles.map((name) => ({ name })) },
-    hasRoles: (...names) => names.some((n) => mockRoles.includes(n)),
-    hasAnyRole: (...names) => names.some((n) => mockRoles.includes(n))
   })
 }))
 
@@ -47,11 +37,10 @@ const open = () => fireEvent.click(screen.getByTestId('edit-designated-action'))
 describe('EditDesignatedAction', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockRoles = [roles.ia_analyst]
   })
 
   test('opens with the current values already filled in', ({ render, app }) => {
-    render(<EditDesignatedAction action={action} />, app)
+    render(<EditDesignatedAction action={action} canEditPackage />, app)
     open()
 
     expect(screen.getByTestId('edit-action-name')).toHaveValue(
@@ -62,7 +51,7 @@ describe('EditDesignatedAction', () => {
   })
 
   test('saves a correction', ({ render, app }) => {
-    render(<EditDesignatedAction action={action} />, app)
+    render(<EditDesignatedAction action={action} canEditPackage />, app)
     open()
 
     fireEvent.change(screen.getByTestId('edit-action-name'), {
@@ -87,7 +76,7 @@ describe('EditDesignatedAction', () => {
     render,
     app
   }) => {
-    render(<EditDesignatedAction action={action} />, app)
+    render(<EditDesignatedAction action={action} canEditPackage />, app)
     open()
 
     fireEvent.change(screen.getByTestId('edit-action-date'), {
@@ -102,7 +91,7 @@ describe('EditDesignatedAction', () => {
   })
 
   test('will not save a blank name', ({ render, app }) => {
-    render(<EditDesignatedAction action={action} />, app)
+    render(<EditDesignatedAction action={action} canEditPackage />, app)
     open()
 
     fireEvent.change(screen.getByTestId('edit-action-name'), {
@@ -115,7 +104,7 @@ describe('EditDesignatedAction', () => {
 
   test('tells the user the action was updated', ({ render, app }) => {
     mockUpdate.mockImplementation((_payload, handlers) => handlers.onSuccess())
-    render(<EditDesignatedAction action={action} />, app)
+    render(<EditDesignatedAction action={action} canEditPackage />, app)
     open()
     fireEvent.click(screen.getByText('initiativeAgreement:actions.save'))
 
@@ -131,7 +120,7 @@ describe('EditDesignatedAction', () => {
         response: { data: { detail: 'Compliance units cannot be negative.' } }
       })
     )
-    render(<EditDesignatedAction action={action} />, app)
+    render(<EditDesignatedAction action={action} canEditPackage />, app)
     open()
     fireEvent.click(screen.getByText('initiativeAgreement:actions.save'))
 
@@ -141,8 +130,10 @@ describe('EditDesignatedAction', () => {
     expect(mockTriggerAlert).not.toHaveBeenCalled()
   })
 
-  test('is absent for a director', ({ render, app }) => {
-    mockRoles = [roles.director]
+  test('is absent when the caller may not edit the package', ({
+    render,
+    app
+  }) => {
     render(<EditDesignatedAction action={action} />, app)
 
     expect(

@@ -4,9 +4,6 @@ from typing import Annotated, List, Optional
 
 from pydantic import Field, PlainSerializer, field_validator
 
-from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
-    AGREEMENT_TYPE_INITIATIVE_AGREEMENT,
-)
 from lcfs.web.api.base import BaseSchema, PaginationResponseSchema
 
 
@@ -287,6 +284,8 @@ class DesignatedActionProfileSchema(DesignatedActionSchema):
     # Which workflow actions this caller may take right now. Derived from
     # the transition table so the page and the API cannot disagree.
     available_actions: List[str] = []
+    # Whether this caller may edit the agreement's package right now.
+    can_edit_package: bool = False
     # Current-version sibling ids in action_number order, for the detail
     # page's previous/next navigation.
     sibling_action_ids: List[int] = []
@@ -356,7 +355,6 @@ class InitiativeAgreementLifecycleStatusSchema(BaseSchema):
 class InitiativeAgreementListItemSchema(BaseSchema):
     initiative_agreement_id: int
     ia_code: Optional[str] = None
-    agreement_type: str
     title: Optional[str] = None
     contact_name: Optional[str] = None
     entry_date: Optional[date] = None
@@ -393,21 +391,19 @@ class InitiativeAgreementProfileSchema(InitiativeAgreementListItemSchema):
     contact_phone: Optional[str] = None
     create_date: datetime
     designated_actions: List[DesignatedActionSchema] = []
+    # Whether this caller may edit the agreement's package right now.
+    can_edit_package: bool = False
 
 
 class AgreementCreateSchema(BaseSchema):
-    """A new agreement-management record, entered by an analyst.
+    """A new agreement-management record, entered by government.
 
-    Only the agreement code is required. The organization may not be
-    settled when an analyst opens the file (#5186), and the title, dates,
-    contact and description are filled in as the agreement takes shape, so
-    demanding them up front would only push analysts into typing
-    placeholders.
+    Only the organization (an IA holder) and the agreement code are
+    required; the rest is filled in as the agreement takes shape.
     """
 
-    organization_id: Optional[int] = None
+    organization_id: int
     ia_code: str
-    agreement_type: str = AGREEMENT_TYPE_INITIATIVE_AGREEMENT
     title: Optional[str] = None
     project_description: Optional[str] = None
     project_location: Optional[str] = None
@@ -426,7 +422,6 @@ class AgreementUpdateSchema(BaseSchema):
 
     organization_id: Optional[int] = None
     ia_code: Optional[str] = Field(None, max_length=50)
-    agreement_type: Optional[str] = None
     title: Optional[str] = Field(None, max_length=500)
     project_description: Optional[str] = None
     project_location: Optional[str] = None

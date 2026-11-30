@@ -143,7 +143,6 @@ LIST_FIELD_COLUMNS = {
     "organization": Organization.name,
     "organization.name": Organization.name,
     "ia_code": InitiativeAgreement.ia_code,
-    "agreement_type": InitiativeAgreement.agreement_type,
     "title": InitiativeAgreement.title,
     "contact_name": InitiativeAgreement.contact_name,
     "entry_date": InitiativeAgreement.entry_date,

@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from fastapi import FastAPI, status
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from lcfs.db.base import ActionTypeEnum
 from lcfs.db.models.initiative_agreement import (
@@ -50,7 +50,27 @@ async def _two_org_ids(dbsession):
     )
     org_ids = result.scalars().all()
     assert len(org_ids) >= 2, "pytest seed data must include at least two orgs"
+    await _make_ia_holder(dbsession, org_ids[0])
+    await _make_ia_holder(dbsession, org_ids[1])
     return org_ids[0], org_ids[1]
+
+
+async def _make_ia_holder(dbsession, org_id):
+    """Give the organization the IA holder type, alongside its own."""
+    await dbsession.execute(
+        text(
+            "INSERT INTO organization_type_association "
+            "(organization_id, organization_type_id) "
+            "SELECT :org_id, organization_type_id FROM organization_type "
+            "WHERE org_type = 'initiative_agreement_holder' "
+            "ON CONFLICT DO NOTHING"
+        ),
+        {"org_id": org_id},
+    )
+    await dbsession.flush()
+    # org_types is loaded eagerly, so reload it.
+    organization = await dbsession.get(Organization, org_id)
+    await dbsession.refresh(organization, ["org_types"])
 
 
 async def _seed_agreement(
@@ -92,7 +112,7 @@ async def test_list_agreements_for_government(
     )
     assert row["lifecycleStatus"]["status"] == "Underway"
     assert row["organization"]["organizationId"] == org1
-    assert row["agreementType"] == "Initiative Agreement"
+    assert "agreementType" not in row
 
 
 @pytest.mark.anyio
@@ -905,7 +925,7 @@ async def test_create_agreement_starts_as_a_draft(
     assert response.status_code == status.HTTP_201_CREATED
     body = response.json()
     assert body["iaCode"] == code
-    assert body["agreementType"] == "Initiative Agreement"
+    assert "agreementType" not in body
     assert body["lifecycleStatus"]["status"] == "Draft"
     assert body["organization"]["organizationId"] == org_id
     assert body["designatedActions"] == []
@@ -943,21 +963,58 @@ async def test_create_agreement_starts_as_a_draft(
 
 
 @pytest.mark.anyio
-async def test_create_agreement_without_an_organization(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
+async def test_create_agreement_requires_an_organization(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    """The organization may not be settled when the file is opened (#5186)."""
     set_mock_user(fastapi_app, IDIR_IA_ANALYST)
 
     url = fastapi_app.url_path_for("create_agreement")
     response = await client.post(url, json={"iaCode": "IA-26NOORGC"})
 
-    assert response.status_code == status.HTTP_201_CREATED
-    body = response.json()
-    assert body["organization"] is None
-    assert body["lifecycleStatus"]["status"] == "Draft"
-    agreement = await dbsession.get(InitiativeAgreement, body["initiativeAgreementId"])
-    assert agreement.to_organization_id is None
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
+@pytest.mark.anyio
+async def test_create_agreement_requires_an_ia_holder(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
+):
+    """Only an organization of the IA holder type can have an agreement."""
+    result = await dbsession.execute(
+        text(
+            "SELECT o.organization_id FROM organization o "
+            "WHERE NOT EXISTS (SELECT 1 FROM organization_type_association a "
+            "JOIN organization_type t USING (organization_type_id) "
+            "WHERE a.organization_id = o.organization_id "
+            "AND t.org_type = 'initiative_agreement_holder') LIMIT 1"
+        )
+    )
+    other_org_id = result.scalar()
+    assert other_org_id is not None
+    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
+
+    url = fastapi_app.url_path_for("create_agreement")
+    response = await client.post(
+        url, json={"organizationId": other_org_id, "iaCode": "IA-26NOTIA"}
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "initiative agreement holder" in response.json()["detail"]
+
+
+@pytest.mark.anyio
+async def test_a_director_can_create_an_agreement(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
+):
+    org_id, _ = await _two_org_ids(dbsession)
+    set_mock_user(fastapi_app, [RoleEnum.DIRECTOR, RoleEnum.GOVERNMENT])
+
+    url = fastapi_app.url_path_for("create_agreement")
+    response = await client.post(
+        url, json={"organizationId": org_id, "iaCode": "IA-26DIRC"}
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED, response.text
+    assert response.json()["lifecycleStatus"]["status"] == "Draft"
 
 
 @pytest.mark.anyio
@@ -1035,7 +1092,11 @@ async def test_a_proponent_cannot_start_an_agreement(dbsession):
     service = InitiativeAgreementServices(
         repo=InitiativeAgreementRepository(dbsession),
         org_service=SimpleNamespace(
-            get_organization=lambda organization_id: _async_value(True)
+            get_organization=lambda organization_id: _async_value(
+                SimpleNamespace(
+                    org_types=[SimpleNamespace(org_type="initiative_agreement_holder")]
+                )
+            )
         ),
         internal_comment_service=None,
         notfn_service=None,
@@ -1144,7 +1205,6 @@ async def test_update_agreement_edits_a_submitted_agreement(
         url,
         json={
             "iaCode": "IA-26EDT1-R",
-            "agreementType": "P3A",
             "title": "  Corrected title  ",
             "projectLocation": None,
             "projectDescription": "New description",
@@ -1156,7 +1216,6 @@ async def test_update_agreement_edits_a_submitted_agreement(
     assert response.status_code == status.HTTP_200_OK, response.text
     body = response.json()
     assert body["iaCode"] == "IA-26EDT1-R"
-    assert body["agreementType"] == "P3A"
     assert body["title"] == "Corrected title"
     assert body["projectDescription"] == "New description"
     assert body["projectLocation"] is None
@@ -1254,23 +1313,6 @@ async def test_update_agreement_rejects_a_code_longer_than_the_column(
     response = await client.put(url, json={"iaCode": "X" * 51})
 
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
-
-
-@pytest.mark.anyio
-async def test_update_agreement_rejects_an_unknown_type(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    org_id, _ = await _two_org_ids(dbsession)
-    agreement = await _seed_agreement(dbsession, org_id, "IA-26EDT6")
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
-
-    url = fastapi_app.url_path_for(
-        "update_agreement", initiative_agreement_id=agreement.initiative_agreement_id
-    )
-    response = await client.put(url, json={"agreementType": "Nonsense"})
-
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert "not a valid agreement type" in response.json()["detail"]
 
 
 @pytest.mark.anyio

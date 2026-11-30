@@ -166,16 +166,15 @@ const InitiativeAgreementDetailBase = () => {
         color="nav"
         data-test="initiative-agreement-header-section"
         headerAction={
-          !isEditing && (
-            <Role roles={[roles.ia_analyst, roles.ia_manager]}>
-              <WidgetEditButton
-                type="button"
-                data-test="edit-agreement"
-                onClick={() => setIsEditing(true)}
-              >
-                {t('initiativeAgreement:edit.button')}
-              </WidgetEditButton>
-            </Role>
+          !isEditing &&
+          agreement.canEditPackage && (
+            <WidgetEditButton
+              type="button"
+              data-test="edit-agreement"
+              onClick={() => setIsEditing(true)}
+            >
+              {t('initiativeAgreement:edit.button')}
+            </WidgetEditButton>
           )
         }
         content={
@@ -369,10 +368,12 @@ const InitiativeAgreementDetailBase = () => {
         />
       </Role>
 
-      {/* Notes are IDIR-only: the API refuses proponents. Directors read;
-          only the two review roles can change them. */}
+      {/* Notes are IDIR-only. Directors can change them only on a draft. */}
       <Role roles={[roles.ia_analyst, roles.ia_manager, roles.director]}>
-        <NotesAccordion initiativeAgreementId={initiativeAgreementId} />
+        <NotesAccordion
+          initiativeAgreementId={initiativeAgreementId}
+          canEdit={agreement.canEditPackage}
+        />
       </Role>
 
       {/* The designated-action grid is the IDIR story (#4896); the
@@ -401,6 +402,7 @@ const InitiativeAgreementDetailBase = () => {
               canAdd={INITIATIVE_AGREEMENT_OPEN_TO_NEW_ACTIONS.includes(
                 agreement.lifecycleStatus?.status
               )}
+              canEditPackage={agreement.canEditPackage}
             />
           </BCBox>
           <DesignatedActionsGrid

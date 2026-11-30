@@ -55,6 +55,8 @@ IA_IDIR_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER, RoleEnum.DIRECTOR]
 # them; directors see the review but do not author it (#4899).
 IA_REVIEW_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER]
 
+IA_AUTHOR_ROLES = [*IA_REVIEW_ROLES, RoleEnum.DIRECTOR]
+
 router = APIRouter()
 
 
@@ -92,7 +94,7 @@ async def get_initiative_agreement_analysts(
     response_model=InitiativeAgreementProfileSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_AUTHOR_ROLES)
 async def create_agreement(
     request: Request,
     data: AgreementCreateSchema = Body(...),
@@ -124,7 +126,7 @@ async def set_agreement_underway(
     response_model=InitiativeAgreementProfileSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_AUTHOR_ROLES)
 async def update_agreement(
     request: Request,
     initiative_agreement_id: int,
@@ -140,7 +142,7 @@ async def update_agreement(
     response_model=DesignatedActionSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_AUTHOR_ROLES)
 async def create_designated_action(
     request: Request,
     initiative_agreement_id: int,
@@ -263,7 +265,7 @@ async def get_evidence_requirements(
     response_model=EvidenceRequirementSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_AUTHOR_ROLES)
 async def create_evidence_requirement(
     request: Request,
     designated_action_id: int,
@@ -281,7 +283,7 @@ async def create_evidence_requirement(
     response_model=EvidenceRequirementSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_AUTHOR_ROLES)
 async def update_evidence_requirement(
     request: Request,
     evidence_requirement_id: int,
@@ -298,7 +300,7 @@ async def update_evidence_requirement(
     "/evidence-requirements/{evidence_requirement_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_AUTHOR_ROLES)
 async def deactivate_evidence_requirement(
     request: Request,
     evidence_requirement_id: int,
@@ -328,7 +330,7 @@ async def get_designated_action_profile(
     response_model=DesignatedActionSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_AUTHOR_ROLES)
 async def update_designated_action(
     request: Request,
     designated_action_id: int,
@@ -435,7 +437,7 @@ async def get_notes(
     response_model=float,
     status_code=status.HTTP_200_OK,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_AUTHOR_ROLES)
 async def get_next_note_number(
     request: Request,
     initiative_agreement_id: int,
@@ -452,7 +454,7 @@ async def get_next_note_number(
     response_model=InitiativeAgreementNoteSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_AUTHOR_ROLES)
 async def create_note(
     request: Request,
     initiative_agreement_id: int,
@@ -468,7 +470,7 @@ async def create_note(
     response_model=InitiativeAgreementNoteSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_AUTHOR_ROLES)
 async def update_note(
     request: Request,
     initiative_agreement_id: int,
@@ -486,7 +488,7 @@ async def update_note(
     "/{initiative_agreement_id}/notes/{note_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_AUTHOR_ROLES)
 async def delete_note(
     request: Request,
     initiative_agreement_id: int,

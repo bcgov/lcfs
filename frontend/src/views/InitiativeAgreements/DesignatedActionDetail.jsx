@@ -59,7 +59,10 @@ const WORKFLOW_STEPS = [
     labelKey: 'initiativeAgreement:actionDetail.steps.underway',
     threshold: 30
   },
-  { labelKey: 'initiativeAgreement:actionDetail.steps.approved', threshold: 70 }
+  {
+    labelKey: 'initiativeAgreement:actionDetail.steps.approved',
+    threshold: 70
+  }
 ]
 
 const LabelValue = ({ label, value }) => (
@@ -262,7 +265,11 @@ const DesignatedActionDetailBase = () => {
         color="nav"
         data-test="designated-action-card"
         headerAction={
-          <EditDesignatedAction action={action} onChanged={refreshAction} />
+          <EditDesignatedAction
+            action={action}
+            onChanged={refreshAction}
+            canEditPackage={action.canEditPackage}
+          />
         }
         content={
           <BCBox p={1}>
@@ -448,10 +455,7 @@ const DesignatedActionDetailBase = () => {
             <Role roles={[roles.ia_analyst, roles.ia_manager, roles.director]}>
               <EvidenceOfCompletion
                 designatedActionId={designatedActionId}
-                // The API takes evidence edits from analysts and managers
-                // only; directors see the review without controls that
-                // would be refused.
-                canEdit={canRecommend}
+                canEdit={Boolean(action.canEditPackage)}
                 missingInformationReadOnly={!canRecommend}
                 renderRequestAction={renderRequestAction}
               />

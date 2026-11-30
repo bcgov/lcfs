@@ -7,8 +7,6 @@ import AddIcon from '@mui/icons-material/Add'
 import BCButton from '@/components/BCButton'
 import BCTypography from '@/components/BCTypography'
 import Loading from '@/components/Loading'
-import { Role } from '@/components/Role'
-import { roles } from '@/constants/roles'
 import {
   useCreateEvidenceRequirement,
   useDeleteEvidenceRequirement,
@@ -121,7 +119,7 @@ export const EvidenceOfCompletion = ({
             {t('report:collapseAll')}
           </Link>
         </BCTypography>
-        <Role roles={[roles.ia_analyst, roles.ia_manager]}>
+        {canEdit && (
           <BCButton
             type="button"
             variant="outlined"
@@ -133,7 +131,7 @@ export const EvidenceOfCompletion = ({
           >
             {t('initiativeAgreement:evidence.addEoc')}
           </BCButton>
-        </Role>
+        )}
       </Box>
 
       {isLoading ? (

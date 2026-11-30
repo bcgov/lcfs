@@ -25,7 +25,6 @@ from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
     EvidenceRequirement,
 )
 from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
-    AGREEMENT_TYPES,
     RECORD_KIND_AGREEMENT,
     RECORD_KIND_LEGACY_AWARD,
     InitiativeAgreement,
@@ -85,6 +84,7 @@ from lcfs.web.api.initiative_agreement.workflow import (
     LIFECYCLE_STATUS_UNDERWAY,
     LIFECYCLE_STATUSES_OPEN_TO_NEW_ACTIONS,
     LIFECYCLE_STATUSES_SETTABLE_UNDERWAY,
+    ORG_TYPE_INITIATIVE_AGREEMENT_HOLDER,
     SET_UNDERWAY_ROLES,
     STATUS_APPROVED,
     STATUS_NOT_STARTED,
@@ -93,6 +93,7 @@ from lcfs.web.api.initiative_agreement.workflow import (
     hidden_lifecycle_statuses,
     initial_lifecycle_status,
     is_hidden_from,
+    may_author_package,
 )
 from lcfs.web.api.internal_comment.schema import (
     AudienceScopeEnum,
@@ -216,7 +217,6 @@ class InitiativeAgreementServices:
         return dict(
             initiative_agreement_id=agreement.initiative_agreement_id,
             ia_code=agreement.ia_code,
-            agreement_type=agreement.agreement_type,
             title=agreement.title,
             contact_name=agreement.contact_name,
             entry_date=agreement.entry_date,
@@ -315,6 +315,7 @@ class InitiativeAgreementServices:
             contact_phone=agreement.contact_phone,
             create_date=agreement.create_date,
             designated_actions=designated_actions,
+            can_edit_package=self._caller_may_author(agreement),
         )
 
     @service_handler
@@ -325,22 +326,21 @@ class InitiativeAgreementServices:
     ) -> InitiativeAgreementProfileSchema:
         """Start a new agreement.
 
-        The record is deliberately thin at birth: an analyst opening a file
-        typically has the agreement code and little else, sometimes not
-        even the organization (#5186). Everything else is filled in as the
-        agreement is negotiated.
+        Only the organization (which must be an IA holder) and the agreement
+        code are required; everything else is filled in as the agreement is
+        negotiated.
 
         The starting lifecycle status depends on who creates it (see
         INITIAL_LIFECYCLE_STATUS_RULES). An agreement government enters
         starts as a Draft, hidden from the organization until a Director
         sets it Underway (#5553).
         """
-        if data.organization_id is not None:
-            organization = await self.org_service.get_organization(data.organization_id)
-            if not organization:
-                raise DataNotFoundException(
-                    f"Organization with id {data.organization_id} not found"
-                )
+        organization = await self.org_service.get_organization(data.organization_id)
+        if not organization:
+            raise DataNotFoundException(
+                f"Organization with id {data.organization_id} not found"
+            )
+        self._require_ia_holder(organization)
 
         ia_code = (data.ia_code or "").strip()
         if not ia_code:
@@ -351,12 +351,6 @@ class InitiativeAgreementServices:
             raise HTTPException(
                 status_code=400,
                 detail=f"Agreement code '{ia_code}' is already in use.",
-            )
-
-        if data.agreement_type not in AGREEMENT_TYPES:
-            raise HTTPException(
-                status_code=400,
-                detail=f"'{data.agreement_type}' is not a valid agreement type.",
             )
 
         if (
@@ -388,7 +382,6 @@ class InitiativeAgreementServices:
                 record_kind=RECORD_KIND_AGREEMENT,
                 to_organization_id=data.organization_id,
                 ia_code=ia_code,
-                agreement_type=data.agreement_type,
                 title=(data.title or None),
                 project_description=(data.project_description or None),
                 project_location=(data.project_location or None),
@@ -411,6 +404,35 @@ class InitiativeAgreementServices:
         return await self.get_initiative_agreement_profile(
             agreement.initiative_agreement_id
         )
+
+    @staticmethod
+    def _require_ia_holder(organization) -> None:
+        """An agreement can only be made with an IA holder."""
+        if not any(
+            org_type.org_type == ORG_TYPE_INITIATIVE_AGREEMENT_HOLDER
+            for org_type in (organization.org_types or [])
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="The organization must be an initiative agreement holder.",
+            )
+
+    def _caller_may_author(self, agreement) -> bool:
+        """Whether the current user may edit this agreement's package."""
+        user = self.request.user if self.request else None
+        return user is not None and may_author_package(user, agreement)
+
+    @staticmethod
+    def _require_may_author(agreement, user) -> None:
+        """A Director may edit the package only while the agreement is a Draft."""
+        if not may_author_package(user, agreement):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Only an IA analyst or IA manager can change this "
+                    "agreement once it is no longer a draft."
+                ),
+            )
 
     async def _record_lifecycle_status(self, agreement, lifecycle_status, user):
         """Append the status the agreement just entered, and who put it
@@ -524,6 +546,7 @@ class InitiativeAgreementServices:
             raise DataNotFoundException(
                 f"Initiative Agreement with id {initiative_agreement_id} not found"
             )
+        self._require_may_author(agreement, user)
 
         provided = data.model_fields_set
 
@@ -539,9 +562,11 @@ class InitiativeAgreementServices:
                     status_code=400,
                     detail="The agreement's organization is already set and cannot be changed.",
                 )
-            agreement.to_organization = await self.org_service.get_organization(
+            organization = await self.org_service.get_organization(
                 data.organization_id
             )
+            self._require_ia_holder(organization)
+            agreement.to_organization = organization
 
         if "ia_code" in provided:
             ia_code = (data.ia_code or "").strip()
@@ -561,14 +586,6 @@ class InitiativeAgreementServices:
                         detail=f"Agreement code '{ia_code}' is already in use.",
                     )
             agreement.ia_code = ia_code
-
-        if "agreement_type" in provided and data.agreement_type is not None:
-            if data.agreement_type not in AGREEMENT_TYPES:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"'{data.agreement_type}' is not a valid agreement type.",
-                )
-            agreement.agreement_type = data.agreement_type
 
         for field in (
             "title",
@@ -621,6 +638,7 @@ class InitiativeAgreementServices:
             raise DataNotFoundException(
                 f"Initiative Agreement with id {initiative_agreement_id} not found"
             )
+        self._require_may_author(agreement, user)
 
         lifecycle = (
             agreement.lifecycle_status.status if agreement.lifecycle_status else None
@@ -693,6 +711,7 @@ class InitiativeAgreementServices:
         whom.
         """
         action = await self._get_action_or_404(designated_action_id, user)
+        self._require_may_author(action.initiative_agreement, user)
 
         changes = {}
 
@@ -894,6 +913,7 @@ class InitiativeAgreementServices:
             available_actions=self._available_actions(
                 action, self.request.user if self.request else None
             ),
+            can_edit_package=self._caller_may_author(action.initiative_agreement),
         )
 
     async def _get_action_or_404(
@@ -914,9 +934,12 @@ class InitiativeAgreementServices:
             )
         return action
 
-    async def _get_requirement_or_404(self, evidence_requirement_id: int, user):
+    async def _get_requirement_or_404(
+        self, evidence_requirement_id: int, user, *, author: bool = False
+    ):
         """The evidence requirement, unless it is missing or its action is
-        hidden from the caller (see _get_action_or_404)."""
+        hidden from the caller (see _get_action_or_404). With *author*, the
+        caller must also be allowed to edit the agreement's package."""
         requirement = await self.repo.get_evidence_requirement(evidence_requirement_id)
         action = (
             await self.repo.get_designated_action_by_id(
@@ -929,6 +952,8 @@ class InitiativeAgreementServices:
             raise DataNotFoundException(
                 f"Evidence requirement with id {evidence_requirement_id} not found"
             )
+        if author:
+            self._require_may_author(action.initiative_agreement, user)
         return requirement
 
     def _user_may(self, transition, user) -> bool:
@@ -1201,8 +1226,7 @@ class InitiativeAgreementServices:
         award = await self.repo.create_initiative_agreement(
             InitiativeAgreement(
                 record_kind=RECORD_KIND_LEGACY_AWARD,
-                agreement_type=agreement.agreement_type,
-                compliance_units=credits,
+                    compliance_units=credits,
                 to_organization_id=agreement.to_organization_id,
                 current_status_id=approved.initiative_agreement_status_id,
                 transaction_id=transaction.transaction_id,
@@ -1296,7 +1320,8 @@ class InitiativeAgreementServices:
         user,
     ) -> EvidenceRequirementSchema:
         """Add an evidence requirement to an action (the wireframe's Add EOC)."""
-        await self._get_action_or_404(designated_action_id, user)
+        action = await self._get_action_or_404(designated_action_id, user)
+        self._require_may_author(action.initiative_agreement, user)
         title = (data.title or "").strip()
         if not title:
             raise HTTPException(
@@ -1337,7 +1362,9 @@ class InitiativeAgreementServices:
         round's finding is not lost when information is requested: the round
         is captured with its full payload in designated_action_history.
         """
-        requirement = await self._get_requirement_or_404(evidence_requirement_id, user)
+        requirement = await self._get_requirement_or_404(
+            evidence_requirement_id, user, author=True
+        )
 
         # The text an analyst saves deliberately — title, description and
         # evaluation — is recorded with its before and after, the way a
@@ -1445,7 +1472,9 @@ class InitiativeAgreementServices:
     ) -> None:
         """Remove a requirement from the list without erasing it — a
         requirement that was once reviewed is part of the record."""
-        requirement = await self._get_requirement_or_404(evidence_requirement_id, user)
+        requirement = await self._get_requirement_or_404(
+            evidence_requirement_id, user, author=True
+        )
         requirement.is_active = False
         requirement.update_user = getattr(user, "keycloak_username", None)
         await self.repo.db.flush()
@@ -1707,8 +1736,11 @@ class InitiativeAgreementServices:
                 )
             )
 
-    async def _agreement_or_404(self, initiative_agreement_id: int, user):
-        """The agreement, unless it is missing or hidden from the caller."""
+    async def _agreement_or_404(
+        self, initiative_agreement_id: int, user, *, author: bool = False
+    ):
+        """The agreement, unless it is missing or hidden from the caller.
+        With *author*, the caller must also be able to edit its package."""
         agreement = await self.repo.get_initiative_agreement_by_id(
             initiative_agreement_id
         )
@@ -1716,6 +1748,8 @@ class InitiativeAgreementServices:
             raise DataNotFoundException(
                 f"Initiative Agreement with id {initiative_agreement_id} not found"
             )
+        if author:
+            self._require_may_author(agreement, user)
         return agreement
 
     @staticmethod
@@ -1766,7 +1800,7 @@ class InitiativeAgreementServices:
     @service_handler
     async def get_next_note_number(self, initiative_agreement_id: int, user) -> Decimal:
         """The number the add-note form starts from."""
-        await self._agreement_or_404(initiative_agreement_id, user)
+        await self._agreement_or_404(initiative_agreement_id, user, author=True)
         return await self.repo.next_note_number(initiative_agreement_id)
 
     @service_handler
@@ -1776,7 +1810,7 @@ class InitiativeAgreementServices:
         data: InitiativeAgreementNoteCreateSchema,
         user,
     ) -> InitiativeAgreementNoteSchema:
-        await self._agreement_or_404(initiative_agreement_id, user)
+        await self._agreement_or_404(initiative_agreement_id, user, author=True)
         try:
             note = await self.repo.add_initiative_agreement_note(
                 initiative_agreement_id=initiative_agreement_id,
@@ -1798,7 +1832,7 @@ class InitiativeAgreementServices:
         data: InitiativeAgreementNoteUpdateSchema,
         user,
     ) -> InitiativeAgreementNoteSchema:
-        await self._agreement_or_404(initiative_agreement_id, user)
+        await self._agreement_or_404(initiative_agreement_id, user, author=True)
         note_text = self._require_note_text(data.note_text)
         try:
             await self.repo.update_initiative_agreement_note(
@@ -1816,7 +1850,7 @@ class InitiativeAgreementServices:
     async def delete_note(
         self, initiative_agreement_id: int, note_id: int, user
     ) -> None:
-        await self._agreement_or_404(initiative_agreement_id, user)
+        await self._agreement_or_404(initiative_agreement_id, user, author=True)
         await self.repo.delete_initiative_agreement_note(
             initiative_agreement_id, note_id
         )

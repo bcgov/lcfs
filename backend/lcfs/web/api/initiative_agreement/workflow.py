@@ -49,6 +49,24 @@ LIFECYCLE_STATUSES_OPEN_TO_NEW_ACTIONS = (
     LIFECYCLE_STATUS_UNDERWAY,
 )
 
+PACKAGE_AUTHOR_ROLES = (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
+DRAFT_ONLY_PACKAGE_AUTHOR_ROLES = (RoleEnum.DIRECTOR,)
+
+ORG_TYPE_INITIATIVE_AGREEMENT_HOLDER = "initiative_agreement_holder"
+
+
+def may_author_package(user, agreement) -> bool:
+    """Whether this user may edit the agreement's package in its current
+    lifecycle status. The agreement's lifecycle_status must be loaded."""
+    if any(user_has_roles(user, [role]) for role in PACKAGE_AUTHOR_ROLES):
+        return True
+    lifecycle = (
+        agreement.lifecycle_status.status if agreement.lifecycle_status else None
+    )
+    return lifecycle == LIFECYCLE_STATUS_DRAFT and any(
+        user_has_roles(user, [role]) for role in DRAFT_ONLY_PACKAGE_AUTHOR_ROLES
+    )
+
 
 def initial_lifecycle_status(user):
     """The lifecycle status an agreement this user creates starts in, or

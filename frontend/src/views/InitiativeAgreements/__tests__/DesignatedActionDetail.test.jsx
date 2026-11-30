@@ -108,7 +108,8 @@ vi.mock('../components/DesignatedActionHistoryPanel', () => ({
 }))
 
 vi.mock('../components/EditDesignatedAction', () => ({
-  EditDesignatedAction: () => <div data-test="edit-designated-action" />
+  EditDesignatedAction: ({ canEditPackage }) =>
+    canEditPackage ? <div data-test="edit-designated-action" /> : null
 }))
 
 const workflowProps = vi.fn()
@@ -138,7 +139,8 @@ const action = {
   iaCode: 'IA-26ORG1',
   siblingActionIds: [9, 12, 15],
   missingInformation: 'The signed stage two permit.',
-  availableActions: ['accept_evidence', 'recommend_to_manager']
+  availableActions: ['accept_evidence', 'recommend_to_manager'],
+  canEditPackage: true
 }
 
 describe('DesignatedActionDetail', () => {
@@ -354,24 +356,47 @@ describe('DesignatedActionDetail', () => {
     )
   })
 
-  test('lets analysts and managers edit the evidence, and not directors', ({
+  test('lets the caller edit the evidence only where the API allows it', ({
     render,
     app
   }) => {
-    // The API takes evidence edits from those two roles only.
     render(<DesignatedActionDetail />, app)
     expect(screen.getByTestId('evidence-of-completion')).toHaveAttribute(
       'data-can-edit',
       'true'
     )
+    expect(screen.getByTestId('edit-designated-action')).toBeInTheDocument()
     cleanup()
 
     mockRoles = [{ name: roles.director }]
+    mockProfile.mockReturnValue({
+      data: { ...action, canEditPackage: false },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
     render(<DesignatedActionDetail />, app)
     expect(screen.getByTestId('evidence-of-completion')).toHaveAttribute(
       'data-can-edit',
       'false'
     )
+    expect(
+      screen.queryByTestId('edit-designated-action')
+    ).not.toBeInTheDocument()
+    cleanup()
+
+    mockProfile.mockReturnValue({
+      data: { ...action, canEditPackage: true },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+    render(<DesignatedActionDetail />, app)
+    expect(screen.getByTestId('evidence-of-completion')).toHaveAttribute(
+      'data-can-edit',
+      'true'
+    )
+    expect(screen.getByTestId('edit-designated-action')).toBeInTheDocument()
   })
 
   test('offers the edit control on the action card', ({ render, app }) => {

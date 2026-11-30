@@ -468,7 +468,6 @@ export const useUpdateAgreement = (initiativeAgreementId: number | string) => {
     mutationFn: async (payload: {
       organizationId?: number | null
       iaCode?: string
-      agreementType?: string
       title?: string | null
       projectDescription?: string | null
       projectLocation?: string | null
@@ -525,16 +524,14 @@ export const useSetAgreementUnderway = (
   })
 }
 
-/** Start a new initiative agreement (analysts and managers). It starts as
- * a Draft, and the organization may be left unset (#5553). */
+/** Start a new initiative agreement, as a Draft, with an IA holder. */
 export const useCreateAgreement = () => {
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: {
-      organizationId?: number | null
+      organizationId: number
       iaCode: string
-      agreementType?: string
       title?: string | null
       projectDescription?: string | null
       projectLocation?: string | null

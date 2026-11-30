@@ -16,8 +16,6 @@ import BCBox from '@/components/BCBox'
 import BCButton from '@/components/BCButton'
 import BCModal from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
-import { roles } from '@/constants/roles'
-import { useCurrentUser } from '@/hooks/useCurrentUser'
 import {
   useCreateNote,
   useDeleteNote,
@@ -301,12 +299,8 @@ const NoteRow = ({ note, canEdit, onEdit }) => {
 
 // Notes on an initiative agreement (#5486): numbered, kept in number order,
 // one added or edited at a time.
-export const NotesAccordion = ({ initiativeAgreementId }) => {
+export const NotesAccordion = ({ initiativeAgreementId, canEdit = false }) => {
   const { t } = useTranslation(['initiativeAgreement'])
-  const { hasRoles } = useCurrentUser()
-  const canEdit = Boolean(
-    hasRoles?.(roles.ia_analyst) || hasRoles?.(roles.ia_manager)
-  )
   const [editing, setEditing] = useState(null)
 
   const {

@@ -43,6 +43,7 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
     isError: false
   }),
   useUpdateAgreement: () => ({ mutate: vi.fn(), isPending: false }),
+  useCreateAgreement: () => ({ mutate: vi.fn(), isPending: false }),
   useSetAgreementUnderway: () => ({ mutateAsync: vi.fn() })
 }))
 
@@ -67,8 +68,13 @@ vi.mock('@/components/Comments', () => ({
 }))
 
 vi.mock('../components/AddDesignatedAction', () => ({
-  AddDesignatedAction: ({ canAdd }) =>
-    canAdd ? <div data-test="add-designated-action" /> : null
+  AddDesignatedAction: ({ canAdd, canEditPackage }) =>
+    canAdd ? (
+      <div
+        data-test="add-designated-action"
+        data-can-edit-package={String(!!canEditPackage)}
+      />
+    ) : null
 }))
 
 vi.mock('../components/DeletedItems', () => ({
@@ -80,10 +86,11 @@ vi.mock('../components/DeletedItems', () => ({
 }))
 
 vi.mock('../components/NotesAccordion', () => ({
-  NotesAccordion: ({ initiativeAgreementId }) => (
+  NotesAccordion: ({ initiativeAgreementId, canEdit }) => (
     <div
       data-test="notes-accordion"
       data-agreement-id={initiativeAgreementId}
+      data-can-edit={String(!!canEdit)}
     />
   )
 }))
@@ -129,6 +136,7 @@ const agreement = {
   agreementStartDate: '2026-06-19',
   agreementEndDate: '2027-05-03',
   lifecycleStatus: { status: 'Underway' },
+  canEditPackage: true,
   organization: {
     organizationId: 1,
     name: 'Test Organization',
@@ -222,14 +230,62 @@ describe('InitiativeAgreementDetail', () => {
     unmount()
 
     mockRoles = [{ name: roles.ia_proponent }]
+    mockAgreement.mockReturnValue({
+      data: { ...agreement, canEditPackage: false },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
     render(<InitiativeAgreementDetail />, app)
     expect(screen.queryByTestId('edit-agreement')).not.toBeInTheDocument()
   })
 
-  test('not offered to a director', ({ render, app }) => {
+  test('offers Edit to a director while the agreement is a draft (#5552)', ({
+    render,
+    app
+  }) => {
     mockRoles = [{ name: roles.director }]
+    mockAgreement.mockReturnValue({
+      data: {
+        ...agreement,
+        lifecycleStatus: { status: 'Draft' },
+        canEditPackage: true
+      },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
     render(<InitiativeAgreementDetail />, app)
+
+    expect(screen.getByTestId('edit-agreement')).toBeInTheDocument()
+    expect(screen.getByTestId('notes-accordion')).toHaveAttribute(
+      'data-can-edit',
+      'true'
+    )
+    expect(screen.getByTestId('add-designated-action')).toHaveAttribute(
+      'data-can-edit-package',
+      'true'
+    )
+  })
+
+  test('not offered to a director once the agreement is underway', ({
+    render,
+    app
+  }) => {
+    mockRoles = [{ name: roles.director }]
+    mockAgreement.mockReturnValue({
+      data: { ...agreement, canEditPackage: false },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+    render(<InitiativeAgreementDetail />, app)
+
     expect(screen.queryByTestId('edit-agreement')).not.toBeInTheDocument()
+    expect(screen.getByTestId('notes-accordion')).toHaveAttribute(
+      'data-can-edit',
+      'false'
+    )
   })
 
   test('Edit switches the card into edit mode and Cancel returns', ({
