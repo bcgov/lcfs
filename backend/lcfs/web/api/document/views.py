@@ -124,6 +124,11 @@ async def validate_parent_access(
     supplier Draft window for compliance reports, government-only agreement
     surfaces, CI application upload windows, and facility restrictions.
     """
+    if write and RoleEnum.READ_ONLY in request.user.role_names:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Read-only users cannot modify documents.",
+        )
     if parent_type != "internal_comment":
         allowed_roles = DOCUMENT_WRITE_ROLES if write else DOCUMENT_READ_ROLES
         if not any(role in request.user.role_names for role in allowed_roles):

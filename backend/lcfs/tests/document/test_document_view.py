@@ -405,16 +405,33 @@ async def test_delete_file_invalid_parent_type(fastapi_app, client):
 
 
 @pytest.mark.anyio
-async def test_delete_file_rejects_read_only_role(fastapi_app, client, set_mock_user):
+@pytest.mark.parametrize("operation", ["upload", "rename", "delete"])
+async def test_document_writes_reject_read_only_role(
+    fastapi_app, client, set_mock_user, operation
+):
     set_mock_user(fastapi_app, [RoleEnum.READ_ONLY])
-    url = fastapi_app.url_path_for(
-        "delete_file", parent_type="compliance_report", parent_id=1, document_id=100
-    )
 
-    response = await client.delete(url)
+    if operation == "upload":
+        url = fastapi_app.url_path_for(
+            "upload_file", parent_type="compliance_report", parent_id=1
+        )
+        response = await client.post(
+            url, files={"file": ("note.pdf", io.BytesIO(b"data"), "application/pdf")}
+        )
+    else:
+        url = fastapi_app.url_path_for(
+            "rename_file" if operation == "rename" else "delete_file",
+            parent_type="compliance_report",
+            parent_id=1,
+            document_id=100,
+        )
+        if operation == "rename":
+            response = await client.put(url, json={"displayName": "note.pdf"})
+        else:
+            response = await client.delete(url)
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
-    assert response.json()["detail"] == "Insufficient permissions"
+    assert response.json()["detail"] == "Forbidden resource"
 
 
 @pytest.mark.anyio
