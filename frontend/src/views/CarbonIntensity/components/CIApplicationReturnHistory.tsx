@@ -4,10 +4,20 @@ import { formatDateWithTimezoneAbbr } from '@/utils/formatters'
 import { Divider, Stack } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 
+type ReturnHistoryEntry = {
+  changedAt: string
+  changedBy?: string | null
+  returnReason?: string | null
+}
+type CIApplicationReturnHistoryProps = {
+  returnHistory?: ReturnHistoryEntry[] | null
+  highlightPending?: boolean
+}
+
 export const CIApplicationReturnHistory = ({
   returnHistory,
   highlightPending = false
-}) => {
+}: CIApplicationReturnHistoryProps) => {
   const { t } = useTranslation(['carbonIntensity'])
 
   if (!Array.isArray(returnHistory) || returnHistory.length === 0) {

@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import * as XLSX from 'xlsx'
 
-import { exportRowsToXlsx } from '@/views/CarbonIntensity/components/pathwayExport'
+import {
+  exportRowsToXlsx,
+  type ExportValue
+} from '@/views/CarbonIntensity/components/pathwayExport'
 
 vi.mock('xlsx', () => ({
   utils: {
@@ -26,7 +29,7 @@ describe('pathwayExport', () => {
       {
         field: 'applicationTypeId',
         headerName: 'Application type',
-        valueGetter: ({ data }) =>
+        valueGetter: ({ data }: { data: Record<string, ExportValue> }) =>
           data.applicationTypeId === 1 ? 'New' : 'Renewal'
       },
       { field: 'feedstock', headerName: 'Feedstock' },

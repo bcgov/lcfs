@@ -9,7 +9,9 @@ import BCTypography from '@/components/BCTypography'
  * the accordion frame, progress bar, and routing pattern in place so Step
  * 1 can ship independently.
  */
-export const StepStub = ({ titleKey }) => {
+type StepStubProps = { titleKey: string }
+
+export const StepStub = ({ titleKey }: StepStubProps) => {
   const { t } = useTranslation(['carbonIntensity'])
   return (
     <Box>

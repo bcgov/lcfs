@@ -1,3 +1,4 @@
+import type { TestFixtures } from '@/tests/utils/fixtures'
 import 'react'
 import { afterEach, beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { cleanup, fireEvent, screen } from '@testing-library/react'
@@ -9,11 +10,14 @@ import { roles } from '@/constants/roles'
 import { CONFIG } from '@/constants/config'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
-const mockNavigate = vi.fn()
-let mockLocation = { pathname: ROUTES.CI_APPLICATIONS.LIST, search: '' }
+const mockNavigate = vi.fn<(path: string) => void>()
+let mockLocation: { pathname: string; search: string } = {
+  pathname: ROUTES.CI_APPLICATIONS.LIST,
+  search: ''
+}
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
   return {
@@ -23,12 +27,12 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
-let mockHasAnyRole = () => false
+let mockHasAnyRole: (...names: string[]) => boolean = () => false
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: [] },
-    hasAnyRole: (...names) => mockHasAnyRole(...names),
-    hasRoles: (...names) => mockHasAnyRole(...names)
+    hasAnyRole: (...names: string[]) => mockHasAnyRole(...names),
+    hasRoles: (...names: string[]) => mockHasAnyRole(...names)
   })
 }))
 
@@ -45,7 +49,7 @@ describe('FuelCodesTabs', () => {
     render,
     theme,
     router
-  }) => {
+  }: TestFixtures) => {
     render(<FuelCodesTabs />, [theme, router])
 
     expect(
@@ -68,7 +72,7 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = (...names) => names.includes(roles.ci_applicant)
     render(<FuelCodesTabs />, [query, theme, localization, router])
 
@@ -86,7 +90,7 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = (...names) => names.includes(roles.signing_authority)
     render(<FuelCodesTabs />, [query, theme, localization, router])
 
@@ -104,7 +108,7 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = (...names) => names.includes(roles.government)
     render(<FuelCodesTabs />, [query, theme, localization, router])
 
@@ -122,7 +126,7 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = (...names) => names.includes(roles.ci_applicant)
     render(<FuelCodesTabs />, [query, theme, localization, router])
 
@@ -149,7 +153,7 @@ describe('FuelCodesTabs', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       render(<FuelCodesTabs />, [query, theme, localization, router])
 
       expect(
@@ -175,12 +179,12 @@ describe('FuelCodesTabs', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       render(<FuelCodesTabs />, [query, theme, localization, router])
 
       const tab = screen
         .getByText('carbonIntensity:tabs.archivedFuelCodes')
-        .closest('[role="tab"]')
+        .closest('[role="tab"]')!
       expect(tab.getAttribute('aria-selected')).toBe('true')
     })
 
@@ -190,7 +194,7 @@ describe('FuelCodesTabs', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockLocation = {
         pathname: ROUTES.FUEL_CODES.BULLETINS,
         search: ''
@@ -217,7 +221,7 @@ describe('FuelCodesTabs', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockLocation = { pathname: ROUTES.FUEL_CODES.LIST, search: '' }
       render(<FuelCodesTabs variant="internal" />, [
         query,
@@ -249,7 +253,7 @@ describe('FuelCodesTabs', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockLocation = { pathname: ROUTES.FUEL_CODES.LIST, search: '' }
       render(<FuelCodesTabs variant="internal" />, [
         query,
@@ -260,7 +264,7 @@ describe('FuelCodesTabs', () => {
 
       const tab = screen
         .getByText('carbonIntensity:tabs.fuelCodes')
-        .closest('[role="tab"]')
+        .closest('[role="tab"]')!
       expect(tab.getAttribute('aria-selected')).toBe('true')
     })
 
@@ -270,7 +274,7 @@ describe('FuelCodesTabs', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockLocation = {
         pathname: ROUTES.FUEL_CODES.LIST,
         search: '?type=current'
@@ -284,7 +288,7 @@ describe('FuelCodesTabs', () => {
 
       const tab = screen
         .getByText('carbonIntensity:tabs.currentFuelCodes')
-        .closest('[role="tab"]')
+        .closest('[role="tab"]')!
       expect(tab.getAttribute('aria-selected')).toBe('true')
     })
 
@@ -294,7 +298,7 @@ describe('FuelCodesTabs', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockLocation = {
         pathname: ROUTES.FUEL_CODES.LIST,
         search: '?type=archived'
@@ -308,7 +312,7 @@ describe('FuelCodesTabs', () => {
 
       const tab = screen
         .getByText('carbonIntensity:tabs.archivedFuelCodes')
-        .closest('[role="tab"]')
+        .closest('[role="tab"]')!
       expect(tab.getAttribute('aria-selected')).toBe('true')
     })
 
@@ -318,7 +322,7 @@ describe('FuelCodesTabs', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockLocation = {
         pathname: ROUTES.FUEL_CODES.LIST,
         search: '?type=archived'
@@ -340,7 +344,7 @@ describe('FuelCodesTabs', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockLocation = {
         pathname: ROUTES.FUEL_CODES.LIST,
         search: '?type=archived'
@@ -364,7 +368,7 @@ describe('FuelCodesTabs', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockLocation = { pathname: ROUTES.FUEL_CODES.LIST, search: '' }
       render(<FuelCodesTabs variant="internal" />, [
         query,
@@ -387,7 +391,7 @@ describe('FuelCodesTabs', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockLocation = { pathname: ROUTES.FUEL_CODES.LIST, search: '' }
       render(<FuelCodesTabs variant="internal" />, [
         query,
@@ -407,7 +411,7 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = () => false
     mockLocation = { pathname: ROUTES.FUEL_CODES.LIST, search: '' }
 
@@ -429,7 +433,7 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = (...names) => names.includes(roles.ci_applicant)
     mockLocation = { pathname: ROUTES.FUEL_CODES.BULLETINS, search: '' }
     render(<FuelCodesTabs />, [query, theme, localization, router])
@@ -444,7 +448,7 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     render(<FuelCodesTabs />, [query, theme, localization, router])
 
     fireEvent.click(screen.getByText('carbonIntensity:tabs.archivedFuelCodes'))
@@ -459,13 +463,13 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = (...names) => names.includes(roles.ci_applicant)
     render(<FuelCodesTabs />, [query, theme, localization, router])
 
     const ciTab = screen
       .getByText('carbonIntensity:tabs.ciApplications')
-      .closest('[role="tab"]')
+      .closest('[role="tab"]')!
     expect(ciTab.getAttribute('aria-selected')).toBe('true')
   })
 
@@ -475,14 +479,14 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = (...names) => names.includes(roles.ci_applicant)
     mockLocation = { pathname: '/ci-applications/10', search: '' }
     render(<FuelCodesTabs />, [query, theme, localization, router])
 
     const ciTab = screen
       .getByText('carbonIntensity:tabs.ciApplications')
-      .closest('[role="tab"]')
+      .closest('[role="tab"]')!
     expect(ciTab.getAttribute('aria-selected')).toBe('false')
 
     fireEvent.click(screen.getByText('carbonIntensity:tabs.ciApplications'))
@@ -495,14 +499,14 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = (...names) => names.includes(roles.government)
     mockLocation = { pathname: ROUTES.CI_APPLICATIONS.ADD, search: '' }
     render(<FuelCodesTabs />, [query, theme, localization, router])
 
     const ciTab = screen
       .getByText('carbonIntensity:tabs.ciApplications')
-      .closest('[role="tab"]')
+      .closest('[role="tab"]')!
     expect(ciTab.getAttribute('aria-selected')).toBe('false')
 
     fireEvent.click(screen.getByText('carbonIntensity:tabs.ciApplications'))
@@ -515,13 +519,13 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockLocation = { pathname: ROUTES.FUEL_CODES.BULLETINS, search: '' }
     render(<FuelCodesTabs />, [query, theme, localization, router])
 
     const tab = screen
       .getByText('carbonIntensity:tabs.currentFuelCodes')
-      .closest('[role="tab"]')
+      .closest('[role="tab"]')!
     expect(tab.getAttribute('aria-selected')).toBe('true')
   })
 
@@ -531,7 +535,7 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockLocation = {
       pathname: ROUTES.FUEL_CODES.BULLETINS,
       search: '?type=archived'
@@ -540,7 +544,7 @@ describe('FuelCodesTabs', () => {
 
     const tab = screen
       .getByText('carbonIntensity:tabs.archivedFuelCodes')
-      .closest('[role="tab"]')
+      .closest('[role="tab"]')!
     expect(tab.getAttribute('aria-selected')).toBe('true')
   })
 
@@ -550,7 +554,7 @@ describe('FuelCodesTabs', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = (...names) => names.includes(roles.ci_applicant)
     mockLocation = { pathname: '/some/other/route', search: '' }
     render(<FuelCodesTabs />, [query, theme, localization, router])

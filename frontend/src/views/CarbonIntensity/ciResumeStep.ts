@@ -3,7 +3,18 @@ import {
   DOC_CATEGORY_TECHNICAL_REPORT
 } from './components/documentCategories'
 
-// 0-based indices into CI_APPLICATION_STEPS (see CIApplicationProgress.jsx).
+// 0-based indices into CI_APPLICATION_STEPS (see CIApplicationProgress.tsx).
+type CIResumeDocument = { documentCategory?: string | null }
+type CIResumeApplication = {
+  facilityCountry?: string | null
+  facilityCity?: string | null
+  facilityProvinceState?: string | null
+  facilityNameplateCapacity?: number | string | null
+  facilityNameplateCapacityUnit?: string | null
+  pathways?: unknown[] | null
+  documents?: CIResumeDocument[] | null
+}
+
 export const CI_STEP_APPLICATION_INFO = 0
 export const CI_STEP_PROPOSED_PATHWAYS = 1
 export const CI_STEP_DOCUMENTS = 2
@@ -15,7 +26,7 @@ export const CI_STEP_SIGN_SUBMIT = 3
 // capacity + unit),
 // ProposedFuelPathwaysStep (at least one pathway) and DocumentsModellingStep
 // (technical report + GHGenius model uploaded).
-export const isCIStep1Complete = (ciApplication) =>
+export const isCIStep1Complete = (ciApplication?: CIResumeApplication | null) =>
   Boolean(
     ciApplication?.facilityCountry &&
     ciApplication?.facilityCity &&
@@ -24,10 +35,12 @@ export const isCIStep1Complete = (ciApplication) =>
     ciApplication?.facilityNameplateCapacityUnit
   )
 
-export const isCIStep2Complete = (ciApplication) =>
+export const isCIStep2Complete = (ciApplication?: CIResumeApplication | null) =>
   Array.isArray(ciApplication?.pathways) && ciApplication.pathways.length > 0
 
-export const isCIStep3Complete = (ciApplication) => {
+export const isCIStep3Complete = (
+  ciApplication?: CIResumeApplication | null
+) => {
   const documents = ciApplication?.documents ?? []
   const hasTechnicalReport = documents.some(
     (d) => d.documentCategory === DOC_CATEGORY_TECHNICAL_REPORT
@@ -49,7 +62,9 @@ export const isCIStep3Complete = (ciApplication) => {
  * so it survives logout/login and is identical for any user opening the same
  * draft (#4588).
  */
-export const getCIResumeStep = (ciApplication) => {
+export const getCIResumeStep = (
+  ciApplication?: CIResumeApplication | null
+): number => {
   if (!ciApplication) return CI_STEP_APPLICATION_INFO
   if (!isCIStep1Complete(ciApplication)) return CI_STEP_APPLICATION_INFO
   if (!isCIStep2Complete(ciApplication)) return CI_STEP_PROPOSED_PATHWAYS

@@ -4,15 +4,29 @@ import { formatDateWithTimezoneAbbr } from '@/utils/formatters'
 import Divider from '@mui/material/Divider'
 import { useTranslation } from 'react-i18next'
 
-const analystName = (analyst, unassignedLabel) =>
+type AnalystSummary = { fullName?: string | null } | null | undefined
+type AssignmentHistoryEntry = {
+  event?: string | null
+  previousAnalyst?: AnalystSummary
+  newAnalyst?: AnalystSummary
+  changedAt: string
+  changedBy?: string | null
+}
+type CIApplicationAssignmentHistoryProps = {
+  assignmentHistory?: AssignmentHistoryEntry[] | null
+}
+
+const analystName = (analyst: AnalystSummary, unassignedLabel: string) =>
   analyst?.fullName || unassignedLabel
 
-export const CIApplicationAssignmentHistory = ({ assignmentHistory }) => {
+export const CIApplicationAssignmentHistory = ({
+  assignmentHistory
+}: CIApplicationAssignmentHistoryProps) => {
   const { t } = useTranslation(['carbonIntensity'])
   const unassignedLabel = t('carbonIntensity:summary.unassigned')
 
   const fallbackEvent = t('carbonIntensity:summary.assignmentChanged')
-  const formatAssignmentHistoryEntry = (entry) => ({
+  const formatAssignmentHistoryEntry = (entry: AssignmentHistoryEntry) => ({
     event: entry.event
       ? t(
           `carbonIntensity:summary.assignmentEvents.${entry.event}`,

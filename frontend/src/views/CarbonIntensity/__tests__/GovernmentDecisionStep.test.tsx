@@ -1,3 +1,4 @@
+import type { TestFixtures } from '@/tests/utils/fixtures'
 import { test } from '@/tests/utils/fixtures'
 import 'react'
 import { afterEach, beforeEach, describe, expect, vi } from 'vite-plus/test'
@@ -11,10 +12,11 @@ import {
 } from '@testing-library/react'
 
 import { roles } from '@/constants/roles'
+import type { ProviderValue } from '@/tests/utils/fixtures'
 
 import { GovernmentDecisionStep } from '@/views/CarbonIntensity/components/GovernmentDecisionStep'
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 const mockRecordDecision = vi.fn().mockResolvedValue(null)
@@ -63,7 +65,11 @@ vi.mock('@/hooks/useCIApplication', () => ({
 
 const mockCommentsWidget = vi.fn()
 vi.mock('@/components/Comments', () => ({
-  default: (props) => {
+  default: (props: {
+    entityType?: string
+    entityId?: number | string
+    commentMode?: string
+  }) => {
     mockCommentsWidget(props)
     return (
       <div
@@ -76,19 +82,37 @@ vi.mock('@/components/Comments', () => ({
   }
 }))
 
-let mockUserRoles = [{ name: roles.ci_applicant }]
+let mockUserRoles: { name: string }[] = [{ name: roles.ci_applicant }]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockUserRoles },
-    hasRoles: (...names) =>
+    hasRoles: (...names: string[]) =>
       names.every((name) => mockUserRoles.some((r) => r.name === name)),
-    hasAnyRole: (...names) =>
+    hasAnyRole: (...names: string[]) =>
       names.some((name) => mockUserRoles.some((r) => r.name === name))
   })
 }))
 
-const baseCi = { ciApplicationId: 10, status: { status: 'Submitted' } }
-const renderAnalystDecision = (render, providers, ciApplication = baseCi) => {
+type TestCIApplication = {
+  ciApplicationId: number
+  status: { status: string }
+  [key: string]: unknown
+}
+const baseCi: TestCIApplication = {
+  ciApplicationId: 10,
+  status: { status: 'Submitted' }
+}
+const returnedHistoryEntry = {
+  event: 'verification_returned_to_first_verification',
+  changedAt: '2026-08-20T18:45:00Z',
+  changedBy: 'Morgan Verifier',
+  returnReason: 'Verification 2 finding changed assumptions.'
+}
+const renderAnalystDecision = (
+  render: TestFixtures['render'],
+  providers: readonly ProviderValue[],
+  ciApplication: TestCIApplication = baseCi
+) => {
   mockUserRoles = [{ name: roles.analyst }]
   return render(
     <GovernmentDecisionStep ciApplication={ciApplication} isGovernment />,
@@ -110,7 +134,7 @@ describe('GovernmentDecisionStep', () => {
     render,
     theme,
     router
-  }) => {
+  }: TestFixtures) => {
     render(<GovernmentDecisionStep ciApplication={baseCi} />, [theme, router])
 
     const widget = screen.getByTestId('shared-comments-widget')
@@ -126,7 +150,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     render(<GovernmentDecisionStep ciApplication={{}} />, [
       query,
       theme,
@@ -148,7 +172,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     render(<GovernmentDecisionStep ciApplication={baseCi} />, [
       query,
       theme,
@@ -212,7 +236,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep ciApplication={baseCi} isGovernment={true} />,
@@ -232,7 +256,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep ciApplication={baseCi} isGovernment={true} />,
@@ -253,7 +277,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     renderAnalystDecision(render, [query, theme, localization, router], {
       ...baseCi,
       preliminaryRiskAssessment: 'Medium',
@@ -294,7 +318,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     const { unmount } = renderAnalystDecision(render, [
       query,
       theme,
@@ -324,7 +348,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: role }]
       render(
         <GovernmentDecisionStep ciApplication={baseCi} isGovernment={true} />,
@@ -354,7 +378,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep
@@ -379,7 +403,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep
@@ -417,7 +441,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: role }]
       render(
         <GovernmentDecisionStep
@@ -449,7 +473,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep
@@ -477,7 +501,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep
@@ -505,7 +529,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep
@@ -531,7 +555,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     const { rerender } = render(
       <GovernmentDecisionStep
@@ -571,7 +595,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep
@@ -595,7 +619,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     const { rerender } = render(
       <GovernmentDecisionStep
@@ -635,7 +659,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     const { rerender } = render(
       <GovernmentDecisionStep
@@ -675,7 +699,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.director }]
     render(
       <GovernmentDecisionStep
@@ -706,7 +730,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: role }]
       render(
         <GovernmentDecisionStep
@@ -729,7 +753,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep
@@ -811,7 +835,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.director }]
     render(
       <GovernmentDecisionStep
@@ -870,7 +894,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     const onSupplierRequest = vi.fn()
     render(
@@ -898,7 +922,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     const onSupplierRequest = vi.fn()
     render(
@@ -927,7 +951,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep ciApplication={baseCi} isGovernment={true} />,
@@ -947,7 +971,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep
@@ -973,7 +997,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.analyst }]
     render(
       <GovernmentDecisionStep
@@ -1053,7 +1077,7 @@ describe('GovernmentDecisionStep', () => {
     localization,
     router
   }) => {
-    let resolveSave
+    let resolveSave: ((value: null) => void) | undefined
     mockSaveRiskAssessmentDraft.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -1080,7 +1104,7 @@ describe('GovernmentDecisionStep', () => {
     )
     expect(mockRequestDocumentation).not.toHaveBeenCalled()
 
-    await act(async () => resolveSave(null))
+    await act(async () => resolveSave?.(null))
 
     await waitFor(() =>
       expect(mockRequestDocumentation).toHaveBeenCalledTimes(1)
@@ -1093,7 +1117,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.government }]
     render(
       <GovernmentDecisionStep
@@ -1118,7 +1142,7 @@ describe('GovernmentDecisionStep', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockUserRoles = [{ name: roles.government }]
     render(
       <GovernmentDecisionStep
@@ -1158,7 +1182,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.analyst }]
       render(
         <GovernmentDecisionStep
@@ -1187,7 +1211,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.analyst }]
       render(
         <GovernmentDecisionStep
@@ -1211,7 +1235,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.director }]
       const { rerender } = render(
         <GovernmentDecisionStep
@@ -1253,7 +1277,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.analyst }]
       render(
         <GovernmentDecisionStep
@@ -1284,7 +1308,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.analyst }]
       render(
         <GovernmentDecisionStep
@@ -1308,7 +1332,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.government }]
       render(
         <GovernmentDecisionStep
@@ -1329,7 +1353,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.ci_applicant }]
       render(
         <GovernmentDecisionStep
@@ -1350,7 +1374,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.analyst }]
       render(
         <GovernmentDecisionStep
@@ -1377,7 +1401,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.analyst }]
       render(
         <GovernmentDecisionStep ciApplication={baseCi} isGovernment={true} />,
@@ -1395,7 +1419,7 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.analyst }]
       render(
         <GovernmentDecisionStep
@@ -1418,21 +1442,14 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.analyst }]
       render(
         <GovernmentDecisionStep
           ciApplication={{
             ...baseCi,
             verification2Date: '2026-08-19T18:45:00Z',
-            returnHistory: [
-              {
-                event: 'verification_returned_to_first_verification',
-                changedAt: '2026-08-20T18:45:00Z',
-                changedBy: 'Morgan Verifier',
-                returnReason: 'Verification 2 finding changed assumptions.'
-              }
-            ]
+            returnHistory: [returnedHistoryEntry]
           }}
           isGovernment={true}
         />,
@@ -1462,21 +1479,14 @@ describe('GovernmentDecisionStep', () => {
       theme,
       localization,
       router
-    }) => {
+    }: TestFixtures) => {
       mockUserRoles = [{ name: roles.analyst }]
       render(
         <GovernmentDecisionStep
           ciApplication={{
             ...baseCi,
             verification1Date: '2026-08-21T18:45:00Z',
-            returnHistory: [
-              {
-                event: 'verification_returned_to_first_verification',
-                changedAt: '2026-08-20T18:45:00Z',
-                changedBy: 'Morgan Verifier',
-                returnReason: 'Verification 2 finding changed assumptions.'
-              }
-            ]
+            returnHistory: [returnedHistoryEntry]
           }}
           isGovernment={true}
         />,

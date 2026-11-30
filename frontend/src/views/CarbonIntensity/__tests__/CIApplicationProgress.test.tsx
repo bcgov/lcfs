@@ -1,3 +1,4 @@
+import type { TestFixtures } from '@/tests/utils/fixtures'
 import { CIApplicationProgress } from '@/views/CarbonIntensity/components/CIApplicationProgress'
 import 'react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -11,7 +12,7 @@ import {
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 let mockHasAnyRole = vi.fn(() => true)
@@ -44,7 +45,7 @@ describe('CIApplicationProgress', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     render(<CIApplicationProgress activeStep={0} />, [
       query,
       theme,
@@ -62,7 +63,7 @@ describe('CIApplicationProgress', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     render(<CIApplicationProgress activeStep={2} />, [
       query,
       theme,
@@ -125,7 +126,7 @@ describe('CIApplicationProgress', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-05-19T12:00:00Z'))
     render(
@@ -159,7 +160,7 @@ describe('CIApplicationProgress', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = vi.fn(() => false)
     render(
       <CIApplicationProgress
@@ -191,7 +192,7 @@ describe('CIApplicationProgress', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     mockHasAnyRole = vi.fn(() => false)
     render(
       <CIApplicationProgress
@@ -219,7 +220,7 @@ describe('CIApplicationProgress', () => {
     theme,
     localization,
     router
-  }) => {
+  }: TestFixtures) => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-05-19T12:00:00Z'))
     render(
@@ -395,7 +396,7 @@ describe('CIApplicationProgress', () => {
 
     expect(steps.map((step) => step.key)).toContain('withdrawn')
     expect(steps.map((step) => step.key)).not.toContain('target')
-    expect(steps.at(-1)).toMatchObject({
+    expect(steps[steps.length - 1]).toMatchObject({
       key: 'withdrawn',
       label: 'Withdrawn',
       icon: 'close',

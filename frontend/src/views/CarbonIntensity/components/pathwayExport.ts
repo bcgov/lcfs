@@ -1,6 +1,30 @@
 import * as XLSX from 'xlsx'
 
-const stringifyTransportModeValue = (value) => {
+export type ExportValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ExportValue[]
+  | {
+      transportMode?: string
+      transport_mode?: string
+      mode?: string
+      distance?: string | number | null
+    }
+export type PathwayExportColumn = {
+  field?: string
+  headerName?: string
+  hide?: boolean
+  minWidth?: number
+  valueGetter?: (params: {
+    data: Record<string, ExportValue>
+    colDef: PathwayExportColumn
+  }) => ExportValue
+}
+
+const stringifyTransportModeValue = (value: ExportValue): string => {
   if (value === null || value === undefined) return ''
 
   if (Array.isArray(value)) {
@@ -27,14 +51,19 @@ const stringifyTransportModeValue = (value) => {
   return String(value)
 }
 
-const getExportCellValue = (row, colDef) => {
+const getExportCellValue = (
+  row: Record<string, ExportValue>,
+  colDef: PathwayExportColumn
+): string => {
   if (typeof colDef.valueGetter === 'function') {
     return stringifyTransportModeValue(
       colDef.valueGetter({ data: row, colDef }) ?? ''
     )
   }
 
-  return stringifyTransportModeValue(row?.[colDef.field] ?? '')
+  return stringifyTransportModeValue(
+    colDef.field ? (row?.[colDef.field] ?? '') : ''
+  )
 }
 
 const MAX_COLUMN_WIDTH = 80
@@ -43,7 +72,7 @@ const COLUMN_PADDING = 4
 const EXCEL_CHARACTER_WIDTH_IN_PIXELS = 7
 const EXCEL_CELL_PADDING_IN_PIXELS = 5
 
-const minWidthFor = (colDef) =>
+const minWidthFor = (colDef: PathwayExportColumn): number =>
   colDef.minWidth
     ? Math.ceil(
         (colDef.minWidth - EXCEL_CELL_PADDING_IN_PIXELS) /
@@ -51,7 +80,10 @@ const minWidthFor = (colDef) =>
       )
     : 0
 
-const columnWidthFor = (values, colDef) =>
+const columnWidthFor = (
+  values: ExportValue[],
+  colDef: PathwayExportColumn
+): number =>
   Math.min(
     Math.max(
       ...values.map((value) => String(value ?? '').length + COLUMN_PADDING),
@@ -61,7 +93,17 @@ const columnWidthFor = (values, colDef) =>
     MAX_COLUMN_WIDTH
   )
 
-export const exportRowsToXlsx = ({ rows, columnDefs, fileName, sheetName }) => {
+export const exportRowsToXlsx = ({
+  rows,
+  columnDefs,
+  fileName,
+  sheetName
+}: {
+  rows: Record<string, ExportValue>[]
+  columnDefs: PathwayExportColumn[]
+  fileName: string
+  sheetName: string
+}): void => {
   const exportColumns = columnDefs.filter(
     (colDef) => colDef.field && !colDef.hide
   )

@@ -1,6 +1,7 @@
 import { test } from '@/tests/utils/fixtures'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
+import type { ReactNode } from 'react'
 
 import {
   ciApplicationsColDefs,
@@ -18,7 +19,32 @@ vi.mock('@/components/BCDataGrid/components', () => ({
   BCSelectFloatingFilter: () => null
 }))
 
-const t = (key) => key
+const t = (key: string): string => key
+
+const getColumn = (
+  cols: ReturnType<typeof ciApplicationsColDefs>,
+  field: string
+) => {
+  const col = cols.find((candidate) => candidate.field === field)
+  if (!col) throw new Error(`Missing column: ${field}`)
+  return col
+}
+
+const invokeGetter = (col: ReturnType<typeof getColumn>, data?: object) => {
+  const getter = col.valueGetter
+  if (typeof getter !== 'function')
+    throw new Error('Column has no value getter')
+  return Reflect.apply(getter, undefined, [{ data }])
+}
+
+const invokeRenderer = (
+  col: ReturnType<typeof getColumn>,
+  data: object
+): ReactNode => {
+  const renderer = col.cellRenderer
+  if (typeof renderer !== 'function') throw new Error('Column has no renderer')
+  return Reflect.apply(renderer, undefined, [{ data }])
+}
 
 describe('ciApplicationsColDefs (BCeID)', () => {
   it('returns exactly five columns in the wireframe order', () => {
@@ -70,7 +96,7 @@ describe('ciApplicationsColDefs (IDIR)', () => {
 
   it('renders the Status column with a select-based floating filter', () => {
     const cols = ciApplicationsColDefs(t, { isGovernment: true })
-    const status = cols.find((c) => c.field === 'status.status')
+    const status = getColumn(cols, 'status.status')
     expect(status).toBeDefined()
     expect(status.floatingFilterComponent).toBeDefined()
     expect(status.floatingFilterComponentParams).toMatchObject({
@@ -88,12 +114,10 @@ describe('ciApplicationsColDefs (IDIR)', () => {
     router
   }) => {
     const cols = ciApplicationsColDefs(t, { isGovernment: true })
-    const status = cols.find((c) => c.field === 'status.status')
-    const rendererElement = status.cellRenderer({
-      data: {
-        status: { status: 'Submitted' },
-        pathwaySupplementalEditEnabled: true
-      }
+    const status = getColumn(cols, 'status.status')
+    const rendererElement = invokeRenderer(status, {
+      status: { status: 'Submitted' },
+      pathwaySupplementalEditEnabled: true
     })
 
     render(rendererElement, [query, theme, localization, router])
@@ -108,12 +132,10 @@ describe('ciApplicationsColDefs (IDIR)', () => {
     router
   }) => {
     const cols = ciApplicationsColDefs(t, { isGovernment: true })
-    const status = cols.find((c) => c.field === 'status.status')
-    const rendererElement = status.cellRenderer({
-      data: {
-        status: { status: 'Submitted' },
-        documentUploadEnabled: true
-      }
+    const status = getColumn(cols, 'status.status')
+    const rendererElement = invokeRenderer(status, {
+      status: { status: 'Submitted' },
+      documentUploadEnabled: true
     })
 
     render(rendererElement, [query, theme, localization, router])
@@ -122,8 +144,8 @@ describe('ciApplicationsColDefs (IDIR)', () => {
 
   it('Assigned analyst / Last comment columns are non-sortable display pills', () => {
     const cols = ciApplicationsColDefs(t, { isGovernment: true })
-    const analyst = cols.find((c) => c.field === 'assignedAnalyst')
-    const comment = cols.find((c) => c.field === 'lastComment')
+    const analyst = getColumn(cols, 'assignedAnalyst')
+    const comment = getColumn(cols, 'lastComment')
     expect(analyst.sortable).toBe(false)
     expect(comment.sortable).toBe(false)
     expect(typeof analyst.cellRenderer).toBe('function')
@@ -132,10 +154,8 @@ describe('ciApplicationsColDefs (IDIR)', () => {
 
   it('uses AG Grid date filters for date columns', () => {
     const cols = ciApplicationsColDefs(t, { isGovernment: true })
-    const effectiveDate = cols.find(
-      (c) => c.field === 'proposedFuelCodeEffectiveDate'
-    )
-    const lastUpdated = cols.find((c) => c.field === 'updateDate')
+    const effectiveDate = getColumn(cols, 'proposedFuelCodeEffectiveDate')
+    const lastUpdated = getColumn(cols, 'updateDate')
 
     expect(effectiveDate.filter).toBe('agDateColumnFilter')
     expect(lastUpdated.filter).toBe('agDateColumnFilter')
@@ -152,31 +172,27 @@ describe('ciApplicationsColDefs (IDIR)', () => {
   it('passes onRefresh through to the assigned analyst cell renderer', () => {
     const onRefresh = vi.fn()
     const cols = ciApplicationsColDefs(t, { isGovernment: true, onRefresh })
-    const analyst = cols.find((c) => c.field === 'assignedAnalyst')
+    const analyst = getColumn(cols, 'assignedAnalyst')
 
     expect(analyst.cellRendererParams).toMatchObject({ onRefresh })
   })
 
   it('derives the Verification column from verification progress', () => {
     const cols = ciApplicationsColDefs(t, { isGovernment: true })
-    const verification = cols.find((c) => c.field === 'verificationLevel')
+    const verification = getColumn(cols, 'verificationLevel')
 
-    expect(verification.valueGetter({ data: {} })).toBeNull()
+    expect(invokeGetter(verification, {})).toBeNull()
     expect(
-      verification.valueGetter({
-        data: { verification1Date: '2026-05-19T00:00:00Z' }
-      })
+      invokeGetter(verification, { verification1Date: '2026-05-19T00:00:00Z' })
     ).toBe('VX1')
     expect(
-      verification.valueGetter({
-        data: {
-          verification1Date: '2026-05-19T00:00:00Z',
-          verification2Date: '2026-05-20T00:00:00Z'
-        }
+      invokeGetter(verification, {
+        verification1Date: '2026-05-19T00:00:00Z',
+        verification2Date: '2026-05-20T00:00:00Z'
       })
     ).toBe('VX2')
     expect(
-      verification.valueGetter({ data: { verificationLevel: 'VX2 - High' } })
+      invokeGetter(verification, { verificationLevel: 'VX2 - High' })
     ).toBeNull()
   })
 })
@@ -193,11 +209,12 @@ describe('getVerificationColumnValue', () => {
 })
 
 describe('productionFacilityLocation column', () => {
-  const getter = ciApplicationsColDefs(t, { isGovernment: false }).find(
-    (c) => c.field === 'productionFacilityLocation'
-  ).valueGetter
+  const getter = getColumn(
+    ciApplicationsColDefs(t, { isGovernment: false }),
+    'productionFacilityLocation'
+  )
 
-  const call = (data) => getter({ data })
+  const call = (data?: object) => invokeGetter(getter, data)
 
   it('joins city, province/state, and country in the expected layout', () => {
     expect(

@@ -1,3 +1,13 @@
+import type {
+  CellClassParams,
+  ColDef,
+  EditableCallbackParams,
+  ICellEditorParams,
+  ICellRendererParams,
+  ITooltipParams,
+  ValueGetterParams,
+  ValueSetterParams
+} from 'ag-grid-community'
 import { ActionsRenderer } from '@/components/BCDataGrid/components/Renderers/ActionsRenderer'
 import { AsyncSuggestionEditor } from '@/components/BCDataGrid/components/Editors/AsyncSuggestionEditor'
 import { AutocompleteCellEditor } from '@/components/BCDataGrid/components/Editors/AutocompleteCellEditor'
@@ -12,12 +22,100 @@ import BCTypography from '@/components/BCTypography'
 import { CommonArrayRenderer } from '@/utils/grid/cellRenderers'
 import i18n from '@/i18n'
 
+type TransportModeDistance = {
+  transportMode: string
+  distance?: string | number | null
+}
+type PathwayLookupValue = {
+  type?: string
+  fuelCode?: string
+  fuelType?: string
+}
+type GridValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | string[]
+  | TransportModeDistance[]
+  | PathwayLookupValue
+type TransportGridValue =
+  | string
+  | number
+  | string[]
+  | TransportModeDistance[]
+  | null
+  | undefined
+type PathwayGridRow = {
+  [key: string]: GridValue
+  id?: string
+  pathwayId?: number | null
+  applicationTypeId?: number | null
+  fuelCodeTypeId?: number | null
+  designData?: boolean | null
+  operatingDataFrom?: string | null
+  operatingDataTo?: string | null
+  fuelCodeId?: number | null
+  proposedCi?: string | number | null
+  fuelTypeId?: number | null
+  feedstock?: string | null
+  feedstockRegion?: string | null
+  feedstockTransportMode?: string | string[] | TransportModeDistance[] | null
+  finishedFuelTransportMode?: string | string[] | TransportModeDistance[] | null
+  coproducts?: string | null
+}
+type IdLabelOption = {
+  type?: string
+  fuelCode?: string
+  fuelType?: string
+  pathwayApplicationTypeId?: number
+  pathwayFuelCodeTypeId?: number
+  fuelTypeId?: number
+  fuelCodeId?: number
+}
+type FuelCodeOption = IdLabelOption & {
+  fuelCode: string
+  fuelCodeId: number
+  fuelTypeId?: number
+  feedstock?: string
+  feedstockLocation?: string
+}
+type PathwayOptions = {
+  pathwayApplicationTypes?: PathwayApplicationType[]
+  pathwayFuelCodeTypes?: IdLabelOption[]
+  fuelTypes?: IdLabelOption[]
+  transportModes?: string[]
+  fuelCodes?: FuelCodeOption[]
+}
+type PathwayApplicationType = { pathwayApplicationTypeId: number; type: string }
+type TransportModeEntry = string | TransportModeDistance | null | undefined
+type PathwayLookupRow = PathwayGridRow & {
+  applicationType?: { type?: string }
+  fuelCodeType?: { type?: string }
+  fuelCode?: { fuelCode?: string }
+  fuelType?: { fuelType?: string }
+  operating_data_from?: string
+  operating_data_to?: string
+  actionType?: string
+  updated?: boolean
+}
+type GridContext = { errors?: Record<string, string[]> }
+
 const APPLICATION_TYPE_RENEWAL = 'Renewal'
 const ADJACENT_TRANSPORT_MODE = 'Adjacent'
 
+type FuelCodeSuggestionClient = {
+  get: (path: string) => Promise<{ data: unknown }>
+}
+type FuelCodeSuggestionQueryContext = {
+  queryKey: readonly [string, string?]
+  client: FuelCodeSuggestionClient
+}
+
 const fuelCodeFieldSuggestionQuery =
-  (field) =>
-  async ({ queryKey, client }) => {
+  (field: string) =>
+  async ({ queryKey, client }: FuelCodeSuggestionQueryContext) => {
     const searchTerm = queryKey[1] || ''
     let path = apiRoutes.ciApplicationFuelCodeFieldSearch
     path += `field=${encodeURIComponent(field)}&query=${encodeURIComponent(
@@ -27,7 +125,9 @@ const fuelCodeFieldSuggestionQuery =
     return response.data
   }
 
-export const normalizeTransportModes = (value) => {
+export const normalizeTransportModes = (
+  value: string | number | TransportModeEntry[] | null | undefined
+): string[] => {
   if (!value && value !== 0) return []
   if (Array.isArray(value)) {
     return value
@@ -49,17 +149,20 @@ export const normalizeTransportModes = (value) => {
   return []
 }
 
-export const isAdjacentTransportMode = (transportMode) =>
+export const isAdjacentTransportMode = (transportMode: unknown): boolean =>
   transportMode?.toString().trim().toLowerCase() ===
   ADJACENT_TRANSPORT_MODE.toLowerCase()
 
-const normalizeTransportDistance = (transportMode, distance) =>
+const normalizeTransportDistance = (
+  transportMode: string,
+  distance: string | number | null | undefined
+): string | number | null | undefined =>
   isAdjacentTransportMode(transportMode) ? 0 : distance
 
 export const normalizeTransportModeDistances = (
-  value,
-  fallbackDistance = null
-) =>
+  value: string | number | TransportModeEntry[] | null | undefined,
+  fallbackDistance: string | number | null = null
+): TransportModeDistance[] =>
   normalizeTransportModes(value).map((transportMode) => {
     const source = Array.isArray(value)
       ? value.find((item) => {
@@ -78,10 +181,13 @@ export const normalizeTransportModeDistances = (
     }
   })
 
-const hasSelectedTransportModes = (value) =>
-  normalizeTransportModeDistances(value).length > 0
+const hasSelectedTransportModes = (
+  value: string | number | TransportModeEntry[] | null | undefined
+) => normalizeTransportModeDistances(value).length > 0
 
-const hasMissingTransportModeDistance = (value) => {
+const hasMissingTransportModeDistance = (
+  value: string | number | TransportModeEntry[] | null | undefined
+) => {
   const modes = normalizeTransportModeDistances(value)
   return (
     modes.length > 0 &&
@@ -96,7 +202,9 @@ const hasMissingTransportModeDistance = (value) => {
   )
 }
 
-const renderTransportModeDistances = (value) => {
+const renderTransportModeDistances = (
+  value: string | number | TransportModeEntry[] | null | undefined
+) => {
   const modes = normalizeTransportModeDistances(value)
   if (modes.length > 0) {
     return modes.map(({ transportMode, distance }) => {
@@ -109,7 +217,9 @@ const renderTransportModeDistances = (value) => {
   return []
 }
 
-const hasModeLevelDistances = (value) =>
+const hasModeLevelDistances = (
+  value: string | number | TransportModeEntry[] | null | undefined
+) =>
   Array.isArray(value) &&
   value.some(
     (item) =>
@@ -119,13 +229,18 @@ const hasModeLevelDistances = (value) =>
       item.distance !== undefined
   )
 
-const transportModePayloadValue = (value) =>
+const transportModePayloadValue = (
+  value: string | number | TransportModeEntry[] | null | undefined
+) =>
   hasModeLevelDistances(value) ||
   normalizeTransportModes(value).some(isAdjacentTransportMode)
     ? normalizeTransportModeDistances(value)
     : normalizeTransportModes(value)
 
-export const isRenewalRow = (data, applicationTypes) => {
+export const isRenewalRow = (
+  data: PathwayGridRow | null | undefined,
+  applicationTypes: PathwayApplicationType[] = []
+) => {
   if (!data?.applicationTypeId) return false
   const match = applicationTypes?.find(
     (t) => t.pathwayApplicationTypeId === data.applicationTypeId
@@ -133,13 +248,17 @@ export const isRenewalRow = (data, applicationTypes) => {
   return match?.type === APPLICATION_TYPE_RENEWAL
 }
 
-const renderSelectPlaceholder = (params) =>
-  params.value || <BCTypography variant="body4">Select</BCTypography>
+const renderSelectPlaceholder = (
+  params: ICellRendererParams<PathwayGridRow, unknown>
+) => params.value || <BCTypography variant="body4">Select</BCTypography>
 
-const renderTextPlaceholder = (params) =>
-  params.value || <BCTypography variant="body4">Enter value</BCTypography>
+const renderTextPlaceholder = (
+  params: ICellRendererParams<PathwayGridRow, unknown>
+) => params.value || <BCTypography variant="body4">Enter value</BCTypography>
 
-const renderNumberPlaceholder = (params) =>
+const renderNumberPlaceholder = (
+  params: ICellRendererParams<PathwayGridRow, unknown>
+) =>
   params.value !== null && params.value !== undefined && params.value !== '' ? (
     params.value
   ) : (
@@ -148,27 +267,32 @@ const renderNumberPlaceholder = (params) =>
 
 const yesNoOptions = ['Yes', 'No']
 
-const boolToYesNo = (value) => {
+const boolToYesNo = (value: unknown): string => {
   if (value === true) return 'Yes'
   if (value === false) return 'No'
   return ''
 }
 
-const yesNoToBool = (value) => {
+const yesNoToBool = (value: unknown): boolean | null => {
   if (value === 'Yes') return true
   if (value === 'No') return false
   return null
 }
 
-const cellErrorStyle = (params) => {
-  const rowErrors = params.context?.errors?.[params.data?.id]
-  if (rowErrors?.includes(params.colDef.field)) {
+const cellErrorStyle = (
+  params: CellClassParams<PathwayGridRow, unknown, GridContext>
+) => {
+  const id = params.data?.id
+  const rowErrors = id ? params.context?.errors?.[id] : undefined
+  if (params.colDef.field && rowErrors?.includes(params.colDef.field)) {
     return { borderColor: 'red' }
   }
   return { borderColor: 'unset' }
 }
 
-const transportModeCellRenderer = (params) => {
+const transportModeCellRenderer = (
+  params: ICellRendererParams<PathwayGridRow, TransportGridValue, unknown>
+) => {
   const values = renderTransportModeDistances(params.value)
   if (values.length > 0) {
     return <CommonArrayRenderer {...params} value={values} disableLink />
@@ -176,7 +300,9 @@ const transportModeCellRenderer = (params) => {
   return <BCTypography variant="body4">Select</BCTypography>
 }
 
-const transportModeSummaryRenderer = (params) => {
+const transportModeSummaryRenderer = (
+  params: ICellRendererParams<PathwayGridRow, TransportGridValue>
+) => {
   const values = renderTransportModeDistances(params.value)
   if (values.length > 0) {
     return <CommonArrayRenderer {...params} value={values} disableLink />
@@ -184,12 +310,17 @@ const transportModeSummaryRenderer = (params) => {
   return ''
 }
 
-const createTransportModeValueSetter = () => (params) => {
-  params.data[params.colDef.field] = normalizeTransportModeDistances(
-    params.newValue
-  )
-  return true
-}
+const createTransportModeValueSetter =
+  () =>
+  (
+    params: ValueSetterParams<PathwayGridRow, TransportGridValue, GridContext>
+  ) => {
+    if (!params.data) return false
+    const field = params.colDef.field
+    if (!field) return false
+    params.data[field] = normalizeTransportModeDistances(params.newValue)
+    return true
+  }
 
 /**
  * Apply the locked fields auto-populated from the selected fuel code on
@@ -197,7 +328,10 @@ const createTransportModeValueSetter = () => (params) => {
  * and feedstock region — the spec says these should be locked on
  * Renewal so the applicant cannot diverge from the source pathway.
  */
-const applyFuelCodeAutofill = (rowData, fuelCode) => {
+const applyFuelCodeAutofill = (
+  rowData: PathwayGridRow,
+  fuelCode?: FuelCodeOption
+) => {
   if (!fuelCode) return rowData
   return {
     ...rowData,
@@ -208,26 +342,34 @@ const applyFuelCodeAutofill = (rowData, fuelCode) => {
   }
 }
 
-export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
+export const buildPathwayColDefs = ({
+  optionsData,
+  canEdit
+}: {
+  optionsData?: PathwayOptions
+  canEdit: boolean
+}): ColDef<PathwayGridRow>[] => {
   const applicationTypes = optionsData?.pathwayApplicationTypes || []
   const fuelCodeTypes = optionsData?.pathwayFuelCodeTypes || []
   const fuelTypes = optionsData?.fuelTypes || []
   const transportModes = optionsData?.transportModes || []
   const fuelCodes = optionsData?.fuelCodes || []
 
-  const isRenewal = (params) => isRenewalRow(params.data, applicationTypes)
-  const lockedOnRenewal = (params) => canEdit && !isRenewal(params)
+  const isRenewal = (params: { data?: PathwayGridRow }) =>
+    isRenewalRow(params.data, applicationTypes)
+  const lockedOnRenewal = (params: { data?: PathwayGridRow }) =>
+    canEdit && !isRenewal(params)
 
   return [
     {
       colId: 'action',
       headerName: i18n.t('carbonIntensity:step2.action'),
       cellRenderer: ActionsRenderer,
-      cellRendererParams: (params) => ({
+      cellRendererParams: (params: { data?: PathwayGridRow }) => ({
         enableDuplicate: canEdit && !isRenewal(params),
         enableDelete: canEdit
       }),
-      pinned: 'left',
+      pinned: 'left' as const,
       maxWidth: 200,
       minWidth: 200,
       editable: false,
@@ -251,11 +393,12 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
       },
       suppressKeyboardEvent,
       cellRenderer: renderSelectPlaceholder,
-      valueGetter: (params) =>
+      valueGetter: (params: ValueGetterParams<PathwayGridRow>) =>
         applicationTypes.find(
           (t) => t.pathwayApplicationTypeId === params.data?.applicationTypeId
         )?.type ?? '',
-      valueSetter: (params) => {
+      valueSetter: (params: ValueSetterParams<PathwayGridRow>) => {
+        if (!params.data) return false
         const match = applicationTypes.find((t) => t.type === params.newValue)
         if (!match) return false
         params.data.applicationTypeId = match.pathwayApplicationTypeId
@@ -283,11 +426,12 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
       },
       suppressKeyboardEvent,
       cellRenderer: renderSelectPlaceholder,
-      valueGetter: (params) =>
+      valueGetter: (params: ValueGetterParams<PathwayGridRow>) =>
         fuelCodeTypes.find(
           (t) => t.pathwayFuelCodeTypeId === params.data?.fuelCodeTypeId
         )?.type ?? '',
-      valueSetter: (params) => {
+      valueSetter: (params: ValueSetterParams<PathwayGridRow>) => {
+        if (!params.data) return false
         const match = fuelCodeTypes.find((t) => t.type === params.newValue)
         if (!match) return false
         params.data.fuelCodeTypeId = match.pathwayFuelCodeTypeId
@@ -309,10 +453,12 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
         openOnFocus: true
       },
       suppressKeyboardEvent,
-      cellRenderer: (params) =>
+      cellRenderer: (params: ICellRendererParams<PathwayGridRow, unknown>) =>
         params.value || <BCTypography variant="body4">Select</BCTypography>,
-      valueGetter: (params) => boolToYesNo(params.data?.designData),
-      valueSetter: (params) => {
+      valueGetter: (params: ValueGetterParams<PathwayGridRow>) =>
+        boolToYesNo(params.data?.designData),
+      valueSetter: (params: ValueSetterParams<PathwayGridRow>) => {
+        if (!params.data) return false
         const value = yesNoToBool(params.newValue)
         if (value === null) return false
         params.data.designData = value
@@ -326,9 +472,9 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
       editable: canEdit,
       cellEditor: DateEditor,
       suppressKeyboardEvent,
-      cellRenderer: (params) => (
+      cellRenderer: (params: ICellRendererParams<PathwayGridRow, unknown>) => (
         <BCTypography variant="body4">
-          {params.value || 'YYYY-MM-DD'}
+          {String(params.value || 'YYYY-MM-DD')}
         </BCTypography>
       ),
       minWidth: 360
@@ -339,9 +485,9 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
       editable: canEdit,
       cellEditor: DateEditor,
       suppressKeyboardEvent,
-      cellRenderer: (params) => (
+      cellRenderer: (params: ICellRendererParams<PathwayGridRow, unknown>) => (
         <BCTypography variant="body4">
-          {params.value || 'YYYY-MM-DD'}
+          {String(params.value || 'YYYY-MM-DD')}
         </BCTypography>
       ),
       minWidth: 330
@@ -351,7 +497,8 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
       headerName: i18n.t('carbonIntensity:step2.fuelCodeIteration'),
       // Only enabled (and required) for Renewal rows. The wireframe shows
       // this column greyed out for "New" rows.
-      editable: (params) => canEdit && isRenewal(params),
+      editable: (params: EditableCallbackParams<PathwayGridRow>) =>
+        canEdit && isRenewal(params),
       headerComponent: canEdit ? RequiredHeader : undefined,
       cellEditor: AutocompleteCellEditor,
       cellEditorParams: {
@@ -365,11 +512,11 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
       // When the applicant's organization owns no renewable iterations the
       // editor dropdown is empty; a browser tooltip on the cell explains why
       // (BCGridEditor sets enableBrowserTooltips).
-      tooltipValueGetter: (params) =>
+      tooltipValueGetter: (params: ITooltipParams<PathwayGridRow>) =>
         isRenewal(params) && fuelCodes.length === 0
           ? i18n.t('carbonIntensity:step2.noEligibleFuelCodes')
           : null,
-      cellRenderer: (params) => {
+      cellRenderer: (params: ICellRendererParams<PathwayGridRow, unknown>) => {
         if (!isRenewal(params)) {
           return <BCTypography variant="body4">—</BCTypography>
         }
@@ -385,20 +532,23 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
           </BCTypography>
         )
       },
-      cellStyle: (params) => {
+      cellStyle: (
+        params: CellClassParams<PathwayGridRow, unknown, GridContext>
+      ) => {
         const base = cellErrorStyle(params)
         if (!isRenewal(params)) {
           return { ...base, backgroundColor: '#f5f5f5' }
         }
         return base
       },
-      valueGetter: (params) => {
+      valueGetter: (params: ValueGetterParams<PathwayGridRow>) => {
         const match = fuelCodes.find(
           (fc) => fc.fuelCodeId === params.data?.fuelCodeId
         )
         return match?.fuelCode ?? ''
       },
-      valueSetter: (params) => {
+      valueSetter: (params: ValueSetterParams<PathwayGridRow>) => {
+        if (!params.data) return false
         if (!params.newValue) {
           params.data.fuelCodeId = null
           return true
@@ -439,15 +589,18 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
       },
       suppressKeyboardEvent,
       cellRenderer: renderSelectPlaceholder,
-      cellStyle: (params) => {
+      cellStyle: (
+        params: CellClassParams<PathwayGridRow, unknown, GridContext>
+      ) => {
         const base = cellErrorStyle(params)
         if (isRenewal(params)) return { ...base, backgroundColor: '#f5f5f5' }
         return base
       },
-      valueGetter: (params) =>
+      valueGetter: (params: ValueGetterParams<PathwayGridRow>) =>
         fuelTypes.find((t) => t.fuelTypeId === params.data?.fuelTypeId)
           ?.fuelType ?? '',
-      valueSetter: (params) => {
+      valueSetter: (params: ValueSetterParams<PathwayGridRow>) => {
+        if (!params.data) return false
         const match = fuelTypes.find((t) => t.fuelType === params.newValue)
         if (!match) return false
         params.data.fuelTypeId = match.fuelTypeId
@@ -462,7 +615,7 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
       editable: lockedOnRenewal,
       cellEditor: AsyncSuggestionEditor,
       suppressKeyboardEvent,
-      cellEditorParams: (params) => ({
+      cellEditorParams: (params: ICellEditorParams<PathwayGridRow>) => ({
         queryKey: 'ci-feedstock-search',
         queryFn: fuelCodeFieldSuggestionQuery('feedstock'),
         api: params.api
@@ -477,7 +630,7 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
       editable: lockedOnRenewal,
       cellEditor: AsyncSuggestionEditor,
       suppressKeyboardEvent,
-      cellEditorParams: (params) => ({
+      cellEditorParams: (params: ICellEditorParams<PathwayGridRow>) => ({
         queryKey: 'ci-feedstock-location-search',
         queryFn: fuelCodeFieldSuggestionQuery('feedstockLocation'),
         api: params.api
@@ -492,7 +645,7 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
       editable: canEdit,
       cellEditor: TransportModeDistanceCellEditor,
       cellEditorPopup: true,
-      cellEditorPopupPosition: 'under',
+      cellEditorPopupPosition: 'under' as const,
       cellEditorParams: {
         options: transportModes
       },
@@ -516,7 +669,7 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
       editable: canEdit,
       cellEditor: TransportModeDistanceCellEditor,
       cellEditorPopup: true,
-      cellEditorPopupPosition: 'under',
+      cellEditorPopupPosition: 'under' as const,
       cellEditorParams: {
         options: transportModes
       },
@@ -531,7 +684,9 @@ export const buildPathwayColDefs = ({ optionsData, canEdit }) => {
   }))
 }
 
-const formatSummaryDate = (value) => {
+const formatSummaryDate = (
+  value: string | number | Date | null | undefined
+): string => {
   if (!value) return ''
   try {
     const d = new Date(value)
@@ -545,27 +700,31 @@ const formatSummaryDate = (value) => {
 export const ciApplicationPathwaySummaryColDefs = ({
   optionsData,
   proposedFuelCodeEffectiveDate
-}) => {
+}: {
+  optionsData?: PathwayOptions
+  proposedFuelCodeEffectiveDate?: string | null
+}): ColDef<PathwayLookupRow>[] => {
   const applicationTypes = optionsData?.pathwayApplicationTypes || []
   const fuelCodeTypes = optionsData?.pathwayFuelCodeTypes || []
   const fuelTypes = optionsData?.fuelTypes || []
 
-  const applicationTypeLabel = (data) =>
+  const applicationTypeLabel = (data?: PathwayLookupRow) =>
     data?.applicationType?.type ||
     applicationTypes.find(
       (t) => t.pathwayApplicationTypeId === data?.applicationTypeId
     )?.type ||
     ''
 
-  const fuelCodeTypeLabel = (data) =>
+  const fuelCodeTypeLabel = (data?: PathwayLookupRow) =>
     data?.fuelCodeType?.type ||
     fuelCodeTypes.find((t) => t.pathwayFuelCodeTypeId === data?.fuelCodeTypeId)
       ?.type ||
     ''
 
-  const fuelCodeLabel = (data) => data?.fuelCode?.fuelCode || ''
+  const fuelCodeLabel = (data?: PathwayLookupRow) =>
+    data?.fuelCode?.fuelCode || ''
 
-  const fuelTypeLabel = (data) =>
+  const fuelTypeLabel = (data?: PathwayLookupRow) =>
     data?.fuelType?.fuelType ||
     fuelTypes.find((t) => t.fuelTypeId === data?.fuelTypeId)?.fuelType ||
     ''
@@ -574,25 +733,36 @@ export const ciApplicationPathwaySummaryColDefs = ({
     {
       field: 'applicationTypeId',
       headerName: i18n.t('carbonIntensity:step2.applicationType'),
-      valueGetter: ({ data }) => applicationTypeLabel(data),
+      valueGetter: ({
+        data
+      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
+        applicationTypeLabel(data),
       minWidth: 190
     },
     {
       field: 'fuelCodeTypeId',
       headerName: i18n.t('carbonIntensity:step2.proposedFuelCodeType'),
-      valueGetter: ({ data }) => fuelCodeTypeLabel(data),
+      valueGetter: ({
+        data
+      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
+        fuelCodeTypeLabel(data),
       minWidth: 240
     },
     {
       field: 'designData',
       headerName: i18n.t('carbonIntensity:step2.designData'),
-      valueGetter: ({ data }) => boolToYesNo(data?.designData),
+      valueGetter: ({
+        data
+      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
+        boolToYesNo(data?.designData),
       minWidth: 150
     },
     {
       field: 'operatingDataFrom',
       headerName: i18n.t('carbonIntensity:step2.operatingDataFrom'),
-      valueGetter: ({ data }) =>
+      valueGetter: ({
+        data
+      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
         formatSummaryDate(
           data?.operatingDataFrom ||
             data?.operating_data_from ||
@@ -603,14 +773,19 @@ export const ciApplicationPathwaySummaryColDefs = ({
     {
       field: 'operatingDataTo',
       headerName: i18n.t('carbonIntensity:step2.operatingDataTo'),
-      valueGetter: ({ data }) =>
+      valueGetter: ({
+        data
+      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
         formatSummaryDate(data?.operatingDataTo || data?.operating_data_to),
       minWidth: 280
     },
     {
       field: 'fuelCodeId',
       headerName: i18n.t('carbonIntensity:step2.fuelCodeIteration'),
-      valueGetter: ({ data }) => fuelCodeLabel(data) || '—',
+      valueGetter: ({
+        data
+      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
+        fuelCodeLabel(data) || '—',
       minWidth: 210
     },
     {
@@ -621,7 +796,10 @@ export const ciApplicationPathwaySummaryColDefs = ({
     {
       field: 'fuelTypeId',
       headerName: i18n.t('carbonIntensity:step2.fuelType'),
-      valueGetter: ({ data }) => fuelTypeLabel(data),
+      valueGetter: ({
+        data
+      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
+        fuelTypeLabel(data),
       minWidth: 220
     },
     {
@@ -637,7 +815,9 @@ export const ciApplicationPathwaySummaryColDefs = ({
     {
       field: 'feedstockTransportMode',
       headerName: i18n.t('carbonIntensity:step2.feedstockTransportMode'),
-      valueGetter: ({ data }) =>
+      valueGetter: ({
+        data
+      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
         normalizeTransportModeDistances(data?.feedstockTransportMode),
       cellRenderer: transportModeSummaryRenderer,
       minWidth: 320
@@ -650,7 +830,9 @@ export const ciApplicationPathwaySummaryColDefs = ({
     {
       field: 'finishedFuelTransportMode',
       headerName: i18n.t('carbonIntensity:step2.finishedFuelTransportMode'),
-      valueGetter: ({ data }) =>
+      valueGetter: ({
+        data
+      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
         normalizeTransportModeDistances(data?.finishedFuelTransportMode),
       cellRenderer: transportModeSummaryRenderer,
       minWidth: 340
@@ -661,7 +843,10 @@ export const ciApplicationPathwaySummaryColDefs = ({
 export const ciApplicationPathwayChangelogColDefs = ({
   optionsData,
   proposedFuelCodeEffectiveDate
-}) => [
+}: {
+  optionsData?: PathwayOptions
+  proposedFuelCodeEffectiveDate?: string | null
+}): ColDef<PathwayLookupRow>[] => [
   {
     field: 'actionType',
     headerName: i18n.t('carbonIntensity:summary.changeAction'),
@@ -685,7 +870,8 @@ export const ciApplicationPathwayChangelogColDefs = ({
     proposedFuelCodeEffectiveDate
   }).map((colDef) => ({
     ...colDef,
-    cellStyle: (params) => changelogCellStyle(params, colDef.field)
+    cellStyle: (params: CellClassParams<PathwayLookupRow, unknown, unknown>) =>
+      changelogCellStyle(params, colDef.field ?? '')
   }))
 ]
 
@@ -704,7 +890,10 @@ export const defaultColDef = {
  * Validate a single row client-side. Returns a list of bad field names;
  * empty list means the row is OK.
  */
-export const validatePathwayRow = (row, applicationTypes) => {
+export const validatePathwayRow = (
+  row: PathwayGridRow,
+  applicationTypes: PathwayApplicationType[]
+): string[] => {
   const errors = []
   if (!row.applicationTypeId) errors.push('applicationTypeId')
   if (!row.fuelCodeTypeId) errors.push('fuelCodeTypeId')
@@ -753,7 +942,7 @@ export const validatePathwayRow = (row, applicationTypes) => {
   return errors
 }
 
-const FIELD_LABEL_KEYS = {
+const FIELD_LABEL_KEYS: Record<string, string> = {
   applicationTypeId: 'carbonIntensity:step2.applicationType',
   fuelCodeTypeId: 'carbonIntensity:step2.proposedFuelCodeType',
   designData: 'carbonIntensity:step2.designData',
@@ -772,14 +961,17 @@ const FIELD_LABEL_KEYS = {
     'carbonIntensity:step2.finishedFuelTransportModeDistance'
 }
 
-export const fieldLabels = (fields, t) =>
+export const fieldLabels = (
+  fields: string[],
+  t: (key: string) => string
+): string[] =>
   fields
     .map((field) =>
       FIELD_LABEL_KEYS[field] ? t(FIELD_LABEL_KEYS[field]) : field
     )
     .filter(Boolean)
 
-export const rowToApiPayload = (row) => ({
+export const rowToApiPayload = (row: PathwayGridRow) => ({
   pathwayId: row.pathwayId ?? null,
   applicationTypeId: Number(row.applicationTypeId),
   fuelCodeTypeId: Number(row.fuelCodeTypeId),
@@ -798,7 +990,7 @@ export const rowToApiPayload = (row) => ({
   )
 })
 
-export const apiToRow = (pathway) => ({
+export const apiToRow = (pathway: PathwayGridRow & { pathwayId: number }) => ({
   id: `pathway-${pathway.pathwayId}`,
   pathwayId: pathway.pathwayId,
   applicationTypeId: pathway.applicationTypeId,

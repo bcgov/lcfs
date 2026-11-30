@@ -9,31 +9,56 @@ import { roles, govRoles } from '@/constants/roles'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import ROUTES from '@/routes/routes'
 import breakpoints from '@/themes/base/breakpoints'
+import type { Location } from 'react-router-dom'
+
+type FuelCodesTabsVariant = 'default' | 'internal'
+type FuelCodesTabsProps = { variant?: FuelCodesTabsVariant }
+type FuelCodesTab = {
+  key: string
+  labelKey: string
+  path: string
+  isActive: (location: Location) => boolean
+}
+type BuildTabsOptions = {
+  isCiApplicant: boolean
+  isGovernment: boolean
+  ciApplicationsEnabled: boolean
+  variant: FuelCodesTabsVariant
+  location: Location
+}
 
 const BULLETINS_PATH = ROUTES.FUEL_CODES.BULLETINS
 const APPROVED_CI_PATH = ROUTES.APPROVED_CARBON_INTENSITIES
 const FUEL_CODES_PATH = ROUTES.FUEL_CODES.LIST
 const CI_APPLICATIONS_PATH = ROUTES.CI_APPLICATIONS.LIST
 
-const isOnBulletins = (loc) => loc.pathname === BULLETINS_PATH
-const isOnApprovedCI = (loc) => loc.pathname === APPROVED_CI_PATH
-const isOnBulletinsOrPublic = (loc) => isOnBulletins(loc) || isOnApprovedCI(loc)
-const isOnInternalFuelCodes = (loc) => loc.pathname === FUEL_CODES_PATH
-const isOnCIApplications = (loc) =>
+const isOnBulletins = (loc: Location) => loc.pathname === BULLETINS_PATH
+const isOnApprovedCI = (loc: Location) => loc.pathname === APPROVED_CI_PATH
+const isOnBulletinsOrPublic = (loc: Location) =>
+  isOnBulletins(loc) || isOnApprovedCI(loc)
+const isOnInternalFuelCodes = (loc: Location) =>
+  loc.pathname === FUEL_CODES_PATH
+const isOnCIApplications = (loc: Location) =>
   loc.pathname.startsWith(CI_APPLICATIONS_PATH)
-const isOnCIApplicationsIndex = (loc) => loc.pathname === CI_APPLICATIONS_PATH
-const getTypeQuery = (loc) => new URLSearchParams(loc.search).get('type')
-const isArchivedQuery = (loc) => getTypeQuery(loc) === 'archived'
-const isCurrentQuery = (loc) => getTypeQuery(loc) === 'current'
+const isOnCIApplicationsIndex = (loc: Location) =>
+  loc.pathname === CI_APPLICATIONS_PATH
+const getTypeQuery = (loc: Location) =>
+  new URLSearchParams(loc.search).get('type')
+const isArchivedQuery = (loc: Location) => getTypeQuery(loc) === 'archived'
+const isCurrentQuery = (loc: Location) => getTypeQuery(loc) === 'current'
 
-const ciApplicationsTab = {
+const ciApplicationsTab: FuelCodesTab = {
   key: 'ci',
   labelKey: 'carbonIntensity:tabs.ciApplications',
   path: CI_APPLICATIONS_PATH,
   isActive: isOnCIApplicationsIndex
 }
 
-const buildInternalFuelCodesTabs = ({ includeCiApplications }) => [
+const buildInternalFuelCodesTabs = ({
+  includeCiApplications
+}: {
+  includeCiApplications: boolean
+}): FuelCodesTab[] => [
   ...(includeCiApplications ? [ciApplicationsTab] : []),
   {
     key: 'fuelCodes',
@@ -67,7 +92,7 @@ const buildTabs = ({
   ciApplicationsEnabled,
   variant,
   location
-}) => {
+}: BuildTabsOptions): FuelCodesTab[] => {
   const canAccessCiApplications =
     ciApplicationsEnabled && (isCiApplicant || isGovernment)
 
@@ -87,7 +112,7 @@ const buildTabs = ({
     })
   }
 
-  const tabs = []
+  const tabs: FuelCodesTab[] = []
   if (canAccessCiApplications) {
     tabs.push(ciApplicationsTab)
   }
@@ -129,7 +154,9 @@ const buildTabs = ({
   return tabs
 }
 
-export const FuelCodesTabs = ({ variant = 'default' } = {}) => {
+export const FuelCodesTabs = ({
+  variant = 'default'
+}: FuelCodesTabsProps = {}) => {
   const { t } = useTranslation(['common', 'carbonIntensity'])
   const navigate = useNavigate()
   const location = useLocation()
@@ -152,7 +179,9 @@ export const FuelCodesTabs = ({ variant = 'default' } = {}) => {
   const matchedIndex = tabs.findIndex((tab) => tab.isActive(location))
   const activeIndex = matchedIndex === -1 ? false : matchedIndex
 
-  const [tabsOrientation, setTabsOrientation] = useState('horizontal')
+  const [tabsOrientation, setTabsOrientation] = useState<
+    'horizontal' | 'vertical'
+  >('horizontal')
   useEffect(() => {
     const handleTabsOrientation = () => {
       setTabsOrientation(

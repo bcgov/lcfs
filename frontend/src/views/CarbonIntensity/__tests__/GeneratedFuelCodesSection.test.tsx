@@ -8,7 +8,7 @@ const mockUpdateGeneratedFuelCode = vi.fn()
 const mockGridEditor = vi.fn()
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@/hooks/useFuelCode', () => ({
@@ -33,7 +33,7 @@ vi.mock('@/hooks/useCIApplication', () => ({
 }))
 
 vi.mock('@/components/BCDataGrid/BCGridEditor', () => ({
-  BCGridEditor: (props) => {
+  BCGridEditor: (props: Record<string, unknown>) => {
     mockGridEditor(props)
     return <div data-test="generated-fuel-code-grid" />
   }
@@ -67,10 +67,16 @@ describe('GeneratedFuelCodesSection', () => {
 
     expect(screen.getByTestId('generated-fuel-code-grid')).toBeInTheDocument()
     expect(mockGridEditor).toHaveBeenCalled()
-    expect(mockGridEditor.mock.calls.at(-1)[0].context.errors).toEqual({
+    expect(
+      mockGridEditor.mock.calls[mockGridEditor.mock.calls.length - 1][0].context
+        .errors
+    ).toEqual({
       'generated-1': ['approvalDate', 'edrms']
     })
-    expect(mockGridEditor.mock.calls.at(-1)[0].rowData[0]).toMatchObject({
+    expect(
+      mockGridEditor.mock.calls[mockGridEditor.mock.calls.length - 1][0]
+        .rowData[0]
+    ).toMatchObject({
       validationStatus: 'error',
       validationErrors: {
         approvalDate: 'Required.',
@@ -78,8 +84,11 @@ describe('GeneratedFuelCodesSection', () => {
       }
     })
     expect(
-      mockGridEditor.mock.calls.at(-1)[0].defaultColDef.cellStyle({
-        data: mockGridEditor.mock.calls.at(-1)[0].rowData[0],
+      mockGridEditor.mock.calls[
+        mockGridEditor.mock.calls.length - 1
+      ][0].defaultColDef.cellStyle({
+        data: mockGridEditor.mock.calls[mockGridEditor.mock.calls.length - 1][0]
+          .rowData[0],
         colDef: { field: 'approvalDate' }
       })
     ).toEqual({ borderColor: 'red' })
@@ -94,8 +103,6 @@ describe('GeneratedFuelCodesSection', () => {
             {
               id: 'generated-valid',
               prefix: 'BCLCF',
-              validationErrors: null,
-              validationMsg: null,
               isValid: true
             }
           ]
@@ -104,8 +111,14 @@ describe('GeneratedFuelCodesSection', () => {
     )
 
     expect(screen.getByTestId('generated-fuel-code-grid')).toBeInTheDocument()
-    expect(mockGridEditor.mock.calls.at(-1)[0].context.errors).toEqual({})
-    expect(mockGridEditor.mock.calls.at(-1)[0].rowData[0]).toMatchObject({
+    expect(
+      mockGridEditor.mock.calls[mockGridEditor.mock.calls.length - 1][0].context
+        .errors
+    ).toEqual({})
+    expect(
+      mockGridEditor.mock.calls[mockGridEditor.mock.calls.length - 1][0]
+        .rowData[0]
+    ).toMatchObject({
       validationStatus: 'success'
     })
   })
@@ -133,7 +146,8 @@ describe('GeneratedFuelCodesSection', () => {
       />
     )
 
-    const gridProps = mockGridEditor.mock.calls.at(-1)[0]
+    const gridProps =
+      mockGridEditor.mock.calls[mockGridEditor.mock.calls.length - 1][0]
     const editedRow2 = {
       ...gridProps.rowData[1],
       feedstockFuelTransportMode: [{ transportMode: 'Truck', distance: 100 }],
@@ -175,13 +189,19 @@ describe('GeneratedFuelCodesSection', () => {
       />
     )
 
-    expect(mockGridEditor.mock.calls.at(-1)[0].rowData[1]).toMatchObject({
+    expect(
+      mockGridEditor.mock.calls[mockGridEditor.mock.calls.length - 1][0]
+        .rowData[1]
+    ).toMatchObject({
       id: 'generated-2',
       modified: true,
       feedstockFuelTransportMode: [{ transportMode: 'Truck', distance: 100 }],
       finishedFuelTransportMode: [{ transportMode: 'Rail', distance: 200 }]
     })
-    expect(mockGridEditor.mock.calls.at(-1)[0].rowData[0]).toMatchObject({
+    expect(
+      mockGridEditor.mock.calls[mockGridEditor.mock.calls.length - 1][0]
+        .rowData[0]
+    ).toMatchObject({
       id: 'generated-1',
       feedstockFuelTransportMode: [{ transportMode: 'Truck', distance: 50 }],
       finishedFuelTransportMode: [{ transportMode: 'Rail', distance: 75 }]

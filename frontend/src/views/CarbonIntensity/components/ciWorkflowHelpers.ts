@@ -1,5 +1,49 @@
 import dayjs from 'dayjs'
 
+type WorkflowUser = {
+  fullName?: string | null
+  firstName?: string | null
+  lastName?: string | null
+  initials?: string | null
+}
+type CIWorkflowApplication = {
+  status?: { status?: string | null } | null
+  signatureDateTime?: string | null
+  signatureUserDisplayName?: string | null
+  signatureUser?: string | null
+  preliminaryRiskAssessment?: string | null
+  priorityScore?: number | null
+  recommendationDate?: string | null
+  proposedFuelCodeEffectiveDate?: string | null
+  verification1Date?: string | null
+  verification2Date?: string | null
+  verification2RiskAssessment?: string | null
+  verification2PriorityScore?: number | null
+  supplierRequestDate?: string | null
+  documentUploadEnabled?: boolean
+  documentChangesRequestedAt?: string | null
+  pathwaySupplementalEditEnabled?: boolean
+  pathwayChangesRequestedAt?: string | null
+  approvalDate?: string | null
+  updateDate?: string | null
+  assignedAnalyst?: WorkflowUser | null
+  verification1User?: WorkflowUser | null
+  verification2User?: WorkflowUser | null
+  recommendationUser?: WorkflowUser | null
+  approvalUser?: WorkflowUser | null
+}
+export type CIWorkflowStep = {
+  key: string
+  label: string
+  date?: string | null
+  meta?: string
+  state: 'completed' | 'pending' | 'waiting' | 'target'
+  initials?: string
+  tooltip?: string
+  icon?: 'hourglass' | 'close'
+  countdown?: number | null
+}
+
 export const CI_APPLICATION_STEPS = [
   { key: 'step1', labelKey: 'carbonIntensity:steps.step1' },
   { key: 'step2', labelKey: 'carbonIntensity:steps.step2' },
@@ -8,10 +52,10 @@ export const CI_APPLICATION_STEPS = [
   { key: 'step5', labelKey: 'carbonIntensity:steps.step5' }
 ]
 
-export const formatDate = (value) =>
+export const formatDate = (value?: string | number | Date | null): string =>
   value ? dayjs(value).format('YYYY-MM-DD') : ''
 
-const getInitials = (name = '') =>
+const getInitials = (name = ''): string =>
   name
     .trim()
     .split(/\s+/)
@@ -20,25 +64,25 @@ const getInitials = (name = '') =>
     .join('')
     .substring(0, 2)
 
-const getUserName = (user) =>
+const getUserName = (user?: WorkflowUser | null): string =>
   user?.fullName ||
   [user?.firstName, user?.lastName].filter(Boolean).join(' ') ||
   ''
 
-const getUserInitials = (user) =>
+const getUserInitials = (user?: WorkflowUser | null): string =>
   user?.initials || getInitials(getUserName(user))
 
-const daysUntil = (date) => {
+const daysUntil = (date?: string | number | Date | null): number | null => {
   if (!date) return null
   return dayjs(date).startOf('day').diff(dayjs().startOf('day'), 'day')
 }
 
-const daysSince = (date) => {
+const daysSince = (date?: string | number | Date | null): number | null => {
   if (!date) return null
   return dayjs().startOf('day').diff(dayjs(date).startOf('day'), 'day')
 }
 
-export const getSupplierRequestDate = (ciApplication) =>
+export const getSupplierRequestDate = (ciApplication: CIWorkflowApplication) =>
   ciApplication?.supplierRequestDate ||
   (ciApplication?.documentUploadEnabled
     ? ciApplication?.documentChangesRequestedAt
@@ -47,9 +91,9 @@ export const getSupplierRequestDate = (ciApplication) =>
     ? ciApplication?.pathwayChangesRequestedAt
     : null)
 
-const riskLabel = (risk) => (risk === 'Medium' ? 'Moderate' : risk)
+const riskLabel = (risk: string) => (risk === 'Medium' ? 'Moderate' : risk)
 
-const riskMeta = (risk, score) => {
+const riskMeta = (risk?: string | null, score?: number | null): string => {
   if (!risk && score == null) return ''
   return [risk ? `${riskLabel(risk)} risk` : null, score ?? null]
     .filter((part) => part !== null && part !== '')
@@ -57,14 +101,14 @@ const riskMeta = (risk, score) => {
 }
 
 export const buildCIWorkflowSteps = (
-  ciApplication = {},
+  ciApplication: CIWorkflowApplication = {},
   { showInternalSteps = true } = {}
-) => {
+): CIWorkflowStep[] => {
   const status = ciApplication?.status?.status
   const isSubmitted = Boolean(ciApplication.signatureDateTime)
   const isApproved = status === 'Completed'
   const isWithdrawn = status === 'Withdrawn'
-  const risk = ciApplication.preliminaryRiskAssessment
+  const risk = ciApplication.preliminaryRiskAssessment ?? ''
   // Medium and High risk applications both go through Verification 2; only Low
   // risk completes after Verification 1. Legacy rows may store 'Moderate'
   // instead of 'Medium' (#4741).
@@ -78,7 +122,7 @@ export const buildCIWorkflowSteps = (
   const verification1Complete = Boolean(ciApplication.verification1Date)
   const verification2Complete = Boolean(ciApplication.verification2Date)
 
-  const steps = [
+  const steps: CIWorkflowStep[] = [
     {
       key: 'submitted',
       label: 'Submitted',
@@ -182,7 +226,10 @@ export const buildCIWorkflowSteps = (
   return steps
 }
 
-export const getCIWorkflowConnectorStyle = (currentStep, nextStep) =>
+export const getCIWorkflowConnectorStyle = (
+  currentStep?: Pick<CIWorkflowStep, 'state'>,
+  nextStep?: Pick<CIWorkflowStep, 'state'>
+): 'solid' | 'dotted' =>
   currentStep?.state === 'completed' && nextStep?.state === 'completed'
     ? 'solid'
     : 'dotted'

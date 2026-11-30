@@ -15,7 +15,29 @@ import {
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useTranslation } from 'react-i18next'
 
-export const CIAssignedAnalystCell = ({ data, onRefresh }) => {
+type AssignedAnalyst = {
+  userProfileId?: number | string
+  fullName?: string | null
+  firstName?: string | null
+  lastName?: string | null
+  initials?: string | null
+}
+const isAssignedAnalyst = (value: unknown): value is AssignedAnalyst =>
+  typeof value === 'object' && value !== null
+type AssignedAnalystCellData = {
+  ciApplicationId?: number | string | null
+  status?: { status?: string | null } | null
+  assignedAnalyst?: AssignedAnalyst | null
+}
+type CIAssignedAnalystCellProps = {
+  data?: AssignedAnalystCellData | null
+  onRefresh?: (() => void) | null
+}
+
+export const CIAssignedAnalystCell = ({
+  data,
+  onRefresh
+}: CIAssignedAnalystCellProps) => {
   const { t } = useTranslation(['carbonIntensity'])
   const theme = useTheme()
   const [isOpen, setIsOpen] = useState(false)
@@ -28,9 +50,12 @@ export const CIAssignedAnalystCell = ({ data, onRefresh }) => {
     data?.status?.status || ''
   )
 
-  const { data: analysts = [], isLoading } = useGetCIApplicationAnalysts({
+  const { data: analystsData, isLoading } = useGetCIApplicationAnalysts({
     enabled: canAssign
   })
+  const analysts = Array.isArray(analystsData)
+    ? analystsData.filter(isAssignedAnalyst)
+    : []
   const { mutate: assignAnalyst, isPending } = useAssignCIApplicationAnalyst(
     data?.ciApplicationId
   )
@@ -46,7 +71,7 @@ export const CIAssignedAnalystCell = ({ data, onRefresh }) => {
     '& .MuiChip-label': { padding: 0 }
   }
 
-  const renderChip = (analyst) => {
+  const renderChip = (analyst?: AssignedAnalyst | null) => {
     if (!analyst) return <span>-</span>
     return (
       <Tooltip
@@ -139,8 +164,11 @@ export const CIAssignedAnalystCell = ({ data, onRefresh }) => {
         <MenuItem value="">
           <em>{t('carbonIntensity:unassign')}</em>
         </MenuItem>
-        {analysts.map((analyst) => (
-          <MenuItem key={analyst.userProfileId} value={analyst.userProfileId}>
+        {analysts.map((analyst, index) => (
+          <MenuItem
+            key={analyst.userProfileId ?? index}
+            value={analyst.userProfileId ?? ''}
+          >
             <Box display="flex" alignItems="center" gap={1}>
               <Chip label={analyst.initials} size="small" sx={chipStyles} />
               <span>

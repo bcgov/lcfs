@@ -5,6 +5,7 @@ import {
   buildCIWorkflowSteps,
   getCIWorkflowConnectorStyle
 } from './ciWorkflowHelpers'
+import type { CIWorkflowStep } from './ciWorkflowHelpers'
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
 import Tooltip from '@mui/material/Tooltip'
@@ -17,7 +18,25 @@ import { useTranslation } from 'react-i18next'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { roles } from '@/constants/roles'
 
-const WorkflowNode = ({ step, isLast }) => {
+type WorkflowStep = CIWorkflowStep & {
+  connectorStyle?: 'solid' | 'dotted'
+}
+type CIProgressApplication = {
+  status?: { status?: string | null } | null
+  supplierRequestDate?: string | null
+  documentUploadEnabled?: boolean
+  documentChangesRequestedAt?: string | null
+  pathwaySupplementalEditEnabled?: boolean
+  pathwayChangesRequestedAt?: string | null
+  [key: string]: unknown
+}
+type WorkflowNodeProps = { step: WorkflowStep; isLast: boolean }
+type CIApplicationProgressProps = {
+  activeStep?: number
+  ciApplication?: CIProgressApplication | null
+}
+
+const WorkflowNode = ({ step, isLast }: WorkflowNodeProps) => {
   const theme = useTheme()
   const completed = step.state === 'completed'
   const target = step.state === 'target'
@@ -152,7 +171,7 @@ const WorkflowNode = ({ step, isLast }) => {
         >
           {step.label}
         </Typography>
-        {step.date && (
+        {typeof step.date === 'string' && step.date !== '' && (
           <Typography
             variant="body2"
             color="primary.main"
@@ -172,7 +191,7 @@ const WorkflowNode = ({ step, isLast }) => {
             {step.meta}
           </Typography>
         )}
-        {target && step.countdown !== null && (
+        {target && step.countdown != null && (
           <Typography
             variant="body2"
             color="primary.main"
@@ -184,7 +203,7 @@ const WorkflowNode = ({ step, isLast }) => {
               : `${Math.abs(step.countdown)} days past`}
           </Typography>
         )}
-        {waiting && step.countdown !== null && (
+        {waiting && step.countdown != null && (
           <Typography
             variant="body2"
             color="primary.main"
@@ -199,7 +218,10 @@ const WorkflowNode = ({ step, isLast }) => {
   )
 }
 
-export const CIApplicationProgress = ({ activeStep = 0, ciApplication }) => {
+export const CIApplicationProgress = ({
+  activeStep = 0,
+  ciApplication
+}: CIApplicationProgressProps) => {
   const { t } = useTranslation(['carbonIntensity'])
   const { hasAnyRole } = useCurrentUser()
 

@@ -32,6 +32,48 @@ const validRow = {
   finishedFuelTransportMode: [{ transportMode: 'Rail', distance: 200 }]
 }
 
+const getColumn = (
+  columns: ReturnType<typeof buildPathwayColDefs>,
+  field: string
+) => {
+  const column = columns.find((candidate) => candidate.field === field)
+  if (!column) throw new Error(`Missing column: ${field}`)
+  return column
+}
+
+const invoke = (callback: unknown, params: object): unknown => {
+  if (typeof callback !== 'function')
+    throw new Error('Column callback is missing')
+  return Reflect.apply(callback, undefined, [params])
+}
+
+const invokeEditorParams = (column: ReturnType<typeof getColumn>) => {
+  const editorParams = column.cellEditorParams
+  if (typeof editorParams !== 'function')
+    throw new Error('Editor params callback is missing')
+  const result: unknown = Reflect.apply(editorParams, undefined, [{ api: {} }])
+  if (!isAsyncSuggestionParams(result)) throw new Error('Invalid editor params')
+  return result
+}
+
+type AsyncSuggestionParams = {
+  queryKey: string
+  queryFn: (context: {
+    client: { get: (path: string) => Promise<{ data: string[] }> }
+    queryKey: [string, string]
+  }) => Promise<string[]>
+}
+
+const isAsyncSuggestionParams = (
+  value: unknown
+): value is AsyncSuggestionParams =>
+  typeof value === 'object' &&
+  value !== null &&
+  'queryKey' in value &&
+  typeof value.queryKey === 'string' &&
+  'queryFn' in value &&
+  typeof value.queryFn === 'function'
+
 describe('isRenewalRow', () => {
   it('returns true when application type matches Renewal', () => {
     expect(isRenewalRow({ applicationTypeId: 2 }, APPLICATION_TYPES)).toBe(true)
@@ -248,9 +290,7 @@ describe('buildPathwayColDefs — predictive text options', () => {
       canEdit: true
     })
 
-    const params = cols
-      .find((c) => c.field === 'feedstock')
-      .cellEditorParams({ api: {} })
+    const params = invokeEditorParams(getColumn(cols, 'feedstock'))
     const client = { get: vi.fn().mockResolvedValue({ data: ['Canola'] }) }
 
     expect(params.queryKey).toBe('ci-feedstock-search')
@@ -268,9 +308,7 @@ describe('buildPathwayColDefs — predictive text options', () => {
       canEdit: true
     })
 
-    const params = cols
-      .find((c) => c.field === 'feedstockRegion')
-      .cellEditorParams({ api: {} })
+    const params = invokeEditorParams(getColumn(cols, 'feedstockRegion'))
     const client = {
       get: vi.fn().mockResolvedValue({ data: ['Saskatchewan'] })
     }
@@ -286,28 +324,31 @@ describe('buildPathwayColDefs — predictive text options', () => {
 })
 
 describe('buildPathwayColDefs — fuel code iteration empty state', () => {
-  const fuelCodeCol = (fuelCodes) =>
-    buildPathwayColDefs({
-      optionsData: { pathwayApplicationTypes: APPLICATION_TYPES, fuelCodes },
-      canEdit: true
-    }).find((c) => c.field === 'fuelCodeId')
+  const fuelCodeCol = (fuelCodes: { fuelCodeId: number; fuelCode: string }[]) =>
+    getColumn(
+      buildPathwayColDefs({
+        optionsData: { pathwayApplicationTypes: APPLICATION_TYPES, fuelCodes },
+        canEdit: true
+      }),
+      'fuelCodeId'
+    )
 
   const renewalRow = { data: { applicationTypeId: 2 } }
   const newRow = { data: { applicationTypeId: 1 } }
 
   it('gives renewal rows an explanatory tooltip when no iterations are available', () => {
-    const tip = fuelCodeCol([]).tooltipValueGetter(renewalRow)
+    const tip = invoke(fuelCodeCol([]).tooltipValueGetter, renewalRow)
     expect(typeof tip).toBe('string')
-    expect(tip.length).toBeGreaterThan(0)
+    expect(String(tip).length).toBeGreaterThan(0)
   })
 
   it('shows no tooltip when the org owns renewable iterations', () => {
     const col = fuelCodeCol([{ fuelCodeId: 1, fuelCode: 'BCLCF101.4' }])
-    expect(col.tooltipValueGetter(renewalRow)).toBeNull()
+    expect(invoke(col.tooltipValueGetter, renewalRow)).toBeNull()
   })
 
   it('shows no tooltip on New rows even with an empty iteration list', () => {
-    expect(fuelCodeCol([]).tooltipValueGetter(newRow)).toBeNull()
+    expect(invoke(fuelCodeCol([]).tooltipValueGetter, newRow)).toBeNull()
   })
 })
 
@@ -317,14 +358,15 @@ describe('buildPathwayColDefs — transport mode value setters', () => {
       optionsData: { transportModes: ['Adjacent', 'Truck'] },
       canEdit: true
     })
-    const feedstockTransportModeCol = colDefs.find(
-      (c) => c.field === 'feedstockTransportMode'
+    const feedstockTransportModeCol = getColumn(
+      colDefs,
+      'feedstockTransportMode'
     )
     const data = {
       feedstockTransportMode: [{ transportMode: 'Truck', distance: 100 }]
     }
 
-    feedstockTransportModeCol.valueSetter({
+    invoke(feedstockTransportModeCol.valueSetter, {
       data,
       colDef: feedstockTransportModeCol,
       newValue: [{ transportMode: 'Adjacent', distance: '' }]
@@ -352,26 +394,28 @@ describe('buildPathwayColDefs — Renewal CI carry-over prevention', () => {
     optionsData: { pathwayApplicationTypes: APPLICATION_TYPES, fuelCodes },
     canEdit: true
   })
-  const applicationTypeCol = colDefs.find(
-    (c) => c.field === 'applicationTypeId'
-  )
-  const fuelCodeCol = colDefs.find((c) => c.field === 'fuelCodeId')
+  const applicationTypeCol = getColumn(colDefs, 'applicationTypeId')
+  const fuelCodeCol = getColumn(colDefs, 'fuelCodeId')
 
   it('blanks proposedCi when the applicant selects Renewal', () => {
     const data = { applicationTypeId: 1, proposedCi: 5.61 }
-    applicationTypeCol.valueSetter({ data, newValue: 'Renewal' })
+    invoke(applicationTypeCol.valueSetter, { data, newValue: 'Renewal' })
     expect(data.proposedCi).toBeNull()
   })
 
   it('leaves proposedCi untouched when switching between non-Renewal types', () => {
     const data = { applicationTypeId: 1, proposedCi: 5.61 }
-    applicationTypeCol.valueSetter({ data, newValue: 'New' })
+    invoke(applicationTypeCol.valueSetter, { data, newValue: 'New' })
     expect(data.proposedCi).toBe(5.61)
   })
 
   it('does not populate proposedCi from the selected fuel code iteration', () => {
-    const data = { applicationTypeId: 2, proposedCi: null }
-    fuelCodeCol.valueSetter({ data, newValue: 'C-BCLCF100.4' })
+    const data: {
+      applicationTypeId: number
+      proposedCi: number | null
+      fuelCodeId?: number | null
+    } = { applicationTypeId: 2, proposedCi: null }
+    invoke(fuelCodeCol.valueSetter, { data, newValue: 'C-BCLCF100.4' })
     expect(data.fuelCodeId).toBe(42)
     expect(data.proposedCi).toBeNull()
   })
