@@ -226,8 +226,16 @@ export const CompareReports = () => {
         const matchingRow = report2Summary.renewableFuelTargetSummary!.find(
           (row2) => row2.line === row.line
         )
-        row.report2 = matchingRow![fuelType]
-        row.delta = Number(row.report2 ?? 0) - Number(row.report1)
+        if (matchingRow) {
+          row.report2 = matchingRow[fuelType]
+          row.delta =
+            row.report2 !== null && row.report2 !== undefined
+              ? Number(row.report2) - Number(row.report1 ?? 0)
+              : null
+        } else {
+          row.report2 = null
+          row.delta = null
+        }
       }
       for (const row of lowCarbonSummary) {
         if (row.greyed) {
