@@ -11,7 +11,7 @@ import { ROUTES } from '@/routes/routes'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
@@ -21,19 +21,25 @@ vi.mock('@react-keycloak/web', () => ({
   })
 }))
 
-let mockUserRoles = [{ name: roles.ci_applicant }]
+let mockUserRoles: Array<{ name: string }> = [{ name: roles.ci_applicant }]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockUserRoles, organization: { organizationId: 1 } },
-    hasRoles: (...names) =>
+    hasRoles: (...names: string[]) =>
       names.every((n) => mockUserRoles.some((r) => r.name === n)),
-    hasAnyRole: (...names) =>
+    hasAnyRole: (...names: string[]) =>
       names.some((n) => mockUserRoles.some((r) => r.name === n))
   })
 }))
 
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: ({ overlayNoRowsTemplate, dataKey }) => (
+  BCGridViewer: ({
+    overlayNoRowsTemplate,
+    dataKey
+  }: {
+    overlayNoRowsTemplate?: React.ReactNode
+    dataKey?: string
+  }) => (
     <div data-test="bc-grid-container" data-grid-key={dataKey}>
       {overlayNoRowsTemplate}
     </div>
@@ -41,9 +47,13 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
 }))
 
 const mockNavigate = vi.fn()
-const mockLocation = { state: null, pathname: ROUTES.CI_APPLICATIONS.LIST }
+const mockLocation: {
+  state: { message?: string; severity?: string } | null
+  pathname: string
+} = { state: null, pathname: ROUTES.CI_APPLICATIONS.LIST }
 vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom')
+  const actual =
+    await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return {
     ...actual,
     useNavigate: () => mockNavigate,
@@ -51,7 +61,23 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
-let mockListData = {
+let mockListData: {
+  data:
+    | {
+        ciApplications: unknown[]
+        pagination: {
+          total: number
+          page: number
+          size: number
+          totalPages: number
+        }
+      }
+    | undefined
+  isLoading: boolean
+  isError: boolean
+  error: { message: string } | null
+  refetch: ReturnType<typeof vi.fn>
+} = {
   data: {
     ciApplications: [],
     pagination: { total: 0, page: 1, size: 10, totalPages: 0 }

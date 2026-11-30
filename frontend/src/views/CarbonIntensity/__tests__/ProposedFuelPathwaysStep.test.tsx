@@ -1,19 +1,41 @@
 import { test } from '@/tests/utils/fixtures'
 import 'react'
+import type { TestFixtures } from '@/tests/utils/fixtures'
 import { afterEach, beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
 import { ProposedFuelPathwaysStep } from '@/views/CarbonIntensity/components/ProposedFuelPathwaysStep'
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 // BCGridEditor pulls in AG Grid which is heavy and not relevant to this
 // component's contract. Stub it out so we can drive its callbacks
 // directly from the test.
-const gridProps = vi.fn()
+interface StubRow {
+  id?: string | number
+  pathwayId?: number
+  feedstock?: string
+}
+interface GridStubProps {
+  rowData?: StubRow[]
+  gridRef?: {
+    current: {
+      api: {
+        forEachNode: (callback: (node: { data: StubRow }) => void) => void
+        applyTransaction: ReturnType<typeof vi.fn>
+        refreshCells: ReturnType<typeof vi.fn>
+      }
+    } | null
+  }
+  onAction: (
+    action: string,
+    params: { data: StubRow; node: { rowIndex: number } }
+  ) => void
+}
+const gridProps = vi.fn<(props: GridStubProps) => void>()
 vi.mock('@/components/BCDataGrid/BCGridEditor', () => ({
-  BCGridEditor: (props) => {
+  BCGridEditor: (props: GridStubProps) => {
     gridProps(props)
     if (props.gridRef) {
       props.gridRef.current = {
@@ -98,7 +120,7 @@ describe('ProposedFuelPathwaysStep', () => {
       />,
       [query, theme, localization, router]
     )
-    const rows = gridProps.mock.lastCall[0].rowData
+    const rows = gridProps.mock.lastCall![0].rowData!
     rows[0].feedstock = 'Unsaved feedstock'
     fireEvent.change(screen.getByTestId('pathwayDescription'), {
       target: { value: 'Unsaved description' }
@@ -109,14 +131,21 @@ describe('ProposedFuelPathwaysStep', () => {
         ciApplication={{
           ...application,
           pathways: application.pathways.map((row) => ({ ...row })),
-          documents: [{ documentId: 7 }]
+          documents: [
+            {
+              documentId: 7,
+              fileName: 'document.pdf',
+              fileSize: 0,
+              createDate: null
+            }
+          ]
         }}
         optionsData={optionsData}
       />
     )
 
-    expect(gridProps.mock.lastCall[0].rowData).toBe(rows)
-    expect(gridProps.mock.lastCall[0].rowData[0].feedstock).toBe(
+    expect(gridProps.mock.lastCall![0].rowData).toBe(rows)
+    expect(gridProps.mock.lastCall![0].rowData![0].feedstock).toBe(
       'Unsaved feedstock'
     )
     expect(screen.getByTestId('pathwayDescription')).toHaveValue(
@@ -130,7 +159,7 @@ describe('ProposedFuelPathwaysStep', () => {
       />
     )
     expect(screen.getByTestId('pathwayDescription')).toHaveValue('')
-    expect(gridProps.mock.lastCall[0].rowData[0].pathwayId).toBeNull()
+    expect(gridProps.mock.lastCall![0].rowData![0].pathwayId).toBeNull()
   })
 
   test('renders the grid, description, and action buttons', ({
@@ -331,7 +360,13 @@ describe('ProposedFuelPathwaysStep', () => {
     }
     const ciWithRow = { ...baseCi, pathways: [completeRow] }
 
-    const renderStep = (render, query, theme, localization, router) =>
+    const renderStep = (
+      render: TestFixtures['render'],
+      query: TestFixtures['query'],
+      theme: TestFixtures['theme'],
+      localization: TestFixtures['localization'],
+      router: TestFixtures['router']
+    ) =>
       render(
         <ProposedFuelPathwaysStep
           ciApplication={ciWithRow}

@@ -6,7 +6,7 @@ import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { ApplicationSummary } from '@/views/CarbonIntensity/components/ApplicationSummary'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 const mockDownloadDocument = vi.fn()
@@ -25,7 +25,15 @@ vi.mock('@/components/Documents/DocumentPreviewButton', () => ({
 
 vi.mock('@/components/Documents/DocumentScanStatus', () => ({
   __esModule: true,
-  default: ({ document, parentType, parentID }) =>
+  default: ({
+    document,
+    parentType,
+    parentID
+  }: {
+    document: { scanStatus?: string }
+    parentType: string
+    parentID: string | number
+  }) =>
     document.scanStatus ? (
       <span data-test="document-scan-status">
         {`${document.scanStatus} ${parentType} ${parentID}`}
@@ -43,7 +51,7 @@ vi.mock('@/views/CarbonIntensity/components/_step2Schema', () => ({
 }))
 
 vi.mock('@/utils/formatters', () => ({
-  formatDateWithTimezoneAbbr: (date) => `Formatted: ${date}`
+  formatDateWithTimezoneAbbr: (date: string) => `Formatted: ${date}`
 }))
 
 const baseApplication = {
@@ -72,6 +80,7 @@ describe('ApplicationSummary', () => {
             email: 'organization@example.com'
           },
           fuelProductionFacility: {
+            fuelProductionFacilityId: 1,
             name: 'Example Facility',
             contactName: 'Facility Contact',
             contactEmail: 'facility@example.com'
@@ -149,10 +158,23 @@ describe('ApplicationSummary', () => {
             fuelProductionFacilityId: 4,
             name: 'Test facility',
             documents: [
-              { documentId: 9, fileName: 'process-flow.pdf', fileSize: 2048 }
+              {
+                documentId: 9,
+                fileName: 'process-flow.pdf',
+                fileSize: 2048,
+                createDate: null,
+                mimeType: 'application/pdf'
+              }
             ]
           },
-          documents: [{ documentId: 1, fileName: 'tech.pdf', fileSize: 100 }]
+          documents: [
+            {
+              documentId: 1,
+              fileName: 'tech.pdf',
+              fileSize: 100,
+              createDate: null
+            }
+          ]
         }}
       />,
       [query, theme, localization, router]
@@ -190,6 +212,7 @@ describe('ApplicationSummary', () => {
                 documentId: 9,
                 fileName: 'process-flow.xlsm',
                 fileSize: 2048,
+                createDate: null,
                 scanStatus: 'pending_approval'
               }
             ]
@@ -240,7 +263,14 @@ describe('ApplicationSummary', () => {
       <ApplicationSummary
         ciApplication={{
           ...baseApplication,
-          documents: [{ documentId: 1, fileName: 'tech.pdf', fileSize: 100 }]
+          documents: [
+            {
+              documentId: 1,
+              fileName: 'tech.pdf',
+              fileSize: 100,
+              createDate: null
+            }
+          ]
         }}
       />,
       [query, theme, localization, router]
@@ -266,7 +296,8 @@ describe('ApplicationSummary', () => {
               documentId: 2,
               fileName: 'tech.pdf',
               displayName: 'My Report.pdf',
-              fileSize: 100
+              fileSize: 100,
+              createDate: null
             }
           ]
         }}

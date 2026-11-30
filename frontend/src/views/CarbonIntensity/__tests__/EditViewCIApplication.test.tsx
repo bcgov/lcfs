@@ -1,5 +1,6 @@
 import { test } from '@/tests/utils/fixtures'
 import React from 'react'
+import type { CIApplication } from '@/views/CarbonIntensity/ciApplication.types'
 import {
   afterEach,
   beforeAll,
@@ -19,7 +20,7 @@ import { EditViewCIApplication } from '@/views/CarbonIntensity/EditViewCIApplica
 // ---------------- Mocks ----------------
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@react-keycloak/web', () => ({
@@ -28,7 +29,7 @@ vi.mock('@react-keycloak/web', () => ({
   })
 }))
 
-let mockUserRoles = [{ name: roles.ci_applicant }]
+let mockUserRoles: Array<{ name: string }> = [{ name: roles.ci_applicant }]
 let mockCurrentUser = {
   data: {
     roles: mockUserRoles,
@@ -44,10 +45,10 @@ let mockCurrentUser = {
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     ...mockCurrentUser,
-    hasRoles: vi.fn((...names) =>
+    hasRoles: vi.fn((...names: string[]) =>
       names.every((name) => mockUserRoles.some((role) => role.name === name))
     ),
-    hasAnyRole: vi.fn((...names) =>
+    hasAnyRole: vi.fn((...names: string[]) =>
       names.some((name) => mockUserRoles.some((role) => role.name === name))
     )
   })
@@ -56,7 +57,8 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 const mockNavigate = vi.fn()
 let mockParams = {}
 vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom')
+  const actual =
+    await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return {
     ...actual,
     useNavigate: () => mockNavigate,
@@ -64,7 +66,10 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
-let mockGetCIApplication = {
+let mockGetCIApplication: {
+  data: CIApplication | undefined
+  isLoading: boolean
+} = {
   data: undefined,
   isLoading: false
 }
@@ -127,7 +132,12 @@ vi.mock('@/hooks/useCIApplication', () => ({
 }))
 
 vi.mock('@/views/CarbonIntensity/components/DocumentsModellingStep', () => ({
-  DocumentsModellingStep: ({ onSave, showSaveControls }) => (
+  DocumentsModellingStep: ({
+    onSave,
+    showSaveControls
+  }: React.ComponentProps<
+    typeof import('@/views/CarbonIntensity/components/DocumentsModellingStep').DocumentsModellingStep
+  >) => (
     <div
       data-test="step3-stub"
       data-show-save-controls={String(!!showSaveControls)}
@@ -136,7 +146,7 @@ vi.mock('@/views/CarbonIntensity/components/DocumentsModellingStep', () => ({
         <button
           data-test="step3-submit-trigger"
           onClick={() =>
-            onSave({ supportingDocumentOther: 'Additional information' })
+            onSave!({ supportingDocumentOther: 'Additional information' })
           }
         >
           Submit additional documents
@@ -150,7 +160,11 @@ vi.mock('@/views/CarbonIntensity/components/DocumentsModellingStep', () => ({
 }))
 
 vi.mock('@/views/CarbonIntensity/components/SignAndSubmitStep', () => ({
-  SignAndSubmitStep: ({ hasSigningAuthority }) => (
+  SignAndSubmitStep: ({
+    hasSigningAuthority
+  }: {
+    hasSigningAuthority?: boolean
+  }) => (
     <div
       data-test="step4-stub"
       data-has-signing-authority={String(hasSigningAuthority)}
@@ -163,7 +177,7 @@ vi.mock('@/views/CarbonIntensity/components/GovernmentDecisionStep', () => ({
 }))
 
 vi.mock('@/views/CarbonIntensity/components/ProposedFuelPathwaysStep', () => ({
-  ProposedFuelPathwaysStep: ({ readOnly }) => (
+  ProposedFuelPathwaysStep: ({ readOnly }: { readOnly?: boolean }) => (
     <div data-test="step2-stub" data-read-only={String(readOnly)} />
   )
 }))
@@ -173,6 +187,10 @@ vi.mock('@/views/CarbonIntensity/components/ApplicationSummary', () => ({
     canEditDocuments,
     onEditDocuments,
     canEditPathways
+  }: {
+    canEditDocuments?: boolean
+    onEditDocuments?: () => void
+    canEditPathways?: boolean
   }) => {
     const [editing, setEditing] = React.useState(false)
     return (
@@ -208,7 +226,9 @@ vi.mock(
       onDelete,
       organization,
       showEffectiveDateNotice
-    }) => (
+    }: React.ComponentProps<
+      typeof import('@/views/CarbonIntensity/components/ApplicationInformationStep').ApplicationInformationStep
+    >) => (
       <div
         data-test="step1-stub"
         data-show-effective-date-notice={String(!!showEffectiveDateNotice)}
@@ -217,7 +237,7 @@ vi.mock(
         <button
           data-test="step1-save-trigger"
           onClick={() =>
-            onSave({
+            onSave!({
               facilityCity: 'San Martin',
               facilityProvinceState: 'Santa Fe',
               facilityCountry: 'Argentina',
@@ -239,8 +259,12 @@ vi.mock(
 )
 
 vi.mock('@/views/CarbonIntensity/components/StepStub', () => ({
-  StepStub: ({ titleKey }) => <div data-test={`stub-${titleKey}`} />,
-  default: ({ titleKey }) => <div data-test={`stub-${titleKey}`} />
+  StepStub: ({ titleKey }: { titleKey: string }) => (
+    <div data-test={`stub-${titleKey}`} />
+  ),
+  default: ({ titleKey }: { titleKey: string }) => (
+    <div data-test={`stub-${titleKey}`} />
+  )
 }))
 
 // ---------------- Tests ----------------
@@ -524,7 +548,9 @@ describe('EditViewCIApplication', () => {
   }) => {
     // Re-apply the mock with isLoading: true
     const useCIApplicationModule = await import('@/hooks/useCIApplication')
-    useCIApplicationModule.useCIApplicationOptions.mockReturnValueOnce({
+    vi.mocked(useCIApplicationModule.useCIApplicationOptions, {
+      partial: true
+    }).mockReturnValueOnce({
       data: undefined,
       isLoading: true
     })

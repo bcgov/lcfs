@@ -11,7 +11,7 @@ import {
 
 import { SignAndSubmitStep } from '@/views/CarbonIntensity/components/SignAndSubmitStep'
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 const baseProps = {

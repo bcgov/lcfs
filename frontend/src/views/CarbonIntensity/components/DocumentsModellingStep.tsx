@@ -27,18 +27,38 @@ import {
 import colors from '@/themes/base/colors'
 import { isDocumentRenameEnabled } from '@/constants/common'
 import { getDocumentDisplayName, isDocumentLocked } from '@/utils/documents'
+import type { DocumentMetadata } from '@/types/documents'
+import type { CIApplication } from '../ciApplication.types'
 import './documentCategories'
+
+type DocumentsModellingStepProps = {
+  ciApplication?: CIApplication | null
+  onSave?: (payload: {
+    supportingDocumentOther: string | null
+  }) => unknown | Promise<unknown>
+  onDelete?: (() => void) | null
+  isSaving?: boolean
+  readOnly?: boolean
+  showTitle?: boolean
+  showSaveControls?: boolean
+}
+
+type DocumentRequestError = {
+  message?: string
+  response?: { data?: { detail?: string } }
+}
 
 const PARENT_TYPE = 'ci_application'
 
-const formatBytes = (bytes) => {
+const formatBytes = (bytes: number | null | undefined) => {
   if (bytes == null) return ''
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-const formatDate = (iso) => (iso ? String(iso).slice(0, 10) : '')
+const formatDate = (iso: string | null | undefined) =>
+  iso ? String(iso).slice(0, 10) : ''
 
 export const DocumentsModellingStep = ({
   ciApplication,
@@ -48,16 +68,17 @@ export const DocumentsModellingStep = ({
   readOnly = false,
   showTitle = true,
   showSaveControls = true
-}) => {
+}: DocumentsModellingStepProps) => {
   const { t } = useTranslation(['common', 'carbonIntensity'])
   const ciApplicationId = ciApplication?.ciApplicationId
 
   const [otherDescription, setOtherDescription] = useState(
     ciApplication?.supportingDocumentOther || ''
   )
-  const [uploadError, setUploadError] = useState(null)
+  const [uploadError, setUploadError] = useState<string | null>(null)
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
-  const [documentPendingDelete, setDocumentPendingDelete] = useState(null)
+  const [documentPendingDelete, setDocumentPendingDelete] =
+    useState<DocumentMetadata | null>(null)
 
   const { data: documents = [], isLoading: isLoadingDocs } = useDocuments(
     PARENT_TYPE,
@@ -74,26 +95,30 @@ export const DocumentsModellingStep = ({
 
   const hasDocuments = documents.length > 0
 
-  const handleDelete = async (documentId) => {
+  const handleDelete = async (documentId: DocumentMetadata['documentId']) => {
     try {
       await deleteDoc(documentId)
     } catch (err) {
+      const error = err as DocumentRequestError
       setUploadError(
-        err?.response?.data?.detail ||
-          err?.message ||
+        error?.response?.data?.detail ||
+          error?.message ||
           t('carbonIntensity:step3.errors.deleteFailed')
       )
     }
   }
 
-  const handleRename = async (documentId, newDisplayName) => {
+  const handleRename = async (
+    documentId: DocumentMetadata['documentId'],
+    newDisplayName: string
+  ) => {
     await updateDoc({
       documentID: documentId,
       data: { displayName: newDisplayName }
     })
   }
 
-  const handleDeleteClick = (document) => {
+  const handleDeleteClick = (document: DocumentMetadata) => {
     setDocumentPendingDelete(document)
   }
 
@@ -109,8 +134,7 @@ export const DocumentsModellingStep = ({
   }
 
   // Required-upload validation is intentionally disabled for the simplified
-  // flow (#4669). The previous mandatory Technical report / GHGenius checks are
-  // retained in DocumentsModellingStep.legacy.jsx (frontend) and behind the
+  // flow (#4669). The previous mandatory Technical report / GHGenius checks use the
   // backend CI_STEP3_REQUIRE_DOCUMENTS flag. Proceeding is always allowed here.
   const canProceed = !readOnly
 
@@ -150,7 +174,7 @@ export const DocumentsModellingStep = ({
             </BCTypography>
           ) : (
             documents.map((doc) => {
-              const displayName = getDocumentDisplayName(doc)
+              const displayName = getDocumentDisplayName(doc)!
               return (
                 <Box
                   key={doc.documentId}
@@ -201,7 +225,7 @@ export const DocumentsModellingStep = ({
                     <DocumentScanStatus
                       document={doc}
                       parentType={PARENT_TYPE}
-                      parentID={ciApplicationId}
+                      parentID={ciApplicationId!}
                     />
                   </Box>
                   <BCTypography variant="body2">
@@ -217,7 +241,7 @@ export const DocumentsModellingStep = ({
                     <Box sx={{ display: 'flex', alignItems: 'center' }}>
                       <DocumentPreviewButton
                         parentType={PARENT_TYPE}
-                        parentID={ciApplicationId}
+                        parentID={ciApplicationId!}
                         document={doc}
                       />
                       <Tooltip title={t('common:deleteBtn')}>
@@ -238,7 +262,7 @@ export const DocumentsModellingStep = ({
                   {readOnly && (
                     <DocumentPreviewButton
                       parentType={PARENT_TYPE}
-                      parentID={ciApplicationId}
+                      parentID={ciApplicationId!}
                       document={doc}
                     />
                   )}
@@ -251,7 +275,10 @@ export const DocumentsModellingStep = ({
 
       {uploadError && (
         <Box mb={2}>
-          <BCAlert severity="error" onClose={() => setUploadError(null)}>
+          <BCAlert
+            severity="error"
+            {...{ onClose: () => setUploadError(null) }}
+          >
             {uploadError}
           </BCAlert>
         </Box>
@@ -352,7 +379,7 @@ export const DocumentsModellingStep = ({
           open={uploadDialogOpen}
           close={() => setUploadDialogOpen(false)}
           parentType={PARENT_TYPE}
-          parentID={ciApplicationId}
+          parentID={ciApplicationId!}
         />
       )}
 

@@ -9,6 +9,7 @@ import Stack from '@mui/material/Stack'
 import Switch from '@mui/material/Switch'
 import Tooltip from '@mui/material/Tooltip'
 import { useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import BCButton from '@/components/BCButton'
@@ -31,8 +32,76 @@ import { CIApplicationStatusDisplayRenderer } from './CIApplicationListRenderers
 import { constructAddress } from '@/utils/constructAddress'
 import { exportRowsToXlsx } from './pathwayExport'
 import { getDocumentDisplayName, isDocumentLocked } from '@/utils/documents'
+import type {
+  CIApplication,
+  CIApplicationPathway,
+  CIApplicationPathwayChange
+} from '../ciApplication.types'
+import type { PathwayExportColumn } from './pathwayExport'
+import type { PathwayGridRow, PathwayOptions } from './_step2Schema'
+import type { ColDef, GridOptions } from 'ag-grid-community'
+import type { AgGridReact } from 'ag-grid-react'
+import type { BCGridRow } from '@/components/BCDataGrid/types'
+import type { DocumentMetadata } from '@/types/documents'
 
-const formatDate = (value) => {
+type PathwaySnapshot = Partial<CIApplicationPathway> & {
+  pathway_id?: number
+  pathway_group_uuid?: string
+  groupUuid?: string
+  group_uuid?: string
+  application_type_id?: number
+  fuel_code_type_id?: number
+  design_data?: boolean
+  operating_data_from?: string
+  operating_data_to?: string
+  fuel_code_id?: number
+  proposed_ci?: string | number | null
+  fuel_type_id?: number
+  feedstock_region?: string
+  feedstock_transport_mode?: string
+  feedstock_transport_mode_details?: PathwayGridRow['feedstockTransportMode']
+  finished_fuel_transport_mode?: string
+  finished_fuel_transport_mode_details?: PathwayGridRow['finishedFuelTransportMode']
+  fuelCode?: {
+    fuelCode?: string
+    expirationDate?: string
+    expiration_date?: string
+  }
+  [key: string]: unknown
+}
+
+type PathwayChangeEntry = CIApplicationPathwayChange
+type PathwayChangeGroup = {
+  key: string
+  title: string
+  rows: PathwaySnapshot[]
+  changes: Array<{ keys: string[]; rows: PathwaySnapshot[] }>
+}
+type PathwayChangelogRow = PathwaySnapshot & { id: string; actionType?: string }
+
+type ApplicationSummaryProps = {
+  ciApplication?: CIApplication | null
+  currentUser?: {
+    firstName?: string
+    lastName?: string
+    keycloakUsername?: string
+    keycloak_username?: string
+    title?: string
+    email?: string
+  } | null
+  canEditDocuments?: boolean
+  onEditDocuments?: () => void
+  canEditPathways?: boolean
+  pathwayEditorOptionsData?: PathwayOptions
+  onSavePathways?: (
+    payload: import('./ProposedFuelPathwaysStep').ProposedFuelPathwaysSavePayload
+  ) => unknown | Promise<unknown>
+  onPathwayValidationError?: (message: string) => void
+  isSavingPathways?: boolean
+  showOrgInfoConfirmation?: boolean
+}
+
+const formatDate = (value: string | Date | null | undefined) => {
   if (!value) return ''
   try {
     const d = new Date(value)
@@ -43,7 +112,7 @@ const formatDate = (value) => {
   }
 }
 
-const formatDateTime = (value) => {
+const formatDateTime = (value: string | Date | null | undefined) => {
   if (!value) return ''
   try {
     const d = new Date(value)
@@ -54,14 +123,14 @@ const formatDateTime = (value) => {
   }
 }
 
-const formatBytes = (bytes) => {
+const formatBytes = (bytes: number | null | undefined) => {
   if (bytes == null) return ''
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-const PATHWAY_CHANGELOG_FIELD_MAP = {
+const PATHWAY_CHANGELOG_FIELD_MAP: Record<string, string> = {
   application_type_id: 'applicationTypeId',
   fuel_code_type_id: 'fuelCodeTypeId',
   design_data: 'designData',
@@ -79,7 +148,7 @@ const PATHWAY_CHANGELOG_FIELD_MAP = {
   finished_fuel_transport_mode_details: 'finishedFuelTransportMode'
 }
 
-const toPathwayChangelogRow = (snapshot = {}) => ({
+const toPathwayChangelogRow = (snapshot: PathwaySnapshot = {}) => ({
   pathwayId: snapshot.pathway_id,
   pathwayGroupUuid: snapshot.pathway_group_uuid,
   applicationTypeId: snapshot.application_type_id,
@@ -104,7 +173,10 @@ const toPathwayChangelogRow = (snapshot = {}) => ({
     normalizeTransportModes(snapshot.finished_fuel_transport_mode)
 })
 
-const toPlainPathwayChangelogRow = (pathway = {}, index) => ({
+const toPlainPathwayChangelogRow = (
+  pathway: PathwaySnapshot = {},
+  index: number
+) => ({
   ...pathway,
   id:
     pathway.pathwayId ||
@@ -130,28 +202,30 @@ const toPlainPathwayChangelogRow = (pathway = {}, index) => ({
   feedstock: pathway.feedstock,
   feedstockRegion: pathway.feedstockRegion || pathway.feedstock_region,
   feedstockTransportMode: normalizeTransportModeDistances(
-    pathway.feedstockTransportMode ?? pathway.feedstock_transport_mode
+    (pathway.feedstockTransportMode ??
+      pathway.feedstock_transport_mode) as PathwayGridRow['feedstockTransportMode']
   ),
   coproducts: pathway.coproducts,
   finishedFuelTransportMode: normalizeTransportModeDistances(
-    pathway.finishedFuelTransportMode ?? pathway.finished_fuel_transport_mode
+    (pathway.finishedFuelTransportMode ??
+      pathway.finished_fuel_transport_mode) as PathwayGridRow['finishedFuelTransportMode']
   ),
   actionType: '',
   updated: false,
   diff: []
 })
 
-const pathwayMatchKeys = (pathway = {}) => {
+const pathwayMatchKeys = (pathway: PathwaySnapshot = {}) => {
   const groupUuid =
     pathway.pathwayGroupUuid || pathway.groupUuid || pathway.group_uuid
   const pathwayId = pathway.pathwayId || pathway.pathway_id
   return [
     groupUuid ? `group:${groupUuid}` : null,
     pathwayId ? `id:${pathwayId}` : null
-  ].filter(Boolean)
+  ].filter((key): key is string => typeof key === 'string')
 }
 
-const pathwayChangeMatchKeys = (entry = {}) => {
+const pathwayChangeMatchKeys = (entry: PathwayChangeEntry = {}) => {
   const before = entry.beforeSnapshot || entry.before_snapshot || {}
   const after = entry.afterSnapshot || entry.after_snapshot || {}
   const groupUuid =
@@ -164,15 +238,15 @@ const pathwayChangeMatchKeys = (entry = {}) => {
     groupUuid ? `group:${groupUuid}` : null,
     before.pathway_id ? `id:${before.pathway_id}` : null,
     after.pathway_id ? `id:${after.pathway_id}` : null
-  ].filter(Boolean)
+  ].filter((key): key is string => typeof key === 'string')
 }
 
-const changedFieldKeys = (changedFields = {}) =>
+const changedFieldKeys = (changedFields: Record<string, unknown> = {}) =>
   Object.keys(changedFields)
     .map((field) => PATHWAY_CHANGELOG_FIELD_MAP[field] || field)
     .filter(Boolean)
 
-const rowsForPathwayChange = (entry, index) => {
+const rowsForPathwayChange = (entry: PathwayChangeEntry, index: number) => {
   const actionType = String(
     entry.actionType || entry.action_type || ''
   ).toUpperCase()
@@ -211,13 +285,24 @@ const rowsForPathwayChange = (entry, index) => {
   ]
 }
 
-const Labelled = ({ label, value, dataTest }) => (
+const Labelled = ({
+  label,
+  value,
+  dataTest
+}: {
+  label: ReactNode
+  value: ReactNode
+  dataTest?: string
+}) => (
   <BCTypography variant="body2" data-test={dataTest}>
     <strong>{label}</strong> {value ?? ''}
   </BCTypography>
 )
 
-const getOrganizationAddress = (organization = {}) => {
+const getOrganizationAddress = (
+  organization: CIApplication['organization'] = {}
+) => {
+  organization = organization ?? {}
   if (organization?.orgAddress) {
     return constructAddress(organization.orgAddress)
   }
@@ -241,10 +326,12 @@ const getOrganizationAddress = (organization = {}) => {
  * Pulls every field straight off ``ciApplication`` so a single render
  * mirrors what the wizard captured.
  */
-export const ApplicationSummary = (props) =>
-  props.ciApplication ? <ApplicationSummaryDetails {...props} /> : null
+export const ApplicationSummary = (props: ApplicationSummaryProps) =>
+  props.ciApplication ? (
+    <ApplicationSummaryDetails {...props} ciApplication={props.ciApplication} />
+  ) : null
 
-const EMPTY_PATHWAYS = []
+const EMPTY_PATHWAYS: CIApplicationPathway[] = []
 
 const ApplicationSummaryDetails = ({
   ciApplication,
@@ -258,9 +345,9 @@ const ApplicationSummaryDetails = ({
   isSavingPathways = false,
   // BCeID applicants confirm their organization details; IDIR viewers do not.
   showOrgInfoConfirmation = false
-}) => {
+}: ApplicationSummaryProps & { ciApplication: CIApplication }) => {
   const { t } = useTranslation(['common', 'carbonIntensity'])
-  const pathwayGridRef = useRef(null)
+  const pathwayGridRef = useRef<AgGridReact<BCGridRow> | null>(null)
   const [showPathwayChangelog, setShowPathwayChangelog] = useState(false)
   const [isEditingPathways, setIsEditingPathways] = useState(false)
   const downloadDocument = useDownloadDocument(
@@ -305,7 +392,7 @@ const ApplicationSummaryDetails = ({
     : []
   const pathways = ciApplication.pathways || EMPTY_PATHWAYS
   const pathwayDescription = ciApplication.pathwayDescription?.trim()
-  const pathwayChangeLogs = [
+  const pathwayChangeLogs: PathwayChangeEntry[] = [
     ...(ciApplication.pathwayChangeLogs ||
       ciApplication.pathway_change_logs ||
       [])
@@ -315,8 +402,8 @@ const ApplicationSummaryDetails = ({
     return aTime - bTime
   })
   const latestPathwayChangelog = useMemo(() => {
-    const groups = []
-    const groupMap = new Map()
+    const groups: PathwayChangeGroup[] = []
+    const groupMap = new Map<string, PathwayChangeGroup>()
 
     pathwayChangeLogs.forEach((entry, index) => {
       const changedAt = entry.changedAt || entry.changed_at || ''
@@ -336,6 +423,7 @@ const ApplicationSummaryDetails = ({
       }
       const rows = rowsForPathwayChange(entry, index)
       const group = groupMap.get(groupKey)
+      if (!group) return
       group.rows.push(...rows)
       group.changes.push({
         keys: pathwayChangeMatchKeys(entry),
@@ -346,24 +434,29 @@ const ApplicationSummaryDetails = ({
     const latestGroup = groups[groups.length - 1]
     if (!latestGroup) return { title: '', rows: [] }
 
-    const changesByKey = new Map()
+    const changesByKey = new Map<
+      string,
+      PathwayChangeGroup['changes'][number]
+    >()
     latestGroup.changes.forEach((change) => {
       change.keys.forEach((key) => changesByKey.set(key, change))
     })
-    const placedChanges = new Set()
-    const rows = pathways.flatMap((pathway, index) => {
-      const change = pathwayMatchKeys(pathway)
-        .map((key) => changesByKey.get(key))
-        .find(Boolean)
-      if (change && !placedChanges.has(change)) {
-        placedChanges.add(change)
-        return change.rows
+    const placedChanges = new Set<PathwayChangeGroup['changes'][number]>()
+    const rows: PathwaySnapshot[] = pathways.flatMap<PathwaySnapshot>(
+      (pathway, index) => {
+        const change = pathwayMatchKeys(pathway)
+          .map((key) => changesByKey.get(key))
+          .find(Boolean)
+        if (change && !placedChanges.has(change)) {
+          placedChanges.add(change)
+          return change.rows
+        }
+        if (change) {
+          return []
+        }
+        return [toPlainPathwayChangelogRow(pathway, index)]
       }
-      if (change) {
-        return []
-      }
-      return [toPlainPathwayChangelogRow(pathway, index)]
-    })
+    )
     latestGroup.changes
       .filter((change) => !placedChanges.has(change))
       .forEach((change) => {
@@ -384,12 +477,15 @@ const ApplicationSummaryDetails = ({
   const referenceNumber = ciApplication.ciApplicationId
     ? `CI${ciApplication.ciApplicationId}`
     : ''
-  const previousFuelCodeExpiryDate = formatDate(
-    referencedPathway?.operatingDataTo ||
-      referencedPathway?.operating_data_to ||
-      referencedFuelCode?.expirationDate ||
-      referencedFuelCode?.expiration_date
+  const previousFuelCodeExpiryDateValue = [
+    referencedPathway?.operatingDataTo,
+    referencedPathway?.operating_data_to,
+    referencedFuelCode?.expirationDate,
+    referencedFuelCode?.expiration_date
+  ].find(
+    (value): value is string => typeof value === 'string' && Boolean(value)
   )
+  const previousFuelCodeExpiryDate = formatDate(previousFuelCodeExpiryDateValue)
   const hasConsultant =
     ciApplication.consultantName ||
     ciApplication.consultantCompany ||
@@ -407,7 +503,7 @@ const ApplicationSummaryDetails = ({
         optionsData: ciApplication?.optionsData,
         proposedFuelCodeEffectiveDate:
           ciApplication?.proposedFuelCodeEffectiveDate
-      }),
+      }) as unknown as ColDef<BCGridRow>[],
     [ciApplication?.optionsData, ciApplication?.proposedFuelCodeEffectiveDate]
   )
   const pathwayChangelogColumnDefs = useMemo(
@@ -416,7 +512,7 @@ const ApplicationSummaryDetails = ({
         optionsData: ciApplication?.optionsData,
         proposedFuelCodeEffectiveDate:
           ciApplication?.proposedFuelCodeEffectiveDate
-      }),
+      }) as unknown as ColDef<BCGridRow>[],
     [ciApplication?.optionsData, ciApplication?.proposedFuelCodeEffectiveDate]
   )
   const pathwayQueryData = useMemo(
@@ -439,7 +535,7 @@ const ApplicationSummaryDetails = ({
     }),
     []
   )
-  const pathwayGridOptions = useMemo(
+  const pathwayGridOptions = useMemo<GridOptions<BCGridRow>>(
     () => ({
       domLayout: 'autoHeight',
       headerHeight: 42,
@@ -448,7 +544,7 @@ const ApplicationSummaryDetails = ({
     }),
     []
   )
-  const pathwayChangelogGridOptions = useMemo(
+  const pathwayChangelogGridOptions = useMemo<GridOptions<BCGridRow>>(
     () => ({
       domLayout: 'autoHeight',
       headerHeight: 42,
@@ -473,14 +569,17 @@ const ApplicationSummaryDetails = ({
     [t]
   )
   const handleDownloadPathways = () => {
-    const rows = []
+    const rows: BCGridRow[] = []
     pathwayGridRef.current?.api?.forEachNodeAfterFilterAndSort((node) => {
-      rows.push(node.data)
+      if (node.data) rows.push(node.data)
     })
 
     exportRowsToXlsx({
-      rows: rows.length ? rows : pathways,
-      columnDefs: pathwayColumnDefs,
+      rows: (rows.length ? rows : pathways) as unknown as Record<
+        string,
+        import('./pathwayExport').ExportValue
+      >[],
+      columnDefs: pathwayColumnDefs as unknown as PathwayExportColumn[],
       fileName: `ci_application_pathways_${ciApplication?.ciApplicationId || 'draft'}.xlsx`,
       sheetName: 'Pathways'
     })
@@ -489,12 +588,27 @@ const ApplicationSummaryDetails = ({
     setShowPathwayChangelog(false)
     setIsEditingPathways(true)
   }
-  const handleSavePathways = async (payload) => {
+  const handleSavePathways = async (
+    payload: import('./ProposedFuelPathwaysStep').ProposedFuelPathwaysSavePayload
+  ) => {
     await onSavePathways?.(payload)
     setIsEditingPathways(false)
   }
 
-  const renderDocumentRow = (d, { parentType, parentID, download, testId }) => {
+  const renderDocumentRow = (
+    d: DocumentMetadata,
+    {
+      parentType,
+      parentID,
+      download,
+      testId
+    }: {
+      parentType: string
+      parentID: number | string | null | undefined
+      download: (documentId: number | string, displayName: string) => void
+      testId: string
+    }
+  ) => {
     const displayName = getDocumentDisplayName(d)
     const nameSx = {
       minWidth: 0,
@@ -539,7 +653,7 @@ const ApplicationSummaryDetails = ({
                 component="span"
                 variant="body2"
                 sx={nameSx}
-                title={displayName}
+                title={displayName ?? undefined}
               >
                 {displayName}
               </BCTypography>
@@ -549,7 +663,7 @@ const ApplicationSummaryDetails = ({
                 variant="body2"
                 color="link"
                 onClick={() => {
-                  download(d.documentId, displayName)
+                  download(d.documentId, displayName ?? '')
                 }}
                 sx={{
                   ...nameSx,
@@ -557,7 +671,7 @@ const ApplicationSummaryDetails = ({
                   cursor: 'pointer',
                   '&:hover': { color: 'info.main' }
                 }}
-                title={displayName}
+                title={displayName ?? undefined}
               >
                 {displayName}
               </BCTypography>
@@ -578,11 +692,13 @@ const ApplicationSummaryDetails = ({
         <BCTypography variant="body2" color="text.secondary">
           {formatDate(d.createDate)}
         </BCTypography>
-        <DocumentPreviewButton
-          parentType={parentType}
-          parentID={parentID}
-          document={d}
-        />
+        {parentID != null && (
+          <DocumentPreviewButton
+            parentType={parentType}
+            parentID={parentID}
+            document={d}
+          />
+        )}
       </Box>
     )
   }
@@ -799,7 +915,7 @@ const ApplicationSummaryDetails = ({
           documents.map((d) =>
             renderDocumentRow(d, {
               parentType: 'ci_application',
-              parentID: ciApplication?.ciApplicationId,
+              parentID: ciApplication.ciApplicationId!,
               download: downloadDocument,
               testId: 'ci-summary-document-row'
             })
@@ -984,7 +1100,9 @@ const ApplicationSummaryDetails = ({
               gridKey="ci-pathway-changelog-latest"
               columnDefs={pathwayChangelogColumnDefs}
               queryData={{
-                data: { items: latestPathwayChangelog.rows },
+                data: {
+                  items: latestPathwayChangelog.rows as PathwayChangelogRow[]
+                },
                 isLoading: false,
                 isError: false,
                 error: null
@@ -993,7 +1111,7 @@ const ApplicationSummaryDetails = ({
               defaultColDef={pathwayDefaultColDef}
               gridOptions={pathwayChangelogGridOptions}
               autoSizeStrategy={null}
-              getRowId={(params) => params.data.id}
+              getRowId={(params) => String(params.data?.id ?? '')}
               suppressPagination
               enablePageCaching={false}
               enableCopyButton={false}

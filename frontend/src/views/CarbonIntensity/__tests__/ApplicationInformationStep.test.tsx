@@ -11,15 +11,17 @@ import {
 } from '@/hooks/useCIApplication'
 import carbonIntensityEn from '@/assets/locales/en/carbonIntensity.json'
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('lodash', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('lodash')>()
   return {
     ...actual,
-    debounce: (fn) => {
-      const wrapped = (...args) => fn(...args)
+    debounce: <Args extends unknown[], Result>(
+      fn: (...args: Args) => Result
+    ) => {
+      const wrapped = (...args: Args) => fn(...args)
       wrapped.cancel = vi.fn()
       return wrapped
     }
@@ -66,7 +68,15 @@ vi.mock('@/components/Documents/DocumentPreviewButton', () => ({
 }))
 
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
-  default: ({ open, close, parentID }) =>
+  default: ({
+    open,
+    close,
+    parentID
+  }: {
+    open: boolean
+    close: () => void
+    parentID?: string | number
+  }) =>
     open ? (
       <div data-test="facility-upload-dialog" data-parent-id={parentID}>
         <button type="button" onClick={close}>
@@ -86,18 +96,24 @@ vi.mock('@/hooks/useCIApplication', () => ({
     isLoading: false,
     isError: false
   })),
-  useCIFacilityLocationSearch: vi.fn(({ city, province, country } = {}) => {
-    if (city?.toLowerCase().includes('coquit')) {
-      return { data: ['Coquitlam, British Columbia, Canada'] }
+  useCIFacilityLocationSearch: vi.fn(
+    ({
+      city,
+      province,
+      country
+    }: { city?: string; province?: string; country?: string } = {}) => {
+      if (city?.toLowerCase().includes('coquit')) {
+        return { data: ['Coquitlam, British Columbia, Canada'] }
+      }
+      if (province?.toLowerCase().includes('alb')) {
+        return { data: ['Alberta, Canada'] }
+      }
+      if (country?.toLowerCase().includes('can')) {
+        return { data: ['Canada'] }
+      }
+      return { data: [] }
     }
-    if (province?.toLowerCase().includes('alb')) {
-      return { data: ['Alberta, Canada'] }
-    }
-    if (country?.toLowerCase().includes('can')) {
-      return { data: ['Canada'] }
-    }
-    return { data: [] }
-  })
+  )
 }))
 
 const baseProps = {
@@ -112,8 +128,11 @@ const baseProps = {
   unitsOfMeasure: ['L', 'kg']
 }
 
-const selectUnit = async (user, unit = 'kg') => {
-  await user.click(document.getElementById('facilityNameplateCapacityUnit'))
+const selectUnit = async (
+  user: ReturnType<typeof userEvent.setup>,
+  unit = 'kg'
+) => {
+  await user.click(document.getElementById('facilityNameplateCapacityUnit')!)
   await user.click(await screen.findByRole('option', { name: unit }))
 }
 
@@ -123,8 +142,11 @@ const openNewFacilityForm = () => {
   fireEvent.click(screen.getByTestId('ci-step1-add-facility'))
 }
 
-const selectFacility = async (user, name = 'Test facility') => {
-  await user.click(document.getElementById('fuelProductionFacilityId'))
+const selectFacility = async (
+  user: ReturnType<typeof userEvent.setup>,
+  name = 'Test facility'
+) => {
+  await user.click(document.getElementById('fuelProductionFacilityId')!)
   await user.click(await screen.findByRole('option', { name }))
 }
 
@@ -146,10 +168,13 @@ const savedFacilityApplication = {
   proposedFuelCodeEffectiveDate: '2026-06-01'
 }
 
-const fillContact = async (user) => {
-  await user.type(document.getElementById('facilityContactName'), 'Pat Example')
+const fillContact = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.type(
-    document.getElementById('facilityContactEmail'),
+    document.getElementById('facilityContactName')!,
+    'Pat Example'
+  )
+  await user.type(
+    document.getElementById('facilityContactEmail')!,
     'pat@example.com'
   )
 }
@@ -158,15 +183,19 @@ describe('ApplicationInformationStep', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     createFacility.mockReset()
-    useCreateCIApplicationFacility.mockReturnValue({
+    vi.mocked(useCreateCIApplicationFacility, {
+      partial: true
+    }).mockReturnValue({
       mutate: createFacility,
       isPending: false
     })
-    useGetCIApplicationFacilities.mockReturnValue({
-      data: defaultFacilities,
-      isLoading: false,
-      isError: false
-    })
+    vi.mocked(useGetCIApplicationFacilities, { partial: true }).mockReturnValue(
+      {
+        data: defaultFacilities,
+        isLoading: false,
+        isError: false
+      }
+    )
   })
   afterEach(cleanup)
 
@@ -188,10 +217,10 @@ describe('ApplicationInformationStep', () => {
       [query, theme, localization, router]
     )
     openNewFacilityForm()
-    fireEvent.change(document.getElementById('facilityCity'), {
+    fireEvent.change(document.getElementById('facilityCity')!, {
       target: { value: 'Unsaved city' }
     })
-    fireEvent.change(document.getElementById('facilityNameplateCapacity'), {
+    fireEvent.change(document.getElementById('facilityNameplateCapacity')!, {
       target: { value: '250' }
     })
 
@@ -200,7 +229,14 @@ describe('ApplicationInformationStep', () => {
         {...baseProps}
         ciApplication={{
           ...application,
-          documents: [{ documentId: 7, fileName: 'uploaded.pdf' }]
+          documents: [
+            {
+              documentId: 7,
+              fileName: 'uploaded.pdf',
+              fileSize: 12,
+              createDate: null
+            }
+          ]
         }}
       />
     )
@@ -373,11 +409,13 @@ describe('ApplicationInformationStep', () => {
     localization,
     router
   }) => {
-    useGetCIApplicationFacilities.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false
-    })
+    vi.mocked(useGetCIApplicationFacilities, { partial: true }).mockReturnValue(
+      {
+        data: [],
+        isLoading: false,
+        isError: false
+      }
+    )
     render(<ApplicationInformationStep {...baseProps} />, [
       query,
       theme,
@@ -446,8 +484,12 @@ describe('ApplicationInformationStep', () => {
     await waitFor(() =>
       expect(document.getElementById('facilityName')).toBeInTheDocument()
     )
-    expect(document.getElementById('facilityName').value).toBe('Test facility')
-    expect(document.getElementById('facilityCity').value).toBe('')
+    expect(
+      document.querySelector<HTMLInputElement>('#facilityName')!.value
+    ).toBe('Test facility')
+    expect(
+      document.querySelector<HTMLInputElement>('#facilityCity')!.value
+    ).toBe('')
     expect(screen.getByTestId('ci-step1-process-flow-upload')).toBeEnabled()
   })
 
@@ -601,10 +643,16 @@ describe('ApplicationInformationStep', () => {
     await user.click(screen.getByTestId('ci-step1-add-facility'))
 
     await waitFor(() =>
-      expect(document.getElementById('facilityName').value).toBe('')
+      expect(
+        document.querySelector<HTMLInputElement>('#facilityName')!.value
+      ).toBe('')
     )
-    expect(document.getElementById('facilityCity').value).toBe('')
-    expect(document.getElementById('facilityContactName').value).toBe('')
+    expect(
+      document.querySelector<HTMLInputElement>('#facilityCity')!.value
+    ).toBe('')
+    expect(
+      document.querySelector<HTMLInputElement>('#facilityContactName')!.value
+    ).toBe('')
     expect(screen.queryByTestId('ci-step1-facility-summary')).toBeNull()
   })
 
@@ -677,10 +725,17 @@ describe('ApplicationInformationStep', () => {
       ...savedFacilityApplication,
       fuelProductionFacility: {
         ...savedFacilityApplication.fuelProductionFacility,
-        documents: [{ documentId: 7, fileName: 'process-flow.pdf' }]
+        documents: [
+          {
+            documentId: 7,
+            fileName: 'process-flow.pdf',
+            fileSize: 12,
+            createDate: null
+          }
+        ]
       }
     }
-    const isBefore = (a, b) =>
+    const isBefore = (a: Node, b: Node) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
     test('summary lists the file directly above the Add new button with a replace pencil', ({
@@ -732,7 +787,7 @@ describe('ApplicationInformationStep', () => {
       expect(screen.queryByTestId('ci-step1-process-flow-replace')).toBeNull()
       expect(isBefore(docs, upload)).toBe(true)
       expect(
-        isBefore(document.getElementById('facilityContactEmail'), docs)
+        isBefore(document.getElementById('facilityContactEmail')!, docs)
       ).toBe(true)
     })
   })
@@ -755,17 +810,17 @@ describe('ApplicationInformationStep', () => {
     openNewFacilityForm()
 
     await user.type(
-      document.getElementById('facilityName'),
+      document.getElementById('facilityName')!,
       'New production facility'
     )
-    await user.type(document.getElementById('facilityCity'), 'New Town')
+    await user.type(document.getElementById('facilityCity')!, 'New Town')
     await user.type(
-      document.getElementById('facilityProvinceState'),
+      document.getElementById('facilityProvinceState')!,
       'New Province'
     )
-    await user.type(document.getElementById('facilityCountry'), 'New Country')
+    await user.type(document.getElementById('facilityCountry')!, 'New Country')
     await user.type(
-      document.getElementById('facilityNameplateCapacity'),
+      document.getElementById('facilityNameplateCapacity')!,
       '2000'
     )
     await selectUnit(user, 'L')
@@ -814,7 +869,7 @@ describe('ApplicationInformationStep', () => {
       facilityContactName: facility.contactName,
       facilityContactEmail: facility.contactEmail
     })) {
-      fireEvent.change(document.getElementById(field), {
+      fireEvent.change(document.getElementById(field)!, {
         target: { value: String(value) }
       })
     }
@@ -884,10 +939,12 @@ describe('ApplicationInformationStep', () => {
     localization,
     router
   }) => {
-    useGetCIApplicationFacilities.mockReturnValue({
-      data: [],
-      isLoading: false
-    })
+    vi.mocked(useGetCIApplicationFacilities, { partial: true }).mockReturnValue(
+      {
+        data: [],
+        isLoading: false
+      }
+    )
     render(
       <ApplicationInformationStep
         {...baseProps}
@@ -954,10 +1011,12 @@ describe('ApplicationInformationStep', () => {
     localization,
     router
   }) => {
-    useGetCIApplicationFacilities.mockReturnValue({
-      data: [],
-      isLoading: false
-    })
+    vi.mocked(useGetCIApplicationFacilities, { partial: true }).mockReturnValue(
+      {
+        data: [],
+        isLoading: false
+      }
+    )
     const application = {
       ...savedFacilityApplication,
       fuelProductionFacilityId: null,
@@ -975,10 +1034,12 @@ describe('ApplicationInformationStep', () => {
     )
     fireEvent.click(screen.getByTestId('ci-step1-process-flow-upload'))
     await screen.findByTestId('facility-upload-dialog')
-    useGetCIApplicationFacilities.mockReturnValue({
-      data: [{ ...defaultFacilities[1], fuelProductionFacilityId: 99 }],
-      isLoading: false
-    })
+    vi.mocked(useGetCIApplicationFacilities, { partial: true }).mockReturnValue(
+      {
+        data: [{ ...defaultFacilities[1], fuelProductionFacilityId: 99 }],
+        isLoading: false
+      }
+    )
     rerender(
       <ApplicationInformationStep {...baseProps} ciApplication={application} />
     )
@@ -996,7 +1057,9 @@ describe('ApplicationInformationStep', () => {
     localization,
     router
   }) => {
-    useCreateCIApplicationFacility.mockReturnValue({
+    vi.mocked(useCreateCIApplicationFacility, {
+      partial: true
+    }).mockReturnValue({
       mutate: createFacility,
       isPending: true
     })
@@ -1055,10 +1118,10 @@ describe('ApplicationInformationStep', () => {
     ])
 
     await selectFacility(user)
-    await user.click(document.getElementById('facilityCountry'))
-    await user.type(document.getElementById('facilityCountry'), 'Canada')
+    await user.click(document.getElementById('facilityCountry')!)
+    await user.type(document.getElementById('facilityCountry')!, 'Canada')
     await user.type(
-      document.getElementById('facilityNameplateCapacity'),
+      document.getElementById('facilityNameplateCapacity')!,
       '2500'
     )
     await selectUnit(user)
@@ -1095,9 +1158,9 @@ describe('ApplicationInformationStep', () => {
     ])
 
     await selectFacility(user)
-    await user.click(document.getElementById('facilityCountry'))
-    await user.type(document.getElementById('facilityCountry'), 'Argentina')
-    const capacity = document.getElementById('facilityNameplateCapacity')
+    await user.click(document.getElementById('facilityCountry')!)
+    await user.type(document.getElementById('facilityCountry')!, 'Argentina')
+    const capacity = document.getElementById('facilityNameplateCapacity')!
     await user.clear(capacity)
     await user.type(capacity, '0')
 
@@ -1128,22 +1191,25 @@ describe('ApplicationInformationStep', () => {
     ])
 
     await selectFacility(user)
-    await user.click(document.getElementById('facilityCity'))
-    await user.type(document.getElementById('facilityCity'), 'Vancouver')
-    await user.click(document.getElementById('facilityProvinceState'))
-    await user.type(document.getElementById('facilityProvinceState'), 'BC')
-    await user.click(document.getElementById('facilityCountry'))
-    await user.type(document.getElementById('facilityCountry'), 'Canada')
+    await user.click(document.getElementById('facilityCity')!)
+    await user.type(document.getElementById('facilityCity')!, 'Vancouver')
+    await user.click(document.getElementById('facilityProvinceState')!)
+    await user.type(document.getElementById('facilityProvinceState')!, 'BC')
+    await user.click(document.getElementById('facilityCountry')!)
+    await user.type(document.getElementById('facilityCountry')!, 'Canada')
     await user.type(
-      document.getElementById('facilityNameplateCapacity'),
+      document.getElementById('facilityNameplateCapacity')!,
       '2500'
     )
     await selectUnit(user)
     await fillContact(user)
 
-    fireEvent.change(document.getElementById('proposedFuelCodeEffectiveDate'), {
-      target: { value: '2026-09-01' }
-    })
+    fireEvent.change(
+      document.getElementById('proposedFuelCodeEffectiveDate')!,
+      {
+        target: { value: '2026-09-01' }
+      }
+    )
 
     fireEvent.click(screen.getByTestId('ci-step1-save-btn'))
 
@@ -1179,8 +1245,8 @@ describe('ApplicationInformationStep', () => {
     ])
     openNewFacilityForm()
 
-    await user.click(document.getElementById('facilityCity'))
-    await user.type(document.getElementById('facilityCity'), 'coquit')
+    await user.click(document.getElementById('facilityCity')!)
+    await user.type(document.getElementById('facilityCity')!, 'coquit')
 
     const option = await screen.findByRole('option', {
       name: 'Coquitlam, British Columbia, Canada'
@@ -1188,11 +1254,16 @@ describe('ApplicationInformationStep', () => {
     await user.click(option)
 
     await waitFor(() => {
-      expect(document.getElementById('facilityCity').value).toBe('Coquitlam')
-      expect(document.getElementById('facilityProvinceState').value).toBe(
-        'British Columbia'
-      )
-      expect(document.getElementById('facilityCountry').value).toBe('Canada')
+      expect(
+        document.querySelector<HTMLInputElement>('#facilityCity')!.value
+      ).toBe('Coquitlam')
+      expect(
+        document.querySelector<HTMLInputElement>('#facilityProvinceState')!
+          .value
+      ).toBe('British Columbia')
+      expect(
+        document.querySelector<HTMLInputElement>('#facilityCountry')!.value
+      ).toBe('Canada')
     })
   })
 
@@ -1212,8 +1283,8 @@ describe('ApplicationInformationStep', () => {
     ])
     openNewFacilityForm()
 
-    await user.click(document.getElementById('facilityProvinceState'))
-    await user.type(document.getElementById('facilityProvinceState'), 'alb')
+    await user.click(document.getElementById('facilityProvinceState')!)
+    await user.type(document.getElementById('facilityProvinceState')!, 'alb')
 
     const option = await screen.findByRole('option', {
       name: 'Alberta, Canada'
@@ -1221,11 +1292,16 @@ describe('ApplicationInformationStep', () => {
     await user.click(option)
 
     await waitFor(() => {
-      expect(document.getElementById('facilityCity').value).toBe('')
-      expect(document.getElementById('facilityProvinceState').value).toBe(
-        'Alberta'
-      )
-      expect(document.getElementById('facilityCountry').value).toBe('Canada')
+      expect(
+        document.querySelector<HTMLInputElement>('#facilityCity')!.value
+      ).toBe('')
+      expect(
+        document.querySelector<HTMLInputElement>('#facilityProvinceState')!
+          .value
+      ).toBe('Alberta')
+      expect(
+        document.querySelector<HTMLInputElement>('#facilityCountry')!.value
+      ).toBe('Canada')
     })
   })
 
@@ -1245,16 +1321,23 @@ describe('ApplicationInformationStep', () => {
     ])
     openNewFacilityForm()
 
-    await user.click(document.getElementById('facilityCountry'))
-    await user.type(document.getElementById('facilityCountry'), 'can')
+    await user.click(document.getElementById('facilityCountry')!)
+    await user.type(document.getElementById('facilityCountry')!, 'can')
 
     const option = await screen.findByRole('option', { name: 'Canada' })
     await user.click(option)
 
     await waitFor(() => {
-      expect(document.getElementById('facilityCity').value).toBe('')
-      expect(document.getElementById('facilityProvinceState').value).toBe('')
-      expect(document.getElementById('facilityCountry').value).toBe('Canada')
+      expect(
+        document.querySelector<HTMLInputElement>('#facilityCity')!.value
+      ).toBe('')
+      expect(
+        document.querySelector<HTMLInputElement>('#facilityProvinceState')!
+          .value
+      ).toBe('')
+      expect(
+        document.querySelector<HTMLInputElement>('#facilityCountry')!.value
+      ).toBe('Canada')
     })
   })
 
@@ -1320,26 +1403,33 @@ describe('ApplicationInformationStep', () => {
     )
     expect(summary).toHaveTextContent('999 kg')
     expect(summary).toHaveTextContent('pat@example.com')
-    expect(document.getElementById('proposedFuelCodeEffectiveDate').value).toBe(
-      '2026-06-01'
-    )
+    expect(
+      document.querySelector<HTMLInputElement>(
+        '#proposedFuelCodeEffectiveDate'
+      )!.value
+    ).toBe('2026-06-01')
 
     fireEvent.click(screen.getByTestId('ci-step1-edit-facility'))
 
-    expect(document.getElementById('facilityName').value).toBe('Test facility')
-    expect(document.getElementById('facilityCity').value).toBe('Embedded City')
-    expect(document.getElementById('facilityProvinceState').value).toBe(
-      'Embedded province'
-    )
-    expect(document.getElementById('facilityCountry').value).toBe(
-      'Embedded country'
-    )
-    expect(document.getElementById('facilityNameplateCapacity').value).toBe(
-      '999'
-    )
-    expect(document.getElementById('facilityContactName').value).toBe(
-      'Pat Example'
-    )
+    expect(
+      document.querySelector<HTMLInputElement>('#facilityName')!.value
+    ).toBe('Test facility')
+    expect(
+      document.querySelector<HTMLInputElement>('#facilityCity')!.value
+    ).toBe('Embedded City')
+    expect(
+      document.querySelector<HTMLInputElement>('#facilityProvinceState')!.value
+    ).toBe('Embedded province')
+    expect(
+      document.querySelector<HTMLInputElement>('#facilityCountry')!.value
+    ).toBe('Embedded country')
+    expect(
+      document.querySelector<HTMLInputElement>('#facilityNameplateCapacity')!
+        .value
+    ).toBe('999')
+    expect(
+      document.querySelector<HTMLInputElement>('#facilityContactName')!.value
+    ).toBe('Pat Example')
   })
 
   test('read-only viewers see the facility summary without edit, select or add controls', ({
@@ -1467,7 +1557,8 @@ describe('ApplicationInformationStep', () => {
       )
       const input = document.getElementById('proposedFuelCodeEffectiveDate')
       expect(
-        notice.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING
+        notice.compareDocumentPosition(input!) &
+          Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy()
       expect(input).toHaveAttribute('aria-describedby', notice.id)
       expect(input).toHaveAccessibleDescription(

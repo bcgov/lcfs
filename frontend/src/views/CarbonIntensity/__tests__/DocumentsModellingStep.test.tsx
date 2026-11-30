@@ -6,7 +6,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { DocumentsModellingStep } from '@/views/CarbonIntensity/components/DocumentsModellingStep'
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, options = {}) => {
+    t: (key: string, options: { fileName?: string } = {}) => {
       if (key === 'carbonIntensity:step3.deleteDocumentConfirmText') {
         return `Are you sure you want to delete ${options.fileName}?`
       }
@@ -15,7 +15,15 @@ vi.mock('react-i18next', () => ({
   })
 }))
 
-let mockDocs = []
+let mockDocs: Array<{
+  documentId: number
+  fileName: string
+  fileSize?: number
+  documentCategory?: string
+  displayName?: string
+  createDate?: string
+  scanStatus?: string
+}> = []
 const mockUpload = vi.fn().mockResolvedValue({})
 const mockDelete = vi.fn().mockResolvedValue({})
 const mockUpdate = vi.fn().mockResolvedValue({})
@@ -55,7 +63,15 @@ vi.mock('@/services/useApiService', () => ({
 // here so we can assert Step 3 opens it (rather than the OS file browser).
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
   __esModule: true,
-  default: ({ open, parentType, parentID }) =>
+  default: ({
+    open,
+    parentType,
+    parentID
+  }: {
+    open: boolean
+    parentType: string
+    parentID?: string | number
+  }) =>
     open ? (
       <div
         data-test="ci-step3-upload-dialog"

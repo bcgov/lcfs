@@ -24,7 +24,9 @@ const mockSetQueryData = vi.fn()
 const mockSetQueriesData = vi.fn()
 
 vi.mock('@tanstack/react-query', async () => {
-  const actual = await vi.importActual('@tanstack/react-query')
+  const actual = await vi.importActual<typeof import('@tanstack/react-query')>(
+    '@tanstack/react-query'
+  )
   return {
     ...actual,
     useQueryClient: () => ({
@@ -43,7 +45,7 @@ describe('useCIApplication hooks', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useApiService).mockReturnValue({
+    vi.mocked(useApiService, { partial: true }).mockReturnValue({
       get: mockGet,
       post: mockPost,
       put: mockPut,
@@ -442,7 +444,7 @@ describe('useCIApplication hooks', () => {
       })
       await Promise.resolve()
 
-      resolveFirst({ data: first })
+      resolveFirst!({ data: first })
 
       await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(2))
       expect(mockPut).toHaveBeenLastCalledWith(

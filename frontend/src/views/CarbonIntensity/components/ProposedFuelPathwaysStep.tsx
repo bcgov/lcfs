@@ -4,7 +4,17 @@ import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import { v4 as uuid } from 'uuid'
-import isEqual from 'lodash/isEqual'
+import { isEqual } from '@/utils/grid/eventHandlers'
+import type { ReactNode } from 'react'
+import type { AgGridReact } from 'ag-grid-react'
+import type {
+  CellValueChangedEvent,
+  ColDef,
+  ICellRendererParams
+} from 'ag-grid-community'
+import type { BCGridRow } from '@/components/BCDataGrid/types'
+import type { CIApplication } from '../ciApplication.types'
+import type { PathwayGridRow, PathwayOptions } from './_step2Schema'
 
 import BCButton from '@/components/BCButton'
 import BCModal from '@/components/BCModal'
@@ -20,7 +30,25 @@ import {
   validatePathwayRow
 } from './_step2Schema'
 
-const createEmptyRow = () => ({
+type PathwayRow = PathwayGridRow & { id: string }
+export type ProposedFuelPathwaysSavePayload = {
+  pathways: ReturnType<typeof rowToApiPayload>[]
+  pathwayDescription: string | null
+}
+type ProposedFuelPathwaysStepProps = {
+  ciApplication?: CIApplication | null
+  optionsData?: PathwayOptions
+  onSave?: (
+    payload: ProposedFuelPathwaysSavePayload
+  ) => unknown | Promise<unknown>
+  onDelete?: (() => void) | null
+  onValidationError?: (message: string) => void
+  isSaving?: boolean
+  readOnly?: boolean
+  secondaryAction?: ReactNode
+}
+
+const createEmptyRow = (): PathwayRow => ({
   id: uuid(),
   pathwayId: null,
   applicationTypeId: null,
@@ -47,13 +75,13 @@ export const ProposedFuelPathwaysStep = ({
   isSaving = false,
   readOnly = false,
   secondaryAction = null
-}) => {
+}: ProposedFuelPathwaysStepProps) => {
   const { t } = useTranslation(['common', 'carbonIntensity'])
-  const gridRef = useRef(null)
+  const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
 
   const canEdit = !readOnly
 
-  const [rowData, setRowData] = useState(() =>
+  const [rowData, setRowData] = useState<PathwayRow[]>(() =>
     ciApplication?.pathways?.length
       ? ciApplication.pathways.map(apiToRow)
       : [createEmptyRow()]
@@ -61,9 +89,16 @@ export const ProposedFuelPathwaysStep = ({
   const [description, setDescription] = useState(
     ciApplication?.pathwayDescription || ''
   )
-  const [errors, setErrors] = useState({})
-  const [rowPendingDelete, setRowPendingDelete] = useState(null)
-  const previousSeed = useRef(null)
+  const [errors, setErrors] = useState<Record<string, string[] | string>>({})
+  const [rowPendingDelete, setRowPendingDelete] = useState<{
+    id: string
+    rowIndex: number | null
+  } | null>(null)
+  const previousSeed = useRef<{
+    id: number | undefined
+    pathways: Array<Parameters<typeof apiToRow>[0]>
+    description: string
+  } | null>(null)
 
   // Document-only refetches must not replace the grid's unsaved transactions.
   useEffect(() => {
@@ -90,20 +125,21 @@ export const ProposedFuelPathwaysStep = ({
   )
 
   const onCellValueChanged = useCallback(
-    (params) => {
+    (params: CellValueChangedEvent<BCGridRow>) => {
+      const row = params.data as PathwayRow
       // ag-grid owns the row data (rows are added/removed via transactions);
       // mirroring edits back into React state re-syncs the grid to a stale
       // rowData prop, which drops transaction-added rows. Only the per-row
       // error state needs updating here.
       setErrors((prev) => {
-        if (!prev[params.data.id]) return prev
+        if (!prev[row.id]) return prev
         const applicationTypes = optionsData?.pathwayApplicationTypes || []
-        const remaining = validatePathwayRow(params.data, applicationTypes)
+        const remaining = validatePathwayRow(row, applicationTypes)
         const next = { ...prev }
         if (remaining.length) {
-          next[params.data.id] = remaining
+          next[row.id] = remaining
         } else {
-          delete next[params.data.id]
+          delete next[row.id]
         }
         return next
       })
@@ -115,7 +151,8 @@ export const ProposedFuelPathwaysStep = ({
   // ag-grid is the source of truth for rows; BCGridEditor applies the returned
   // transaction and the grid is read back via collectGridRows() on save. State
   // is NOT mirrored here — doing so adds each row twice (state + transaction).
-  const onAction = useCallback((action, params) => {
+  const onAction = useCallback((action: string, context?: unknown) => {
+    const params = context as ICellRendererParams<PathwayRow>
     switch (action) {
       case 'add':
         return { add: [createEmptyRow()] }
@@ -123,7 +160,7 @@ export const ProposedFuelPathwaysStep = ({
         return { add: [{ ...params.data, id: uuid(), pathwayId: null }] }
       case 'delete': {
         setRowPendingDelete({
-          id: params.data.id,
+          id: params.data!.id,
           rowIndex: params.node?.rowIndex ?? null
         })
         return null
@@ -158,14 +195,18 @@ export const ProposedFuelPathwaysStep = ({
         gridApi.ensureIndexVisible?.(target)
         gridApi.setFocusedCell(target, 'action')
       } else {
-        document.querySelector('[data-test="add-row-btn"]')?.focus()
+        document
+          .querySelector<HTMLElement>('[data-test="add-row-btn"]')
+          ?.focus()
       }
     }, 0)
   }
 
   const collectGridRows = () => {
-    const rows = []
-    gridRef.current?.api?.forEachNode((node) => rows.push(node.data))
+    const rows: PathwayRow[] = []
+    gridRef.current?.api?.forEachNode((node) =>
+      rows.push(node.data as PathwayRow)
+    )
     return rows.length ? rows : rowData
   }
 
@@ -187,7 +228,7 @@ export const ProposedFuelPathwaysStep = ({
       return
     }
 
-    const newErrors = {}
+    const newErrors: Record<string, string[]> = {}
     let hasDateOrderIssue = false
     let hasOperationalDateRangeIssue = false
     rows.forEach((row) => {
@@ -214,7 +255,7 @@ export const ProposedFuelPathwaysStep = ({
       setErrors(newErrors)
       gridRef.current?.api?.refreshCells({ force: true })
 
-      const missingFields = new Set()
+      const missingFields = new Set<string>()
       Object.values(newErrors).forEach((fields) => {
         fields.forEach((f) => {
           // operatingDataTo can be both missing and "before from"; the dedicated
@@ -258,7 +299,7 @@ export const ProposedFuelPathwaysStep = ({
     <Box>
       <BCGridEditor
         gridRef={gridRef}
-        columnDefs={columnDefs}
+        columnDefs={columnDefs as ColDef<BCGridRow>[]}
         defaultColDef={defaultColDef}
         rowData={rowData}
         onCellValueChanged={onCellValueChanged}
@@ -267,7 +308,7 @@ export const ProposedFuelPathwaysStep = ({
         showAddRowsButton={canEdit}
         context={{ errors }}
         showMandatoryColumns={canEdit}
-        getRowId={(params) => params.data.id}
+        getRowId={(params) => params.data.id as string}
       />
 
       <Box mt={3}>

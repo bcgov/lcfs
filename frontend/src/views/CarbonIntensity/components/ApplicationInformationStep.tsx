@@ -7,6 +7,8 @@ import {
   useRef,
   useState
 } from 'react'
+import type { FocusEvent, FocusEventHandler, ReactNode, Ref } from 'react'
+import type { Resolver } from 'react-hook-form'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import Autocomplete from '@mui/material/Autocomplete'
@@ -23,7 +25,7 @@ import {
   parseISO
 } from 'date-fns'
 import { debounce } from 'lodash'
-import isEqual from 'lodash/isEqual'
+import { isEqual } from '@/utils/grid/eventHandlers'
 import * as Yup from 'yup'
 import { yupResolver } from '@hookform/resolvers/yup'
 import Grid2 from '@mui/material/Grid2'
@@ -44,6 +46,59 @@ import {
 } from '@/hooks/useCIApplication'
 import colors from '@/themes/base/colors'
 import { getDocumentDisplayName } from '@/utils/documents'
+import type { CIFuelProductionFacility } from '@/hooks/useCIApplication'
+import type {
+  CIApplication,
+  CIApplicationSavePayload
+} from '../ciApplication.types'
+
+type FacilityFormValues = {
+  fuelProductionFacilityId: number | string
+  facilityName: string
+  facilityCity: string
+  facilityProvinceState: string
+  facilityCountry: string
+  facilityNameplateCapacity: number | string
+  facilityNameplateCapacityUnit: string
+  facilityContactName: string
+  facilityContactEmail: string
+  proposedFuelCodeEffectiveDate: string | null
+}
+
+type ApplicationInformationStepHandle = {
+  submit: () => Promise<CIApplicationSavePayload>
+  isDirty: boolean
+}
+
+type ApplicationInformationStepProps = {
+  ciApplication?: CIApplication | null
+  organization?: {
+    name?: string
+    addressLine?: string | null
+    phone?: string | null
+    email?: string | null
+  } | null
+  unitsOfMeasure?: string[]
+  onSave?: (payload: CIApplicationSavePayload) => Promise<boolean | void>
+  onDelete?: (() => void) | null
+  isSaving?: boolean
+  readOnly?: boolean
+  showEffectiveDateNotice?: boolean
+  showOrgInfoConfirmation?: boolean
+}
+
+type FacilityLocationAutocompleteProps = {
+  id: string
+  value: string
+  onChange: (value: string) => void
+  onSelectSuggestion?: (value: string) => void
+  onBlur?: FocusEventHandler<HTMLDivElement>
+  error?: boolean
+  helperText?: ReactNode
+  disabled?: boolean
+  searchType: 'city' | 'province' | 'country'
+  inputRef?: Ref<HTMLInputElement>
+}
 
 const DATE_FORMAT = 'yyyy-MM-dd'
 const EFFECTIVE_DATE_NOTICE_ID = 'proposedFuelCodeEffectiveDateNotice'
@@ -57,9 +112,11 @@ const FACILITY_FIELDS = [
   'facilityNameplateCapacityUnit',
   'facilityContactName',
   'facilityContactEmail'
-]
+] as const
 
-const isFacilityComplete = (facility) =>
+const isFacilityComplete = (
+  facility: CIFuelProductionFacility | null | undefined
+) =>
   Boolean(
     facility?.name?.trim() &&
     facility?.city?.trim() &&
@@ -93,12 +150,12 @@ const FacilityLocationAutocomplete = ({
   disabled,
   searchType, // 'city' | 'province' | 'country'
   inputRef
-}) => {
-  const [debouncedSearch, setDebouncedSearch] = useState(value || '')
+}: FacilityLocationAutocompleteProps) => {
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(value || '')
   const autofillToken = `lcfs-no-autofill-${id}`
 
   const debouncedSetSearch = useMemo(
-    () => debounce((v) => setDebouncedSearch(v), 500),
+    () => debounce((v: string) => setDebouncedSearch(v), 500),
     []
   )
 
@@ -114,7 +171,7 @@ const FacilityLocationAutocomplete = ({
   const { data: options = [] } = useCIFacilityLocationSearch(searchParams)
 
   return (
-    <Autocomplete
+    <Autocomplete<string, false, true, true>
       id={id}
       freeSolo
       options={options}
@@ -124,7 +181,7 @@ const FacilityLocationAutocomplete = ({
       disableClearable
       disabled={disabled}
       inputValue={value ?? ''}
-      value={null}
+      value={null as unknown as string}
       sx={LOCATION_AUTOCOMPLETE_SX}
       ListboxProps={{ style: { maxHeight: 320 } }}
       noOptionsText={null}
@@ -166,7 +223,7 @@ const FacilityLocationAutocomplete = ({
             event.target.setAttribute('autocomplete', autofillToken)
             const term = (value || '').trim()
             if (term && term !== debouncedSearch) setDebouncedSearch(term)
-            params.inputProps?.onFocus?.(event)
+            params.inputProps?.onFocus?.(event as FocusEvent<HTMLInputElement>)
           }}
           inputProps={{
             ...params.inputProps,
@@ -187,25 +244,25 @@ const FacilityLocationAutocomplete = ({
   )
 }
 
-const stringToDate = (value) => {
+const stringToDate = (value: string | Date | null | undefined) => {
   if (!value) return null
   if (value instanceof Date) return isValidDate(value) ? value : null
   const parsed = parseISO(value)
   return isValidDate(parsed) ? parsed : null
 }
 
-const dateToString = (value) => {
+const dateToString = (value: string | Date | null | undefined) => {
   if (!value) return ''
   if (typeof value === 'string') return value
   return isValidDate(value) ? formatDate(value, DATE_FORMAT) : ''
 }
 
-const splitLocationParts = (value) =>
+const splitLocationParts = (value: string | null | undefined) =>
   String(value ?? '')
     .split(',')
     .map((part) => part.trim())
 
-const buildValidationSchema = (t) =>
+const buildValidationSchema = (t: (key: string) => string) =>
   Yup.object({
     fuelProductionFacilityId: Yup.mixed().nullable(),
     facilityName: Yup.string()
@@ -238,7 +295,7 @@ const buildValidationSchema = (t) =>
     proposedFuelCodeEffectiveDate: Yup.string().nullable()
   })
 
-const toFormValues = (data) => {
+const toFormValues = (data?: CIApplication | null): FacilityFormValues => {
   const facility = data?.fuelProductionFacility
   return {
     fuelProductionFacilityId: data?.fuelProductionFacilityId ?? '',
@@ -261,7 +318,9 @@ const toFormValues = (data) => {
   }
 }
 
-const toApiPayload = (values) => ({
+const toApiPayload = (
+  values: FacilityFormValues
+): CIApplicationSavePayload => ({
   fuelProductionFacilityId: values.fuelProductionFacilityId
     ? Number(values.fuelProductionFacilityId)
     : null,
@@ -276,7 +335,10 @@ const toApiPayload = (values) => ({
   proposedFuelCodeEffectiveDate: values.proposedFuelCodeEffectiveDate || null
 })
 
-export const ApplicationInformationStep = forwardRef(
+export const ApplicationInformationStep = forwardRef<
+  ApplicationInformationStepHandle,
+  ApplicationInformationStepProps
+>(
   (
     {
       ciApplication,
@@ -294,7 +356,7 @@ export const ApplicationInformationStep = forwardRef(
     ref
   ) => {
     const { t } = useTranslation(['common', 'carbonIntensity'])
-    const autofillTrapRef = useRef(null)
+    const autofillTrapRef = useRef<HTMLDivElement | null>(null)
     const facilityUploadInProgress = useRef(false)
     const [documentDialogOpen, setDocumentDialogOpen] = useState(false)
     const [facilityUploadError, setFacilityUploadError] = useState(false)
@@ -307,7 +369,9 @@ export const ApplicationInformationStep = forwardRef(
     // 'form' (edit an incomplete/selected facility or add a new one) and
     // 'summary' (facility saved on the application). User actions override
     // the default until the application is saved again.
-    const [modeOverride, setModeOverride] = useState(null)
+    const [modeOverride, setModeOverride] = useState<
+      'select' | 'form' | 'summary' | null
+    >(null)
     const [selectError, setSelectError] = useState('')
     // Facilities are already scoped to the caller's organization by the API.
     const {
@@ -319,14 +383,17 @@ export const ApplicationInformationStep = forwardRef(
     })
 
     const validationSchema = buildValidationSchema(t)
-    const form = useForm({
-      resolver: yupResolver(validationSchema),
+    const form = useForm<FacilityFormValues>({
+      resolver: yupResolver(validationSchema) as Resolver<FacilityFormValues>,
       mode: 'onTouched',
       defaultValues: toFormValues(ciApplication)
     })
 
     const { control, handleSubmit, reset, setValue, watch, formState } = form
-    const previousSeed = useRef(null)
+    const previousSeed = useRef<{
+      id?: number
+      values: FacilityFormValues
+    } | null>(null)
     const selectedFacilityId = Number(watch('fuelProductionFacilityId') || 0)
     // The application's embedded facility is the freshest source for the
     // saved facility (e.g. documents); fall back to the org list otherwise.
@@ -336,7 +403,8 @@ export const ApplicationInformationStep = forwardRef(
         ? savedFacility
         : null) ||
       facilities.find(
-        (facility) => facility.fuelProductionFacilityId === selectedFacilityId
+        (facility: CIFuelProductionFacility) =>
+          facility.fuelProductionFacilityId === selectedFacilityId
       ) ||
       (createdFacility?.fuelProductionFacilityId === selectedFacilityId
         ? createdFacility
@@ -345,7 +413,7 @@ export const ApplicationInformationStep = forwardRef(
 
     // Selecting an existing facility links it and fills its saved details.
     const applyFacility = useCallback(
-      (facility) => {
+      (facility: CIFuelProductionFacility) => {
         setValue(
           'fuelProductionFacilityId',
           facility.fuelProductionFacilityId,
@@ -384,7 +452,7 @@ export const ApplicationInformationStep = forwardRef(
     )
 
     const handleSelectFacility = useCallback(
-      (facility) => {
+      (facility: CIFuelProductionFacility) => {
         setSelectError('')
         applyFacility(facility)
         // Complete facilities stay in select mode until save; incomplete
@@ -451,7 +519,11 @@ export const ApplicationInformationStep = forwardRef(
 
     // Uploaded process flow diagram(s) for the selected facility; shown above
     // the Upload button in the form and above "Add new" in the summary.
-    const renderFacilityDocuments = ({ allowReplace }) =>
+    const renderFacilityDocuments = ({
+      allowReplace
+    }: {
+      allowReplace: boolean
+    }) =>
       facilityDocuments.length > 0 ? (
         <Box sx={{ mb: 2 }} data-test="ci-step1-facility-documents">
           {facilityDocuments.map((document) => (
@@ -570,7 +642,7 @@ export const ApplicationInformationStep = forwardRef(
 
     // The parent resolves false when the save failed; anything else (including
     // an undefined return) returns the section to its default view.
-    const onSubmit = async (values) => {
+    const onSubmit = async (values: FacilityFormValues) => {
       const saved = await onSave?.(toApiPayload(values))
       if (saved !== false) {
         setModeOverride(null)
@@ -578,7 +650,7 @@ export const ApplicationInformationStep = forwardRef(
       }
     }
 
-    const applyCitySuggestion = (suggestion) => {
+    const applyCitySuggestion = (suggestion: string) => {
       const [city = '', province = '', country = ''] =
         splitLocationParts(suggestion)
       setValue('facilityCity', city, {
@@ -598,7 +670,7 @@ export const ApplicationInformationStep = forwardRef(
       })
     }
 
-    const applyProvinceSuggestion = (suggestion) => {
+    const applyProvinceSuggestion = (suggestion: string) => {
       const [province = '', country = ''] = splitLocationParts(suggestion)
       setValue('facilityProvinceState', province, {
         shouldDirty: true,

@@ -1,5 +1,6 @@
 import { CI_APPLICATION_STEPS } from './components/ciWorkflowHelpers'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode, SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Accordion from '@mui/material/Accordion'
@@ -11,7 +12,7 @@ import Grid2 from '@mui/material/Grid2'
 
 import BCAlert, { FloatingAlert } from '@/components/BCAlert'
 import BCBox from '@/components/BCBox'
-import BCModal from '@/components/BCModal'
+import BCModal, { type ModalData } from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
 import Loading from '@/components/Loading'
 import { roles } from '@/constants/roles'
@@ -31,6 +32,10 @@ import {
 } from '@/hooks/useCIApplication'
 
 import { CIApplicationProgress } from './components/CIApplicationProgress'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
+import type { CIApplicationSavePayload } from './ciApplication.types'
+import type { ProposedFuelPathwaysSavePayload } from './components/ProposedFuelPathwaysStep'
+import type { SubmitPayload } from './components/SignAndSubmitStep'
 import { getCIApplicationDisplayStatus } from './components/ciApplicationDisplayStatus'
 import { getCIResumeStep } from './ciResumeStep'
 import { ApplicationInformationStep } from './components/ApplicationInformationStep'
@@ -45,9 +50,19 @@ import { FuelCodesTabs } from './components/FuelCodesTabs'
 import '@/themes/base/colors'
 import BCWidgetCard from '@/components/BCWidgetCard/BCWidgetCard'
 
-const getApiError = (err, fallback) => {
-  const data = err?.response?.data
-  if (!data) return err?.message || fallback
+const getApiError = (err: unknown, fallback: string): string => {
+  const error = (err && typeof err === 'object' ? err : {}) as {
+    message?: string
+    response?: {
+      data?: {
+        errors?: Array<{ message?: string }>
+        detail?: unknown
+        message?: unknown
+      }
+    }
+  }
+  const data = error.response?.data
+  if (!data) return error.message || fallback
   if (Array.isArray(data.errors) && data.errors[0]?.message) {
     return data.errors[0].message
   }
@@ -58,7 +73,7 @@ const getApiError = (err, fallback) => {
   ) {
     return data.message
   }
-  return err?.message || fallback
+  return error.message || fallback
 }
 
 const STEP_KEYS = CI_APPLICATION_STEPS.map((s) => s.key)
@@ -66,7 +81,7 @@ const STEP_KEYS = CI_APPLICATION_STEPS.map((s) => s.key)
 const EditViewCIApplicationBase = () => {
   const { t } = useTranslation(['common', 'carbonIntensity'])
   const navigate = useNavigate()
-  const alertRef = useRef()
+  const alertRef = useRef<FloatingAlertHandle | null>(null)
   const { ciApplicationId } = useParams()
   const isAdd = !ciApplicationId
 
@@ -79,7 +94,9 @@ const EditViewCIApplicationBase = () => {
 
   const [searchParams, setSearchParams] = useSearchParams()
   const [isDocumentEditorOpen, setIsDocumentEditorOpen] = useState(false)
-  const [supplierRequestDate, setSupplierRequestDate] = useState(null)
+  const [supplierRequestDate, setSupplierRequestDate] = useState<string | null>(
+    null
+  )
   // First incomplete step of the saved draft — where the applicant should
   // resume (#4588). Derived from the persisted application, so it is stable
   // across sessions and identical for any user opening the same draft.
@@ -100,8 +117,8 @@ const EditViewCIApplicationBase = () => {
   })()
   const activeStep = stepFromUrl ?? resumeStep
 
-  const [expanded, setExpanded] = useState([STEP_KEYS[activeStep]])
-  const [modalData, setModalData] = useState(null)
+  const [expanded, setExpanded] = useState<string[]>([STEP_KEYS[activeStep]])
+  const [modalData, setModalData] = useState<ModalData | null>(null)
 
   // Sync the expanded accordion when the active step changes after mount
   // (back/forward navigation, or the resume step resolving once the draft
@@ -155,16 +172,17 @@ const EditViewCIApplicationBase = () => {
     ? { ...ciApplication, supplierRequestDate }
     : ciApplication
 
-  const handleAccordionToggle = (key) => (_, isOpen) => {
-    setExpanded((prev) =>
-      isOpen
-        ? Array.from(new Set([...prev, key]))
-        : prev.filter((k) => k !== key)
-    )
-  }
+  const handleAccordionToggle =
+    (key: string) => (_: SyntheticEvent, isOpen: boolean) => {
+      setExpanded((prev) =>
+        isOpen
+          ? Array.from(new Set([...prev, key]))
+          : prev.filter((k) => k !== key)
+      )
+    }
 
   const goToStep = useCallback(
-    (index) => {
+    (index: number) => {
       const clamped = Math.max(0, Math.min(STEP_KEYS.length - 1, index))
       const stepKey = STEP_KEYS[clamped]
       setSearchParams(
@@ -188,7 +206,7 @@ const EditViewCIApplicationBase = () => {
   )
 
   const handleSubmitApplication = useCallback(
-    async (payload) => {
+    async (payload: SubmitPayload) => {
       try {
         await submitApplication(payload)
         alertRef.current?.triggerAlert?.({
@@ -211,7 +229,7 @@ const EditViewCIApplicationBase = () => {
   // Step 4 consultant block auto-saves on blur (#4772). Unlike Steps 1-3 this
   // must not advance the wizard — the applicant is still on Step 4.
   const handleStep4AutoSave = useCallback(
-    async (payload) => {
+    async (payload: CIApplicationSavePayload) => {
       try {
         await updateStep4(payload)
         alertRef.current?.triggerAlert?.({
@@ -229,7 +247,7 @@ const EditViewCIApplicationBase = () => {
   )
 
   const handleStep3Save = useCallback(
-    async (payload) => {
+    async (payload: CIApplicationSavePayload) => {
       try {
         await updateStep3(payload)
         alertRef.current?.triggerAlert?.({
@@ -248,7 +266,7 @@ const EditViewCIApplicationBase = () => {
   )
 
   const handleSupplementalDocumentsSubmit = useCallback(
-    async (payload) => {
+    async (payload: CIApplicationSavePayload) => {
       try {
         await updateStep3(payload)
         alertRef.current?.triggerAlert?.({
@@ -267,7 +285,7 @@ const EditViewCIApplicationBase = () => {
   )
 
   const handleStep2Save = useCallback(
-    async (payload) => {
+    async (payload: ProposedFuelPathwaysSavePayload) => {
       try {
         await updateStep2(payload)
         alertRef.current?.triggerAlert?.({
@@ -286,7 +304,7 @@ const EditViewCIApplicationBase = () => {
   )
 
   const handleStep1Save = useCallback(
-    async (payload) => {
+    async (payload: CIApplicationSavePayload) => {
       try {
         if (isAdd) {
           const created = await createDraft(payload)
@@ -409,7 +427,7 @@ const EditViewCIApplicationBase = () => {
     return <Loading />
   }
 
-  const stepBodies = {
+  const stepBodies: Record<string, ReactNode> = {
     step1: (
       <ApplicationInformationStep
         ciApplication={ciApplication}
@@ -466,7 +484,7 @@ const EditViewCIApplicationBase = () => {
     ),
     step5Decision: isSubmittedOrTerminal ? (
       <GovernmentDecisionStep
-        ciApplication={ciApplicationWithSupplierRequest}
+        ciApplication={ciApplicationWithSupplierRequest!}
         isGovernment={isGovernment}
         readOnly={isDecisionReadOnly}
         onSupplierRequest={() =>
@@ -480,7 +498,7 @@ const EditViewCIApplicationBase = () => {
     ),
     step5Comments: isSubmittedOrTerminal ? (
       <GovernmentDecisionStep
-        ciApplication={ciApplication}
+        ciApplication={ciApplication!}
         isGovernment={isGovernment}
         readOnly={isDecisionReadOnly}
         showDecisionPanel={false}
@@ -526,39 +544,40 @@ const EditViewCIApplicationBase = () => {
               {stepBodies.step5Decision}
             </BCBox>
           )}
-          {isGovernment && ciApplication?.generatedFuelCodes?.length > 0 && (
-            <BCBox mb={4} data-test="ci-generated-fuel-codes-inline">
-              <Accordion
-                key="generatedFuelCodes"
-                expanded={expanded.includes('generatedFuelCodes')}
-                onChange={handleAccordionToggle('generatedFuelCodes')}
-                data-test="ci-generated-fuel-codes-accordion"
-              >
-                <AccordionSummary
-                  expandIcon={
-                    <ExpandMore sx={{ width: '2rem', height: '2rem' }} />
-                  }
+          {isGovernment &&
+            (ciApplication?.generatedFuelCodes?.length ?? 0) > 0 && (
+              <BCBox mb={4} data-test="ci-generated-fuel-codes-inline">
+                <Accordion
+                  key="generatedFuelCodes"
+                  expanded={expanded.includes('generatedFuelCodes')}
+                  onChange={handleAccordionToggle('generatedFuelCodes')}
+                  data-test="ci-generated-fuel-codes-accordion"
                 >
-                  <BCTypography
-                    style={{ display: 'flex', alignItems: 'center' }}
-                    variant="h6"
-                    color="primary"
-                    component="div"
+                  <AccordionSummary
+                    expandIcon={
+                      <ExpandMore sx={{ width: '2rem', height: '2rem' }} />
+                    }
                   >
-                    {t('carbonIntensity:step5.generatedFuelCodesHeader')}
-                  </BCTypography>
-                </AccordionSummary>
-                <AccordionDetails>
-                  <BCBox p={1}>
-                    <GeneratedFuelCodesSection
-                      ciApplication={ciApplication}
-                      readOnly={ciApplication?.status?.status !== 'Submitted'}
-                    />
-                  </BCBox>
-                </AccordionDetails>
-              </Accordion>
-            </BCBox>
-          )}
+                    <BCTypography
+                      style={{ display: 'flex', alignItems: 'center' }}
+                      variant="h6"
+                      color="primary"
+                      component="div"
+                    >
+                      {t('carbonIntensity:step5.generatedFuelCodesHeader')}
+                    </BCTypography>
+                  </AccordionSummary>
+                  <AccordionDetails>
+                    <BCBox p={1}>
+                      <GeneratedFuelCodesSection
+                        ciApplication={ciApplication!}
+                        readOnly={ciApplication?.status?.status !== 'Submitted'}
+                      />
+                    </BCBox>
+                  </AccordionDetails>
+                </Accordion>
+              </BCBox>
+            )}
           <BCBox mb={4} data-test="ci-step5-comments-inline">
             <Accordion
               key="step5"
@@ -591,8 +610,7 @@ const EditViewCIApplicationBase = () => {
             component="div"
             style={{ height: 'fit-content' }}
             title={t('carbonIntensity:summary.header')}
-            mt={2}
-            sx={{ '& .MuiCardContent-root': { padding: '16px' } }}
+            sx={{ mt: 2, '& .MuiCardContent-root': { padding: '16px' } }}
             content={
               <BCBox
                 sx={{
@@ -603,7 +621,7 @@ const EditViewCIApplicationBase = () => {
                 }}
               >
                 <ApplicationSummary
-                  ciApplication={ciApplication}
+                  ciApplication={ciApplication!}
                   currentUser={currentUser}
                   canEditDocuments={
                     canManageSummaryDocuments || canSupplementallyEditDocuments

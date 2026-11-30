@@ -25,8 +25,21 @@ import {
   getResumeStep
 } from './_schema'
 import { FuelCodesTabs } from './components/FuelCodesTabs'
+import type { AlertSeverity } from '@/components/BCAlert/BCAlertRoot'
+import type {
+  BCPaginationOptions,
+  BCGridRow
+} from '@/components/BCDataGrid/types'
+import type { GetRowIdParams, ICellRendererParams } from 'ag-grid-community'
+import type { AgGridReact } from 'ag-grid-react'
 
-const initialPaginationOptions = {
+type CIApplicationListRow = {
+  ciApplicationId?: number | string
+  status?: { status?: string }
+  [key: string]: unknown
+}
+
+const initialPaginationOptions: BCPaginationOptions = {
   page: 1,
   size: 10,
   sortOrders: defaultSortModel,
@@ -37,7 +50,7 @@ const CIApplicationsBase = () => {
   const { t } = useTranslation(['common', 'carbonIntensity'])
   const navigate = useNavigate()
   const location = useLocation()
-  const gridRef = useRef(null)
+  const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
   const { hasAnyRole } = useCurrentUser()
   const isGovernment = hasAnyRole(...govRoles)
 
@@ -45,7 +58,7 @@ const CIApplicationsBase = () => {
     initialPaginationOptions
   )
   const [alertMessage, setAlertMessage] = useState('')
-  const [alertSeverity, setAlertSeverity] = useState('info')
+  const [alertSeverity, setAlertSeverity] = useState<AlertSeverity>('info')
 
   const queryData = useGetCIApplications(paginationOptions)
 
@@ -75,14 +88,15 @@ const CIApplicationsBase = () => {
     }
   }, [queryData.isError, queryData.error])
 
-  const getRowId = (params) => params.data.ciApplicationId.toString()
+  const getRowId = (params: GetRowIdParams<CIApplicationListRow>) =>
+    params.data.ciApplicationId!.toString()
 
   const defaultColDef = useMemo(
     () => ({
       cellRenderer: LinkRenderer,
       cellRendererParams: {
-        url: (data) => {
-          const row = data.data
+        url: (data: ICellRendererParams<CIApplicationListRow>) => {
+          const row = data.data!
           const step = getResumeStep(row)
           return `${row.ciApplicationId}?step=${step}`
         }
@@ -141,7 +155,7 @@ const CIApplicationsBase = () => {
           getRowId={getRowId}
           overlayNoRowsTemplate={t('carbonIntensity:noCIApplicationsFound')}
           defaultColDef={defaultColDef}
-          queryData={queryData}
+          queryData={{ ...queryData }}
           dataKey="ciApplications"
           paginationOptions={paginationOptions}
           onPaginationChange={(newPagination) =>

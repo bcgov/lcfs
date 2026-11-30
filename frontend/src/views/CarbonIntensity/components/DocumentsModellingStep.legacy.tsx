@@ -4,16 +4,17 @@
  * This is the original multi-section upload UI (separate supporting-document
  * category picker + a dedicated GHGenius upload) together with the mandatory
  * Technical report / GHGenius upload gating. It was replaced by the simplified
- * single-upload flow in `DocumentsModellingStep.jsx` for #4669.
+ * single-upload flow in `DocumentsModellingStep.tsx` for #4669.
  *
  * It is retained (unused) so the previous layout and validation can be
  * re-enabled without redevelopment: swap the import in
- * `EditViewCIApplication.jsx` back to this component and re-enable the backend
+ * `EditViewCIApplication.tsx` back to this component and re-enable the backend
  * check via `CI_STEP3_REQUIRE_DOCUMENTS` in the CI application service.
  *
  * Do not delete. Kept intentionally out of the active render path.
  */
 import { useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
 import IconButton from '@mui/material/IconButton'
@@ -44,6 +45,26 @@ import {
 } from '@/hooks/useDocuments'
 import colors from '@/themes/base/colors'
 import { validateFile } from '@/utils/fileValidation'
+import type {
+  CIApplication,
+  CIApplicationSavePayload
+} from '../ciApplication.types'
+import type { DocumentMetadata } from '@/types/documents'
+
+type DocumentsModellingStepLegacyProps = {
+  ciApplication?: CIApplication | null
+  onSave?: (payload: CIApplicationSavePayload) => Promise<boolean | void>
+  onDelete?: (() => void) | null
+  isSaving?: boolean
+  readOnly?: boolean
+  showTitle?: boolean
+  showSaveControls?: boolean
+}
+
+type DocumentRequestError = {
+  message?: string
+  response?: { data?: { detail?: string } }
+}
 
 export const DOC_CATEGORY_TECHNICAL_REPORT = 'technical_report'
 export const DOC_CATEGORY_GHGENIUS_MODEL = 'ghgenius_model'
@@ -51,14 +72,15 @@ export const DOC_CATEGORY_SUPPORTING = 'supporting'
 
 const PARENT_TYPE = 'ci_application'
 
-const formatBytes = (bytes) => {
+const formatBytes = (bytes: number | null | undefined) => {
   if (bytes == null) return ''
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-const formatDate = (iso) => (iso ? String(iso).slice(0, 10) : '')
+const formatDate = (iso: string | null | undefined) =>
+  iso ? String(iso).slice(0, 10) : ''
 
 export const DocumentsModellingStepLegacy = ({
   ciApplication,
@@ -68,12 +90,12 @@ export const DocumentsModellingStepLegacy = ({
   readOnly = false,
   showTitle = true,
   showSaveControls = true
-}) => {
+}: DocumentsModellingStepLegacyProps) => {
   const { t } = useTranslation(['common', 'carbonIntensity'])
   const ciApplicationId = ciApplication?.ciApplicationId
 
-  const supportingFileRef = useRef(null)
-  const ghgeniusFileRef = useRef(null)
+  const supportingFileRef = useRef<HTMLInputElement | null>(null)
+  const ghgeniusFileRef = useRef<HTMLInputElement | null>(null)
 
   const [supportingCategory, setSupportingCategory] = useState(
     DOC_CATEGORY_TECHNICAL_REPORT
@@ -81,8 +103,14 @@ export const DocumentsModellingStepLegacy = ({
   const [otherDescription, setOtherDescription] = useState(
     ciApplication?.supportingDocumentOther || ''
   )
-  const [uploadError, setUploadError] = useState(null)
-  const [documentPendingDelete, setDocumentPendingDelete] = useState(null)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [uploadErrorAlertKey, setUploadErrorAlertKey] = useState(0)
+  const [documentPendingDelete, setDocumentPendingDelete] =
+    useState<DocumentMetadata | null>(null)
+  const showUploadError = (message: string) => {
+    setUploadError(message)
+    setUploadErrorAlertKey((key) => key + 1)
+  }
 
   const { data: documents = [], isLoading: isLoadingDocs } = useDocuments(
     PARENT_TYPE,
@@ -103,7 +131,10 @@ export const DocumentsModellingStepLegacy = ({
     (d) => d.documentCategory === DOC_CATEGORY_GHGENIUS_MODEL
   )
 
-  const handleFileChosen = async (event, category) => {
+  const handleFileChosen = async (
+    event: ChangeEvent<HTMLInputElement>,
+    category: string
+  ) => {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
@@ -114,34 +145,38 @@ export const DocumentsModellingStepLegacy = ({
       COMPLIANCE_REPORT_FILE_TYPES
     )
     if (!result.isValid) {
-      setUploadError(result.errorMessage)
+      showUploadError(
+        result.errorMessage || t('carbonIntensity:step3.errors.uploadFailed')
+      )
       return
     }
     setUploadError(null)
     try {
       await uploadDoc({ file, documentCategory: category })
     } catch (err) {
-      setUploadError(
-        err?.response?.data?.detail ||
-          err?.message ||
+      const error = (err ?? {}) as DocumentRequestError
+      showUploadError(
+        error.response?.data?.detail ||
+          error.message ||
           t('carbonIntensity:step3.errors.uploadFailed')
       )
     }
   }
 
-  const handleDelete = async (documentId) => {
+  const handleDelete = async (documentId: number | string) => {
     try {
       await deleteDoc(documentId)
     } catch (err) {
-      setUploadError(
-        err?.response?.data?.detail ||
-          err?.message ||
+      const error = (err ?? {}) as DocumentRequestError
+      showUploadError(
+        error.response?.data?.detail ||
+          error.message ||
           t('carbonIntensity:step3.errors.deleteFailed')
       )
     }
   }
 
-  const handleDeleteClick = (document) => {
+  const handleDeleteClick = (document: DocumentMetadata) => {
     setDocumentPendingDelete(document)
   }
 
@@ -261,7 +296,7 @@ export const DocumentsModellingStepLegacy = ({
 
       {uploadError && (
         <Box mb={2}>
-          <BCAlert severity="error" onClose={() => setUploadError(null)}>
+          <BCAlert key={uploadErrorAlertKey} severity="error" dismissible>
             {uploadError}
           </BCAlert>
         </Box>

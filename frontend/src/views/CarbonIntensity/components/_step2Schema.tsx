@@ -47,7 +47,7 @@ type TransportGridValue =
   | TransportModeDistance[]
   | null
   | undefined
-type PathwayGridRow = {
+export type PathwayGridRow = {
   [key: string]: GridValue
   id?: string
   pathwayId?: number | null
@@ -81,14 +81,17 @@ type FuelCodeOption = IdLabelOption & {
   feedstock?: string
   feedstockLocation?: string
 }
-type PathwayOptions = {
+export type PathwayOptions = {
   pathwayApplicationTypes?: PathwayApplicationType[]
   pathwayFuelCodeTypes?: IdLabelOption[]
   fuelTypes?: IdLabelOption[]
   transportModes?: string[]
   fuelCodes?: FuelCodeOption[]
 }
-type PathwayApplicationType = { pathwayApplicationTypeId: number; type: string }
+export type PathwayApplicationType = {
+  pathwayApplicationTypeId: number
+  type: string
+}
 type TransportModeEntry = string | TransportModeDistance | null | undefined
 type PathwayLookupRow = PathwayGridRow & {
   applicationType?: { type?: string }

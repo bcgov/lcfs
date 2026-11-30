@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { InputHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
 import Checkbox from '@mui/material/Checkbox'
@@ -14,6 +15,46 @@ import BCButton from '@/components/BCButton'
 import BCBox from '@/components/BCBox'
 import BCModal from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
+import type {
+  CIApplication,
+  CIApplicationSavePayload
+} from '../ciApplication.types'
+
+type ConsultantValues = {
+  consent: boolean
+  name: string
+  company: string
+  email: string
+}
+export type SubmitPayload = {
+  declarationInformationTrue: boolean
+  declarationResponse8Weeks: boolean
+  declarationSection206: boolean
+  consultantConsent: boolean
+  consultantName: string | null
+  consultantCompany: string | null
+  consultantEmail: string | null
+}
+type SignAndSubmitStepProps = {
+  ciApplication?: CIApplication | null
+  currentUser?: {
+    firstName?: string
+    lastName?: string
+    title?: string
+    email?: string
+  } | null
+  onSave?: (payload: SubmitPayload) => unknown | Promise<unknown>
+  onAutoSave?: (payload: CIApplicationSavePayload) => unknown | Promise<unknown>
+  onDelete?: (() => void) | null
+  isSaving?: boolean
+  readOnly?: boolean
+  hasSigningAuthority?: boolean
+}
+
+const testInputProps = (
+  testId: string
+): InputHTMLAttributes<HTMLInputElement> =>
+  ({ 'data-test': testId }) as InputHTMLAttributes<HTMLInputElement>
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -37,7 +78,7 @@ export const SignAndSubmitStep = ({
   isSaving = false,
   readOnly = false,
   hasSigningAuthority = true
-}) => {
+}: SignAndSubmitStepProps) => {
   const { t } = useTranslation(['common', 'carbonIntensity'])
 
   const [decl1, setDecl1] = useState(false)
@@ -59,9 +100,11 @@ export const SignAndSubmitStep = ({
     ciApplication?.consultantEmail || ''
   )
 
-  const [errors, setErrors] = useState({})
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({})
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false)
-  const [pendingPayload, setPendingPayload] = useState(null)
+  const [pendingPayload, setPendingPayload] = useState<SubmitPayload | null>(
+    null
+  )
 
   // Last values known to be persisted, so a blur that changed nothing does not
   // fire a redundant request (and a redundant toast).
@@ -97,7 +140,7 @@ export const SignAndSubmitStep = ({
    * No-ops before Step 1 has created the draft, and while read-only.
    */
   const autoSave = useCallback(
-    (next) => {
+    (next: ConsultantValues) => {
       if (readOnly || !ciApplicationId || !onAutoSave) return
       const prev = savedRef.current
       if (
@@ -135,7 +178,7 @@ export const SignAndSubmitStep = ({
   ])
 
   const handleConsentChange = useCallback(
-    (checked) => {
+    (checked: boolean) => {
       setConsultantConsent(checked)
       // Withdrawing consent clears the stored values immediately, matching
       // what submission already does server-side. Ticking the box has nothing
@@ -160,7 +203,7 @@ export const SignAndSubmitStep = ({
   const declarationTooltip = !hasSigningAuthority
     ? t('carbonIntensity:step4.declarations.signingAuthorityRequired')
     : ''
-  const buildSubmitPayload = () => ({
+  const buildSubmitPayload = (): SubmitPayload => ({
     declarationInformationTrue: decl1,
     declarationResponse8Weeks: decl2,
     declarationSection206: decl3,
@@ -173,7 +216,7 @@ export const SignAndSubmitStep = ({
   const handleSubmit = () => {
     if (!hasSigningAuthority) return
 
-    const newErrors = {}
+    const newErrors: Record<string, string> = {}
     if (!(decl1 && decl2 && decl3)) {
       newErrors.declarations = t(
         'carbonIntensity:step4.validation.allDeclarationsRequired'
@@ -245,7 +288,7 @@ export const SignAndSubmitStep = ({
                       onChange={(e) => setDecl1(e.target.checked)}
                       disabled={declarationsDisabled}
                       sx={{ pt: 0, pb: 0 }}
-                      inputProps={{ 'data-test': 'ci-step4-decl-1' }}
+                      inputProps={testInputProps('ci-step4-decl-1')}
                     />
                   </span>
                 </Tooltip>
@@ -273,7 +316,7 @@ export const SignAndSubmitStep = ({
                       onChange={(e) => setDecl2(e.target.checked)}
                       disabled={declarationsDisabled}
                       sx={{ pt: 0, pb: 0 }}
-                      inputProps={{ 'data-test': 'ci-step4-decl-2' }}
+                      inputProps={testInputProps('ci-step4-decl-2')}
                     />
                   </span>
                 </Tooltip>
@@ -301,7 +344,7 @@ export const SignAndSubmitStep = ({
                       onChange={(e) => setDecl3(e.target.checked)}
                       disabled={declarationsDisabled}
                       sx={{ pt: 0, pb: 0 }}
-                      inputProps={{ 'data-test': 'ci-step4-decl-3' }}
+                      inputProps={testInputProps('ci-step4-decl-3')}
                     />
                   </span>
                 </Tooltip>
@@ -360,7 +403,7 @@ export const SignAndSubmitStep = ({
               checked={consultantConsent}
               onChange={(e) => handleConsentChange(e.target.checked)}
               disabled={readOnly}
-              inputProps={{ 'data-test': 'ci-step4-consultant-consent' }}
+              inputProps={testInputProps('ci-step4-consultant-consent')}
             />
           }
           label={t('carbonIntensity:step4.consultantConsentLabel')}
@@ -393,7 +436,7 @@ export const SignAndSubmitStep = ({
                 variant="outlined"
                 error={!!errors.consultantName}
                 helperText={errors.consultantName}
-                inputProps={{ 'data-test': 'ci-step4-consultant-name' }}
+                inputProps={testInputProps('ci-step4-consultant-name')}
               />
             </Box>
             <Box flex={1}>
@@ -418,7 +461,7 @@ export const SignAndSubmitStep = ({
                 variant="outlined"
                 error={!!errors.consultantCompany}
                 helperText={errors.consultantCompany}
-                inputProps={{ 'data-test': 'ci-step4-consultant-company' }}
+                inputProps={testInputProps('ci-step4-consultant-company')}
               />
             </Box>
             <Box flex={1}>
@@ -443,7 +486,7 @@ export const SignAndSubmitStep = ({
                 variant="outlined"
                 error={!!errors.consultantEmail}
                 helperText={errors.consultantEmail}
-                inputProps={{ 'data-test': 'ci-step4-consultant-email' }}
+                inputProps={testInputProps('ci-step4-consultant-email')}
               />
             </Box>
           </Stack>

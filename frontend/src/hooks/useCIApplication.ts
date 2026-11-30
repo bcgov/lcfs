@@ -8,6 +8,12 @@ import {
   type QueryClient
 } from '@tanstack/react-query'
 import type { PaginationParams, QueryOptions } from './types'
+import type {
+  CIApplication,
+  CIApplicationListResponse,
+  CIApplicationOptions
+} from '@/views/CarbonIntensity/ciApplication.types'
+import type { DocumentMetadata } from '@/types/documents'
 
 const QUERY_KEYS = {
   options: ['ci-application-options'],
@@ -33,12 +39,7 @@ export type CIFuelProductionFacility = {
   nameplateCapacityUnit?: string | null
   contactName?: string | null
   contactEmail?: string | null
-  documents?: Array<{
-    documentId: number
-    fileName: string
-    fileSize: number
-    mimeType: string
-  }>
+  documents?: Array<DocumentMetadata & { mimeType?: string }>
 }
 
 type CIApplicationCacheRecord = Record<string, unknown> & {
@@ -85,13 +86,14 @@ const updateCIApplicationListCaches = (
 }
 
 export const useCIApplicationOptions = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<CIApplicationOptions> = {}
 ) => {
   const client = useApiService()
   return useQuery({
     queryKey: QUERY_KEYS.options,
     queryFn: async () =>
-      (await client.get(apiRoutes.ciApplicationOptions)).data,
+      (await client.get(apiRoutes.ciApplicationOptions))
+        .data as CIApplicationOptions,
     staleTime: 60 * 60 * 1000, // 1 hour — lookup data
     gcTime: 60 * 60 * 1000,
     ...options
@@ -126,12 +128,12 @@ export const useCreateCIApplicationFacility = () => {
 }
 
 export const useCIApplicationStatuses = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<CIApplicationOptions> = {}
 ) => {
   const result = useCIApplicationOptions(options)
   return {
     ...result,
-    data: (result.data as { statuses?: unknown[] } | undefined)?.statuses ?? []
+    data: result.data?.statuses ?? []
   }
 }
 
@@ -172,7 +174,7 @@ export const useCIFacilityLocationSearch = (
 
 export const useGetCIApplications = (
   { page = 1, size = 10, sortOrders = [], filters = [] }: PaginationParams = {},
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<CIApplicationListResponse> = {}
 ) => {
   const client = useApiService()
   return useQuery({
@@ -185,7 +187,7 @@ export const useGetCIApplications = (
           sortOrders,
           filters
         })
-      ).data
+      ).data as CIApplicationListResponse
     },
     staleTime: 60 * 1000,
     ...options
@@ -194,7 +196,7 @@ export const useGetCIApplications = (
 
 export const useGetCIApplication = (
   ciApplicationId: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<CIApplication> = {}
 ) => {
   const client = useApiService()
   return useQuery({
@@ -208,7 +210,7 @@ export const useGetCIApplication = (
             String(ciApplicationId ?? '')
           )
         )
-      ).data
+      ).data as CIApplication
     },
     staleTime: 60 * 1000,
     // Reopened applications must pick up supplier resubmissions immediately.
