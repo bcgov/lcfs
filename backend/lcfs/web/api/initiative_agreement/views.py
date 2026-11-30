@@ -23,6 +23,9 @@ from lcfs.web.api.initiative_agreement.schema import (
     IAAnalystSchema,
     InitiativeAgreementCreateSchema,
     InitiativeAgreementLifecycleStatusSchema,
+    InitiativeAgreementNoteCreateSchema,
+    InitiativeAgreementNoteSchema,
+    InitiativeAgreementNoteUpdateSchema,
     InitiativeAgreementProfileSchema,
     InitiativeAgreementSchema,
     InitiativeAgreementsListSchema,
@@ -31,6 +34,7 @@ from lcfs.web.api.initiative_agreement.schema import (
 )
 from lcfs.web.api.initiative_agreement.services import InitiativeAgreementServices
 from lcfs.web.api.initiative_agreement.validation import InitiativeAgreementValidation
+from lcfs.web.api.initiative_agreement.workflow import SET_UNDERWAY_ROLES
 from lcfs.web.core.decorators import view_handler
 
 # Agreement-management endpoints are scoped to the Initiative Agreement roles.
@@ -104,8 +108,24 @@ async def create_agreement(
     service: InitiativeAgreementServices = Depends(),
 ):
     """Start a new initiative agreement. One entered by government starts
-    Underway (#5186)."""
+    as a Draft (#5553)."""
     return await service.create_agreement(data, request.user)
+
+
+@router.put(
+    "/agreements/{initiative_agreement_id}/underway",
+    response_model=InitiativeAgreementProfileSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(list(SET_UNDERWAY_ROLES))
+async def set_agreement_underway(
+    request: Request,
+    initiative_agreement_id: int,
+    service: InitiativeAgreementServices = Depends(),
+):
+    """Set a draft agreement Underway, releasing the package to its
+    organization (#5553). Directors only."""
+    return await service.set_agreement_underway(initiative_agreement_id, request.user)
 
 
 @router.put(
@@ -404,6 +424,88 @@ async def get_designated_action_document_targets(
     ]
 
 
+@router.get(
+    "/{initiative_agreement_id}/notes",
+    response_model=List[InitiativeAgreementNoteSchema],
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(IA_IDIR_ROLES)
+async def get_notes(
+    request: Request,
+    initiative_agreement_id: int,
+    service: InitiativeAgreementServices = Depends(),
+):
+    """The agreement's notes, ordered by note number."""
+    return await service.get_notes(initiative_agreement_id, request.user)
+
+
+@router.get(
+    "/{initiative_agreement_id}/notes/next-number",
+    response_model=float,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(IA_REVIEW_ROLES)
+async def get_next_note_number(
+    request: Request,
+    initiative_agreement_id: int,
+    service: InitiativeAgreementServices = Depends(),
+):
+    """The note number the add-note form starts from."""
+    return float(
+        await service.get_next_note_number(initiative_agreement_id, request.user)
+    )
+
+
+@router.post(
+    "/{initiative_agreement_id}/notes",
+    response_model=InitiativeAgreementNoteSchema,
+    status_code=status.HTTP_201_CREATED,
+)
+@view_handler(IA_REVIEW_ROLES)
+async def create_note(
+    request: Request,
+    initiative_agreement_id: int,
+    data: InitiativeAgreementNoteCreateSchema = Body(...),
+    service: InitiativeAgreementServices = Depends(),
+):
+    """Add a note to the agreement."""
+    return await service.create_note(initiative_agreement_id, data, request.user)
+
+
+@router.put(
+    "/{initiative_agreement_id}/notes/{note_id}",
+    response_model=InitiativeAgreementNoteSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(IA_REVIEW_ROLES)
+async def update_note(
+    request: Request,
+    initiative_agreement_id: int,
+    note_id: int,
+    data: InitiativeAgreementNoteUpdateSchema = Body(...),
+    service: InitiativeAgreementServices = Depends(),
+):
+    """Change a note's number or content."""
+    return await service.update_note(
+        initiative_agreement_id, note_id, data, request.user
+    )
+
+
+@router.delete(
+    "/{initiative_agreement_id}/notes/{note_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+@view_handler(IA_REVIEW_ROLES)
+async def delete_note(
+    request: Request,
+    initiative_agreement_id: int,
+    note_id: int,
+    service: InitiativeAgreementServices = Depends(),
+):
+    """Permanently remove a note."""
+    await service.delete_note(initiative_agreement_id, note_id, request.user)
+
+
 @router.get("/{initiative_agreement_id}", response_model=InitiativeAgreementSchema)
 @view_handler(["*"])
 async def get_initiative_agreement(
@@ -428,7 +530,8 @@ async def update_initiative_agreement(
     validate: InitiativeAgreementValidation = Depends(),
 ):
     """Endpoint to update an existing initiative agreement."""
-    # A draft is hidden from government (#5186), here as on every other route.
+    # A draft is hidden from the organization (#5553), here as on every
+    # other route.
     await validate.validate_organization_access(
         initiative_agreement_data.initiative_agreement_id
     )

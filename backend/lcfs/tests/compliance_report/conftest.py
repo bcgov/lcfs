@@ -1,42 +1,41 @@
-import pytest
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from lcfs.db.models import Organization, CompliancePeriod, ComplianceReport
+import pytest
+
+from lcfs.db.models import CompliancePeriod, ComplianceReport, Organization
 from lcfs.db.models.compliance.ComplianceReport import ReportingFrequency
+from lcfs.db.models.compliance.ComplianceReportStatus import ComplianceReportStatusEnum
+from lcfs.db.models.user.Role import RoleEnum
+from lcfs.services.s3.client import DocumentService
 from lcfs.web.api.base import PaginationResponseSchema
 from lcfs.web.api.compliance_report.constants import FORMATS
 from lcfs.web.api.compliance_report.repo import ComplianceReportRepository
 from lcfs.web.api.compliance_report.schema import (
-    ComplianceReportSummarySchema,
-    ComplianceReportSummaryRowSchema,
-    ComplianceReportListSchema,
     ComplianceReportCreateSchema,
+    ComplianceReportListSchema,
+    ComplianceReportSummaryRowSchema,
+    ComplianceReportSummarySchema,
 )
 from lcfs.web.api.compliance_report.services import ComplianceReportServices
 from lcfs.web.api.compliance_report.summary_repo import (
     ComplianceReportSummaryRepository,
 )
 from lcfs.web.api.compliance_report.summary_service import (
-    ComplianceReportSummaryService,
     ComplianceDataService,
+    ComplianceReportSummaryService,
 )
-from lcfs.web.api.compliance_report.update_service import (
-    ComplianceReportUpdateService,
-)
+from lcfs.web.api.compliance_report.update_service import ComplianceReportUpdateService
+from lcfs.web.api.final_supply_equipment.services import FinalSupplyEquipmentServices
 from lcfs.web.api.fuel_export.repo import FuelExportRepository
 from lcfs.web.api.fuel_supply.repo import FuelSupplyRepository
 from lcfs.web.api.notional_transfer.services import NotionalTransferServices
-from lcfs.web.api.organization_snapshot.services import OrganizationSnapshotService
 from lcfs.web.api.organization_snapshot.repo import OrganizationSnapshotRepository
-from lcfs.web.api.final_supply_equipment.services import FinalSupplyEquipmentServices
+from lcfs.web.api.organization_snapshot.services import OrganizationSnapshotService
 from lcfs.web.api.organizations.repo import OrganizationsRepository
-from lcfs.web.api.transaction.repo import TransactionRepository
 from lcfs.web.api.report_opening.repo import ReportOpeningRepository
-from lcfs.services.s3.client import DocumentService
-from lcfs.db.models.user.Role import RoleEnum
-from lcfs.db.models.compliance.ComplianceReportStatus import ComplianceReportStatusEnum
+from lcfs.web.api.transaction.repo import TransactionRepository
 
 
 @pytest.fixture
@@ -482,6 +481,7 @@ def mock_user_profile_analyst(mock_user_profile):
         MagicMock(name=RoleEnum.GOVERNMENT),
         MagicMock(name=RoleEnum.ANALYST),
     ]
+    mock_user_profile.role_names = [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]
     return mock_user_profile
 
 

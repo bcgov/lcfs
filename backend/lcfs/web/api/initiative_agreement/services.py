@@ -1,9 +1,11 @@
 import json
 import math
 from datetime import datetime, timezone
+from decimal import Decimal
 from html import unescape
 from typing import List, Optional
 
+import nh3
 import structlog
 from fastapi import Depends, HTTPException, Request
 
@@ -31,6 +33,9 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
 from lcfs.db.models.initiative_agreement.InitiativeAgreementLifecycleHistory import (
     InitiativeAgreementLifecycleHistory,
 )
+from lcfs.db.models.initiative_agreement.InitiativeAgreementNote import (
+    InitiativeAgreementNote,
+)
 from lcfs.db.models.initiative_agreement.InitiativeAgreementStatus import (
     InitiativeAgreementStatusEnum,
 )
@@ -46,14 +51,15 @@ from lcfs.web.api.base import (
 )
 from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
 from lcfs.web.api.initiative_agreement.schema import (
-    AllDesignatedActionsListSchema,
-    DesignatedActionListItemSchema,
     AgreementCreateSchema,
     AgreementUpdateSchema,
+    AllDesignatedActionsListSchema,
     AnalystAssignmentSchema,
+    AssignedAnalystSchema,
     CreateInitiativeAgreementHistorySchema,
     DesignatedActionCreateSchema,
     DesignatedActionHistorySchema,
+    DesignatedActionListItemSchema,
     DesignatedActionProfileSchema,
     DesignatedActionSchema,
     DesignatedActionsListSchema,
@@ -65,6 +71,9 @@ from lcfs.web.api.initiative_agreement.schema import (
     IAAnalystSchema,
     InitiativeAgreementCreateSchema,
     InitiativeAgreementListItemSchema,
+    InitiativeAgreementNoteCreateSchema,
+    InitiativeAgreementNoteSchema,
+    InitiativeAgreementNoteUpdateSchema,
     InitiativeAgreementProfileSchema,
     InitiativeAgreementSchema,
     InitiativeAgreementsListSchema,
@@ -73,8 +82,11 @@ from lcfs.web.api.initiative_agreement.schema import (
 )
 from lcfs.web.api.initiative_agreement.workflow import (
     ACTION_APPROVE,
-    LIFECYCLE_STATUSES_OPEN_TO_NEW_ACTIONS,
     IN_REVIEW_STATUSES,
+    LIFECYCLE_STATUS_UNDERWAY,
+    LIFECYCLE_STATUSES_OPEN_TO_NEW_ACTIONS,
+    LIFECYCLE_STATUSES_SETTABLE_UNDERWAY,
+    SET_UNDERWAY_ROLES,
     STATUS_APPROVED,
     STATUS_NOT_STARTED,
     TRANSITIONS,
@@ -108,6 +120,49 @@ logger = structlog.get_logger(__name__)
 
 # Upper bound on grid page size; the frontend asks for 25.
 MAX_PAGE_SIZE = 200
+
+# Mirrors the allow-list the client enforces in sanitizeCommentHtml.ts. The
+# client sanitizes before save and display, but an API caller can bypass it,
+# so the server re-sanitizes before persistence.
+_NOTE_ALLOWED_TAGS = {
+    "a",
+    "b",
+    "blockquote",
+    "br",
+    "code",
+    "div",
+    "em",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "i",
+    "li",
+    "ol",
+    "p",
+    "pre",
+    "s",
+    "span",
+    "strong",
+    "u",
+    "ul",
+}
+_NOTE_ALLOWED_ATTRIBUTES = {"*": {"class", "href", "rel", "target", "title"}}
+
+
+def _sanitize_note_html(note_text: Optional[str]) -> str:
+    """The note HTML with any markup outside the rich-text allow-list
+    stripped."""
+    if not note_text:
+        return ""
+    return nh3.clean(
+        note_text,
+        tags=_NOTE_ALLOWED_TAGS,
+        attributes=_NOTE_ALLOWED_ATTRIBUTES,
+        link_rel=None,
+    )
 
 
 class InitiativeAgreementServices:
@@ -278,8 +333,8 @@ class InitiativeAgreementServices:
 
         The starting lifecycle status depends on who creates it (see
         INITIAL_LIFECYCLE_STATUS_RULES). An agreement government enters
-        starts Underway. Draft is kept for the applications BCeID
-        proponents will start.
+        starts as a Draft, hidden from the organization until a Director
+        sets it Underway (#5553).
         """
         if data.organization_id is not None:
             organization = await self.org_service.get_organization(data.organization_id)
@@ -353,6 +408,15 @@ class InitiativeAgreementServices:
         )
         # The status history starts with the status the agreement was
         # created in; the table's audit trigger records the insert itself.
+        await self._record_lifecycle_status(agreement, lifecycle_status, user)
+        return await self.get_initiative_agreement_profile(
+            agreement.initiative_agreement_id
+        )
+
+    async def _record_lifecycle_status(self, agreement, lifecycle_status, user):
+        """Append the status the agreement just entered, and who put it
+        there, to its lifecycle history."""
+        username = getattr(user, "keycloak_username", None)
         display_name = " ".join(
             p
             for p in (getattr(user, "first_name", ""), getattr(user, "last_name", ""))
@@ -370,9 +434,75 @@ class InitiativeAgreementServices:
                 update_user=username,
             )
         )
-        return await self.get_initiative_agreement_profile(
-            agreement.initiative_agreement_id
+
+    @service_handler
+    async def set_agreement_underway(
+        self, initiative_agreement_id: int, user
+    ) -> InitiativeAgreementProfileSchema:
+        """Release a completed draft package to its organization (#5553).
+
+        Only a Director may do it, and only from Draft. The package (the
+        agreement, its notes, designated actions and evidence requirements)
+        has one lifecycle, the agreement's, so this single update moves all
+        of it and can never leave part of it behind. The history row records
+        who did it and when, in the same transaction.
+
+        The agreement's row is locked first, so two Directors confirming at
+        once cannot both move it and record the change twice.
+        """
+        if not any(user_has_roles(user, [role]) for role in SET_UNDERWAY_ROLES):
+            raise HTTPException(
+                status_code=403,
+                detail="Only a Director can set an initiative agreement to Underway.",
+            )
+
+        agreement = await self.repo.get_initiative_agreement_by_id(
+            initiative_agreement_id, for_update=True
         )
+        if (
+            not agreement
+            or agreement.record_kind != RECORD_KIND_AGREEMENT
+            or is_hidden_from(agreement, user)
+        ):
+            raise DataNotFoundException(
+                f"Initiative Agreement with id {initiative_agreement_id} not found"
+            )
+
+        lifecycle = (
+            agreement.lifecycle_status.status if agreement.lifecycle_status else None
+        )
+        if lifecycle not in LIFECYCLE_STATUSES_SETTABLE_UNDERWAY:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Only a draft agreement can be set to Underway; this one "
+                    f"is '{lifecycle or 'not set'}'."
+                ),
+            )
+        # Underway opens the package to the organization, and the edit that
+        # would fill in a missing organization is closed after it.
+        if agreement.to_organization_id is None:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Set the agreement's organization before setting it to Underway."
+                ),
+            )
+
+        underway = await self.repo.get_lifecycle_status_by_name(
+            LIFECYCLE_STATUS_UNDERWAY
+        )
+        if underway is None:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Lifecycle status '{LIFECYCLE_STATUS_UNDERWAY}' is not configured.",
+            )
+
+        agreement.lifecycle_status = underway
+        agreement.update_user = getattr(user, "keycloak_username", None)
+        await self.repo.db.flush()
+        await self._record_lifecycle_status(agreement, underway, user)
+        return await self.get_initiative_agreement_profile(initiative_agreement_id)
 
     @service_handler
     async def update_agreement(
@@ -382,8 +512,8 @@ class InitiativeAgreementServices:
         user,
     ) -> InitiativeAgreementProfileSchema:
         """Edit an agreement's details, in any lifecycle status the caller
-        can see. A draft is hidden from government (#5186), so it reads as
-        missing here too."""
+        can see. A draft is hidden from anyone outside government (#5553),
+        so it reads as missing to them here too."""
         agreement = await self.repo.get_initiative_agreement_by_id(
             initiative_agreement_id
         )
@@ -481,9 +611,9 @@ class InitiativeAgreementServices:
     ) -> DesignatedActionSchema:
         """Add a designated action to an agreement that is still open.
 
-        Agreements government enters start Underway (#5186), and that is
-        when an analyst sets out the schedule. A completed or terminated
-        agreement takes no new actions.
+        An analyst sets out the schedule while government prepares the
+        agreement as a Draft (#5553). A completed or terminated agreement
+        takes no new actions.
         """
         agreement = await self.repo.get_initiative_agreement_by_id(
             initiative_agreement_id
@@ -772,8 +902,8 @@ class InitiativeAgreementServices:
     ) -> DesignatedAction:
         """The action, unless it is missing or its agreement is hidden from
         the caller. Every route to an action comes through here, so a
-        draft's actions read as missing everywhere, not only on the
-        profile (#5186)."""
+        draft's actions read as missing to the organization everywhere,
+        not only on the profile (#5553)."""
         if user is None and self.request:
             user = self.request.user
         action = await self.repo.get_designated_action_by_id(
@@ -1579,3 +1709,117 @@ class InitiativeAgreementServices:
                     notification_data=notification_data,
                 )
             )
+
+    async def _agreement_or_404(self, initiative_agreement_id: int, user):
+        """The agreement, unless it is missing or hidden from the caller."""
+        agreement = await self.repo.get_initiative_agreement_by_id(
+            initiative_agreement_id
+        )
+        if not agreement or is_hidden_from(agreement, user):
+            raise DataNotFoundException(
+                f"Initiative Agreement with id {initiative_agreement_id} not found"
+            )
+        return agreement
+
+    @staticmethod
+    def _require_note_text(note_text: Optional[str]) -> str:
+        """The sanitized note HTML, unless it holds no text (an empty Quill
+        editor submits ``<p><br></p>``). The client also sanitizes before
+        display, but the server re-sanitizes before persistence so an API
+        caller can't bypass it and store disallowed markup."""
+        sanitized = _sanitize_note_html(note_text)
+        if not unescape(sanitize_comment_text(sanitized)).strip():
+            raise HTTPException(status_code=400, detail="A note is required.")
+        return sanitized
+
+    @staticmethod
+    def _note_schema(
+        note: InitiativeAgreementNote, editor: Optional[UserProfile]
+    ) -> InitiativeAgreementNoteSchema:
+        """A note as the notes accordion shows it: the audit update fields
+        are the "last edited" user and date."""
+        return InitiativeAgreementNoteSchema(
+            initiative_agreement_note_id=note.initiative_agreement_note_id,
+            initiative_agreement_id=note.initiative_agreement_id,
+            note_number=note.note_number,
+            note_text=note.note_text,
+            last_edited_by=(
+                AssignedAnalystSchema.model_validate(editor) if editor else None
+            ),
+            last_edited_date=note.update_date,
+        )
+
+    async def _get_note_schema(
+        self, initiative_agreement_id: int, note_id: int
+    ) -> InitiativeAgreementNoteSchema:
+        rows = await self.repo.get_notes_with_editors(initiative_agreement_id, note_id)
+        if not rows:
+            raise DataNotFoundException(f"Note with id {note_id} not found")
+        return self._note_schema(*rows[0])
+
+    @service_handler
+    async def get_notes(
+        self, initiative_agreement_id: int, user
+    ) -> List[InitiativeAgreementNoteSchema]:
+        """An agreement's notes, in note-number order."""
+        await self._agreement_or_404(initiative_agreement_id, user)
+        rows = await self.repo.get_notes_with_editors(initiative_agreement_id)
+        return [self._note_schema(note, editor) for note, editor in rows]
+
+    @service_handler
+    async def get_next_note_number(self, initiative_agreement_id: int, user) -> Decimal:
+        """The number the add-note form starts from."""
+        await self._agreement_or_404(initiative_agreement_id, user)
+        return await self.repo.next_note_number(initiative_agreement_id)
+
+    @service_handler
+    async def create_note(
+        self,
+        initiative_agreement_id: int,
+        data: InitiativeAgreementNoteCreateSchema,
+        user,
+    ) -> InitiativeAgreementNoteSchema:
+        await self._agreement_or_404(initiative_agreement_id, user)
+        try:
+            note = await self.repo.add_initiative_agreement_note(
+                initiative_agreement_id=initiative_agreement_id,
+                note_text=self._require_note_text(data.note_text),
+                note_number=data.note_number,
+                username=getattr(user, "keycloak_username", None),
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        return await self._get_note_schema(
+            initiative_agreement_id, note.initiative_agreement_note_id
+        )
+
+    @service_handler
+    async def update_note(
+        self,
+        initiative_agreement_id: int,
+        note_id: int,
+        data: InitiativeAgreementNoteUpdateSchema,
+        user,
+    ) -> InitiativeAgreementNoteSchema:
+        await self._agreement_or_404(initiative_agreement_id, user)
+        note_text = self._require_note_text(data.note_text)
+        try:
+            await self.repo.update_initiative_agreement_note(
+                initiative_agreement_id,
+                note_id,
+                note_text,
+                data.note_number,
+                username=getattr(user, "keycloak_username", None),
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        return await self._get_note_schema(initiative_agreement_id, note_id)
+
+    @service_handler
+    async def delete_note(
+        self, initiative_agreement_id: int, note_id: int, user
+    ) -> None:
+        await self._agreement_or_404(initiative_agreement_id, user)
+        await self.repo.delete_initiative_agreement_note(
+            initiative_agreement_id, note_id
+        )
