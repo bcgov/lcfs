@@ -17,6 +17,39 @@ import type {
   ReactNode
 } from 'react'
 
+const mockParams = vi.hoisted(() => ({ orgID: '123' as string | undefined }))
+const mockCapturedGridProps = vi.hoisted(
+  () =>
+    ({
+      defaultColDef: undefined,
+      getRowId: undefined
+    }) as {
+      defaultColDef?: {
+        cellRendererParams?: {
+          url?: (row: { data: unknown }) => string
+        }
+      }
+      getRowId?: (params: { data?: unknown }) => string
+    }
+)
+const mockUseOrganizationUsers = vi.hoisted(() =>
+  vi.fn(() => ({
+    data: {
+      users: [
+        {
+          userProfileId: '1',
+          firstName: 'John',
+          lastName: 'Doe',
+          email: 'john.doe@example.com'
+        }
+      ],
+      pagination: { total: 1, page: 1, size: 10 }
+    },
+    isLoading: false,
+    error: null
+  }))
+)
+
 // Mock react-router-dom
 const mockNavigate = vi.fn()
 vi.mock(
@@ -29,7 +62,7 @@ vi.mock(
       ...actual,
       useNavigate: () => mockNavigate,
       useLocation: () => ({ state: {} }),
-      useParams: () => ({ orgID: '123' })
+      useParams: () => ({ orgID: mockParams.orgID })
     }
   }
 )
@@ -61,21 +94,7 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 
 // ✅ FIXED: Mock useOrganizationUsers hook
 vi.mock('@/hooks/useOrganizations', () => ({
-  useOrganizationUsers: vi.fn(() => ({
-    data: {
-      users: [
-        {
-          userProfileId: '1',
-          firstName: 'John',
-          lastName: 'Doe',
-          email: 'john.doe@example.com'
-        }
-      ],
-      pagination: { total: 1, page: 1, size: 10 }
-    },
-    isLoading: false,
-    error: null
-  }))
+  useOrganizationUsers: mockUseOrganizationUsers
 }))
 
 // ✅ FIXED: Mock BCGridViewer instead of BCDataGridServer
@@ -87,11 +106,17 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
     gridRef?: MutableRefObject<{ clearFilters?: () => void } | null>
     onPaginationChange?: unknown
     queryData?: unknown
-    getRowId?: unknown
+    getRowId?: (params: { data?: unknown }) => string
     gridOptions?: unknown
-    defaultColDef?: unknown
+    defaultColDef?: {
+      cellRendererParams?: {
+        url?: (row: { data: unknown }) => string
+      }
+    }
     handleGridKey?: unknown
   }) => {
+    mockCapturedGridProps.defaultColDef = otherProps.defaultColDef
+    mockCapturedGridProps.getRowId = otherProps.getRowId
     delete otherProps.onPaginationChange
     delete otherProps.queryData
     delete otherProps.getRowId
@@ -295,6 +320,7 @@ describe('OrganizationUsers Component Tests', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mockParams.orgID = '123'
     mockCurrentUserHook.data = {
       roles: [{ name: roles.government }],
       organization: { organizationId: '456' }
@@ -334,12 +360,64 @@ describe('OrganizationUsers Component Tests', () => {
     })
   })
 
-  describe('handleGridKey Function', () => {
-    it('updates gridKey when handleGridKey is called', () => {
+  describe('OrganizationUsers grid contracts', () => {
+    it('uses the resolved organization ID in the users query', () => {
+      mockParams.orgID = undefined
+
       renderComponent()
 
-      // Since handleGridKey is internal, we test its effect through component behavior
-      expect(screen.getByTestId('grid')).toBeInTheDocument()
+      expect(mockUseOrganizationUsers).toHaveBeenCalledWith(
+        '456',
+        expect.objectContaining({
+          page: 1,
+          size: 10,
+          sortOrders: [{ field: 'firstName', direction: 'asc' }],
+          filters: []
+        }),
+        {}
+      )
+    })
+
+    it('returns stable user row IDs from userProfileId', () => {
+      renderComponent()
+
+      expect(
+        mockCapturedGridProps.getRowId?.({
+          data: { userProfileId: '789' }
+        })
+      ).toBe('789')
+      expect(
+        mockCapturedGridProps.getRowId?.({
+          data: { userProfileId: 42 }
+        })
+      ).toBe('42')
+    })
+
+    it('builds supplier and government user URLs from row data', () => {
+      mockParams.orgID = undefined
+      mockCurrentUserHook.hasRoles = vi
+        .fn()
+        .mockImplementation((role: string) => role === roles.supplier)
+
+      renderComponent()
+
+      expect(
+        mockCapturedGridProps.defaultColDef?.cellRendererParams?.url?.({
+          data: { userProfileId: '789' }
+        })
+      ).toBe('/organization/users/789')
+
+      mockCurrentUserHook.hasRoles = vi
+        .fn()
+        .mockImplementation((role: string) => role === roles.government)
+
+      renderComponent()
+
+      expect(
+        mockCapturedGridProps.defaultColDef?.cellRendererParams?.url?.({
+          data: { userProfileId: '789' }
+        })
+      ).toBe('/organizations/456/users/789')
     })
   })
 
@@ -372,6 +450,20 @@ describe('OrganizationUsers Component Tests', () => {
       fireEvent.click(newUserButton)
 
       expect(mockNavigate).toHaveBeenCalledWith('/organizations/123/add-user')
+    })
+
+    it('uses the resolved organization ID when the URL has no orgID', () => {
+      mockParams.orgID = undefined
+      mockCurrentUserHook.isLoading = false
+      mockCurrentUserHook.hasRoles = vi
+        .fn()
+        .mockImplementation((role: string) => role === roles.government)
+
+      renderComponent()
+
+      fireEvent.click(screen.getByText('New user'))
+
+      expect(mockNavigate).toHaveBeenCalledWith('/organizations/456/add-user')
     })
 
     it('navigates to organization add user route for non-government user', () => {

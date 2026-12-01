@@ -111,9 +111,14 @@ export const OrganizationUsers = () => {
   const handleNewUserClick = () => {
     // If you are IDIR: navigate to /organizations/:orgID/add-user
     // If you're BCeID: navigate to /organization/add-user
+    const resolvedOrgID = orgID ?? currentUser?.organization?.organizationId
     if (!isCurrentUserLoading && hasRoles(roles.government)) {
-      if (orgID) {
-        navigate(buildPath(ROUTES.ORGANIZATIONS.ADD_USER, { orgID }))
+      if (resolvedOrgID) {
+        navigate(
+          buildPath(ROUTES.ORGANIZATIONS.ADD_USER, {
+            orgID: resolvedOrgID
+          })
+        )
       }
     } else {
       navigate(buildPath(ROUTES.ORGANIZATION.ADD_USER))
