@@ -11,8 +11,12 @@ import type { PaginationParams, QueryOptions } from './types'
 import type {
   CIApplication,
   CIApplicationListResponse,
-  CIApplicationOptions
+  CIApplicationOptions,
+  CIApplicationStep1SavePayload,
+  CIApplicationStep3SavePayload,
+  CIApplicationStep4SavePayload
 } from '@/views/CarbonIntensity/ciApplication.types'
+import type { ProposedFuelPathwaysSavePayload } from '@/views/CarbonIntensity/components/ProposedFuelPathwaysStep'
 import type { DocumentMetadata } from '@/types/documents'
 
 const QUERY_KEYS = {
@@ -223,7 +227,7 @@ export const useCreateCIApplication = () => {
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: unknown) => {
+    mutationFn: async (payload: CIApplicationStep1SavePayload) => {
       return (await client.post(apiRoutes.createCIApplication, payload)).data
     },
     onSuccess: (data) => {
@@ -242,7 +246,7 @@ export const useUpdateCIApplicationStep1 = (
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: unknown) => {
+    mutationFn: async (payload: CIApplicationStep1SavePayload) => {
       return (
         await client.put(
           apiRoutes.updateCIApplicationStep1.replace(
@@ -267,7 +271,7 @@ export const useUpdateCIApplicationStep2 = (
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: unknown) => {
+    mutationFn: async (payload: ProposedFuelPathwaysSavePayload) => {
       return (
         await client.put(
           apiRoutes.updateCIApplicationStep2.replace(
@@ -291,7 +295,7 @@ export const useUpdateCIApplicationStep3 = (
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: unknown) => {
+    mutationFn: async (payload: CIApplicationStep3SavePayload) => {
       return (
         await client.put(
           apiRoutes.updateCIApplicationStep3.replace(
@@ -320,7 +324,7 @@ export const useUpdateCIApplicationStep4 = (
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: unknown) => {
+    mutationFn: async (payload: CIApplicationStep4SavePayload) => {
       return (
         await client.put(
           apiRoutes.updateCIApplicationStep4.replace(

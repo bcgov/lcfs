@@ -37,7 +37,6 @@ import type {
   CIApplicationPathway,
   CIApplicationPathwayChange
 } from '../ciApplication.types'
-import type { PathwayExportColumn } from './pathwayExport'
 import type { PathwayGridRow, PathwayOptions } from './_step2Schema'
 import type { ColDef, GridOptions } from 'ag-grid-community'
 import type { AgGridReact } from 'ag-grid-react'
@@ -498,21 +497,21 @@ const ApplicationSummaryDetails = ({
     : ''
   const organizationAddress = getOrganizationAddress(org)
   const pathwayColumnDefs = useMemo(
-    () =>
+    (): ColDef<BCGridRow>[] =>
       ciApplicationPathwaySummaryColDefs({
         optionsData: ciApplication?.optionsData,
         proposedFuelCodeEffectiveDate:
           ciApplication?.proposedFuelCodeEffectiveDate
-      }) as unknown as ColDef<BCGridRow>[],
+      }) as ColDef<BCGridRow>[],
     [ciApplication?.optionsData, ciApplication?.proposedFuelCodeEffectiveDate]
   )
   const pathwayChangelogColumnDefs = useMemo(
-    () =>
+    (): ColDef<BCGridRow>[] =>
       ciApplicationPathwayChangelogColDefs({
         optionsData: ciApplication?.optionsData,
         proposedFuelCodeEffectiveDate:
           ciApplication?.proposedFuelCodeEffectiveDate
-      }) as unknown as ColDef<BCGridRow>[],
+      }) as ColDef<BCGridRow>[],
     [ciApplication?.optionsData, ciApplication?.proposedFuelCodeEffectiveDate]
   )
   const pathwayQueryData = useMemo(
@@ -575,11 +574,24 @@ const ApplicationSummaryDetails = ({
     })
 
     exportRowsToXlsx({
-      rows: (rows.length ? rows : pathways) as unknown as Record<
-        string,
-        import('./pathwayExport').ExportValue
-      >[],
-      columnDefs: pathwayColumnDefs as unknown as PathwayExportColumn[],
+      rows: rows.length ? rows : pathways,
+      columnDefs: pathwayColumnDefs.map((column) => ({
+        field: column.field,
+        headerName:
+          typeof column.headerName === 'string' ? column.headerName : undefined,
+        hide: column.hide,
+        minWidth: column.minWidth,
+        valueGetter:
+          typeof column.valueGetter === 'function'
+            ? (params) =>
+                (
+                  column.valueGetter as unknown as (params: {
+                    data: BCGridRow
+                    colDef: typeof column
+                  }) => unknown
+                )({ data: params.data, colDef: column })
+            : undefined
+      })),
       fileName: `ci_application_pathways_${ciApplication?.ciApplicationId || 'draft'}.xlsx`,
       sheetName: 'Pathways'
     })

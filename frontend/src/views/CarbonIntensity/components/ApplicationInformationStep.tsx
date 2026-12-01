@@ -49,7 +49,7 @@ import { getDocumentDisplayName } from '@/utils/documents'
 import type { CIFuelProductionFacility } from '@/hooks/useCIApplication'
 import type {
   CIApplication,
-  CIApplicationSavePayload
+  CIApplicationStep1SavePayload
 } from '../ciApplication.types'
 
 type FacilityFormValues = {
@@ -66,7 +66,7 @@ type FacilityFormValues = {
 }
 
 type ApplicationInformationStepHandle = {
-  submit: () => Promise<CIApplicationSavePayload>
+  submit: () => Promise<CIApplicationStep1SavePayload>
   isDirty: boolean
 }
 
@@ -79,7 +79,7 @@ type ApplicationInformationStepProps = {
     email?: string | null
   } | null
   unitsOfMeasure?: string[]
-  onSave?: (payload: CIApplicationSavePayload) => Promise<boolean | void>
+  onSave?: (payload: CIApplicationStep1SavePayload) => Promise<boolean | void>
   onDelete?: (() => void) | null
   isSaving?: boolean
   readOnly?: boolean
@@ -320,7 +320,7 @@ const toFormValues = (data?: CIApplication | null): FacilityFormValues => {
 
 const toApiPayload = (
   values: FacilityFormValues
-): CIApplicationSavePayload => ({
+): CIApplicationStep1SavePayload => ({
   fuelProductionFacilityId: values.fuelProductionFacilityId
     ? Number(values.fuelProductionFacilityId)
     : null,

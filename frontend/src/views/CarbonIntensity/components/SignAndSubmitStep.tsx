@@ -17,7 +17,7 @@ import BCModal from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
 import type {
   CIApplication,
-  CIApplicationSavePayload
+  CIApplicationStep4SavePayload
 } from '../ciApplication.types'
 
 type ConsultantValues = {
@@ -44,7 +44,9 @@ type SignAndSubmitStepProps = {
     email?: string
   } | null
   onSave?: (payload: SubmitPayload) => unknown | Promise<unknown>
-  onAutoSave?: (payload: CIApplicationSavePayload) => unknown | Promise<unknown>
+  onAutoSave?: (
+    payload: CIApplicationStep4SavePayload
+  ) => unknown | Promise<unknown>
   onDelete?: (() => void) | null
   isSaving?: boolean
   readOnly?: boolean

@@ -47,13 +47,13 @@ import colors from '@/themes/base/colors'
 import { validateFile } from '@/utils/fileValidation'
 import type {
   CIApplication,
-  CIApplicationSavePayload
+  CIApplicationStep3SavePayload
 } from '../ciApplication.types'
 import type { DocumentMetadata } from '@/types/documents'
 
 type DocumentsModellingStepLegacyProps = {
   ciApplication?: CIApplication | null
-  onSave?: (payload: CIApplicationSavePayload) => Promise<boolean | void>
+  onSave?: (payload: CIApplicationStep3SavePayload) => Promise<boolean | void>
   onDelete?: (() => void) | null
   isSaving?: boolean
   readOnly?: boolean

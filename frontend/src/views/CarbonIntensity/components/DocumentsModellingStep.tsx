@@ -28,14 +28,17 @@ import colors from '@/themes/base/colors'
 import { isDocumentRenameEnabled } from '@/constants/common'
 import { getDocumentDisplayName, isDocumentLocked } from '@/utils/documents'
 import type { DocumentMetadata } from '@/types/documents'
-import type { CIApplication } from '../ciApplication.types'
+import type {
+  CIApplication,
+  CIApplicationStep3SavePayload
+} from '../ciApplication.types'
 import './documentCategories'
 
 type DocumentsModellingStepProps = {
   ciApplication?: CIApplication | null
-  onSave?: (payload: {
-    supportingDocumentOther: string | null
-  }) => unknown | Promise<unknown>
+  onSave?: (
+    payload: CIApplicationStep3SavePayload
+  ) => unknown | Promise<unknown>
   onDelete?: (() => void) | null
   isSaving?: boolean
   readOnly?: boolean

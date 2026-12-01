@@ -33,7 +33,11 @@ import {
 
 import { CIApplicationProgress } from './components/CIApplicationProgress'
 import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
-import type { CIApplicationSavePayload } from './ciApplication.types'
+import type {
+  CIApplicationStep1SavePayload,
+  CIApplicationStep3SavePayload,
+  CIApplicationStep4SavePayload
+} from './ciApplication.types'
 import type { ProposedFuelPathwaysSavePayload } from './components/ProposedFuelPathwaysStep'
 import type { SubmitPayload } from './components/SignAndSubmitStep'
 import { getCIApplicationDisplayStatus } from './components/ciApplicationDisplayStatus'
@@ -229,7 +233,7 @@ const EditViewCIApplicationBase = () => {
   // Step 4 consultant block auto-saves on blur (#4772). Unlike Steps 1-3 this
   // must not advance the wizard — the applicant is still on Step 4.
   const handleStep4AutoSave = useCallback(
-    async (payload: CIApplicationSavePayload) => {
+    async (payload: CIApplicationStep4SavePayload) => {
       try {
         await updateStep4(payload)
         alertRef.current?.triggerAlert?.({
@@ -247,7 +251,7 @@ const EditViewCIApplicationBase = () => {
   )
 
   const handleStep3Save = useCallback(
-    async (payload: CIApplicationSavePayload) => {
+    async (payload: CIApplicationStep3SavePayload) => {
       try {
         await updateStep3(payload)
         alertRef.current?.triggerAlert?.({
@@ -266,7 +270,7 @@ const EditViewCIApplicationBase = () => {
   )
 
   const handleSupplementalDocumentsSubmit = useCallback(
-    async (payload: CIApplicationSavePayload) => {
+    async (payload: CIApplicationStep3SavePayload) => {
       try {
         await updateStep3(payload)
         alertRef.current?.triggerAlert?.({
@@ -304,7 +308,7 @@ const EditViewCIApplicationBase = () => {
   )
 
   const handleStep1Save = useCallback(
-    async (payload: CIApplicationSavePayload) => {
+    async (payload: CIApplicationStep1SavePayload) => {
       try {
         if (isAdd) {
           const created = await createDraft(payload)

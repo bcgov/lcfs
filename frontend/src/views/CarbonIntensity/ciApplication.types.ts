@@ -103,7 +103,34 @@ export type CIApplication = {
   [key: string]: unknown
 }
 
-export type CIApplicationSavePayload = Record<string, unknown>
+export type CIApplicationStep1SavePayload = {
+  fuelProductionFacilityId?: number | null
+  facilityName?: string
+  facilityCity?: string
+  facilityProvinceState?: string
+  facilityCountry?: string
+  facilityNameplateCapacity?: number
+  facilityNameplateCapacityUnit?: string | null
+  facilityContactName?: string
+  facilityContactEmail?: string
+  proposedFuelCodeEffectiveDate?: string | null
+}
+
+export type CIApplicationStep3SavePayload = {
+  supportingDocumentOther: string | null
+}
+
+export type CIApplicationStep4SavePayload = {
+  consultantConsent: boolean
+  consultantName: string | null
+  consultantCompany: string | null
+  consultantEmail: string | null
+}
+
+export type CIApplicationSavePayload =
+  | CIApplicationStep1SavePayload
+  | CIApplicationStep3SavePayload
+  | CIApplicationStep4SavePayload
 
 export type CIApplicationOptions = PathwayOptions & {
   statuses?: Array<{ status?: string; [key: string]: unknown }>

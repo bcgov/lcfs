@@ -13,18 +13,21 @@ export type ExportValue =
       mode?: string
       distance?: string | number | null
     }
-export type PathwayExportColumn = {
+
+export type PathwayExportColumn<
+  TRow extends Record<string, unknown> = Record<string, unknown>
+> = {
   field?: string
   headerName?: string
-  hide?: boolean
+  hide?: boolean | null
   minWidth?: number
   valueGetter?: (params: {
-    data: Record<string, ExportValue>
-    colDef: PathwayExportColumn
-  }) => ExportValue
+    data: TRow
+    colDef: PathwayExportColumn<TRow>
+  }) => unknown
 }
 
-const stringifyTransportModeValue = (value: ExportValue): string => {
+const stringifyTransportModeValue = (value: unknown): string => {
   if (value === null || value === undefined) return ''
 
   if (Array.isArray(value)) {
@@ -35,9 +38,18 @@ const stringifyTransportModeValue = (value: ExportValue): string => {
   }
 
   if (typeof value === 'object') {
+    const transport = value as {
+      transportMode?: unknown
+      transport_mode?: unknown
+      mode?: unknown
+      distance?: unknown
+    }
     const transportMode =
-      value.transportMode ?? value.transport_mode ?? value.mode ?? ''
-    const distance = value.distance
+      transport.transportMode ??
+      transport.transport_mode ??
+      transport.mode ??
+      ''
+    const distance = transport.distance
 
     if (transportMode) {
       return distance === null || distance === undefined || distance === ''
@@ -51,9 +63,9 @@ const stringifyTransportModeValue = (value: ExportValue): string => {
   return String(value)
 }
 
-const getExportCellValue = (
-  row: Record<string, ExportValue>,
-  colDef: PathwayExportColumn
+const getExportCellValue = <TRow extends Record<string, unknown>>(
+  row: TRow,
+  colDef: PathwayExportColumn<TRow>
 ): string => {
   if (typeof colDef.valueGetter === 'function') {
     return stringifyTransportModeValue(
@@ -72,7 +84,9 @@ const COLUMN_PADDING = 4
 const EXCEL_CHARACTER_WIDTH_IN_PIXELS = 7
 const EXCEL_CELL_PADDING_IN_PIXELS = 5
 
-const minWidthFor = (colDef: PathwayExportColumn): number =>
+const minWidthFor = <TRow extends Record<string, unknown>>(
+  colDef: PathwayExportColumn<TRow>
+): number =>
   colDef.minWidth
     ? Math.ceil(
         (colDef.minWidth - EXCEL_CELL_PADDING_IN_PIXELS) /
@@ -80,9 +94,9 @@ const minWidthFor = (colDef: PathwayExportColumn): number =>
       )
     : 0
 
-const columnWidthFor = (
-  values: ExportValue[],
-  colDef: PathwayExportColumn
+const columnWidthFor = <TRow extends Record<string, unknown>>(
+  values: unknown[],
+  colDef: PathwayExportColumn<TRow>
 ): number =>
   Math.min(
     Math.max(
@@ -93,14 +107,14 @@ const columnWidthFor = (
     MAX_COLUMN_WIDTH
   )
 
-export const exportRowsToXlsx = ({
+export const exportRowsToXlsx = <TRow extends Record<string, unknown>>({
   rows,
   columnDefs,
   fileName,
   sheetName
 }: {
-  rows: Record<string, ExportValue>[]
-  columnDefs: PathwayExportColumn[]
+  rows: TRow[]
+  columnDefs: PathwayExportColumn<TRow>[]
   fileName: string
   sheetName: string
 }): void => {
