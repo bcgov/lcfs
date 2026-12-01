@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import PropTypes from 'prop-types'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
@@ -15,8 +14,16 @@ import { roles } from '@/constants/roles'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useReviewDocumentScan } from '@/hooks/useDocuments'
 import { getDocumentDisplayName, hasScanReview } from '@/utils/documents'
+import type { DocumentMetadata } from '@/types/documents'
+import type { ReactElement } from 'react'
 
-const FindingsList = ({ findings }) => (
+interface DocumentScanStatusProps {
+  document: DocumentMetadata
+  parentType: string
+  parentID?: string | number | null
+}
+
+const FindingsList = ({ findings }: { findings: string[] }) => (
   <Box component="ul" sx={{ m: 0, pl: 2 }}>
     {findings.map((finding) => (
       <li key={finding}>{finding}</li>
@@ -24,22 +31,22 @@ const FindingsList = ({ findings }) => (
   </Box>
 )
 
-FindingsList.propTypes = {
-  findings: PropTypes.arrayOf(PropTypes.string).isRequired
-}
-
 /**
  * Inline macro review state for a document. Government users see what the
  * macro check found; IDIR Administrators can approve or reject the file
  * right here. Shows nothing for files without macros.
  */
-const DocumentScanStatus = (props) =>
+const DocumentScanStatus = (props: DocumentScanStatusProps) =>
   hasScanReview(props.document) ? <ScanReview {...props} /> : null
 
-const ScanReview = ({ document, parentType, parentID }) => {
+const ScanReview = ({
+  document,
+  parentType,
+  parentID
+}: DocumentScanStatusProps) => {
   const { t } = useTranslation(['report'])
   const { data: currentUser, hasRoles } = useCurrentUser()
-  const [decision, setDecision] = useState(null)
+  const [decision, setDecision] = useState<'approve' | 'reject' | null>(null)
   const [reviewError, setReviewError] = useState('')
   const { mutateAsync: reviewScan } = useReviewDocumentScan(
     parentType,
@@ -51,7 +58,15 @@ const ScanReview = ({ document, parentType, parentID }) => {
   const isAdministrator = isGovernment && hasRoles(roles.administrator)
   const findings = document?.scanFindings || []
 
-  const chips = {
+  const chips: Record<
+    string,
+    | {
+        label: string
+        color: 'warning' | 'error' | 'success'
+        icon: ReactElement
+      }
+    | false
+  > = {
     pending_approval: {
       label: isGovernment
         ? t('report:documentScan.awaitingApproval')
@@ -71,12 +86,13 @@ const ScanReview = ({ document, parentType, parentID }) => {
       icon: <VerifiedUser />
     }
   }
-  const chip = chips[status]
+  const chip = status ? chips[status] : undefined
   if (!chip) return null
 
   const fileName = getDocumentDisplayName(document)
 
   const handleConfirm = async () => {
+    if (!decision) return
     try {
       await reviewScan({ documentID: document.documentId, decision })
       setReviewError('')
@@ -197,13 +213,5 @@ const ScanReview = ({ document, parentType, parentID }) => {
     </Box>
   )
 }
-
-DocumentScanStatus.propTypes = {
-  document: PropTypes.object.isRequired,
-  parentType: PropTypes.string.isRequired,
-  parentID: PropTypes.oneOfType([PropTypes.string, PropTypes.number])
-}
-
-ScanReview.propTypes = DocumentScanStatus.propTypes
 
 export default DocumentScanStatus

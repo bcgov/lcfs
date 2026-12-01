@@ -33,7 +33,7 @@ const buildWorkbook = () => {
 }
 
 describe('DocumentPreviewDialog', () => {
-  let fetchDocument
+  let fetchDocument: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -43,8 +43,8 @@ describe('DocumentPreviewDialog', () => {
       data: { type: XLSX_TYPE, arrayBuffer: async () => bytes },
       headers: { 'content-type': XLSX_TYPE }
     })
-    useFetchDocument.mockReturnValue(fetchDocument)
-    useDownloadDocument.mockReturnValue(vi.fn())
+    vi.mocked(useFetchDocument).mockReturnValue(fetchDocument as never)
+    vi.mocked(useDownloadDocument).mockReturnValue(vi.fn() as never)
   })
 
   test('renders spreadsheet cells and sheet tabs', async ({

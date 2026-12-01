@@ -3,7 +3,7 @@ import { expect, vi } from 'vite-plus/test'
 import { test } from '@/tests/utils/fixtures'
 import Comments from '../index'
 
-const state = vi.hoisted(() => ({ error: null }))
+const state = vi.hoisted(() => ({ error: null as unknown }))
 vi.mock('@/hooks/useComments', () => ({
   useComments: () => ({ comments: [], mutationError: state.error })
 }))

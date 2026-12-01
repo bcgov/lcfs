@@ -31,7 +31,15 @@ vi.mock('../PenaltyGrids', () => ({
   DiscretionaryPenaltyLogGrid: () => null
 }))
 vi.mock('@/components/Comments', () => ({
-  default: (props) => (
+  default: (props: {
+    entityType: string
+    entityId: number
+    enableAttachments: boolean
+    showUploadDropzone: boolean
+    enableDeletion?: boolean
+    showTitle?: boolean
+    placeholder?: string
+  }) => (
     <div
       data-test="penalty-comments"
       data-entity-type={props.entityType}

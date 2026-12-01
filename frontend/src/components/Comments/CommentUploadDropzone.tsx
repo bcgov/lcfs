@@ -1,13 +1,18 @@
 import { useState } from 'react'
-import PropTypes from 'prop-types'
 import ButtonBase from '@mui/material/ButtonBase'
 import { useTranslation } from 'react-i18next'
+
+interface CommentUploadDropzoneProps {
+  onClick: () => void
+  onFilesSelected: (files: File[]) => void
+  disabled?: boolean
+}
 
 const CommentUploadDropzone = ({
   onClick,
   onFilesSelected,
   disabled = false
-}) => {
+}: CommentUploadDropzoneProps) => {
   const { t } = useTranslation(['internalComment'])
   const [isDragging, setIsDragging] = useState(false)
 
@@ -62,12 +67,6 @@ const CommentUploadDropzone = ({
       </span>
     </ButtonBase>
   )
-}
-
-CommentUploadDropzone.propTypes = {
-  onClick: PropTypes.func.isRequired,
-  onFilesSelected: PropTypes.func.isRequired,
-  disabled: PropTypes.bool
 }
 
 export default CommentUploadDropzone

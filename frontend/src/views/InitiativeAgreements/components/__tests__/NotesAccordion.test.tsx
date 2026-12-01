@@ -9,20 +9,30 @@ import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key)
+    t: (key: string, values?: unknown) =>
+      values ? `${key} ${JSON.stringify(values)}` : key
   })
 }))
 
-let mockRoles = [roles.ia_analyst]
+let mockRoles: string[] = [roles.ia_analyst]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockRoles.map((name) => ({ name })) },
-    hasRoles: (...names) => names.some((name) => mockRoles.includes(name))
+    hasRoles: (...names: string[]) =>
+      names.some((name) => mockRoles.includes(name))
   })
 }))
 
 vi.mock('../NoteRichTextEditor', () => ({
-  NoteRichTextEditor: ({ value, onChange, label }) => (
+  NoteRichTextEditor: ({
+    value,
+    onChange,
+    label
+  }: {
+    value: string
+    onChange: (value: string) => void
+    label?: string
+  }) => (
     <textarea
       data-test="mock-editor"
       aria-label={label}
@@ -45,7 +55,11 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useRecordVersions: () => ({ data: [], isLoading: false })
 }))
 
-const note = (number, noteText, extra = {}) => ({
+const note = (
+  number: number,
+  noteText: string,
+  extra: Record<string, unknown> = {}
+) => ({
   initiativeAgreementNoteId: number * 10,
   initiativeAgreementId: 5,
   noteNumber: number,

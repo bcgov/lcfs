@@ -31,17 +31,52 @@ import { timezoneFormatter } from '@/utils/formatters'
 import { sanitizeCommentHtml } from '@/utils/sanitizeCommentHtml'
 import { evidencePlainText } from './evidenceRichText'
 import { NoteRichTextEditor } from './NoteRichTextEditor'
+import type { InitiativeAgreementNote } from '@/hooks/useInitiativeAgreements'
+
+interface NotePayload {
+  noteNumber: number
+  noteText: string
+}
+
+interface NoteFormProps {
+  notes: InitiativeAgreementNote[]
+  noteId?: number
+  initialNumber: number
+  initialText: string
+  onSave: (payload: NotePayload) => Promise<void>
+  onCancel: () => void
+  onDelete?: () => Promise<void>
+}
+
+interface NoteRowProps {
+  note: InitiativeAgreementNote
+  canEdit: boolean
+  onEdit: () => void
+}
 
 const NOTE_NUMBER_MAX = 999999
 // Whole or with up to two decimals, so a note can sit between two others (1.1).
 const NOTE_NUMBER_PATTERN = /^\d+(\.\d{1,2})?$/
 const ADDING = 'new'
 
-const errorMessage = (error, fallback) =>
-  error?.response?.data?.detail || error?.message || fallback
+const errorMessage = (error: unknown, fallback: string) => {
+  if (!error || typeof error !== 'object') return fallback
+  const candidate = error as {
+    response?: { data?: { detail?: unknown } }
+    message?: unknown
+  }
+  const detail = candidate.response?.data?.detail
+  if (typeof detail === 'string') return detail
+  if (typeof candidate.message === 'string') return candidate.message
+  return fallback
+}
 
-const editorName = (user) =>
-  [user?.firstName, user?.lastName].filter(Boolean).join(' ')
+const editorName = (
+  user:
+    | { firstName?: string | null; lastName?: string | null }
+    | null
+    | undefined
+) => [user?.firstName, user?.lastName].filter(Boolean).join(' ')
 
 // Quill expresses indentation as classes the sanitizer keeps; the editor's
 // stylesheet is not loaded for display, so they are styled here.
@@ -69,7 +104,7 @@ const NoteForm = ({
   onSave,
   onCancel,
   onDelete
-}) => {
+}: NoteFormProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [number, setNumber] = useState(String(initialNumber))
   const [text, setText] = useState(initialText)
@@ -112,16 +147,21 @@ const NoteForm = ({
         noteText: sanitizeCommentHtml(text)
       })
     } catch (err) {
-      setError(errorMessage(err, t('initiativeAgreement:notes.saveFailed')))
+      setError(
+        String(errorMessage(err, t('initiativeAgreement:notes.saveFailed')))
+      )
       setSaving(false)
     }
   }
 
   const confirmDelete = async () => {
+    if (!onDelete) return
     try {
       await onDelete()
     } catch (err) {
-      setError(errorMessage(err, t('initiativeAgreement:notes.deleteFailed')))
+      setError(
+        String(errorMessage(err, t('initiativeAgreement:notes.deleteFailed')))
+      )
     } finally {
       // BCModal only re-arms its buttons on reopen, so it closes either way;
       // a failure is reported in the form, which stays open.
@@ -243,7 +283,7 @@ const NoteForm = ({
   )
 }
 
-const NoteRow = ({ note, canEdit, onEdit }) => {
+const NoteRow = ({ note, canEdit, onEdit }: NoteRowProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const name = editorName(note.lastEditedBy)
   const date = note.lastEditedDate
@@ -316,17 +356,23 @@ const NoteRow = ({ note, canEdit, onEdit }) => {
 // Notes on an initiative agreement (#5486): numbered, kept in number order,
 // one added or edited at a time. Read-only once the agreement's package is
 // (#5554); in a change order draft the Director may edit too (#5555).
+interface NotesAccordionProps {
+  initiativeAgreementId: number | string
+  readOnly?: boolean
+  inChangeOrder?: boolean
+}
+
 export const NotesAccordion = ({
   initiativeAgreementId,
   readOnly = false,
   inChangeOrder = false
-}) => {
+}: NotesAccordionProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const { hasRoles } = useCurrentUser()
   const canEdit =
     !readOnly &&
     packageEditorRoles(inChangeOrder).some((role) => Boolean(hasRoles?.(role)))
-  const [editing, setEditing] = useState(null)
+  const [editing, setEditing] = useState<number | 'new' | null>(null)
 
   const {
     data: notes = [],

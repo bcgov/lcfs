@@ -2,6 +2,9 @@ import { test } from '@/tests/utils/fixtures'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, describe, expect, beforeEach } from 'vite-plus/test'
+import type { DocumentMetadata } from '@/types/documents'
+import type { TestFixtures } from '@/tests/utils/fixtures'
+import type { ProviderValue } from '@/tests/utils/fixtures'
 import DocumentScanStatus from '../DocumentScanStatus'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useReviewDocumentScan } from '@/hooks/useDocuments'
@@ -17,26 +20,34 @@ const FINDINGS = [
 const pendingDocument = {
   documentId: 7,
   fileName: 'ghg-model.xlsm',
+  fileSize: 100,
+  createDate: null,
   scanStatus: 'pending_approval',
   scanFindings: FINDINGS
 }
 
 const asUser = ({ government = false, administrator = false } = {}) =>
-  useCurrentUser.mockReturnValue({
+  vi.mocked(useCurrentUser).mockReturnValue({
     data: { isGovernmentUser: government },
     hasRoles: vi.fn((role) => administrator && role === 'Administrator')
-  })
+  } as never)
 
 describe('DocumentScanStatus', () => {
-  let reviewScan
+  let reviewScan: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     vi.clearAllMocks()
     reviewScan = vi.fn().mockResolvedValue({})
-    useReviewDocumentScan.mockReturnValue({ mutateAsync: reviewScan })
+    vi.mocked(useReviewDocumentScan).mockReturnValue({
+      mutateAsync: reviewScan
+    } as never)
   })
 
-  const renderStatus = (render, providers, document = pendingDocument) =>
+  const renderStatus = (
+    render: TestFixtures['render'],
+    providers: readonly ProviderValue[],
+    document: DocumentMetadata = pendingDocument as DocumentMetadata
+  ) =>
     render(
       <DocumentScanStatus
         document={document}
@@ -53,12 +64,18 @@ describe('DocumentScanStatus', () => {
       i18n
     }) => {
       asUser({ government: true, administrator: true })
-      renderStatus(render, [theme, i18n], { documentId: 1, scanStatus })
+      renderStatus(render, [theme, i18n], {
+        documentId: 1,
+        fileName: 'clean-file.xlsx',
+        fileSize: 100,
+        createDate: null,
+        scanStatus
+      })
       expect(screen.queryByTestId('document-scan-status')).toBeNull()
     })
   }
 
-  const confirmIn = async (name) =>
+  const confirmIn = async (name: string) =>
     fireEvent.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name })
     )

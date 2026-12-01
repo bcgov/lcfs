@@ -1,4 +1,3 @@
-import React from 'react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -13,12 +12,26 @@ vi.mock('react-router-dom', async (orig) => ({
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key, fallback) => fallback ?? key })
+  useTranslation: () => ({
+    t: (key: string, fallback?: string) => fallback ?? key
+  })
 }))
 
-let lastGridProps
+interface GridMockProps {
+  paginationOptions: { page: number; size: number }
+  onPaginationChange: (pagination: Record<string, unknown>) => void
+  onRowClicked: (event: {
+    data: { complianceReportId: number; compliancePeriod: string }
+  }) => void
+  onClearFilters: () => void
+  filterToolbarConfig: {
+    additionalPills: Array<{ onRemove: () => void }>
+  }
+}
+
+let lastGridProps: GridMockProps | undefined
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: (props) => {
+  BCGridViewer: (props: GridMockProps) => {
     lastGridProps = props
     return (
       <div data-test="grid">
@@ -62,9 +75,20 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
   }
 }))
 
-let lastOrgListProps
+interface OrgListMockProps {
+  label: string
+  onlyRegistered: boolean
+  orgFilter: string
+  onOrgChange: (selection: {
+    id: number | null
+    label: string | null
+    name: string | null
+  }) => void
+}
+
+let lastOrgListProps: OrgListMockProps | undefined
 vi.mock('@/views/Transactions/components/OrganizationList', () => ({
-  default: (props) => {
+  default: (props: OrgListMockProps) => {
     lastOrgListProps = props
     return (
       <div>
@@ -92,7 +116,7 @@ vi.mock('@/views/Transactions/components/OrganizationList', () => ({
 
 const mockUseIndex = vi.fn()
 vi.mock('@/hooks/useAllocationAgreement', () => ({
-  useGetAllocationAgreementsIndex: (...args) => mockUseIndex(...args)
+  useGetAllocationAgreementsIndex: (...args: unknown[]) => mockUseIndex(...args)
 }))
 
 describe('AllocationAgreementsIndex', () => {
@@ -122,8 +146,8 @@ describe('AllocationAgreementsIndex', () => {
       sortOrders: [],
       organizationId: null
     })
-    expect(lastOrgListProps.onlyRegistered).toBe(false)
-    expect(lastOrgListProps.orgFilter).toBe('all')
+    expect(lastOrgListProps?.onlyRegistered).toBe(false)
+    expect(lastOrgListProps?.orgFilter).toBe('all')
   })
 
   test('sends grid sorting, filtering and paging to the server', async ({
@@ -136,7 +160,8 @@ describe('AllocationAgreementsIndex', () => {
 
     await userEvent.click(screen.getByText('change-paging'))
 
-    const params = mockUseIndex.mock.calls.at(-1)[0]
+    const params =
+      mockUseIndex.mock.calls[mockUseIndex.mock.calls.length - 1][0]
     expect(params).toMatchObject({
       page: 3,
       size: 25,
@@ -156,11 +181,12 @@ describe('AllocationAgreementsIndex', () => {
 
     await userEvent.click(screen.getByText('pick-org'))
 
-    const params = mockUseIndex.mock.calls.at(-1)[0]
+    const params =
+      mockUseIndex.mock.calls[mockUseIndex.mock.calls.length - 1][0]
     expect(params.organizationId).toBe(5)
     expect(params.page).toBe(1)
     expect(params.filters).toHaveLength(1)
-    expect(lastGridProps.filterToolbarConfig.additionalPills).toEqual([
+    expect(lastGridProps?.filterToolbarConfig.additionalPills).toEqual([
       expect.objectContaining({ value: 'Org Five', type: 'select' })
     ])
   })
@@ -177,10 +203,11 @@ describe('AllocationAgreementsIndex', () => {
 
     await userEvent.click(screen.getByText('clear-org'))
 
-    const params = mockUseIndex.mock.calls.at(-1)[0]
+    const params =
+      mockUseIndex.mock.calls[mockUseIndex.mock.calls.length - 1][0]
     expect(params.organizationId).toBeNull()
     expect(params.filters).toHaveLength(1)
-    expect(lastGridProps.filterToolbarConfig.additionalPills).toEqual([])
+    expect(lastGridProps?.filterToolbarConfig.additionalPills).toEqual([])
   })
 
   test('removing the organization pill clears the filter', async ({
@@ -192,10 +219,13 @@ describe('AllocationAgreementsIndex', () => {
     render(<AllocationAgreementsIndex />, [query, theme, router])
     await userEvent.click(screen.getByText('pick-org'))
 
-    lastGridProps.filterToolbarConfig.additionalPills[0].onRemove()
+    lastGridProps?.filterToolbarConfig.additionalPills[0]?.onRemove()
     await screen.findByTestId('grid')
 
-    expect(mockUseIndex.mock.calls.at(-1)[0].organizationId).toBeNull()
+    expect(
+      mockUseIndex.mock.calls[mockUseIndex.mock.calls.length - 1][0]
+        .organizationId
+    ).toBeNull()
   })
 
   test('clear all resets the grid and the organization', async ({
@@ -210,7 +240,9 @@ describe('AllocationAgreementsIndex', () => {
 
     await userEvent.click(screen.getByText('clear-all'))
 
-    expect(mockUseIndex.mock.calls.at(-1)[0]).toMatchObject({
+    expect(
+      mockUseIndex.mock.calls[mockUseIndex.mock.calls.length - 1][0]
+    ).toMatchObject({
       page: 1,
       size: 25,
       filters: [],

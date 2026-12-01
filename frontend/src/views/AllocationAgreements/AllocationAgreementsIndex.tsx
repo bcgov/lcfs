@@ -11,18 +11,31 @@ import {
   allocationAgreementsIndexColDefs,
   allocationAgreementsIndexDefaultColDef
 } from './_indexSchema'
+import type { AgGridReact } from 'ag-grid-react'
+import type { GetRowIdParams, RowClickedEvent } from 'ag-grid-community'
+import type {
+  BCPaginationOptions,
+  BCGridRow,
+  BCGridViewerProps
+} from '@/components/BCDataGrid/types'
+
+interface OrganizationFilter {
+  id: number | string | null
+  label: string | null
+  name: string | null
+}
 
 const ORG_FILTER_STORAGE_KEY = 'allocation-agreements-index-orgFilter'
-const NO_ORG = { id: null, label: null, name: null }
+const NO_ORG: OrganizationFilter = { id: null, label: null, name: null }
 
-const initialPaginationOptions = {
+const initialPaginationOptions: BCPaginationOptions = {
   page: 1,
   size: 25,
   sortOrders: [],
   filters: []
 }
 
-const readSavedOrg = () => {
+const readSavedOrg = (): OrganizationFilter => {
   try {
     const saved = sessionStorage.getItem(ORG_FILTER_STORAGE_KEY)
     if (saved) return JSON.parse(saved)
@@ -39,7 +52,7 @@ const readSavedOrg = () => {
 export const AllocationAgreementsIndex = () => {
   const { t } = useTranslation(['allocationAgreement', 'common'])
   const navigate = useNavigate()
-  const gridRef = useRef()
+  const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
 
   const [paginationOptions, setPaginationOptions] = useState(
     initialPaginationOptions
@@ -47,13 +60,19 @@ export const AllocationAgreementsIndex = () => {
   const [selectedOrg, setSelectedOrg] = useState(readSavedOrg)
 
   const queryData = useGetAllocationAgreementsIndex(
-    { ...paginationOptions, organizationId: selectedOrg?.id },
+    {
+      page: paginationOptions.page,
+      size: paginationOptions.size,
+      sortOrders: paginationOptions.sortOrders ?? [],
+      filters: paginationOptions.filters ?? [],
+      organizationId: selectedOrg?.id
+    },
     { staleTime: 0 }
   )
 
   const columnDefs = useMemo(() => allocationAgreementsIndexColDefs(), [])
 
-  const updateOrgFilter = useCallback((org) => {
+  const updateOrgFilter = useCallback((org: OrganizationFilter) => {
     setSelectedOrg(org)
     // A different organization is a different result set: back to page 1,
     // keeping the grid's own filters and sort.
@@ -74,7 +93,9 @@ export const AllocationAgreementsIndex = () => {
     updateOrgFilter(NO_ORG)
   }, [updateOrgFilter])
 
-  const filterToolbarConfig = useMemo(() => {
+  const filterToolbarConfig = useMemo<
+    NonNullable<BCGridViewerProps<BCGridRow>['filterToolbarConfig']>
+  >(() => {
     if (!selectedOrg.id || !selectedOrg.label) {
       return { additionalPills: [] }
     }
@@ -83,7 +104,7 @@ export const AllocationAgreementsIndex = () => {
         {
           id: `organization-${selectedOrg.id}`,
           label: t('common:Organization', 'Organization'),
-          value: selectedOrg.name,
+          value: selectedOrg.name ?? undefined,
           type: 'select',
           onRemove: () => updateOrgFilter(NO_ORG)
         }
@@ -92,17 +113,29 @@ export const AllocationAgreementsIndex = () => {
   }, [selectedOrg, t, updateOrgFilter])
 
   const getRowId = useCallback(
-    (params) => String(params.data.allocationAgreementId),
+    (params: GetRowIdParams<BCGridRow>) =>
+      String(params.data.allocationAgreementId),
     []
   )
 
   const onRowClicked = useCallback(
-    ({ data }) => {
+    ({ data }: RowClickedEvent<BCGridRow>) => {
       if (!data?.complianceReportId) return
+      const compliancePeriod =
+        typeof data.compliancePeriod === 'string' ||
+        typeof data.compliancePeriod === 'number'
+          ? data.compliancePeriod
+          : undefined
+      const complianceReportId =
+        typeof data.complianceReportId === 'string' ||
+        typeof data.complianceReportId === 'number'
+          ? data.complianceReportId
+          : undefined
+      if (complianceReportId == null) return
       navigate(
         buildPath(ROUTES.REPORTS.VIEW, {
-          compliancePeriod: data.compliancePeriod,
-          complianceReportId: data.complianceReportId
+          compliancePeriod: compliancePeriod ?? '',
+          complianceReportId
         })
       )
     },

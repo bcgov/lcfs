@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import type { ReactNode } from 'react'
+import type { ExtMutationOptions } from '../types'
 import { apiRoutes } from '@/constants/routes'
 import { useGetCIApplication } from '../useCIApplication'
 import {
@@ -22,8 +24,8 @@ vi.mock('@/services/useApiService', () => ({
 }))
 
 describe('CI application document cache refresh', () => {
-  let queryClient
-  let documents
+  let queryClient: QueryClient
+  let documents: Array<typeof document>
   const document = {
     documentId: 7,
     fileName: 'supporting.pdf',
@@ -50,11 +52,13 @@ describe('CI application document cache refresh', () => {
 
   afterEach(() => queryClient.clear())
 
-  const wrapper = ({ children }) => (
+  const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   )
 
-  const useApplicationDocuments = (options) => ({
+  const useApplicationDocuments = (
+    options?: ExtMutationOptions<unknown, unknown>
+  ) => ({
     application: useGetCIApplication('99'),
     documents: useDocuments('ci_application', 99),
     upload: useUploadDocument('ci_application', 99, options),
@@ -81,7 +85,7 @@ describe('CI application document cache refresh', () => {
 
     await waitFor(() => {
       expect(result.current.documents.data).toEqual([document])
-      expect(result.current.application.data.documents).toEqual([document])
+      expect(result.current.application.data?.documents).toEqual([document])
     })
   })
 
@@ -103,7 +107,7 @@ describe('CI application document cache refresh', () => {
 
     await waitFor(() => {
       expect(result.current.documents.data).toEqual([])
-      expect(result.current.application.data.documents).toEqual([])
+      expect(result.current.application.data?.documents).toEqual([])
     })
   })
 
@@ -129,7 +133,7 @@ describe('CI application document cache refresh', () => {
 
     await waitFor(() => {
       expect(result.current.documents.data).toEqual([renamedDocument])
-      expect(result.current.application.data.documents).toEqual([
+      expect(result.current.application.data?.documents).toEqual([
         renamedDocument
       ])
     })
@@ -158,6 +162,6 @@ describe('CI application document cache refresh', () => {
     await waitFor(() => {
       expect(result.current.documents.data).toEqual([document])
     })
-    expect(result.current.application.data.documents).toEqual([])
+    expect(result.current.application.data?.documents).toEqual([])
   })
 })

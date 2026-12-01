@@ -9,7 +9,19 @@ const setAttribute = vi.fn()
 vi.mock('react-quill', async () => {
   const React = await import('react')
   const MockQuill = React.forwardRef(function MockQuill(
-    { value, onChange, readOnly, modules, formats },
+    {
+      value,
+      onChange,
+      readOnly,
+      modules,
+      formats
+    }: {
+      value: string
+      onChange: (value: string) => void
+      readOnly?: boolean
+      modules: { toolbar: unknown }
+      formats: string[]
+    },
     ref
   ) {
     React.useImperativeHandle(ref, () => ({
@@ -35,20 +47,17 @@ describe('NoteRichTextEditor', () => {
   }) => {
     render(<NoteRichTextEditor value="" onChange={vi.fn()} label="Note" />)
 
-    expect(JSON.parse(screen.getByTestId('quill').dataset.toolbar)).toEqual([
+    expect(
+      JSON.parse(screen.getByTestId('quill').dataset.toolbar ?? '[]')
+    ).toEqual([
       ['bold', 'italic'],
       [{ list: 'bullet' }, { list: 'ordered' }],
       [{ indent: '-1' }, { indent: '+1' }],
       ['link']
     ])
-    expect(JSON.parse(screen.getByTestId('quill').dataset.formats)).toEqual([
-      'bold',
-      'italic',
-      'list',
-      'bullet',
-      'indent',
-      'link'
-    ])
+    expect(
+      JSON.parse(screen.getByTestId('quill').dataset.formats ?? '[]')
+    ).toEqual(['bold', 'italic', 'list', 'bullet', 'indent', 'link'])
   })
 
   test('labels the editable area and reports changes unchanged', ({

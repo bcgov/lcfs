@@ -27,14 +27,14 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
 const PAGE_TITLE = 'Low carbon jet fuel incentive program (LCJFIP) application'
 const NEW_APPLICATION = 'New LCJFIP application'
 
-const mockUser = (roleNames, isGovernmentUser) => {
+const mockUser = (roleNames: string[], isGovernmentUser: boolean) => {
   const userRoles = roleNames.map((name) => ({ name }))
   vi.mocked(useCurrentUser).mockReturnValue({
     data: { isGovernmentUser, roles: userRoles },
-    hasRoles: (role) => userRoles.some((r) => r.name === role),
-    hasAnyRole: (...names) =>
+    hasRoles: (role: string) => userRoles.some((r) => r.name === role),
+    hasAnyRole: (...names: string[]) =>
       names.some((name) => userRoles.some((r) => r.name === name))
-  })
+  } as never)
 }
 
 const PAGE = {
@@ -56,7 +56,18 @@ const PAGE = {
 }
 
 // Opens the page by URL, as a user typing it into the address bar would.
-const renderAtPageUrl = (render, { router, theme, i18n }) =>
+const renderAtPageUrl = (
+  render: import('@/tests/utils/fixtures').TestRender,
+  {
+    router,
+    theme,
+    i18n
+  }: {
+    router: import('@/tests/utils/fixtures').RouterProviderValue
+    theme: import('@/tests/utils/fixtures').ProviderValue
+    i18n: import('@/tests/utils/fixtures').ProviderValue
+  }
+) =>
   render(
     <Routes>
       <Route path={ROUTES.LCJFIP.MAIN} element={<LCJFIP />} />
@@ -93,7 +104,7 @@ describe('LCJFIP applications index', () => {
   ])(
     'opens for %s with the page title',
     async ([, role, isGovernmentUser], { render, router, theme, i18n }) => {
-      mockUser([role], isGovernmentUser)
+      mockUser([role as string], isGovernmentUser as boolean)
       renderAtPageUrl(render, { router, theme, i18n })
 
       expect(
@@ -125,7 +136,7 @@ describe('LCJFIP applications index', () => {
       [, userRoles, isGovernmentUser],
       { render, router, theme, i18n }
     ) => {
-      mockUser(userRoles, isGovernmentUser)
+      mockUser(userRoles as string[], isGovernmentUser as boolean)
       renderAtPageUrl(render, { router, theme, i18n })
 
       expect(await screen.findByTestId('dashboard')).toBeInTheDocument()

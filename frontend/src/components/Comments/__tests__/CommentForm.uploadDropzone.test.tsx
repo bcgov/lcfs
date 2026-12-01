@@ -15,7 +15,8 @@ const baseProps = {
   enableAttachments: true,
   showUploadDropzone: true
 }
-const pdf = (name) => new File(['evidence'], name, { type: 'application/pdf' })
+const pdf = (name: string) =>
+  new File(['evidence'], name, { type: 'application/pdf' })
 const getDropzone = () =>
   screen.getByRole('button', {
     name: 'Upload comment attachments: click to upload or drag and drop'

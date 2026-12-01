@@ -4,7 +4,15 @@ import 'react-quill/dist/quill.snow.css'
 
 import BCBox from '@/components/BCBox'
 
-const NOTE_MODULES = {
+interface NoteRichTextEditorProps {
+  value: string
+  onChange: (value: string) => void
+  disabled?: boolean
+  label?: string
+  testId?: string
+}
+
+const NOTE_MODULES: Record<string, unknown> = {
   toolbar: [
     ['bold', 'italic'],
     [{ list: 'bullet' }, { list: 'ordered' }],
@@ -24,8 +32,8 @@ export const NoteRichTextEditor = ({
   disabled = false,
   label,
   testId = 'note-editor'
-}) => {
-  const quillRef = useRef(null)
+}: NoteRichTextEditorProps) => {
+  const quillRef = useRef<ReactQuill>(null)
 
   // Quill builds its own contenteditable, so the accessible name is set on it.
   useEffect(() => {

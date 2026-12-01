@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import PropTypes from 'prop-types'
 import ButtonBase from '@mui/material/ButtonBase'
 import { useTranslation } from 'react-i18next'
 
@@ -10,7 +9,24 @@ import DocumentPreviewButton from '@/components/Documents/DocumentPreviewButton'
 import { getDocumentDisplayName } from '@/utils/documents'
 import { getCommentErrorMessage } from './commentErrors'
 
-const formatUploadDate = (raw) => {
+interface CommentAttachment {
+  documentId: number
+  fileName: string
+  displayName?: string | null
+  createUser?: string | null
+  createDate?: string | null
+}
+
+interface CommentAttachmentsProps {
+  commentId: number | string
+  documents: CommentAttachment[]
+  onDownload?: (
+    documentId: number,
+    fileName: string
+  ) => Promise<unknown> | unknown
+}
+
+const formatUploadDate = (raw: string) => {
   const date = new Date(raw)
   if (Number.isNaN(date.getTime())) return ''
   return date.toLocaleString(undefined, {
@@ -24,16 +40,24 @@ const formatUploadDate = (raw) => {
 }
 
 /** Shared attachment display for entity comment threads and the Comment Log. */
-const CommentAttachments = ({ commentId, documents, onDownload }) => {
+const CommentAttachments = ({
+  commentId,
+  documents,
+  onDownload
+}: CommentAttachmentsProps) => {
   const { t } = useTranslation(['internalComment'])
-  const [downloadingId, setDownloadingId] = useState(null)
-  const [downloadError, setDownloadError] = useState(null)
+  const [downloadingId, setDownloadingId] = useState<number | null>(null)
+  const [downloadError, setDownloadError] = useState<unknown>(null)
 
-  const download = async (document) => {
+  const download = async (document: CommentAttachment) => {
+    if (!onDownload) return
     setDownloadError(null)
     setDownloadingId(document.documentId)
     try {
-      await onDownload(document.documentId, getDocumentDisplayName(document))
+      await onDownload(
+        document.documentId,
+        getDocumentDisplayName(document) ?? document.fileName
+      )
     } catch (error) {
       setDownloadError(error)
     } finally {
@@ -107,21 +131,6 @@ const CommentAttachments = ({ commentId, documents, onDownload }) => {
       )}
     </>
   )
-}
-
-CommentAttachments.propTypes = {
-  commentId: PropTypes.oneOfType([PropTypes.string, PropTypes.number])
-    .isRequired,
-  documents: PropTypes.arrayOf(
-    PropTypes.shape({
-      documentId: PropTypes.number.isRequired,
-      fileName: PropTypes.string.isRequired,
-      displayName: PropTypes.string,
-      createUser: PropTypes.string,
-      createDate: PropTypes.string
-    })
-  ).isRequired,
-  onDownload: PropTypes.func
 }
 
 export default CommentAttachments

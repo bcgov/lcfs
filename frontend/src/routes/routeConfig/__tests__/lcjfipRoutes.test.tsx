@@ -8,6 +8,8 @@ import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useLCJFIPApplications } from '@/hooks/useLCJFIP'
 import ROUTES from '@/routes/routes'
 import { test } from '@/tests/utils/fixtures'
+import type { TestRender } from '@/tests/utils/fixtures'
+import type { ProviderValue, RouterProviderValue } from '@/tests/utils/fixtures'
 import { lcjfipRoutes } from '../lcjfipRoutes'
 
 vi.mock('@/hooks/useCurrentUser')
@@ -19,7 +21,18 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
 const PAGE_TITLE = 'Low carbon jet fuel incentive program (LCJFIP) application'
 const initialFlag = CONFIG.feature_flags.lcjfip
 
-const renderRoute = (render, { router, theme, i18n }) => {
+const renderRoute = (
+  render: TestRender,
+  {
+    router,
+    theme,
+    i18n
+  }: {
+    router: RouterProviderValue
+    theme: ProviderValue
+    i18n: ProviderValue
+  }
+) => {
   const [route] = lcjfipRoutes
   return render(
     <Routes>
@@ -73,7 +86,7 @@ describe('lcjfipRoutes', () => {
     })
     vi.mocked(useCurrentUser).mockReturnValue({
       data: { isGovernmentUser: true, roles: [{ name: roles.director }] }
-    })
+    } as never)
     renderRoute(render, { router, theme, i18n })
 
     expect(await screen.findByText(PAGE_TITLE)).toBeInTheDocument()
@@ -88,7 +101,7 @@ describe('lcjfipRoutes', () => {
     CONFIG.feature_flags.lcjfip = false
     vi.mocked(useCurrentUser).mockReturnValue({
       data: { isGovernmentUser: true, roles: [{ name: roles.director }] }
-    })
+    } as never)
     renderRoute(render, { router, theme, i18n })
 
     expect(await screen.findByTestId('dashboard')).toBeInTheDocument()

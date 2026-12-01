@@ -8,6 +8,18 @@ import type {
   ExtMutationOptions
 } from './types'
 
+export interface AllocationAgreementsIndexResponse {
+  allocationAgreements: Array<Record<string, unknown>>
+  pagination?: {
+    page?: number
+    size?: number
+    total?: number
+    total_count?: number
+    [key: string]: unknown
+  }
+  [key: string]: unknown
+}
+
 // Default cache configuration
 const DEFAULT_STALE_TIME = 5 * 60 * 1000 // 5 minutes
 const DEFAULT_CACHE_TIME = 10 * 60 * 1000 // 10 minutes
@@ -27,7 +39,7 @@ export const useAllocationAgreementOptions = <TData = unknown>(
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<TData>({
     queryKey: ['allocation-agreement-options', params?.compliancePeriod],
     queryFn: async () => {
       if (!params?.compliancePeriod) {
@@ -184,7 +196,7 @@ export const useGetAllocationAgreementsIndex = (
     filters = [],
     organizationId
   }: PaginationParams = {},
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<AllocationAgreementsIndexResponse> = {}
 ) => {
   const client = useApiService()
 
