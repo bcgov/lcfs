@@ -9,6 +9,8 @@ name: Merge
 #     branches: [main]
 #     paths: ["backend/**", "frontend/**", "openshift/quickstart/**", ".github/workflows/**"]
 # and switch the host defaults to lcfs-test / lcfs-backend-test, SUSPEND to match values-test.
+# Also restore pr-validate.yml (copy from zeva2, add `branches: [main]`) once the old
+# workflows are deleted; it lints every workflow, so it fails on them until then.
 
 on:
   workflow_dispatch:
