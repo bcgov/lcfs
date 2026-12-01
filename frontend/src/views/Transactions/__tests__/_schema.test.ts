@@ -24,7 +24,7 @@ type ComparatorNode = Parameters<ReturnType<typeof comparator>>[2]
 const comparatorNode = { data: undefined } as ComparatorNode
 
 const row = (transactionType: string, transactionId: number) =>
-  ({ data: { transactionType, transactionId } }) as Parameters<
+  ({ data: { transactionType, transactionId } }) as unknown as Parameters<
     ReturnType<typeof valueGetter>
   >[0]
 const compare = (left: string, right: string) =>
