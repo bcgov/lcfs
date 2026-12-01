@@ -20,13 +20,17 @@ from lcfs.db.base import Auditable, BaseModel
 # Requested: the analyst asked and the proponent may edit only this EOC.
 # Submitted: the proponent answered, and the row is frozen.
 # Superseded: the whole submission was resubmitted before this was answered.
+# Withdrawn: an accepted change order removed the EOC, or its designated
+# action, before this was answered (#5555).
 INFORMATION_REQUEST_REQUESTED = "Requested"
 INFORMATION_REQUEST_SUBMITTED = "Submitted"
 INFORMATION_REQUEST_SUPERSEDED = "Superseded"
+INFORMATION_REQUEST_WITHDRAWN = "Withdrawn"
 INFORMATION_REQUEST_STATUSES = (
     INFORMATION_REQUEST_REQUESTED,
     INFORMATION_REQUEST_SUBMITTED,
     INFORMATION_REQUEST_SUPERSEDED,
+    INFORMATION_REQUEST_WITHDRAWN,
 )
 
 # The files a proponent added while answering one request. The document
@@ -69,7 +73,7 @@ class DaEocInformationRequest(BaseModel, Auditable):
     __tablename__ = "da_eoc_information_request"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('Requested', 'Submitted', 'Superseded')",
+            "status IN ('Requested', 'Submitted', 'Superseded', 'Withdrawn')",
             name="status",
         ),
         # At most one open request per EOC of a submission: the open row is
@@ -110,7 +114,7 @@ class DaEocInformationRequest(BaseModel, Auditable):
         String(50),
         nullable=False,
         server_default=INFORMATION_REQUEST_REQUESTED,
-        comment="Requested | Submitted | Superseded",
+        comment="Requested | Submitted | Superseded | Withdrawn",
     )
     missing_information = Column(
         Text,

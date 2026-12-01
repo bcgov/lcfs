@@ -5,6 +5,7 @@ proponent answers (response and files), the analyst is notified, and the
 cycle repeats without overwriting earlier cycles.
 """
 
+from datetime import date
 from unittest.mock import MagicMock
 
 import pytest
@@ -674,3 +675,103 @@ async def test_request_files_defer_to_the_package_lock(scenario, monkeypatch):
         assert refused.status_code == 409, refused.text
     finally:
         s.app.dependency_overrides.pop(get_s3_client, None)
+
+
+# --- Change orders on the agreement (#5555) ---------------------------------
+
+
+async def _change_order_service(dbsession, user):
+    from lcfs.tests.initiative_agreement.test_change_orders import _service
+
+    return _service(dbsession, user)
+
+
+@pytest.mark.anyio
+async def test_an_eoc_a_change_order_adds_is_not_the_proponents_to_answer(scenario):
+    """An EOC an unaccepted change order added is not part of the accepted
+    package: no request can be raised on it and the proponent never sees it.
+    The rest of the submission carries on as before."""
+    from lcfs.tests.initiative_agreement.test_change_orders import ANALYST
+    from lcfs.web.api.initiative_agreement.schema import (
+        EvidenceRequirementCreateSchema,
+    )
+
+    s = scenario
+    analyst = await _change_order_service(s.db, ANALYST)
+    await analyst.start_change_order(s.action.initiative_agreement_id, ANALYST)
+    await analyst.create_evidence_requirement(
+        s.action.designated_action_id,
+        EvidenceRequirementCreateSchema(title="Site photos", description="Photos"),
+        ANALYST,
+    )
+    added = (
+        (
+            await s.db.execute(
+                select(EvidenceRequirement).where(
+                    EvidenceRequirement.designated_action_id
+                    == s.action.designated_action_id,
+                    EvidenceRequirement.pending_change_order_id.is_not(None),
+                )
+            )
+        )
+        .scalars()
+        .one()
+    )
+
+    assert (await s.request(added)).status_code == 404
+    # Accepted EOCs can still be asked about during the change order.
+    assert (await s.request(s.eoc1)).status_code == 201
+
+    s.as_proponent()
+    page = (await s.client.get(s.eoc_url)).json()
+    assert added.evidence_requirement_id not in {r["id"] for r in page["requirements"]}
+    assert {r["evidenceRequirementId"] for r in page["informationRequests"]} == {
+        s.eoc1.evidence_requirement_id
+    }
+
+
+@pytest.mark.anyio
+async def test_an_eoc_a_change_order_removes_is_not_asked_about_and_its_request_is_withdrawn(
+    scenario,
+):
+    """An EOC an open change order removes is still in the accepted package,
+    so an open request on it can still be answered, but no new one can be
+    raised. Once the Director accepts, the EOC is gone and a request still
+    open on it is withdrawn, kept in the history."""
+    from lcfs.tests.initiative_agreement.test_change_orders import ANALYST, DIRECTOR
+
+    s = scenario
+    request_id = (await s.request(s.eoc1)).json()["informationRequests"][0]["id"]
+
+    analyst = await _change_order_service(s.db, ANALYST)
+    await analyst.start_change_order(s.action.initiative_agreement_id, ANALYST)
+    for eoc in (s.eoc1, s.eoc2):
+        await analyst.deactivate_evidence_requirement(
+            eoc.evidence_requirement_id, ANALYST
+        )
+
+    refused = await s.request(s.eoc2)
+    assert refused.status_code == 409, refused.text
+    assert "change order" in refused.json()["detail"]
+
+    # Until acceptance the proponent can still work on the open request.
+    s.as_proponent()
+    assert (
+        await s.client.put(s.response_url(request_id), json=_response("Draft"))
+    ).status_code == 200
+
+    director = await _change_order_service(s.db, DIRECTOR)
+    await director.accept_change_order(
+        s.action.initiative_agreement_id, date(2026, 1, 15), DIRECTOR
+    )
+    [row] = await s.rows()
+    assert row.status == "Withdrawn"
+    assert row.response["summary_of_work_completed"] == "Draft"
+
+    s.as_proponent()
+    assert (
+        await s.client.put(s.response_url(request_id), json=_response("Late"))
+    ).status_code == 409
+    page = (await s.client.get(s.eoc_url)).json()
+    [shown] = page["informationRequests"]
+    assert shown["status"] == "Withdrawn" and shown["canEdit"] is False

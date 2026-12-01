@@ -5,6 +5,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import HTTPException
+from lcfs.db.base import ActionTypeEnum
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.db.models.initiative_agreement.DaEocSubmission import (
     DaEocSubmission,
@@ -32,6 +33,10 @@ def service():
         transaction_id=None,
         update_date=datetime.now(timezone.utc),
         current_status=NS(status="Not started"),
+        # In the accepted package (#5555): no unaccepted change order added
+        # it, and none removed it.
+        pending_change_order_id=None,
+        action_type=ActionTypeEnum.CREATE,
     )
     user = NS(
         role_names=[RoleEnum.IA_SIGNER],

@@ -40,6 +40,14 @@ import { NotesAccordion } from './components/NotesAccordion'
 import { DocumentTree } from './components/DocumentTree'
 import { PackageLockNotice } from './components/PackageLockNotice'
 import { SetUnderwayButton } from './components/SetUnderwayButton'
+import {
+  ChangeOrderPanel,
+  StartChangeOrderButton
+} from './components/ChangeOrderPanel'
+import { ChangeOrderHistory } from './components/ChangeOrderHistory'
+import { ChangeOrderStateChip } from './components/ChangeOrderStateChip'
+import { VersionHistoryButton } from './components/RecordVersions'
+import { packageEditorRoles } from './components/packageEditors'
 
 // The shared document machinery keys on this string for initiative agreements.
 const PARENT_TYPE = 'initiativeAgreement'
@@ -149,8 +157,13 @@ const InitiativeAgreementDetailBase = () => {
   // The wireframe's reference number is the agreement's own identifier.
   const referenceNumber = `IA${agreement.initiativeAgreementId}`
   // Once Underway the package is read-only (#5554): every control that
-  // would change it goes. The API says so, and enforces it too.
+  // would change it goes. The API says so, and enforces it too. A change
+  // order draft opens it again (#5555), and the Director may edit too.
   const packageEditable = agreement.packageEditable === true
+  // IDIR only: the API leaves an organization the accepted package (#5555).
+  const inChangeOrder = Boolean(agreement.changeOrder)
+  const notify = (severity, message) =>
+    alertRef.current?.triggerAlert({ severity, message })
 
   return (
     <BCBox>
@@ -170,13 +183,21 @@ const InitiativeAgreementDetailBase = () => {
         <Role roles={DOCUMENT_MANAGER_ROLES}>
           <PackageLockNotice
             status={agreement.lifecycleStatus?.status}
-            // #5555: the "Start change order" action goes here, for the
-            // IDIR roles that may start one. A BCeID-initiated change order
-            // can add its own action here later.
-            action={null}
+            // The IDIR roles that may start a change order get its button
+            // here (#5555). A BCeID-initiated change order can add its own
+            // action here later.
+            action={
+              agreement.changeOrderActions?.includes('start') ? (
+                <StartChangeOrderButton
+                  agreement={agreement}
+                  onNotify={notify}
+                />
+              ) : null
+            }
           />
         </Role>
       )}
+      <ChangeOrderPanel agreement={agreement} onNotify={notify} />
 
       <BCWidgetCard
         title={t('initiativeAgreement:detail.agreementHeader')}
@@ -185,7 +206,7 @@ const InitiativeAgreementDetailBase = () => {
         headerAction={
           !isEditing &&
           packageEditable && (
-            <Role roles={[roles.ia_analyst, roles.ia_manager]}>
+            <Role roles={packageEditorRoles(inChangeOrder)}>
               <WidgetEditButton
                 type="button"
                 data-test="edit-agreement"
@@ -232,14 +253,21 @@ const InitiativeAgreementDetailBase = () => {
                               // success.contrastText is computed against
                               // success.main, so pairing it with the lighter
                               // shade gives 3.27:1 and fails AA.
-                              bgcolor: 'success.main',
-                              color: 'success.contrastText',
+                              bgcolor: inChangeOrder
+                                ? 'warning.main'
+                                : 'success.main',
+                              color: inChangeOrder
+                                ? 'warning.contrastText'
+                                : 'success.contrastText',
                               fontSize: '0.8rem'
                             }}
                           >
                             {agreement.lifecycleStatus.status}
                           </BCBox>
                         )}
+                        <ChangeOrderStateChip
+                          state={agreement.changeOrderState}
+                        />
                       </BCBox>
                       {address && (
                         <BCTypography variant="body4">{address}</BCTypography>
@@ -285,6 +313,20 @@ const InitiativeAgreementDetailBase = () => {
                         label={t('initiativeAgreement:detail.projectLocation')}
                         value={agreement.projectLocation}
                       />
+                      <Role
+                        roles={[
+                          roles.ia_analyst,
+                          roles.ia_manager,
+                          roles.director
+                        ]}
+                      >
+                        <BCBox>
+                          <VersionHistoryButton
+                            recordType="agreement"
+                            recordId={agreement.initiativeAgreementId}
+                          />
+                        </BCBox>
+                      </Role>
                     </Stack>
                   </Grid2>
                 </Grid2>
@@ -417,6 +459,7 @@ const InitiativeAgreementDetailBase = () => {
         <NotesAccordion
           initiativeAgreementId={initiativeAgreementId}
           readOnly={!packageEditable}
+          inChangeOrder={inChangeOrder}
         />
       </Role>
 
@@ -443,6 +486,7 @@ const InitiativeAgreementDetailBase = () => {
             </BCTypography>
             <AddDesignatedAction
               initiativeAgreementId={initiativeAgreementId}
+              inChangeOrder={inChangeOrder}
               canAdd={packageEditable}
             />
           </BCBox>
@@ -450,6 +494,10 @@ const InitiativeAgreementDetailBase = () => {
             initiativeAgreementId={initiativeAgreementId}
           />
         </Paper>
+      </Role>
+
+      <Role roles={[roles.ia_analyst, roles.ia_manager, roles.director]}>
+        <ChangeOrderHistory initiativeAgreementId={initiativeAgreementId} />
       </Role>
 
       {/* The thread is IDIR-only until the BCeID story opens Public

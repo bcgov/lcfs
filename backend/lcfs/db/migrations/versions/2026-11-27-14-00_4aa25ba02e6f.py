@@ -67,7 +67,7 @@ def upgrade():
             sa.String(50),
             nullable=False,
             server_default="Requested",
-            comment="Requested | Submitted | Superseded",
+            comment="Requested | Submitted | Superseded | Withdrawn",
         ),
         sa.Column(
             "missing_information",
@@ -124,7 +124,7 @@ def upgrade():
         ),
         *audit_columns(),
         sa.CheckConstraint(
-            "status IN ('Requested', 'Submitted', 'Superseded')",
+            "status IN ('Requested', 'Submitted', 'Superseded', 'Withdrawn')",
             name=op.f("ck_da_eoc_information_request_status"),
         ),
         comment=(

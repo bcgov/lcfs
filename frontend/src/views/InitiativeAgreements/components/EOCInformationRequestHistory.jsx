@@ -9,6 +9,7 @@ import { evidenceEditorHtml } from './evidenceRichText'
 
 const STATUS_REQUESTED = 'Requested'
 const STATUS_SUBMITTED = 'Submitted'
+const STATUS_WITHDRAWN = 'Withdrawn'
 
 /** The analyst's Missing information text, sanitized for display. */
 export const MissingInformationText = ({ value, ...props }) => (
@@ -58,6 +59,9 @@ export const EOCInformationRequestHistory = ({
     }
     if (request.status === STATUS_REQUESTED) {
       return t('initiativeAgreement:informationRequest.statusRequested')
+    }
+    if (request.status === STATUS_WITHDRAWN) {
+      return t('initiativeAgreement:informationRequest.statusWithdrawn')
     }
     return t('initiativeAgreement:informationRequest.statusSuperseded')
   }

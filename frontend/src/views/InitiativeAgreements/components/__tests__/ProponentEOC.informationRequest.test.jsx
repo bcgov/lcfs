@@ -345,6 +345,16 @@ describe('history', () => {
         canSubmit: false
       }),
       openRequest({
+        id: 40,
+        status: 'Withdrawn',
+        requestedBy: 'Ana Lyst',
+        missingInformation: '<p>An earlier question</p>',
+        response: null,
+        documents: [],
+        canEdit: false,
+        canSubmit: false
+      }),
+      openRequest({
         id: 42,
         status: 'Requested',
         requestedBy: 'Ana Lyst',
@@ -369,6 +379,9 @@ describe('history', () => {
     expect(
       within(history).getByTestId('eoc-information-cycle-status-42')
     ).toHaveTextContent('Waiting for the proponent')
+    expect(
+      within(history).getByTestId('eoc-information-cycle-status-40')
+    ).toHaveTextContent('Withdrawn: a change order removed this EOC')
     expect(
       within(history).getByRole('button', { name: 'Download report.pdf' })
     ).toBeInTheDocument()

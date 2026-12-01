@@ -30,19 +30,30 @@ from typing import Optional
 
 import structlog
 from fastapi import Depends, HTTPException, Request, UploadFile
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, insert, or_, select
 from sqlalchemy.orm import selectinload
 
 from lcfs.db.models.document.Document import Document
+from lcfs.db.base import ActionTypeEnum
+from lcfs.db.models.initiative_agreement.ChangeOrderVersion import (
+    DesignatedActionVersion,
+    EvidenceRequirementVersion,
+)
 from lcfs.db.models.initiative_agreement.DaEocInformationRequest import (
     INFORMATION_REQUEST_REQUESTED,
     INFORMATION_REQUEST_SUBMITTED,
     INFORMATION_REQUEST_SUPERSEDED,
+    INFORMATION_REQUEST_WITHDRAWN,
     DaEocInformationRequest,
     da_eoc_information_request_document_association,
 )
 from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
     REVIEW_OUTCOME_INFORMATION_REQUESTED,
+    EvidenceRequirement,
+)
+from lcfs.db.models.initiative_agreement.InitiativeAgreementChangeOrder import (
+    CHANGE_ORDER_STATUS_DRAFT,
+    InitiativeAgreementChangeOrder,
 )
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.base import NotificationTypeEnum
@@ -135,6 +146,47 @@ async def supersede_open_requests(db, submission_ids, user_profile_id=None) -> N
     )
     for row in rows:
         row.status = INFORMATION_REQUEST_SUPERSEDED
+
+
+async def withdraw_open_requests(
+    db, *, requirement_ids=(), designated_action_ids=()
+) -> None:
+    """Close the open requests on EOCs an accepted change order removed
+    (#5555), directly or with their designated action. The EOC is no longer
+    part of the agreement, so there is nothing left to answer. The rows are
+    kept, marked Withdrawn."""
+    requirement_ids = list(requirement_ids)
+    designated_action_ids = list(designated_action_ids)
+    if not requirement_ids and not designated_action_ids:
+        return
+    removed = []
+    if requirement_ids:
+        removed.append(EvidenceRequirement.evidence_requirement_id.in_(requirement_ids))
+    if designated_action_ids:
+        removed.append(
+            EvidenceRequirement.designated_action_id.in_(designated_action_ids)
+        )
+    rows = (
+        (
+            await db.execute(
+                select(DaEocInformationRequest)
+                .join(
+                    EvidenceRequirement,
+                    EvidenceRequirement.evidence_requirement_id
+                    == DaEocInformationRequest.evidence_requirement_id,
+                )
+                .where(
+                    DaEocInformationRequest.status == INFORMATION_REQUEST_REQUESTED,
+                    or_(*removed),
+                )
+                .with_for_update(of=DaEocInformationRequest)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for row in rows:
+        row.status = INFORMATION_REQUEST_WITHDRAWN
 
 
 class EocInformationRequestService:
@@ -364,6 +416,42 @@ class EocInformationRequestService:
             raise HTTPException(status_code=404, detail="EOC not found")
         return requirement, requirements
 
+    async def _pending_removal(self, designated_action_id, requirement_id) -> bool:
+        """Whether the open change order removes this EOC, or its designated
+        action (#5555). The EOC is still in the accepted package until the
+        Director accepts, but asking for more on it would be moot."""
+        draft = InitiativeAgreementChangeOrder.status == CHANGE_ORDER_STATUS_DRAFT
+        removed_requirement = (
+            select(EvidenceRequirementVersion.evidence_requirement_id)
+            .join(
+                InitiativeAgreementChangeOrder,
+                InitiativeAgreementChangeOrder.initiative_agreement_change_order_id
+                == EvidenceRequirementVersion.change_order_id,
+            )
+            .where(
+                EvidenceRequirementVersion.evidence_requirement_id == requirement_id,
+                EvidenceRequirementVersion.action_type == ActionTypeEnum.DELETE,
+                draft,
+            )
+        )
+        removed_action = (
+            select(DesignatedActionVersion.designated_action_id)
+            .join(
+                InitiativeAgreementChangeOrder,
+                InitiativeAgreementChangeOrder.initiative_agreement_change_order_id
+                == DesignatedActionVersion.change_order_id,
+            )
+            .where(
+                DesignatedActionVersion.designated_action_id == designated_action_id,
+                DesignatedActionVersion.action_type == ActionTypeEnum.DELETE,
+                draft,
+            )
+        )
+        for query in (removed_requirement, removed_action):
+            if (await self.db.execute(query.limit(1))).first() is not None:
+                return True
+        return False
+
     async def _lock_submissions(self, action):
         rows = await self.repo.get_portal_evidence_submissions(
             action.designated_action_id, for_update=True
@@ -432,6 +520,14 @@ class EocInformationRequestService:
         requirement, requirements = await self._requirement_in_package(
             designated_action_id, evidence_requirement_id
         )
+        if await self._pending_removal(designated_action_id, evidence_requirement_id):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "This EOC is being removed in the open change order, so "
+                    "there is nothing to request."
+                ),
+            )
         text = (
             data.missing_information
             if data.missing_information is not None

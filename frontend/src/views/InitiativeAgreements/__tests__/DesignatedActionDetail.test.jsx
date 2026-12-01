@@ -39,11 +39,14 @@ vi.mock('react-router-dom', async (importOriginal) => {
 
 const mockProfile = vi.fn()
 const mockEoc = vi.fn(() => ({ data: undefined }))
+let mockRequirementChangeOrderState = null
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useDesignatedActionEoc: () => mockEoc(),
   useRequestEocInformation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDesignatedActionProfile: () => mockProfile(),
   useSetRecommendedCredits: () => ({ mutate: vi.fn() }),
+  useRecordVersions: () => ({ data: [], isLoading: false }),
+  useRemoveDesignatedAction: () => ({ mutate: vi.fn(), isPending: false }),
   useEvidenceRequirements: () => ({
     data: [
       {
@@ -109,7 +112,8 @@ vi.mock('../components/EvidenceOfCompletion', () => ({
         {
           evidenceRequirementId: 1,
           reviewOutcome: 'Information requested',
-          missingInformation: 'The signed stage two permit.'
+          missingInformation: 'The signed stage two permit.',
+          changeOrderState: mockRequirementChangeOrderState
         },
         true
       )}
@@ -172,6 +176,7 @@ describe('DesignatedActionDetail', () => {
     })
     mockDocuments.mockReturnValue({ data: [], refetch: vi.fn() })
     mockEoc.mockReturnValue({ data: undefined })
+    mockRequirementChangeOrderState = null
   })
 
   test('renders the card with name, status, credits and dates', ({
@@ -383,6 +388,23 @@ describe('DesignatedActionDetail', () => {
     )
   })
 
+  for (const state of ['added', 'removed']) {
+    test(`offers no per-EOC request on an EOC a change order has ${state} (#5555)`, ({
+      render,
+      app
+    }) => {
+      mockRequirementChangeOrderState = state
+      mockEoc.mockReturnValue({
+        data: { informationRequestAvailable: true, informationRequests: [] }
+      })
+      render(<DesignatedActionDetail />, app)
+
+      expect(
+        screen.queryByTestId('eoc-information-request-button-1')
+      ).not.toBeInTheDocument()
+    })
+  }
+
   test('keeps the sent Missing information while that request is open', ({
     render,
     app
@@ -546,5 +568,70 @@ describe('DesignatedActionDetail', () => {
       'data-can-edit-wording',
       'true'
     )
+  })
+})
+
+describe('DesignatedActionDetail in a change order (#5555)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockDocuments.mockReturnValue({ data: [], refetch: vi.fn() })
+  })
+
+  const show = (profile) =>
+    mockProfile.mockReturnValue({
+      data: profile,
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+
+  test('warns that edits wait for the Director and offers removal', ({
+    render,
+    app
+  }) => {
+    mockRoles = [{ name: roles.ia_analyst }]
+    show({ ...action, changeOrderNumber: 2, changeOrderState: 'edited' })
+    render(<DesignatedActionDetail />, app)
+
+    expect(screen.getByTestId('action-change-order-banner')).toBeInTheDocument()
+    expect(screen.getByTestId('remove-designated-action')).toBeInTheDocument()
+    expect(screen.getByTestId('change-order-state')).toHaveAttribute(
+      'data-state',
+      'edited'
+    )
+  })
+
+  test('offers no removal outside a change order', ({ render, app }) => {
+    mockRoles = [{ name: roles.ia_analyst }]
+    show(action)
+    render(<DesignatedActionDetail />, app)
+
+    expect(screen.queryByTestId('action-change-order-banner')).toBeNull()
+    expect(screen.queryByTestId('remove-designated-action')).toBeNull()
+  })
+
+  test('lets the Director edit the evidence wording, not the review', ({
+    render,
+    app
+  }) => {
+    mockRoles = [{ name: roles.director }]
+    show({ ...action, changeOrderNumber: 2 })
+    render(<DesignatedActionDetail />, app)
+
+    const section = screen.getByTestId('evidence-of-completion')
+    expect(section).toHaveAttribute('data-can-edit', 'false')
+    expect(section).toHaveAttribute('data-can-edit-wording', 'true')
+    expect(screen.getByTestId('edit-designated-action')).toBeInTheDocument()
+  })
+
+  test('does not offer to remove an action already being removed', ({
+    render,
+    app
+  }) => {
+    mockRoles = [{ name: roles.ia_analyst }]
+    show({ ...action, changeOrderNumber: 2, changeOrderState: 'removed' })
+    render(<DesignatedActionDetail />, app)
+
+    expect(screen.queryByTestId('remove-designated-action')).toBeNull()
   })
 })
