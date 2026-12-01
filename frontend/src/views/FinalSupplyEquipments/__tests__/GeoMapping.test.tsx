@@ -1,20 +1,24 @@
 import { screen, waitFor, fireEvent } from '@testing-library/react'
+import type { ReactElement, ReactNode } from 'react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import GeoMapping from '../GeoMapping'
 import { test } from '@/tests/utils/fixtures'
 import * as utils from '../components/utils'
+import type { SupplyLocation } from '../components/utils'
+import type { LocationInput } from '@/services/locationService'
+import type { GeofencingStatus as GeofencingStatusType } from '../components/types'
 
-let render
-const fixtureOptions = undefined
-const it = (name, fn) =>
+let render: (ui: ReactElement, options?: { fixtureOptions?: undefined }) => void
+const fixtureOptions: undefined = undefined
+const it = (name: string, fn: () => void | Promise<void>) =>
   test(name, ({ render: fixtureRender, theme }) => {
-    render = (ui, options) => fixtureRender(ui, [theme], options)
+    render = (ui, options) => fixtureRender(ui, [theme], options as never)
     return fn()
   })
 
 // Mock heavy dependencies
 vi.mock('react-leaflet', () => ({
-  MapContainer: ({ children }) => (
+  MapContainer: ({ children }: { children?: ReactNode }) => (
     <div data-test="map-container">{children}</div>
   )
 }))
@@ -27,17 +31,17 @@ vi.mock('../components/MapComponents', () => ({
 }))
 
 vi.mock('../components/StatusComponent', () => ({
-  GeofencingStatus: ({ status }) => (
+  GeofencingStatus: ({ status }: { status: GeofencingStatusType }) => (
     <div data-test="geofencing-status">{status}</div>
   ),
   OverlapSummary: () => <div data-test="overlap-summary" />,
   LoadingState: () => <div data-test="loading-state" />,
-  ErrorState: ({ resetGeofencing }) => (
+  ErrorState: ({ resetGeofencing }: { resetGeofencing: () => void }) => (
     <div data-test="error-state">
       <button onClick={resetGeofencing}>Reset</button>
     </div>
   ),
-  NoDataState: ({ resetGeofencing }) => (
+  NoDataState: ({ resetGeofencing }: { resetGeofencing: () => void }) => (
     <div data-test="no-data-state">
       <button onClick={resetGeofencing}>Reset</button>
     </div>
@@ -51,17 +55,25 @@ vi.mock('../components/TableComponent', () => ({
 // Utility functions mock
 vi.mock('../components/utils', () => ({
   fixLeafletIcons: vi.fn(),
-  transformApiData: vi.fn((data) => data?.finalSupplyEquipments || []),
-  getCoordinateKey: vi.fn(
-    (location) => `${location.lat.toFixed(6)},${location.lng.toFixed(6)}`
+  transformApiData: vi.fn(
+    (_data: Parameters<typeof utils.transformApiData>[0]) =>
+      [] as SupplyLocation[]
   ),
-  groupLocationsByCoordinates: vi.fn((data) => ({ '0,0': data })),
+  getCoordinateKey: vi.fn(
+    (location: { lat: number; lng: number }) =>
+      `${location.lat.toFixed(6)},${location.lng.toFixed(6)}`
+  ),
+  groupLocationsByCoordinates: vi.fn((data: SupplyLocation[]) => ({
+    '0,0': data
+  })),
   findOverlappingPeriods: vi.fn(() => [])
 }))
 
 // Mock the location service
 const mockLocationService = {
-  batchProcessGeofencing: vi.fn(() => Promise.resolve({}))
+  batchProcessGeofencing: vi.fn((_locations: LocationInput[]) =>
+    Promise.resolve({} as Record<string, boolean>)
+  )
 }
 
 vi.mock('@/services/locationService', () => ({
@@ -72,44 +84,50 @@ vi.mock('@/services/locationService', () => ({
 const mockSupplyEquipmentData = {
   finalSupplyEquipments: [
     {
-      id: 1,
-      finalSupplyEquipmentId: 1,
-      uniqueId: 'u1',
-      lat: 50.1234,
-      lng: -120.5678,
-      name: 'Station 1',
-      serialNbr: 'SN001'
+      chargingEquipmentId: 1,
+      serialNumber: 'SN001',
+      latitude: 50.1234,
+      longitude: -120.5678,
+      supplyFromDate: '2025-01-01',
+      supplyToDate: '2025-01-02'
     },
     {
-      id: 2,
-      finalSupplyEquipmentId: 2,
-      uniqueId: 'u2',
-      lat: 51.2345,
-      lng: -121.6789,
-      name: 'Station 2',
-      serialNbr: 'SN002'
+      chargingEquipmentId: 2,
+      serialNumber: 'SN002',
+      latitude: 51.2345,
+      longitude: -121.6789,
+      supplyFromDate: '2025-01-01',
+      supplyToDate: '2025-01-02'
     }
   ]
 }
 
-const mockTransformedData = [
+const mockTransformedData: SupplyLocation[] = [
   {
-    id: 1,
-    finalSupplyEquipmentId: 1,
+    id: '1_SN001',
     uniqueId: 'u1',
     lat: 50.1234,
     lng: -120.5678,
     name: 'Station 1',
-    serialNbr: 'SN001'
+    serialNumber: 'SN001',
+    chargingEquipmentId: 1,
+    supplyFromDate: '2025-01-01',
+    supplyToDate: '2025-01-02',
+    kwhUsage: null,
+    powerOutput: null
   },
   {
-    id: 2,
-    finalSupplyEquipmentId: 2,
+    id: '2_SN002',
     uniqueId: 'u2',
     lat: 51.2345,
     lng: -121.6789,
     name: 'Station 2',
-    serialNbr: 'SN002'
+    serialNumber: 'SN002',
+    chargingEquipmentId: 2,
+    supplyFromDate: '2025-01-01',
+    supplyToDate: '2025-01-02',
+    kwhUsage: null,
+    powerOutput: null
   }
 ]
 
@@ -122,15 +140,15 @@ describe('GeoMapping', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    mockTransformApiData.mockImplementation(
-      (data) => data?.finalSupplyEquipments || []
+    mockTransformApiData.mockImplementation((data) =>
+      data?.finalSupplyEquipments?.length ? mockTransformedData : []
     )
     mockGroupLocationsByCoordinates.mockImplementation((data) => ({
       '0,0': data
     }))
     mockFindOverlappingPeriods.mockImplementation(() => [])
     mockLocationService.batchProcessGeofencing = vi.fn(() =>
-      Promise.resolve({})
+      Promise.resolve({} as Record<string, boolean>)
     )
   })
 
@@ -243,7 +261,17 @@ describe('GeoMapping', () => {
       '50.1234,-120.5678': [mockTransformedData[0]]
     })
     mockLocationService.batchProcessGeofencing.mockResolvedValue({ 1: true })
-    mockFindOverlappingPeriods.mockReturnValue(['overlap1'])
+    mockFindOverlappingPeriods.mockReturnValue([
+      {
+        id: '1_SN001',
+        uniqueId: 'overlap1',
+        name: 'Station 1',
+        fseId: '1',
+        serialNum: 'SN001',
+        supplyFromDate: '2025-01-01',
+        supplyToDate: '2025-01-02'
+      }
+    ])
 
     render(
       <GeoMapping complianceReportId="123" data={mockSupplyEquipmentData} />,
@@ -336,7 +364,17 @@ describe('GeoMapping', () => {
       1: true, // In BC
       2: false // Outside BC
     })
-    mockFindOverlappingPeriods.mockReturnValue(['overlap1'])
+    mockFindOverlappingPeriods.mockReturnValue([
+      {
+        id: '1_SN001',
+        uniqueId: 'overlap1',
+        name: 'Station 1',
+        fseId: '1',
+        serialNum: 'SN001',
+        supplyFromDate: '2025-01-01',
+        supplyToDate: '2025-01-02'
+      }
+    ])
 
     render(
       <GeoMapping complianceReportId="123" data={mockSupplyEquipmentData} />,

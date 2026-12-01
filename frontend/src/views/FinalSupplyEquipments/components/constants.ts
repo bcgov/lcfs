@@ -8,7 +8,7 @@ import DraftIcon from '@mui/icons-material/Edit'
 import BlockIcon from '@mui/icons-material/Block'
 import type { SvgIconComponent } from '@mui/icons-material'
 
-type EquipmentStatus =
+export type EquipmentStatus =
   | 'Validated'
   | 'Submitted'
   | 'Draft'

@@ -19,6 +19,7 @@ import {
   faFilterCircleXmark
 } from '@fortawesome/free-solid-svg-icons'
 import { useSiteNames } from '@/hooks/useChargingSite'
+import type { ChargingSiteName } from '@/hooks/useChargingSite'
 import { getFSEReportingColDefs } from './_schema'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -37,6 +38,18 @@ import '@/routes/routes'
 import { useApiService } from '@/services/useApiService'
 import { apiRoutes } from '@/constants/routes'
 import ImportDialog from '@/components/ImportDialog'
+import type { AgGridReact } from 'ag-grid-react'
+import type {
+  BCGridRow,
+  BCPaginationOptions,
+  BCGridQueryData
+} from '@/components/BCDataGrid/types'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
+import type { IRowNode, GridOptions } from 'ag-grid-community'
+import type { CellValueChangedEvent, GetRowIdParams } from 'ag-grid-community'
+import type { FinalSupplyEquipmentRow } from '@/hooks/useFinalSupplyEquipment'
+import type { GridErrors, GridWarnings } from '@/types/schema'
+import type { ScheduleSaveParams, ScheduleGridApi } from '@/utils/schedules'
 
 const inactiveRowsFilter = {
   field: 'isActive',
@@ -45,34 +58,83 @@ const inactiveRowsFilter = {
   filter: 'false'
 }
 
+type FSEGridAlertHandle = FloatingAlertHandle & {
+  showAlert?: (severity: string, message: string) => void
+}
+
 // The record a successful cell save wrote to, so later saves on the row go
 // to it. An update answers with its id, which is a new revision when the row
 // came from an earlier report version. A create answers with the new id.
-const getSavedRecordId = (responseData) => {
-  const savedId = Number(responseData?.id ?? responseData?.data?.[0]?.id)
+const getSavedRecordId = (responseData: unknown) => {
+  if (!responseData || typeof responseData !== 'object') return undefined
+  const payload = responseData as {
+    id?: unknown
+    data?: Array<{ id?: unknown }>
+  }
+  const savedId = Number(payload.id ?? payload.data?.[0]?.id)
   return Number.isInteger(savedId) && savedId > 0 ? savedId : undefined
+}
+
+const getFSEGridRow = (
+  row: BCGridRow | undefined
+): FinalSupplyEquipmentRow | undefined => {
+  if (!row) return undefined
+  const chargingEquipmentId = row.chargingEquipmentId
+  if (
+    typeof chargingEquipmentId !== 'number' &&
+    typeof chargingEquipmentId !== 'string'
+  ) {
+    return undefined
+  }
+  return { ...row, chargingEquipmentId }
+}
+
+const getScheduleSaveParams = (
+  params: CellValueChangedEvent<BCGridRow>,
+  data: FinalSupplyEquipmentRow
+): ScheduleSaveParams<FinalSupplyEquipmentRow> => {
+  const api: ScheduleGridApi<FinalSupplyEquipmentRow> = {
+    forEachNode: (callback) =>
+      params.api.forEachNode((node) => {
+        const row = getFSEGridRow(node.data)
+        if (!row) return
+        callback({
+          data: row,
+          rowIndex: node.rowIndex,
+          updateData: (updatedData) => node.updateData(updatedData)
+        })
+      })
+  }
+  return {
+    node: {
+      data,
+      rowIndex: params.node.rowIndex,
+      updateData: (updatedData) => params.node.updateData(updatedData)
+    },
+    api
+  }
 }
 
 export const FinalSupplyEquipmentReporting = () => {
   const { t } = useTranslation()
   const apiService = useApiService()
-  const [errors, setErrors] = useState({})
-  const [warnings, setWarnings] = useState({})
+  const [errors, setErrors] = useState<GridErrors>({})
+  const [warnings, setWarnings] = useState<GridWarnings>({})
   const [isGridReady, setGridReady] = useState(false)
-  const [selectedSiteOption, setSelectedSiteOption] = useState(null)
+  const [selectedSiteOption, setSelectedSiteOption] =
+    useState<ChargingSiteName | null>(null)
   const [hasSelectedRows, setHasSelectedRows] = useState(false)
   const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false)
   const [downloadError, setDownloadError] = useState('')
   const [isBulkUpdateDialogOpen, setIsBulkUpdateDialogOpen] = useState(false)
   // Pagination state
-  const [paginationOptions, setPaginationOptions] = useState(
-    defaultInitialPagination
-  )
-  const fseGridRef = useRef(null)
-  const fseGridAlertRef = useRef(null)
-  const previousSelectionRef = useRef(new Set())
-  const globalSelectionRef = useRef(new Set())
-  const validationStatusCacheRef = useRef(new Map())
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>(() => ({ ...defaultInitialPagination }))
+  const fseGridRef = useRef<AgGridReact<BCGridRow> | null>(null)
+  const fseGridAlertRef = useRef<FSEGridAlertHandle | null>(null)
+  const previousSelectionRef = useRef(new Set<number | string>())
+  const globalSelectionRef = useRef(new Set<number | string>())
+  const validationStatusCacheRef = useRef(new Map<number | string, unknown>())
   const isSyncingSelectionRef = useRef(false)
 
   const navigate = useNavigate()
@@ -82,8 +144,12 @@ export const FinalSupplyEquipmentReporting = () => {
   const maxDate = `${compliancePeriod}-12-31`
   // Get report data from store
   const { data: reportData, isLoading: isReportLoading } =
-    useComplianceReportWithCache(complianceReportId)
+    useComplianceReportWithCache(complianceReportId ?? '')
   const organizationId = reportData?.report?.organizationId
+  const complianceReportGroupUuid =
+    typeof reportData?.report?.complianceReportGroupUuid === 'string'
+      ? reportData.report.complianceReportGroupUuid
+      : undefined
   const { data: siteNames = [], isLoading: siteLoading } =
     useSiteNames(organizationId)
 
@@ -115,6 +181,10 @@ export const FinalSupplyEquipmentReporting = () => {
     'all' // 'all' to fetch all equipments data.
   )
   const { data } = queryData
+  const gridQueryData: BCGridQueryData<BCGridRow> = {
+    ...queryData,
+    data
+  }
   const queryClient = useQueryClient()
 
   // Mutation hook for saving changes
@@ -136,9 +206,9 @@ export const FinalSupplyEquipmentReporting = () => {
   useEffect(() => {
     if (!data?.finalSupplyEquipments) return
 
-    const globalSelection = new Set()
-    const currentReportId = parseInt(complianceReportId)
-    const currentGroupUuid = reportData?.report?.complianceReportGroupUuid
+    const globalSelection = new Set<number | string>()
+    const currentReportId = parseInt(complianceReportId ?? '')
+    const currentGroupUuid = complianceReportGroupUuid
 
     data.finalSupplyEquipments.forEach((item) => {
       const belongsToCurrentReport = item.complianceReportId === currentReportId
@@ -151,18 +221,24 @@ export const FinalSupplyEquipmentReporting = () => {
         (belongsToCurrentReport || belongsToCurrentGroup) &&
         item.isActive !== false
       ) {
-        globalSelection.add(item.chargingEquipmentId)
+        if (
+          typeof item.chargingEquipmentId === 'number' ||
+          typeof item.chargingEquipmentId === 'string'
+        ) {
+          globalSelection.add(item.chargingEquipmentId)
+        }
       }
     })
 
     globalSelectionRef.current = globalSelection
     setHasSelectedRows(globalSelection.size > 0)
-  }, [data, complianceReportId, reportData?.report?.complianceReportGroupUuid])
+  }, [data, complianceReportId, complianceReportGroupUuid])
 
   // Set selected site option from cached pagination filters
   useEffect(() => {
-    if (siteNames.length > 0 && paginationOptions.filters?.length > 0) {
-      const chargingSiteFilter = paginationOptions.filters.find(
+    const paginationFilters = paginationOptions.filters ?? []
+    if (siteNames.length > 0 && paginationFilters.length > 0) {
+      const chargingSiteFilter = paginationFilters.find(
         (filter) => filter.field === 'chargingSiteId'
       )
       if (chargingSiteFilter && !selectedSiteOption) {
@@ -179,23 +255,24 @@ export const FinalSupplyEquipmentReporting = () => {
   // Update grid selection when page data changes
   useEffect(() => {
     if (isGridReady && fseGridRef.current?.api && data) {
-      const currentPageSelection = new Set()
-      const nodesToSelect = []
+      const currentPageSelection = new Set<number | string>()
+      const nodesToSelect: IRowNode<BCGridRow>[] = []
 
       fseGridRef.current.api.forEachNode((node) => {
-        const equipmentId = node.data?.chargingEquipmentId
+        const row = getFSEGridRow(node.data)
+        const equipmentId = row?.chargingEquipmentId
         if (!equipmentId) return
 
-        if (node.data.validationStatus !== undefined) {
+        if (row.validationStatus !== undefined) {
           validationStatusCacheRef.current.set(
             equipmentId,
-            node.data.validationStatus
+            row.validationStatus
           )
         } else if (validationStatusCacheRef.current.has(equipmentId)) {
           const cachedStatus = validationStatusCacheRef.current.get(equipmentId)
-          if (node.data.validationStatus !== cachedStatus) {
+          if (row.validationStatus !== cachedStatus) {
             node.updateData({
-              ...node.data,
+              ...row,
               validationStatus: cachedStatus
             })
           }
@@ -220,27 +297,27 @@ export const FinalSupplyEquipmentReporting = () => {
     }
   }, [data, isGridReady, paginationOptions.page])
 
-  const syncGridSelection = useCallback((targetSelection) => {
-    if (!fseGridRef.current?.api) return
+  const syncGridSelection = useCallback(
+    (targetSelection: Set<number | string>) => {
+      if (!fseGridRef.current?.api) return
 
-    isSyncingSelectionRef.current = true
-    try {
-      fseGridRef.current.api.forEachNode((node) => {
-        const equipmentId = node.data?.chargingEquipmentId
-        if (!equipmentId) return
-        const shouldSelect = targetSelection.has(equipmentId)
-        const currentlySelected =
-          typeof node.isSelected === 'function'
-            ? node.isSelected()
-            : !!node.selected
-        if (shouldSelect !== currentlySelected) {
-          node.setSelected?.(shouldSelect)
-        }
-      })
-    } finally {
-      isSyncingSelectionRef.current = false
-    }
-  }, [])
+      isSyncingSelectionRef.current = true
+      try {
+        fseGridRef.current.api.forEachNode((node) => {
+          const equipmentId = getFSEGridRow(node.data)?.chargingEquipmentId
+          if (!equipmentId) return
+          const shouldSelect = targetSelection.has(equipmentId)
+          const currentlySelected = node.isSelected()
+          if (shouldSelect !== currentlySelected) {
+            node.setSelected?.(shouldSelect)
+          }
+        })
+      } finally {
+        isSyncingSelectionRef.current = false
+      }
+    },
+    []
+  )
 
   // Handle row selection changes
   const handleSelectionChanged = useCallback(async () => {
@@ -248,41 +325,46 @@ export const FinalSupplyEquipmentReporting = () => {
 
     const gridApi = fseGridRef.current?.api
     const selectedNodes = gridApi?.getSelectedNodes() ?? []
-    const currentSelection = new Set(
-      selectedNodes.map((node) => node.data.chargingEquipmentId).filter(Boolean)
+    const currentSelection = new Set<number | string>(
+      selectedNodes
+        .map((node) => getFSEGridRow(node.data)?.chargingEquipmentId)
+        .filter((equipmentId): equipmentId is number | string =>
+          Boolean(equipmentId)
+        )
     )
 
-    const nodesToCreate = []
-    const nodesToReactivate = []
+    const nodesToCreate: IRowNode<BCGridRow>[] = []
+    const nodesToReactivate: IRowNode<BCGridRow>[] = []
     selectedNodes.forEach((node) => {
-      const equipmentId = node.data?.chargingEquipmentId
-      if (equipmentId && !previousSelectionRef.current.has(equipmentId)) {
-        if (
-          node.data?.chargingEquipmentComplianceId &&
-          node.data?.isActive === false
-        ) {
+      const row = getFSEGridRow(node.data)
+      const equipmentId = row?.chargingEquipmentId
+      if (
+        row &&
+        equipmentId &&
+        !previousSelectionRef.current.has(equipmentId)
+      ) {
+        if (row.chargingEquipmentComplianceId && row.isActive === false) {
           nodesToReactivate.push(node)
-        } else if (!node.data?.chargingEquipmentComplianceId) {
+        } else if (!row.chargingEquipmentComplianceId) {
           nodesToCreate.push(node)
         }
       }
     })
 
-    const newlyUnselectedIds = []
-    const newlyUnselectedEquipmentIds = []
-    const newlyUnselectedNodes = []
+    const newlyUnselectedIds: number[] = []
+    const newlyUnselectedEquipmentIds: Array<number | string> = []
+    const newlyUnselectedNodes: IRowNode<BCGridRow>[] = []
     gridApi?.forEachNode((node) => {
-      const equipmentId = node.data?.chargingEquipmentId
+      const row = getFSEGridRow(node.data)
+      const equipmentId = row?.chargingEquipmentId
       if (
         equipmentId &&
         previousSelectionRef.current.has(equipmentId) &&
         !currentSelection.has(equipmentId) &&
-        node.data.chargingEquipmentComplianceId &&
-        node.data.isActive !== false
+        row.chargingEquipmentComplianceId &&
+        row.isActive !== false
       ) {
-        newlyUnselectedIds.push(
-          parseInt(node.data.chargingEquipmentComplianceId)
-        )
+        newlyUnselectedIds.push(Number(row.chargingEquipmentComplianceId))
         newlyUnselectedEquipmentIds.push(equipmentId)
         newlyUnselectedNodes.push(node)
       }
@@ -312,17 +394,20 @@ export const FinalSupplyEquipmentReporting = () => {
     if (nodesToReactivate.length > 0) {
       try {
         await updateActiveStatus({
-          reportingIds: nodesToReactivate.map((node) =>
-            parseInt(node.data.chargingEquipmentComplianceId)
-          ),
+          reportingIds: nodesToReactivate.flatMap((node) => {
+            const id = getFSEGridRow(node.data)?.chargingEquipmentComplianceId
+            return id === undefined || id === null ? [] : [Number(id)]
+          }),
           isActive: true
         })
 
         nodesToReactivate.forEach((node) => {
-          const equipmentId = node.data?.chargingEquipmentId
+          const row = getFSEGridRow(node.data)
+          const equipmentId = row?.chargingEquipmentId
+          if (!row || !equipmentId) return
           selectionResult.add(equipmentId)
           node.updateData({
-            ...node.data,
+            ...row,
             isActive: true
           })
         })
@@ -340,37 +425,53 @@ export const FinalSupplyEquipmentReporting = () => {
 
     if (nodesToCreate.length > 0) {
       try {
-        const newRows = nodesToCreate.map((node) => ({
-          supplyFromDate: defaultFromDate,
-          supplyToDate: defaultToDate,
-          kwhUsage: node.data.kwhUsage,
-          complianceNotes: node.data.complianceNotes || null,
-          chargingEquipmentId: node.data.chargingEquipmentId,
-          chargingEquipmentVersion: node.data.chargingEquipmentVersion,
-          organizationId,
-          complianceReportId,
-          complianceReportGroupUuid:
-            reportData?.report?.complianceReportGroupUuid
-        }))
+        const newRows = nodesToCreate.flatMap((node) => {
+          const row = getFSEGridRow(node.data)
+          const chargingEquipmentId = row?.chargingEquipmentId
+          if (
+            !row ||
+            (typeof chargingEquipmentId !== 'number' &&
+              typeof chargingEquipmentId !== 'string')
+          ) {
+            return []
+          }
+          return [
+            {
+              supplyFromDate: defaultFromDate,
+              supplyToDate: defaultToDate,
+              kwhUsage: row.kwhUsage,
+              complianceNotes: row.complianceNotes || null,
+              chargingEquipmentId,
+              chargingEquipmentVersion:
+                typeof row.chargingEquipmentVersion === 'number'
+                  ? row.chargingEquipmentVersion
+                  : undefined,
+              organizationId,
+              complianceReportId,
+              complianceReportGroupUuid
+            }
+          ]
+        })
 
         const response = await saveRow(newRows)
 
         const createdRecords = response?.data?.data || []
         nodesToCreate.forEach((node, index) => {
-          const equipmentId = node.data?.chargingEquipmentId
+          const row = getFSEGridRow(node.data)
+          if (!row) return
+          const equipmentId = row.chargingEquipmentId
           const createdData = Array.isArray(createdRecords)
             ? createdRecords[index]
             : createdRecords
           node.updateData({
-            ...node.data,
+            ...row,
             chargingEquipmentComplianceId:
               createdData?.chargingEquipmentComplianceId || createdData?.id,
             supplyFromDate: defaultFromDate,
             supplyToDate: defaultToDate,
-            complianceReportId: parseInt(complianceReportId),
-            complianceReportGroupUuid:
-              reportData?.report?.complianceReportGroupUuid,
-            complianceNotes: node.data.complianceNotes || null,
+            complianceReportId: parseInt(complianceReportId ?? ''),
+            complianceReportGroupUuid,
+            complianceNotes: row.complianceNotes || null,
             isActive: true
           })
           if (equipmentId) {
@@ -397,8 +498,10 @@ export const FinalSupplyEquipmentReporting = () => {
         })
 
         newlyUnselectedNodes.forEach((node) => {
+          const row = getFSEGridRow(node.data)
+          if (!row) return
           node.updateData({
-            ...node.data,
+            ...row,
             isActive: false
           })
         })
@@ -442,7 +545,7 @@ export const FinalSupplyEquipmentReporting = () => {
     saveRow,
     updateActiveStatus,
     complianceReportId,
-    reportData,
+    complianceReportGroupUuid,
     defaultFromDate,
     defaultToDate,
     t,
@@ -450,7 +553,7 @@ export const FinalSupplyEquipmentReporting = () => {
     organizationId
   ])
 
-  const gridOptions = useMemo(
+  const gridOptions = useMemo<GridOptions<BCGridRow>>(
     () => ({
       rowSelection: {
         checkboxes: true,
@@ -464,7 +567,7 @@ export const FinalSupplyEquipmentReporting = () => {
         pinned: 'left'
       },
       onSelectionChanged: () => handleSelectionChanged(),
-      getRowId: (params) =>
+      getRowId: (params: GetRowIdParams<BCGridRow>) =>
         params.data.chargingEquipmentId +
         '-' +
         params.data.chargingEquipmentVersion,
@@ -484,8 +587,8 @@ export const FinalSupplyEquipmentReporting = () => {
         maxDate,
         errors,
         warnings,
-        parseInt(complianceReportId),
-        reportData?.report?.complianceReportGroupUuid
+        parseInt(complianceReportId ?? ''),
+        complianceReportGroupUuid
       ),
     [
       minDate,
@@ -493,7 +596,7 @@ export const FinalSupplyEquipmentReporting = () => {
       errors,
       warnings,
       complianceReportId,
-      reportData?.report?.complianceReportGroupUuid
+      complianceReportGroupUuid
     ]
   )
 
@@ -503,39 +606,38 @@ export const FinalSupplyEquipmentReporting = () => {
 
   // Handle individual cell edits with validation and saving
   const handleCellValueChanged = useCallback(
-    async (params) => {
-      if (params.data?.isActive === false) return
+    async (params: CellValueChangedEvent<BCGridRow>) => {
+      const row = getFSEGridRow(params.data)
+      if (!row || row.isActive === false) return
       if (params.oldValue === params.newValue) return
 
       params.node.updateData({
-        ...params.node.data,
+        ...row,
         validationStatus: 'pending'
       })
-      const equipmentId = params.node?.data?.chargingEquipmentId
+      const equipmentId = row.chargingEquipmentId
       if (equipmentId) {
         validationStatusCacheRef.current.set(equipmentId, 'pending')
       }
-      const updatedData = {
-        supplyFromDate: params.data.supplyFromDate || defaultFromDate,
-        supplyToDate: params.data.supplyToDate || defaultToDate,
-        kwhUsage: params.data.kwhUsage,
-        complianceNotes: params.data.complianceNotes,
-        chargingEquipmentComplianceId:
-          params.data.chargingEquipmentComplianceId,
-        chargingEquipmentId: params.data.chargingEquipmentId,
-        chargingEquipmentVersion: params.data.chargingEquipmentVersion,
-        complianceReportId: parseInt(complianceReportId),
-        complianceReportGroupUuid:
-          reportData?.report?.complianceReportGroupUuid,
+      const updatedData: FinalSupplyEquipmentRow = {
+        supplyFromDate: row.supplyFromDate || defaultFromDate,
+        supplyToDate: row.supplyToDate || defaultToDate,
+        kwhUsage: row.kwhUsage,
+        complianceNotes: row.complianceNotes,
+        chargingEquipmentComplianceId: row.chargingEquipmentComplianceId,
+        chargingEquipmentId: row.chargingEquipmentId,
+        chargingEquipmentVersion: row.chargingEquipmentVersion,
+        complianceReportId: parseInt(complianceReportId ?? ''),
+        complianceReportGroupUuid,
         organizationId,
-        isActive: params.data.isActive !== false
+        isActive: true
       }
 
       const responseData = await handleScheduleSave({
         alertRef: fseGridAlertRef,
         idField: 'chargingEquipmentComplianceId',
         labelPrefix: 'finalSupplyEquipment',
-        params,
+        params: getScheduleSaveParams(params, row),
         setErrors,
         setWarnings,
         saveRow,
@@ -546,8 +648,9 @@ export const FinalSupplyEquipmentReporting = () => {
         responseData.validationStatus === 'success'
           ? getSavedRecordId(responseData)
           : undefined
+      const currentRow = getFSEGridRow(params.node.data) ?? row
       params.node.updateData({
-        ...params.node.data,
+        ...currentRow,
         ...(savedId && { chargingEquipmentComplianceId: savedId }),
         validationStatus: responseData.validationStatus,
         modified: responseData.modified
@@ -564,7 +667,7 @@ export const FinalSupplyEquipmentReporting = () => {
       saveRow,
       t,
       complianceReportId,
-      reportData,
+      complianceReportGroupUuid,
       defaultFromDate,
       defaultToDate,
       organizationId
@@ -579,14 +682,14 @@ export const FinalSupplyEquipmentReporting = () => {
       await apiService.download({
         url: apiRoutes.fseReportingUpdateTemplate.replace(
           ':reportID',
-          complianceReportId
+          String(complianceReportId)
         )
       })
-    } catch (error) {
+    } catch (error: unknown) {
       const detail =
-        error?.response?.data?.detail ||
-        error?.message ||
-        t('finalSupplyEquipment:bulkUpdate.downloadError')
+        error instanceof Error
+          ? error.message
+          : t('finalSupplyEquipment:bulkUpdate.downloadError')
       setDownloadError(detail)
     } finally {
       setIsDownloadingTemplate(false)
@@ -594,7 +697,7 @@ export const FinalSupplyEquipmentReporting = () => {
   }, [complianceReportId, apiService, t])
 
   const handleSiteChange = useCallback(
-    (event, newValue) => {
+    (_event: React.SyntheticEvent, newValue: ChargingSiteName | null) => {
       setSelectedSiteOption(newValue)
       // Update filters in pagination options
       setPaginationOptions((prev) => ({
@@ -639,7 +742,7 @@ export const FinalSupplyEquipmentReporting = () => {
   const handleSetDefaultValues = useCallback(async () => {
     const selectedNodes = fseGridRef.current?.api.getSelectedNodes()
     if (!selectedNodes || selectedNodes.length === 0) {
-      fseGridAlertRef.current?.showAlert(
+      fseGridAlertRef.current?.showAlert?.(
         'warning',
         t('finalSupplyEquipment:noRowsSelected')
       )
@@ -647,15 +750,15 @@ export const FinalSupplyEquipmentReporting = () => {
     }
 
     const equipmentIds = selectedNodes
+      .map((node) => getFSEGridRow(node.data))
       .filter(
-        (node) =>
-          node.data.chargingEquipmentComplianceId &&
-          node.data.isActive !== false
+        (row): row is FinalSupplyEquipmentRow =>
+          Boolean(row?.chargingEquipmentComplianceId) && row?.isActive !== false
       )
-      .map((node) => node.data.chargingEquipmentId)
+      .map((row) => row.chargingEquipmentId)
 
     if (equipmentIds.length === 0) {
-      fseGridAlertRef.current?.showAlert(
+      fseGridAlertRef.current?.showAlert?.(
         'warning',
         t('finalSupplyEquipment:noRowsSelected')
       )
@@ -667,9 +770,8 @@ export const FinalSupplyEquipmentReporting = () => {
         supplyFromDate: defaultFromDate,
         supplyToDate: defaultToDate,
         equipmentIds,
-        complianceReportId: parseInt(complianceReportId),
-        complianceReportGroupUuid:
-          reportData?.report?.complianceReportGroupUuid,
+        complianceReportId: parseInt(complianceReportId ?? ''),
+        complianceReportGroupUuid,
         organizationId
       })
       fseGridAlertRef.current?.triggerAlert({
@@ -688,7 +790,7 @@ export const FinalSupplyEquipmentReporting = () => {
     defaultToDate,
     setDefaults,
     complianceReportId,
-    reportData,
+    complianceReportGroupUuid,
     organizationId,
     t
   ])
@@ -952,7 +1054,7 @@ export const FinalSupplyEquipmentReporting = () => {
             singleClickEdit: true
           }}
           gridOptions={gridOptions}
-          queryData={queryData}
+          queryData={gridQueryData}
           dataKey="finalSupplyEquipments"
           getRowId={(params) =>
             String(

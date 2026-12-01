@@ -1,5 +1,5 @@
 /**
- * @file FSEFullMap.jsx
+ * @file FSEFullMap.tsx
  * @description Interactive map view for Final Supply Equipment (FSE) locations
  *
  * Displays all registered FSE across British Columbia with:
@@ -91,8 +91,31 @@ import {
 } from './components/PopupComponents'
 import { ROUTES } from '@/routes/routes'
 import 'leaflet/dist/leaflet.css'
+import type { ReactNode, MutableRefObject } from 'react'
+import type {
+  ControlPosition,
+  LatLngExpression,
+  Map as LeafletMap
+} from 'leaflet'
+import type { EquipmentLocation } from './components/helpers'
+import type { EquipmentStatus } from './components/constants'
 
 fixLeafletIcons()
+
+const getStatusConfiguration = (status: unknown) => {
+  if (typeof status === 'string' && status in STATUS_CONFIG) {
+    return STATUS_CONFIG[status as EquipmentStatus]
+  }
+  return STATUS_CONFIG.Draft
+}
+
+const getNestedDisplayValue = (value: unknown, key: string): string => {
+  if (value && typeof value === 'object' && key in value) {
+    const nestedValue = (value as Record<string, unknown>)[key]
+    return String(nestedValue ?? '')
+  }
+  return String(value ?? '')
+}
 
 /**
  * Injects global CSS styles for the map
@@ -110,8 +133,14 @@ fixLeafletIcons()
  * @param {string} props.position - Leaflet control position ('topright', 'bottomleft', etc.)
  * @param {React.ReactNode} props.children - React components to render in the control
  */
-const MapControl = ({ position, children }) => {
-  const [container, setContainer] = useState(null)
+const MapControl = ({
+  position,
+  children
+}: {
+  position: ControlPosition
+  children: ReactNode
+}) => {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const map = useMap()
 
   useEffect(() => {
@@ -125,7 +154,9 @@ const MapControl = ({ position, children }) => {
     }
     ctrl.onRemove = () => setContainer(null)
     map.addControl(ctrl)
-    return () => map.removeControl(ctrl)
+    return () => {
+      map.removeControl(ctrl)
+    }
   }, [map, position])
 
   return container ? createPortal(children, container) : null
@@ -139,7 +170,15 @@ const MapControl = ({ position, children }) => {
  * @param {Function} props.onRefresh - Data refresh handler
  * @param {boolean} props.isRefreshing - Loading state for refresh
  */
-const MapControls = ({ stats, onRefresh, isRefreshing }) => (
+const MapControls = ({
+  stats,
+  onRefresh,
+  isRefreshing
+}: {
+  stats: { totalEquipment: number; totalSites: number }
+  onRefresh?: () => void
+  isRefreshing: boolean
+}) => (
   <>
     {/* Stats panel */}
     <MapControl position="topright">
@@ -214,7 +253,7 @@ const MapControls = ({ stats, onRefresh, isRefreshing }) => (
                   </BCTypography>
                   <BCTypography
                     variant="h6"
-                    fontWeight="700"
+                    fontWeight="bold"
                     sx={{ color: '#043267' }}
                   >
                     {stats.totalEquipment}
@@ -246,7 +285,7 @@ const MapControls = ({ stats, onRefresh, isRefreshing }) => (
                   </BCTypography>
                   <BCTypography
                     variant="h6"
-                    fontWeight="700"
+                    fontWeight="bold"
                     sx={{ color: '#043267' }}
                   >
                     {stats.totalSites}
@@ -280,7 +319,11 @@ const MapControls = ({ stats, onRefresh, isRefreshing }) => (
  * @param {Object} props
  * @param {React.MutableRefObject} props.mapInstanceRef - Ref to store map instance
  */
-const MapInstanceCapture = ({ mapInstanceRef }) => {
+const MapInstanceCapture = ({
+  mapInstanceRef
+}: {
+  mapInstanceRef: MutableRefObject<LeafletMap | null>
+}) => {
   const map = useMap()
   useEffect(() => {
     mapInstanceRef.current = map
@@ -294,9 +337,13 @@ const MapInstanceCapture = ({ mapInstanceRef }) => {
  * @param {Object} props
  * @param {Array<Object>} props.locations - Array of locations with lat/lng
  */
-const AutoBounds = ({ locations }) => {
+const AutoBounds = ({
+  locations
+}: {
+  locations: Array<{ lat?: number; lng?: number }>
+}) => {
   const map = useMap()
-  const prevLocationsRef = React.useRef(null)
+  const prevLocationsRef = React.useRef<string | null>(null)
 
   useEffect(() => {
     if (!locations?.length) return
@@ -310,7 +357,9 @@ const AutoBounds = ({ locations }) => {
 
     prevLocationsRef.current = locationsKey
 
-    const bounds = locations.map((l) => [l.lat, l.lng])
+    const bounds = locations.map((location) =>
+      L.latLng(location.lat ?? 0, location.lng ?? 0)
+    )
     const animationOptions = {
       animate: true,
       duration: MAP_CONFIG.BOUNDS_ANIMATION_DURATION
@@ -321,7 +370,7 @@ const AutoBounds = ({ locations }) => {
         if (bounds.length === 1) {
           map.setView(bounds[0], 12, animationOptions)
         } else {
-          map.fitBounds(bounds, {
+          map.fitBounds(L.latLngBounds(bounds), {
             padding: [50, 50],
             maxZoom: 12,
             ...animationOptions
@@ -352,9 +401,19 @@ const AutoBounds = ({ locations }) => {
  * @param {Function} props.onClick - Click handler for navigation
  * @param {boolean} props.disableClick - Whether to disable click interaction
  */
-const EquipmentRow = ({ equipment, index, onClick, disableClick }) => {
+const EquipmentRow = ({
+  equipment,
+  index,
+  onClick,
+  disableClick
+}: {
+  equipment: EquipmentLocation
+  index: number
+  onClick?: () => void
+  disableClick?: boolean
+}) => {
   const { t } = useTranslation(['fse'])
-  const statusConfig = STATUS_CONFIG[equipment.status] || STATUS_CONFIG.Draft
+  const statusConfig = getStatusConfiguration(equipment.status)
   const displayTitle =
     [equipment.manufacturer, equipment.model].filter(Boolean).join(' ') ||
     `FSE #${index + 1}`
@@ -500,7 +559,13 @@ const EquipmentRow = ({ equipment, index, onClick, disableClick }) => {
  * @param {Object} props.siteData - Grouped site data with equipment array
  * @param {boolean} props.isGovernmentUser - Whether user has government role
  */
-const SitePopup = ({ siteData, isGovernmentUser }) => {
+const SitePopup = ({
+  siteData,
+  isGovernmentUser
+}: {
+  siteData: ReturnType<typeof groupBySite>[string]
+  isGovernmentUser: boolean
+}) => {
   const { t } = useTranslation(['fse'])
   const navigate = useNavigate()
   const { items = [], siteName, siteId, organization, isEmpty } = siteData
@@ -521,16 +586,23 @@ const SitePopup = ({ siteData, isGovernmentUser }) => {
     const term = search.toLowerCase()
     return items.filter(
       (eq) =>
-        (eq.regNumber || '').toLowerCase().includes(term) ||
-        (eq.serial || '').toLowerCase().includes(term) ||
-        (eq.manufacturer || '').toLowerCase().includes(term)
+        String(eq.regNumber || '')
+          .toLowerCase()
+          .includes(term) ||
+        String(eq.serial || '')
+          .toLowerCase()
+          .includes(term) ||
+        String(eq.manufacturer || '')
+          .toLowerCase()
+          .includes(term)
     )
   }, [items, search, isEmpty])
 
   const statusCounts = useMemo(() => {
     if (isEmpty || !items.length) return {}
-    return items.reduce((acc, eq) => {
-      acc[eq.status] = (acc[eq.status] || 0) + 1
+    return items.reduce<Record<string, number>>((acc, eq) => {
+      const status = String(eq.status || 'Draft')
+      acc[status] = (acc[status] || 0) + 1
       return acc
     }, {})
   }, [items, isEmpty])
@@ -543,7 +615,7 @@ const SitePopup = ({ siteData, isGovernmentUser }) => {
     return Object.entries(statusCounts).sort((a, b) => b[1] - a[1])[0][0]
   }, [statusCounts, isEmpty, siteData.status, items.length])
 
-  const siteStatusConfig = STATUS_CONFIG[siteStatus] || STATUS_CONFIG.Draft
+  const siteStatusConfig = getStatusConfiguration(siteStatus)
   const LIMIT = 4
   const displayed = expanded ? filtered : filtered.slice(0, LIMIT)
   const hasMore = filtered.length > LIMIT
@@ -674,7 +746,7 @@ const SitePopup = ({ siteData, isGovernmentUser }) => {
               </Box>
             ) : (
               Object.entries(statusCounts).map(([k, v]) => {
-                const cfg = STATUS_CONFIG[k] || STATUS_CONFIG.Draft
+                const cfg = getStatusConfiguration(k)
                 return (
                   <Box
                     key={k}
@@ -896,8 +968,8 @@ const SitePopup = ({ siteData, isGovernmentUser }) => {
         <DetailSectionDivider />
         <Box sx={{ my: 1 }}>
           <CoordinatesDisplay
-            lat={siteLat}
-            lng={siteLng}
+            lat={siteLat ?? 0}
+            lng={siteLng ?? 0}
             googleMapsUrl={googleMapsUrl}
           />
         </Box>
@@ -934,7 +1006,13 @@ const SitePopup = ({ siteData, isGovernmentUser }) => {
  * @param {Object} props.equipment - Equipment data object
  * @param {boolean} props.isGovernmentUser - Whether user has government role
  */
-const EquipmentPopup = ({ equipment, isGovernmentUser }) => {
+const EquipmentPopup = ({
+  equipment,
+  isGovernmentUser
+}: {
+  equipment: EquipmentLocation
+  isGovernmentUser: boolean
+}) => {
   const { t } = useTranslation(['fse'])
   const navigate = useNavigate()
 
@@ -958,21 +1036,43 @@ const EquipmentPopup = ({ equipment, isGovernmentUser }) => {
 
   const siteUrl = getSiteUrl(siteId)
   const equipmentUrl = getEquipmentUrl(equipment.id)
-  const statusConfig = STATUS_CONFIG[status] || STATUS_CONFIG.Draft
+  const statusConfig = getStatusConfiguration(status)
   const googleMapsUrl =
     lat && lng
       ? `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`
       : null
-  const levelInfo = getLevelInfo(level)
+  const levelInfo = getLevelInfo(
+    level === null || level === undefined ? undefined : String(level)
+  )
   const usesLabel = intendedUses?.length
-    ? intendedUses.map((u) => u.type || u).join(', ')
+    ? intendedUses.map((use) => getNestedDisplayValue(use, 'type')).join(', ')
     : null
   const usersLabel = intendedUsers?.length
-    ? intendedUsers.map((u) => u.typeName || u).join(', ')
+    ? intendedUsers
+        .map((user) => getNestedDisplayValue(user, 'typeName'))
+        .join(', ')
     : null
 
   const fseDisplayName =
     [manufacturer, model].filter(Boolean).join(' ') || 'Charging Equipment'
+  const levelDescription =
+    levelInfo.short ||
+    ('full' in levelInfo ? levelInfo.full : t(levelInfo.fullKey))
+  const specifications: Array<
+    { label: string; value: React.ReactNode } | null | false
+  > = [
+    { label: 'Serial', value: serial },
+    { label: 'Ports', value: ports },
+    { label: 'Level', value: levelDescription },
+    capacityKw
+      ? {
+          label: 'Cap.',
+          value: `${Number(capacityKw).toLocaleString()} kW`
+        }
+      : null,
+    usesLabel ? { label: 'Intended use', value: usesLabel } : null,
+    usersLabel ? { label: 'Intended users', value: usersLabel } : null
+  ]
 
   return (
     <Box
@@ -1075,18 +1175,11 @@ const EquipmentPopup = ({ equipment, isGovernmentUser }) => {
           }}
         >
           <tbody>
-            {[
-              { label: 'Serial', value: serial },
-              { label: 'Ports', value: ports },
-              { label: 'Level', value: levelInfo.short || levelInfo.full },
-              capacityKw && {
-                label: 'Cap.',
-                value: `${Number(capacityKw).toLocaleString()} kW`
-              },
-              usesLabel && { label: 'Intended use', value: usesLabel },
-              usersLabel && { label: 'Intended users', value: usersLabel }
-            ]
-              .filter(Boolean)
+            {specifications
+              .filter(
+                (row): row is { label: string; value: React.ReactNode } =>
+                  row !== null && row !== false
+              )
               .map(({ label, value }) => (
                 <tr key={label}>
                   <td
@@ -1179,7 +1272,13 @@ const EquipmentPopup = ({ equipment, isGovernmentUser }) => {
 // STATE COMPONENTS
 // ============================================================================
 
-const ErrorState = ({ error, onRetry }) => (
+const ErrorState = ({
+  error,
+  onRetry
+}: {
+  error: unknown
+  onRetry?: () => void
+}) => (
   <Alert
     severity="error"
     sx={{ borderRadius: theme.radius.md }}
@@ -1192,7 +1291,7 @@ const ErrorState = ({ error, onRetry }) => (
     }
   >
     <AlertTitle sx={{ fontWeight: 600 }}>Unable to load map data</AlertTitle>
-    {error?.message || 'Please try again later.'}
+    {error instanceof Error ? error.message : 'Please try again later.'}
   </Alert>
 )
 
@@ -1307,7 +1406,7 @@ const EmptyState = () => (
  * @param {Object} props.stats - Statistics object with totalEquipment and totalSites
  * @param {React.ReactNode} props.action - Optional action buttons/content
  */
-const PageHeader = ({ action = null }) => (
+const PageHeader = ({ action = null }: { action?: ReactNode }) => (
   <Box sx={{ mb: 4 }}>
     <Box sx={{ mb: 2 }}>
       <BCTypography
@@ -1418,7 +1517,16 @@ const MAP_CONFIG = {
  * @param {number|string} [props.organizationId] - Organization ID for filtering
  * @returns {React.ReactElement} The map component
  */
-const FSEFullMap = ({ organizationId: propOrgId }) => {
+interface OrganizationOption {
+  organizationId: number | string
+  name: string
+}
+
+const FSEFullMap = ({
+  organizationId: propOrgId
+}: {
+  organizationId?: number | string
+}) => {
   useTranslation(['fse'])
 
   // Route params and user context
@@ -1427,13 +1535,14 @@ const FSEFullMap = ({ organizationId: propOrgId }) => {
   const isGovernmentUser = hasAnyRole(...govRoles)
 
   // Component state
-  const [selectedOrgId, setSelectedOrgId] = useState('all')
-  const [viewMode, setViewMode] = useState('sites') // 'equipment' or 'sites' - default to 'sites'
+  const [selectedOrgId, setSelectedOrgId] = useState<'all' | number>('all')
+  const [viewMode, setViewMode] = useState<'sites' | 'equipment'>('sites')
   const [isMapExpanded, setIsMapExpanded] = useState(false)
-  React.useRef(null)
-  const mapInstanceRef = React.useRef(null)
+  const mapInstanceRef = React.useRef<LeafletMap | null>(null)
   const [showLoading, setShowLoading] = useState(false)
-  const loadingTimeoutRef = React.useRef(null)
+  const loadingTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  )
   const scrollPositionRef = React.useRef(0)
 
   // Restore organization filter from session storage (government users only)
@@ -1456,7 +1565,7 @@ const FSEFullMap = ({ organizationId: propOrgId }) => {
 
   // Fetch organization list (government users only)
   const { data: organizationOptions = [], isLoading: isLoadingOrganizations } =
-    useOrganizationNames(
+    useOrganizationNames<OrganizationOption>(
       null,
       { orgFilter: 'all' },
       { enabled: isGovernmentUser }
@@ -1490,28 +1599,35 @@ const FSEFullMap = ({ organizationId: propOrgId }) => {
   }, [organizationOptionsWithAll, selectedOrgId])
 
   // Memoized option label getter for Autocomplete
-  const getOptionLabel = useCallback((option) => option?.name || '', [])
+  const getOptionLabel = useCallback(
+    (option: OrganizationOption) => option?.name || '',
+    []
+  )
 
   // Memoized option equality checker for Autocomplete
   const isOptionEqualToValue = useCallback(
-    (option, value) => option?.organizationId === value?.organizationId,
+    (option: OrganizationOption, value: OrganizationOption) =>
+      option?.organizationId === value?.organizationId,
     []
   )
 
   // Handle organization filter selection
-  const handleOrganizationChange = useCallback((_, option) => {
-    const optionId = option?.organizationId
-    const orgId =
-      optionId === 'all' ? 'all' : optionId ? Number(optionId) : 'all'
-    setSelectedOrgId(orgId)
+  const handleOrganizationChange = useCallback(
+    (_: React.SyntheticEvent, option: OrganizationOption | null) => {
+      const optionId = option?.organizationId
+      const orgId =
+        optionId === 'all' ? 'all' : optionId ? Number(optionId) : 'all'
+      setSelectedOrgId(orgId)
 
-    // Persist selection to session storage
-    if (orgId === 'all') {
-      sessionStorage.setItem('fse-map-selected-org', 'all')
-    } else {
-      sessionStorage.setItem('fse-map-selected-org', String(orgId))
-    }
-  }, [])
+      // Persist selection to session storage
+      if (orgId === 'all') {
+        sessionStorage.setItem('fse-map-selected-org', 'all')
+      } else {
+        sessionStorage.setItem('fse-map-selected-org', String(orgId))
+      }
+    },
+    []
+  )
 
   // Determine effective organization ID for API query
   // Government users: use selected org (null = all orgs)
@@ -1578,35 +1694,38 @@ const FSEFullMap = ({ organizationId: propOrgId }) => {
   const siteMarkers = useMemo(() => Object.values(grouped), [grouped]) // Site markers with grouped equipment
 
   // Generate cluster icons with size based on marker count
-  const clusterIcon = useCallback((cluster) => {
-    const count = cluster.getChildCount()
-    let cls = 'cluster-sm'
-    let size = 32
+  const clusterIcon = useCallback(
+    (cluster: { getChildCount: () => number }) => {
+      const count = cluster.getChildCount()
+      let cls = 'cluster-sm'
+      let size = 32
 
-    // Scale cluster size based on count
-    if (count >= 50) {
-      cls = 'cluster-xl'
-      size = 56
-    } else if (count >= 20) {
-      cls = 'cluster-lg'
-      size = 48
-    } else if (count >= 5) {
-      cls = 'cluster-md'
-      size = 40
-    }
+      // Scale cluster size based on count
+      if (count >= 50) {
+        cls = 'cluster-xl'
+        size = 56
+      } else if (count >= 20) {
+        cls = 'cluster-lg'
+        size = 48
+      } else if (count >= 5) {
+        cls = 'cluster-md'
+        size = 40
+      }
 
-    return L.divIcon({
-      html: `<div class="fse-marker-cluster ${cls}">${count}</div>`,
-      className: '',
-      iconSize: L.point(size, size, true)
-    })
-  }, [])
+      return L.divIcon({
+        html: `<div class="fse-marker-cluster ${cls}">${count}</div>`,
+        className: '',
+        iconSize: L.point(size, size, true)
+      })
+    },
+    []
+  )
 
   // Handle map expansion with proper size invalidation
   useEffect(() => {
     if (!mapInstanceRef.current) return
 
-    const invalidateMapSize = (delay) => {
+    const invalidateMapSize = (delay: number) => {
       setTimeout(() => {
         try {
           mapInstanceRef.current?.invalidateSize()
@@ -1653,7 +1772,7 @@ const FSEFullMap = ({ organizationId: propOrgId }) => {
               <Marker
                 key={`eq-${equipment.id || idx}`}
                 position={[equipment.lat, equipment.lng]}
-                icon={getMarkerIconForStatus(equipment.status)}
+                icon={getMarkerIconForStatus(String(equipment.status))}
               >
                 <Popup maxWidth={360} minWidth={300}>
                   <EquipmentPopup
@@ -1680,8 +1799,8 @@ const FSEFullMap = ({ organizationId: propOrgId }) => {
             {siteMarkers.map((site) => (
               <Marker
                 key={`site-${site.key}`}
-                position={[site.lat, site.lng]}
-                icon={getMarkerIconForStatus(site.status)}
+                position={[site.lat ?? 0, site.lng ?? 0]}
+                icon={getMarkerIconForStatus(String(site.status))}
               >
                 <Popup maxWidth={400} minWidth={320}>
                   <SitePopup
@@ -1844,7 +1963,7 @@ const FSEFullMap = ({ organizationId: propOrgId }) => {
   if (isError && !data)
     return (
       <Box>
-        <PageHeader stats={null} action={headerActions} />
+        <PageHeader action={headerActions} />
         <ErrorState error={error} onRetry={refetch} />
       </Box>
     )
@@ -1859,7 +1978,7 @@ const FSEFullMap = ({ organizationId: propOrgId }) => {
           overflow: { xs: 'visible', xl: 'auto' }
         }}
       >
-        <PageHeader stats={stats} action={null} />
+        <PageHeader />
       </Box>
 
       {/* Map Container - All screen sizes - Scrolls with page when collapsed, fixed when expanded */}
@@ -2244,17 +2363,17 @@ const FSEFullMap = ({ organizationId: propOrgId }) => {
           ) : (
             <MapContainer
               key="fse-map-desktop"
-              center={BC_CENTER}
+              center={BC_CENTER as LatLngExpression}
               zoom={DEFAULT_ZOOM}
               style={{ height: '100%', width: '100%' }}
-              whenReady={(mapInstance) => {
+              whenReady={() => {
                 // Ensure map is properly sized when ready
                 setTimeout(() => {
-                  mapInstance.target?.invalidateSize()
+                  mapInstanceRef.current?.invalidateSize()
                 }, 100)
               }}
             >
-              {mapContent(false)}
+              {mapContent()}
             </MapContainer>
           )}
         </Box>

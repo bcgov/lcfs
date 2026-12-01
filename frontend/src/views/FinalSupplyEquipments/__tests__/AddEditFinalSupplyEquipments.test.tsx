@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vite-plus/test'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import type { ForwardedRef, ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { AddEditFinalSupplyEquipments } from '../AddEditFinalSupplyEquipments'
 import '@/constants/config'
@@ -7,15 +8,32 @@ import { handleScheduleDelete, handleScheduleSave } from '@/utils/schedules'
 
 // Test variables declared before mocks to avoid hoisting issues
 const mockNavigate = vi.fn()
-const mockLocationState = { state: {} }
+const mockLocationState: { state: Record<string, unknown> } = { state: {} }
 const mockApiService = { download: vi.fn() }
-const mockOptionsHook = { data: null, isLoading: false, isFetched: false }
-const mockEquipmentsHook = { data: null, isLoading: false, refetch: vi.fn() }
-const mockCurrentReportHook = { data: null, isLoading: false }
+const mockOptionsHook: {
+  data: { organizationNames?: string[]; levelsOfEquipment?: string[] } | null
+  isLoading: boolean
+  isFetched: boolean
+} = { data: null, isLoading: false, isFetched: false }
+const mockEquipmentsHook: {
+  data: {
+    finalSupplyEquipments?: Array<{
+      id?: number
+      organizationName?: string
+      finalSupplyEquipmentId?: string
+    }>
+  } | null
+  isLoading: boolean
+  refetch: ReturnType<typeof vi.fn>
+} = { data: null, isLoading: false, refetch: vi.fn() }
+const mockCurrentReportHook: {
+  data: { report: { version: number; reportingFrequency: string } } | null
+  isLoading: boolean
+} = { data: null, isLoading: false }
 const mockSaveRow = vi.fn()
 const mockImportHook = vi.fn()
 const mockJobStatusHook = vi.fn()
-const mockFeatureFlags = {}
+const mockFeatureFlags: Record<string, boolean> = {}
 const mockGridApi = {
   sizeColumnsToFit: vi.fn(),
   getLastDisplayedRowIndex: () => 0,
@@ -23,12 +41,35 @@ const mockGridApi = {
   autoSizeAllColumns: vi.fn(),
   refreshCells: vi.fn()
 }
+type MockGridProps = {
+  onGridReady?: (event: { api: typeof mockGridApi }) => void
+  onCellEditingStopped?: (event: {
+    oldValue: unknown
+    newValue: unknown
+    node: {
+      data: Record<string, unknown>
+      updateData?: () => void
+      rowIndex?: number
+    }
+    api?: Pick<
+      typeof mockGridApi,
+      'autoSizeAllColumns' | 'refreshCells' | 'sizeColumnsToFit'
+    >
+  }) => void
+  onAction?: (
+    action: 'delete' | 'duplicate',
+    params: { node: { data: { id: string }; rowIndex: number } }
+  ) => void
+  saveButtonProps?: { onSave: () => void; text: ReactNode }
+  gridRef?: { current: { api: typeof mockGridApi } | null }
+  [key: string]: unknown
+}
 
 // Mock all external dependencies
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, options = {}) => {
-      const translations = {
+    t: (key: string, options: { returnObjects?: boolean } = {}) => {
+      const translations: Record<string, string | string[]> = {
         'finalSupplyEquipment:fseTitle': 'Final Supply Equipment',
         'finalSupplyEquipment:noFinalSupplyEquipmentsFound':
           'No equipment found',
@@ -58,7 +99,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('react-router-dom')>()
   return {
     ...actual,
     useParams: () => ({
@@ -98,175 +139,185 @@ vi.mock('@/utils/dateQuarterUtils', () => ({
 
 vi.mock('@/constants/config', () => ({
   FEATURE_FLAGS: { FSE_IMPORT_EXPORT: 'FSE_IMPORT_EXPORT' },
-  isFeatureEnabled: (flag) => mockFeatureFlags[flag] || false
+  isFeatureEnabled: (flag: string) => mockFeatureFlags[flag] || false
 }))
 
 // Mock the entire BCDataGrid module
 vi.mock('@/components/BCDataGrid/BCGridEditor', async () => {
-  const React = await vi.importActual('react')
+  const React = await vi.importActual<typeof import('react')>('react')
   const { forwardRef, useImperativeHandle } = React
   return {
-    BCGridEditor: forwardRef(function BCGridEditorMock(
-      {
-        onGridReady,
-        onCellEditingStopped,
-        onAction,
-        saveButtonProps,
-        gridRef,
-        ...props
-      },
-      ref
-    ) {
-      delete props.alertRef
-      delete props.columnDefs
-      delete props.defaultColDef
-      delete props.rowData
-      delete props.onAddRows
-      delete props.gridOptions
-      delete props.loading
-      delete props.showAddRowsButton
+    BCGridEditor: forwardRef<{ api: typeof mockGridApi }, MockGridProps>(
+      function BCGridEditorMock(
+        {
+          onGridReady,
+          onCellEditingStopped,
+          onAction,
+          saveButtonProps,
+          gridRef,
+          ...props
+        }: MockGridProps,
+        ref: ForwardedRef<{ api: typeof mockGridApi }>
+      ) {
+        delete props.alertRef
+        delete props.columnDefs
+        delete props.defaultColDef
+        delete props.rowData
+        delete props.onAddRows
+        delete props.gridOptions
+        delete props.loading
+        delete props.showAddRowsButton
 
-      // Set up both possible refs
-      useImperativeHandle(
-        ref,
-        () => ({
-          api: mockGridApi
-        }),
-        []
-      )
-      React.useEffect(() => {
-        // Initialize gridRef.current immediately
-        if (gridRef && !gridRef.current) {
-          gridRef.current = {
+        // Set up both possible refs
+        useImperativeHandle(
+          ref,
+          () => ({
             api: mockGridApi
+          }),
+          []
+        )
+        React.useEffect(() => {
+          // Initialize gridRef.current immediately
+          if (gridRef && !gridRef.current) {
+            gridRef.current = {
+              api: mockGridApi
+            }
+          } else if (gridRef && gridRef.current) {
+            gridRef.current.api = mockGridApi
           }
-        } else if (gridRef && gridRef.current) {
-          gridRef.current.api = mockGridApi
-        }
 
-        // Call onGridReady to simulate grid being ready
-        if (onGridReady) {
-          setTimeout(
-            () =>
-              onGridReady({
-                api: mockGridApi
-              }),
-            0
-          )
-        }
-      }, [onGridReady, gridRef])
+          // Call onGridReady to simulate grid being ready
+          if (onGridReady) {
+            setTimeout(
+              () =>
+                onGridReady({
+                  api: mockGridApi
+                }),
+              0
+            )
+          }
+        }, [onGridReady, gridRef])
 
-      // Filter out non-DOM props
-      const domProps = {}
-      Object.keys(props).forEach((key) => {
-        if (
-          key.startsWith('data-') ||
-          key.startsWith('aria-') ||
-          ['id', 'className', 'style'].includes(key)
-        ) {
-          domProps[key] = props[key]
-        }
-      })
-      return (
-        <div data-test="bc-grid-editor" {...domProps}>
-          <button
-            data-test="grid-ready-btn"
-            onClick={() =>
-              onGridReady?.({
-                api: mockGridApi
-              })
-            }
-          >
-            Grid Ready
-          </button>
-          <button
-            data-test="cell-edit-btn"
-            onClick={() =>
-              onCellEditingStopped?.({
-                oldValue: 'old',
-                newValue: 'new',
-                node: {
-                  data: {
-                    id: '1',
-                    test: 'data'
-                  },
-                  updateData: vi.fn(),
-                  rowIndex: 0
-                },
-                api: {
-                  autoSizeAllColumns: vi.fn(),
-                  refreshCells: vi.fn(),
-                  sizeColumnsToFit: vi.fn()
-                }
-              })
-            }
-          >
-            Cell Edit
-          </button>
-          <button
-            data-test="cell-edit-unchanged-btn"
-            onClick={() =>
-              onCellEditingStopped?.({
-                oldValue: 'same',
-                newValue: 'same',
-                node: {
-                  data: {
-                    id: '1',
-                    test: 'data'
-                  },
-                  updateData: vi.fn(),
-                  rowIndex: 0
-                }
-              })
-            }
-          >
-            Cell Edit Unchanged
-          </button>
-          <button
-            data-test="delete-action-btn"
-            onClick={() =>
-              onAction?.('delete', {
-                node: {
-                  data: {
-                    id: '1'
-                  },
-                  rowIndex: 0
-                }
-              })
-            }
-          >
-            Delete Action
-          </button>
-          <button
-            data-test="duplicate-action-btn"
-            onClick={() =>
-              onAction?.('duplicate', {
-                node: {
-                  data: {
-                    id: '1'
-                  },
-                  rowIndex: 0
-                }
-              })
-            }
-          >
-            Duplicate Action
-          </button>
-          {saveButtonProps && (
-            <button data-test="save-btn" onClick={saveButtonProps.onSave}>
-              {saveButtonProps.text}
+        // Filter out non-DOM props
+        const domProps: Record<string, unknown> = {}
+        Object.keys(props).forEach((key) => {
+          if (
+            key.startsWith('data-') ||
+            key.startsWith('aria-') ||
+            ['id', 'className', 'style'].includes(key)
+          ) {
+            domProps[key] = props[key]
+          }
+        })
+        return (
+          <div data-test="bc-grid-editor" {...domProps}>
+            <button
+              data-test="grid-ready-btn"
+              onClick={() =>
+                onGridReady?.({
+                  api: mockGridApi
+                })
+              }
+            >
+              Grid Ready
             </button>
-          )}
-        </div>
-      )
-    })
+            <button
+              data-test="cell-edit-btn"
+              onClick={() =>
+                onCellEditingStopped?.({
+                  oldValue: 'old',
+                  newValue: 'new',
+                  node: {
+                    data: {
+                      id: '1',
+                      test: 'data'
+                    },
+                    updateData: vi.fn(),
+                    rowIndex: 0
+                  },
+                  api: {
+                    autoSizeAllColumns: vi.fn(),
+                    refreshCells: vi.fn(),
+                    sizeColumnsToFit: vi.fn()
+                  }
+                })
+              }
+            >
+              Cell Edit
+            </button>
+            <button
+              data-test="cell-edit-unchanged-btn"
+              onClick={() =>
+                onCellEditingStopped?.({
+                  oldValue: 'same',
+                  newValue: 'same',
+                  node: {
+                    data: {
+                      id: '1',
+                      test: 'data'
+                    },
+                    updateData: vi.fn(),
+                    rowIndex: 0
+                  }
+                })
+              }
+            >
+              Cell Edit Unchanged
+            </button>
+            <button
+              data-test="delete-action-btn"
+              onClick={() =>
+                onAction?.('delete', {
+                  node: {
+                    data: {
+                      id: '1'
+                    },
+                    rowIndex: 0
+                  }
+                })
+              }
+            >
+              Delete Action
+            </button>
+            <button
+              data-test="duplicate-action-btn"
+              onClick={() =>
+                onAction?.('duplicate', {
+                  node: {
+                    data: {
+                      id: '1'
+                    },
+                    rowIndex: 0
+                  }
+                })
+              }
+            >
+              Duplicate Action
+            </button>
+            {saveButtonProps && (
+              <button data-test="save-btn" onClick={saveButtonProps.onSave}>
+                {saveButtonProps.text}
+              </button>
+            )}
+          </div>
+        )
+      }
+    )
   }
 })
 
 // Mock other components
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ children, dangerouslySetInnerHTML, ...props }) => {
-    const domProps = {}
+  default: ({
+    children,
+    dangerouslySetInnerHTML,
+    ...props
+  }: {
+    children?: ReactNode
+    dangerouslySetInnerHTML?: { __html: string }
+    [key: string]: unknown
+  }) => {
+    const domProps: Record<string, unknown> = {}
     Object.keys(props).forEach((key) => {
       if (
         key.startsWith('data-') ||
@@ -288,8 +339,14 @@ vi.mock('@/components/BCTypography', () => ({
   }
 }))
 vi.mock('@/components/BCBox', () => ({
-  default: ({ children, ...props }) => {
-    const domProps = {}
+  default: ({
+    children,
+    ...props
+  }: {
+    children?: ReactNode
+    [key: string]: unknown
+  }) => {
+    const domProps: Record<string, unknown> = {}
     Object.keys(props).forEach((key) => {
       if (
         key.startsWith('data-') ||
@@ -302,12 +359,22 @@ vi.mock('@/components/BCBox', () => ({
     return <div {...domProps}>{children}</div>
   }
 }))
-vi.mock('@/components/BCButton/index.jsx', () => ({
-  default: ({ children, onClick, isLoading, ...props }) => {
+vi.mock('@/components/BCButton', () => ({
+  default: ({
+    children,
+    onClick,
+    isLoading,
+    ...props
+  }: {
+    children?: ReactNode
+    onClick?: () => void
+    isLoading?: boolean
+    [key: string]: unknown
+  }) => {
     delete props.endIcon
     delete props.startIcon
 
-    const domProps = {}
+    const domProps: Record<string, unknown> = {}
     Object.keys(props).forEach((key) => {
       if (
         key.startsWith('data-') ||
@@ -325,10 +392,18 @@ vi.mock('@/components/BCButton/index.jsx', () => ({
   }
 }))
 vi.mock('@mui/material/Menu', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('@mui/material/Menu')>()
   return {
     ...actual,
-    default: ({ children, open, ...props }) => {
+    default: ({
+      children,
+      open,
+      ...props
+    }: {
+      children?: ReactNode
+      open?: boolean
+      [key: string]: unknown
+    }) => {
       delete props.onClose
       delete props.anchorEl
       delete props.anchorOrigin
@@ -336,7 +411,7 @@ vi.mock('@mui/material/Menu', async (importOriginal) => {
       delete props.slotProps
 
       if (!open) return null
-      const domProps = {}
+      const domProps: Record<string, unknown> = {}
       Object.keys(props).forEach((key) => {
         if (
           key.startsWith('data-') ||
@@ -356,11 +431,19 @@ vi.mock('@mui/material/Menu', async (importOriginal) => {
 })
 
 vi.mock('@mui/material/MenuItem', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('@mui/material/MenuItem')>()
   return {
     ...actual,
-    default: ({ children, onClick, ...props }) => {
-      const domProps = {}
+    default: ({
+      children,
+      onClick,
+      ...props
+    }: {
+      children?: ReactNode
+      onClick?: () => void
+      [key: string]: unknown
+    }) => {
+      const domProps: Record<string, unknown> = {}
       Object.keys(props).forEach((key) => {
         if (
           key.startsWith('data-') ||
@@ -379,8 +462,14 @@ vi.mock('@mui/material/MenuItem', async (importOriginal) => {
   }
 })
 vi.mock('@mui/material/Grid2', () => ({
-  default: ({ children, ...props }) => {
-    const domProps = {}
+  default: ({
+    children,
+    ...props
+  }: {
+    children?: ReactNode
+    [key: string]: unknown
+  }) => {
+    const domProps: Record<string, unknown> = {}
     Object.keys(props).forEach((key) => {
       if (
         key.startsWith('data-') ||
@@ -394,14 +483,22 @@ vi.mock('@mui/material/Grid2', () => ({
   }
 }))
 vi.mock('@/components/ImportDialog', () => ({
-  default: ({ open, close, ...props }) => {
+  default: ({
+    open,
+    close,
+    ...props
+  }: {
+    open?: boolean
+    close?: () => void
+    [key: string]: unknown
+  }) => {
     delete props.complianceReportId
     delete props.isOverwrite
     delete props.importHook
     delete props.getJobStatusHook
 
     if (!open) return null
-    const domProps = {}
+    const domProps: Record<string, unknown> = {}
     Object.keys(props).forEach((key) => {
       if (
         key.startsWith('data-') ||
@@ -424,7 +521,12 @@ vi.mock('uuid', () => ({ v4: () => 'test-uuid-123' }))
 
 // Mock FontAwesome
 vi.mock('@fortawesome/react-fontawesome', () => ({
-  FontAwesomeIcon: ({ ...props }) => {
+  FontAwesomeIcon: ({
+    ...props
+  }: {
+    icon?: unknown
+    [key: string]: unknown
+  }) => {
     delete props.icon
     return <span {...props}>Icon</span>
   }
@@ -439,8 +541,10 @@ vi.mock('@/routes/routes', () => ({
   ROUTES: {
     REPORTS: { VIEW: '/reports/:compliancePeriod/:complianceReportId' }
   },
-  buildPath: (route, params) =>
-    `/reports/${params.compliancePeriod}/${params.complianceReportId}`
+  buildPath: (
+    _route: string,
+    params: { compliancePeriod: string; complianceReportId: string }
+  ) => `/reports/${params.compliancePeriod}/${params.complianceReportId}`
 }))
 
 // Mock constants
@@ -455,7 +559,8 @@ vi.mock('@/constants/routes/index', () => ({
 
 // Mock array utils
 vi.mock('@/utils/array', () => ({
-  isArrayEmpty: (arr) => !arr || arr.length === 0
+  isArrayEmpty: (arr: readonly unknown[] | null | undefined) =>
+    !arr || arr.length === 0
 }))
 
 describe('AddEditFinalSupplyEquipments', () => {
@@ -466,7 +571,8 @@ describe('AddEditFinalSupplyEquipments', () => {
     vi.mocked(handleScheduleDelete).mockImplementation(vi.fn())
     vi.mocked(handleScheduleSave).mockResolvedValue({
       id: '1',
-      updated: 'data'
+      updated: 'data',
+      validationStatus: 'success'
     })
 
     // Reset mock data
@@ -474,7 +580,7 @@ describe('AddEditFinalSupplyEquipments', () => {
     mockSaveRow.mockReset()
     mockImportHook.mockReset()
     mockJobStatusHook.mockReset()
-    mockApiService.download.mockResolvedValue()
+    mockApiService.download.mockResolvedValue(undefined)
     mockEquipmentsHook.refetch.mockReset()
 
     // Reset mock data objects
@@ -803,7 +909,7 @@ describe('AddEditFinalSupplyEquipments', () => {
     })
 
     it('should hide overwrite for versioned reports with data', () => {
-      mockCurrentReportHook.data.report.version = 1
+      mockCurrentReportHook.data!.report.version = 1
       mockEquipmentsHook.data = {
         finalSupplyEquipments: [{ id: 1, organizationName: 'Test' }]
       }
@@ -822,7 +928,7 @@ describe('AddEditFinalSupplyEquipments', () => {
     })
 
     it('should show overwrite for original reports', () => {
-      mockCurrentReportHook.data.report.version = 0
+      mockCurrentReportHook.data!.report.version = 0
       mockFeatureFlags.FSE_IMPORT_EXPORT = true
 
       renderComponent()
@@ -839,13 +945,13 @@ describe('AddEditFinalSupplyEquipments', () => {
 
   describe('Report Types', () => {
     it('should handle quarterly reports (early issuance)', () => {
-      mockCurrentReportHook.data.report.reportingFrequency = 'Quarterly'
+      mockCurrentReportHook.data!.report.reportingFrequency = 'Quarterly'
       renderComponent()
       expect(screen.getByText('Final Supply Equipment')).toBeInTheDocument()
     })
 
     it('should handle annual reports', () => {
-      mockCurrentReportHook.data.report.reportingFrequency = 'Annual'
+      mockCurrentReportHook.data!.report.reportingFrequency = 'Annual'
       renderComponent()
       expect(screen.getByText('Final Supply Equipment')).toBeInTheDocument()
     })

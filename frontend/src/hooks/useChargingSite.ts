@@ -259,9 +259,14 @@ export const useChargingEquipmentStatuses = () => {
   })
 }
 
+export interface ChargingSiteName {
+  chargingSiteId: number | string
+  siteName: string
+}
+
 export const useSiteNames = (
   organizationId: number | string | undefined | null = null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<ChargingSiteName[]> = {}
 ) => {
   const client = useApiService()
   const { data: currentUser } = useCurrentUser()
@@ -271,7 +276,7 @@ export const useSiteNames = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<ChargingSiteName[]>({
     queryKey: ['site-names', organizationId],
     queryFn: async () => {
       const isIDIR = currentUser?.roles?.some(

@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { vi, describe, it, expect, beforeEach } from 'vite-plus/test'
+import type { PropsWithChildren } from 'react'
 import {
   useFinalSupplyEquipmentOptions,
   useGetFinalSupplyEquipments,
@@ -56,7 +57,7 @@ const createWrapper = () => {
       mutations: { retry: false }
     }
   })
-  return function QueryWrapper({ children }) {
+  return function QueryWrapper({ children }: PropsWithChildren) {
     return (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     )
@@ -352,7 +353,7 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['csv content'], 'equipment.csv', {
         type: 'text/csv'
       })
-      result.current.mutate({ file })
+      result.current.mutate({ file, isOverwrite: false })
 
       await waitFor(() => {
         expect(result.current.isSuccess).toBe(true)
@@ -381,7 +382,7 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['csv content'], 'equipment.csv', {
         type: 'text/csv'
       })
-      result.current.mutate({ file })
+      result.current.mutate({ file, isOverwrite: false })
 
       await waitFor(() => {
         expect(result.current.isError).toBe(true)
@@ -620,8 +621,8 @@ describe('useFinalSupplyEquipment', () => {
       await waitFor(() => {
         expect(result.current.isSuccess).toBe(true)
       })
-      expect(queryClient.getQueryState(ownList).isInvalidated).toBe(true)
-      expect(queryClient.getQueryState(otherVersionList).isInvalidated).toBe(
+      expect(queryClient.getQueryState(ownList)?.isInvalidated).toBe(true)
+      expect(queryClient.getQueryState(otherVersionList)?.isInvalidated).toBe(
         true
       )
     })
@@ -820,7 +821,7 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['xlsx'], 'update.xlsx', {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       })
-      result.current.mutate({ file })
+      result.current.mutate({ file, isOverwrite: false })
 
       await waitFor(() => {
         expect(result.current.isSuccess).toBe(true)
@@ -843,13 +844,13 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['xlsx'], 'update.xlsx', {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       })
-      result.current.mutate({ file })
+      result.current.mutate({ file, isOverwrite: false })
 
       await waitFor(() => {
         expect(result.current.isError).toBe(true)
       })
 
-      expect(result.current.error.message).toMatch(
+      expect(result.current.error!.message).toMatch(
         /Compliance report ID is required/
       )
     })
@@ -866,7 +867,7 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['xlsx'], 'update.xlsx', {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       })
-      result.current.mutate({ file })
+      result.current.mutate({ file, isOverwrite: false })
 
       await waitFor(() => {
         // React Query v5 calls onSuccess(data, variables, context, mutation)
@@ -888,7 +889,7 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['xlsx'], 'update.xlsx', {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       })
-      result.current.mutate({ file })
+      result.current.mutate({ file, isOverwrite: false })
 
       await waitFor(() => {
         // React Query v5 calls onError(error, variables, context, mutation)
@@ -924,7 +925,7 @@ describe('useFinalSupplyEquipment', () => {
       })
 
       expect(result.current.data).toEqual(mockStatus)
-      expect(result.current.data.skipped).toBe(3)
+      expect(result.current.data!.skipped).toBe(3)
       expect(mockApiService.get).toHaveBeenCalledWith(
         '/final-supply-equipments/reporting/bulk-update/status/bulk-job-1'
       )

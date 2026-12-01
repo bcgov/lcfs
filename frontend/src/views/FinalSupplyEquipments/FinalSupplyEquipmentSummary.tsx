@@ -15,16 +15,31 @@ import { useGetFSEReportingList } from '@/hooks/useFinalSupplyEquipment'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { govRoles } from '@/constants/roles'
 import { ComplianceUnitsTotal } from '@/views/ComplianceReports/components/ComplianceUnitsTotal'
+import type { AgGridReact } from 'ag-grid-react'
+import type {
+  BCGridRow,
+  BCPaginationOptions,
+  BCGridQueryData
+} from '@/components/BCDataGrid/types'
+import type { GetRowIdParams, GridOptions, ColDef } from 'ag-grid-community'
+import type { FinalSupplyEquipmentRow } from '@/hooks/useFinalSupplyEquipment'
 
-export const FinalSupplyEquipmentSummary = ({ status, organizationId }) => {
+interface FinalSupplyEquipmentSummaryProps {
+  status: string
+  organizationId?: number | string | null
+}
+
+export const FinalSupplyEquipmentSummary = ({
+  status,
+  organizationId
+}: FinalSupplyEquipmentSummaryProps) => {
   const [showMap, setShowMap] = useState(false)
   const { complianceReportId } = useParams()
   const { hasAnyRole } = useCurrentUser()
   const isIDIR = hasAnyRole(...govRoles)
 
-  const [paginationOptions, setPaginationOptions] = useState(
-    defaultInitialPagination
-  )
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>(() => ({ ...defaultInitialPagination }))
   const queryData = useGetFSEReportingList(
     complianceReportId,
     paginationOptions,
@@ -37,10 +52,15 @@ export const FinalSupplyEquipmentSummary = ({ status, organizationId }) => {
   )
   const { data: fseData } = queryData
 
-  const gridRef = useRef()
+  const gridQueryData: BCGridQueryData<BCGridRow> = {
+    ...queryData,
+    data: fseData
+  }
+
+  const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
   const { t } = useTranslation(['common', 'finalSupplyEquipment'])
 
-  const gridOptions = useMemo(
+  const gridOptions = useMemo<GridOptions<BCGridRow>>(
     () => ({
       overlayNoRowsTemplate: t(
         'finalSupplyEquipment:noFinalSupplyEquipmentsFound'
@@ -55,7 +75,7 @@ export const FinalSupplyEquipmentSummary = ({ status, organizationId }) => {
     }),
     [t]
   )
-  const defaultColDef = useMemo(
+  const defaultColDef = useMemo<ColDef<BCGridRow>>(
     () => ({
       floatingFilter: true,
       filter: false,
@@ -70,12 +90,15 @@ export const FinalSupplyEquipmentSummary = ({ status, organizationId }) => {
   const columns = useMemo(() => {
     return finalSupplyEquipmentSummaryColDefs(t, status, isIDIR)
   }, [t, status, isIDIR])
-  const getRowId = (params) => {
+  const getRowId = (params: GetRowIdParams<FinalSupplyEquipmentRow>) => {
     return String(params.data.chargingEquipmentId)
   }
-  const handlePaginationChange = useCallback((newPaginationOptions) => {
-    setPaginationOptions(newPaginationOptions)
-  }, [])
+  const handlePaginationChange = useCallback(
+    (newPaginationOptions: BCPaginationOptions) => {
+      setPaginationOptions(newPaginationOptions)
+    },
+    []
+  )
 
   return (
     <Grid2
@@ -96,7 +119,7 @@ export const FinalSupplyEquipmentSummary = ({ status, organizationId }) => {
           gridKey="final-supply-equipments"
           gridRef={gridRef}
           columnDefs={columns}
-          queryData={queryData}
+          queryData={gridQueryData}
           dataKey="finalSupplyEquipments"
           getRowId={getRowId}
           gridOptions={gridOptions}

@@ -1,4 +1,18 @@
 import { act, screen, waitFor, fireEvent } from '@testing-library/react'
+import type { RenderResult } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import type { BCGridEditorPaginatedProps } from '@/components/BCDataGrid/types'
+import type {
+  CellValueChangedEvent,
+  GridApi,
+  GridReadyEvent,
+  IRowNode
+} from 'ag-grid-community'
+import type {
+  FinalSupplyEquipmentRow,
+  FSEReportingListResponse
+} from '@/hooks/useFinalSupplyEquipment'
+import type { ChargingSiteName } from '@/hooks/useChargingSite'
 import { useSiteNames } from '@/hooks/useChargingSite'
 import {
   useGetFSEReportingList,
@@ -10,17 +24,22 @@ import {
   useGetFSEReportingUpdateJobStatus
 } from '@/hooks/useFinalSupplyEquipment'
 import { useComplianceReportWithCache } from '@/hooks/useComplianceReports'
-import { handleScheduleSave } from '@/utils/schedules'
+import type { handleScheduleSave } from '@/utils/schedules'
 
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import { FinalSupplyEquipmentReporting } from '../FinalSupplyEquipmentReporting'
 import { test } from '@/tests/utils/fixtures'
 
-let render
+type FixtureRender = (
+  ui: ReactNode,
+  options?: { fixtureOptions?: undefined }
+) => RenderResult
+
+let render: FixtureRender
 const fixtureOptions = undefined
-const it = (name, fn) =>
+const it = (name: string, fn: () => void | Promise<void>) =>
   test(name, ({ render: fixtureRender, query, theme }) => {
-    render = (ui, options) => fixtureRender(ui, [query, theme], options)
+    render = (ui) => fixtureRender(ui, [query, theme])
     return fn()
   })
 
@@ -50,6 +69,9 @@ vi.mock('@/hooks/useFinalSupplyEquipment', () => ({
 
 // vi.hoisted ensures this mock ref is available inside the hoisted vi.mock factory.
 const mockApiDownload = vi.hoisted(() => vi.fn().mockResolvedValue({}))
+const mockHandleScheduleSave = vi.hoisted(() =>
+  vi.fn<typeof handleScheduleSave>()
+)
 
 // The component uses useApiService directly for the download; mock it
 // so the Keycloak dependency is never touched during rendering.
@@ -75,28 +97,39 @@ vi.mock('./_schema', () => ({
   ])
 }))
 
-const mockBCGrid = vi.fn(({ onGridReady }) => {
-  if (onGridReady) {
-    setTimeout(() => onGridReady(), 0)
+const mockBCGrid = vi.fn(
+  (props: BCGridEditorPaginatedProps<FinalSupplyEquipmentRow>) => {
+    const { onGridReady } = props
+    if (onGridReady) {
+      setTimeout(
+        () =>
+          onGridReady(
+            undefined as unknown as GridReadyEvent<FinalSupplyEquipmentRow>
+          ),
+        0
+      )
+    }
+    return <div data-testid="bc-grid-editor">Grid Editor</div>
   }
-  return <div data-testid="bc-grid-editor">Grid Editor</div>
-})
+)
 
 vi.mock('@/components/BCDataGrid/BCGridEditorPaginated', () => ({
-  BCGridEditorPaginated: (props) => mockBCGrid(props)
+  BCGridEditorPaginated: (
+    props: BCGridEditorPaginatedProps<FinalSupplyEquipmentRow>
+  ) => mockBCGrid(props)
 }))
 
 vi.mock('@/utils/schedules', () => ({
-  handleScheduleSave: vi.fn()
+  handleScheduleSave: mockHandleScheduleSave
 }))
 
 describe('FinalSupplyEquipmentReporting', () => {
-  const mockSiteNames = [
+  const mockSiteNames: ChargingSiteName[] = [
     { chargingSiteId: 1, siteName: 'Site A' },
     { chargingSiteId: 2, siteName: 'Site B' }
   ]
 
-  const mockFSEData = {
+  const mockFSEData: FSEReportingListResponse = {
     finalSupplyEquipments: [
       {
         chargingEquipmentId: 1,
@@ -134,7 +167,7 @@ describe('FinalSupplyEquipmentReporting', () => {
       data: mockSiteNames,
       isLoading: false,
       isError: false
-    })
+    } as unknown as ReturnType<typeof useSiteNames>)
 
     // Mock useGetFSEReportingList
     vi.mocked(useGetFSEReportingList).mockReturnValue({
@@ -142,27 +175,27 @@ describe('FinalSupplyEquipmentReporting', () => {
       isLoading: false,
       isError: false,
       refetch: vi.fn()
-    })
+    } as unknown as ReturnType<typeof useGetFSEReportingList>)
 
     // Mock useSaveFSEReporting
     vi.mocked(useSaveFSEReporting).mockReturnValue({
       mutateAsync: vi.fn().mockResolvedValue({ data: { id: 1 } })
-    })
+    } as unknown as ReturnType<typeof useSaveFSEReporting>)
 
     // Mock useDeleteFSEReportingBatch
     vi.mocked(useDeleteFSEReportingBatch).mockReturnValue({
       mutateAsync: vi.fn().mockResolvedValue({ data: {} })
-    })
+    } as unknown as ReturnType<typeof useDeleteFSEReportingBatch>)
 
     // Mock useSetFSEReportingDefaultDates
     vi.mocked(useSetFSEReportingDefaultDates).mockReturnValue({
       mutateAsync: vi.fn().mockResolvedValue({ data: {} })
-    })
+    } as unknown as ReturnType<typeof useSetFSEReportingDefaultDates>)
 
     // Mock useUpdateFSEReportingActiveStatus
     vi.mocked(useUpdateFSEReportingActiveStatus).mockReturnValue({
       mutateAsync: vi.fn().mockResolvedValue({ data: {} })
-    })
+    } as unknown as ReturnType<typeof useUpdateFSEReportingActiveStatus>)
 
     // Reset API download mock
     mockApiDownload.mockResolvedValue({})
@@ -170,18 +203,18 @@ describe('FinalSupplyEquipmentReporting', () => {
     // Mock bulk update hooks
     vi.mocked(useImportFSEReportingUpdate).mockReturnValue({
       mutate: vi.fn()
-    })
+    } as unknown as ReturnType<typeof useImportFSEReportingUpdate>)
     vi.mocked(useGetFSEReportingUpdateJobStatus).mockReturnValue({
       data: null,
       refetch: vi.fn()
-    })
+    } as unknown as ReturnType<typeof useGetFSEReportingUpdateJobStatus>)
 
     // Mock useComplianceReportWithCache
     vi.mocked(useComplianceReportWithCache).mockReturnValue({
       data: mockReportData,
       isLoading: false
-    })
-    handleScheduleSave.mockResolvedValue({
+    } as unknown as ReturnType<typeof useComplianceReportWithCache>)
+    mockHandleScheduleSave.mockResolvedValue({
       validationStatus: 'success',
       modified: false
     })
@@ -193,20 +226,26 @@ describe('FinalSupplyEquipmentReporting', () => {
       vi.mocked(useComplianceReportWithCache).mockReturnValue({
         data: null,
         isLoading: true
-      })
+      } as unknown as ReturnType<typeof useComplianceReportWithCache>)
 
       render(<FinalSupplyEquipmentReporting />, { fixtureOptions })
       expect(screen.getByRole('progressbar')).toBeInTheDocument()
     })
 
     it('does not break hook ordering when loading data resolves after initial render', async () => {
-      let reportState = {
+      let reportState: {
+        data: typeof mockReportData | null
+        isLoading: boolean
+      } = {
         data: null,
         isLoading: true
       }
 
       vi.mocked(useComplianceReportWithCache).mockImplementation(
-        () => reportState
+        () =>
+          reportState as unknown as ReturnType<
+            typeof useComplianceReportWithCache
+          >
       )
 
       const { rerender } = render(<FinalSupplyEquipmentReporting />, {
@@ -299,9 +338,11 @@ describe('FinalSupplyEquipmentReporting', () => {
       api: { autoSizeAllColumns: mockAutoSize }
     }
 
-    await gridCall.onCellValueChanged(mockParams)
+    await gridCall.onCellValueChanged?.(
+      mockParams as unknown as CellValueChangedEvent<FinalSupplyEquipmentRow>
+    )
 
-    expect(handleScheduleSave).toHaveBeenCalled()
+    expect(mockHandleScheduleSave).toHaveBeenCalled()
     expect(mockUpdateData).toHaveBeenCalledWith(
       expect.objectContaining({ validationStatus: 'pending' })
     )
@@ -335,7 +376,7 @@ describe('FinalSupplyEquipmentReporting', () => {
         data: [],
         isLoading: true,
         isError: false
-      })
+      } as unknown as ReturnType<typeof useSiteNames>)
 
       render(<FinalSupplyEquipmentReporting />, { fixtureOptions })
 
@@ -460,7 +501,7 @@ describe('FinalSupplyEquipmentReporting', () => {
         isError: true,
         error: new Error('API Error'),
         refetch: vi.fn()
-      })
+      } as unknown as ReturnType<typeof useGetFSEReportingList>)
 
       render(<FinalSupplyEquipmentReporting />, { fixtureOptions })
 
@@ -473,7 +514,7 @@ describe('FinalSupplyEquipmentReporting', () => {
         data: [],
         isLoading: false,
         isError: true
-      })
+      } as unknown as ReturnType<typeof useSiteNames>)
 
       render(<FinalSupplyEquipmentReporting />, { fixtureOptions })
 
@@ -578,7 +619,7 @@ describe('FinalSupplyEquipmentReporting', () => {
 
     it('download button shows loading state while downloading', async () => {
       // Mock the download to never resolve so we can observe the loading state
-      let resolveDownload
+      let resolveDownload: (value: unknown) => void = () => {}
       mockApiDownload.mockReturnValue(
         new Promise((resolve) => {
           resolveDownload = resolve
@@ -623,7 +664,9 @@ describe('FinalSupplyEquipmentReporting', () => {
     })
   })
   describe('Cell saves', () => {
-    const listRow = (overrides = {}) => ({
+    const listRow = (
+      overrides: Partial<FinalSupplyEquipmentRow> = {}
+    ): FinalSupplyEquipmentRow => ({
       chargingEquipmentId: 1,
       chargingEquipmentVersion: 2,
       chargingEquipmentComplianceId: 99,
@@ -636,35 +679,46 @@ describe('FinalSupplyEquipmentReporting', () => {
       complianceNotes: null,
       ...overrides
     })
-    const listResponse = (rows) => ({
-      data: {
-        finalSupplyEquipments: rows,
-        pagination: { total: rows.length, page: 1, size: 10 }
-      },
-      isLoading: false,
-      isError: false
-    })
+    const listResponse = (
+      rows: FinalSupplyEquipmentRow[]
+    ): ReturnType<typeof useGetFSEReportingList> =>
+      ({
+        data: {
+          finalSupplyEquipments: rows,
+          pagination: { total: rows.length, page: 1, size: 10 }
+        },
+        isLoading: false,
+        isError: false
+      }) as unknown as ReturnType<typeof useGetFSEReportingList>
     const latestGridRows = () =>
-      mockBCGrid.mock.calls.at(-1)[0].queryData.data.finalSupplyEquipments
+      mockBCGrid.mock.calls[mockBCGrid.mock.calls.length - 1][0].queryData?.data
+        ?.finalSupplyEquipments as FinalSupplyEquipmentRow[]
 
     // As with AG Grid, the edited value is already on the row data when
     // onCellValueChanged fires.
     const editKwh = async (
-      kwhUsage,
-      saveResult,
-      row = listRow({ kwhUsage })
+      kwhUsage: number,
+      saveResult: Awaited<ReturnType<typeof handleScheduleSave>>,
+      row: FinalSupplyEquipmentRow = listRow({ kwhUsage })
     ) => {
-      handleScheduleSave.mockResolvedValueOnce(saveResult)
-      const { onCellValueChanged } = mockBCGrid.mock.calls.at(-1)[0]
+      mockHandleScheduleSave.mockResolvedValueOnce(saveResult)
+      const { onCellValueChanged } =
+        mockBCGrid.mock.calls[mockBCGrid.mock.calls.length - 1][0]
       const updateData = vi.fn()
+      if (!onCellValueChanged) return updateData
       await act(async () => {
         await onCellValueChanged({
           oldValue: 100,
           newValue: kwhUsage,
           data: row,
-          node: { data: row, updateData },
-          api: { autoSizeAllColumns: vi.fn() }
-        })
+          node: {
+            data: row,
+            updateData
+          } as unknown as IRowNode<FinalSupplyEquipmentRow>,
+          api: {
+            autoSizeAllColumns: vi.fn()
+          } as unknown as GridApi<FinalSupplyEquipmentRow>
+        } as unknown as CellValueChangedEvent<FinalSupplyEquipmentRow>)
       })
       return updateData
     }

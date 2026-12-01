@@ -1,3 +1,20 @@
+interface FSEReportingRow {
+  chargingEquipmentId: number
+  chargingEquipmentVersion: number
+  chargingEquipmentComplianceId: number | null
+  complianceReportId: number | null
+  complianceReportGroupUuid: string
+  isActive: boolean
+  supplyFromDate: string | null
+  supplyToDate: string | null
+  kwhUsage: number | null
+  complianceNotes: string | null
+  siteName: string
+  registrationNumber: string
+  serialNumber: string
+  manufacturer: string
+}
+
 const supplierCreds = () => ({
   username:
     Cypress.env('ORG1_BCEID_USERNAME') ||
@@ -59,7 +76,7 @@ const interceptChargingEquipmentMetadata = () => {
   cy.intercept(
     'GET',
     '**/charging-equipment/organizations/has-allocation-agreements',
-    false
+    { body: false }
   ).as('ceAllocations')
 }
 
@@ -75,7 +92,7 @@ const waitChargingEquipmentMetadata = () => {
   ])
 }
 
-const setAgTextCell = (colId, value, rowIndex = 0) => {
+const setAgTextCell = (colId: string, value: string, rowIndex = 0) => {
   cy.inputTextWithRetry(`.ag-cell[col-id="${colId}"]`, value, rowIndex)
 }
 
@@ -253,7 +270,7 @@ describe('FSE Reporting grid interactions + save flow', () => {
     const reportId = 123
     const reportPath = `/compliance-reporting/2025/${reportId}/fse-reporting`
     const groupUuid = 'test-group-uuid'
-    let reportingRows = [
+    let reportingRows: FSEReportingRow[] = [
       {
         chargingEquipmentId: 8001,
         chargingEquipmentVersion: 1,
@@ -299,7 +316,8 @@ describe('FSE Reporting grid interactions + save flow', () => {
         if (
           Array.isArray(req.body?.filters) &&
           req.body.filters.some(
-            (f) => f.field === 'chargingSiteId' && f.filter === 101
+            (filter: { field?: string; filter?: unknown }) =>
+              filter.field === 'chargingSiteId' && filter.filter === 101
           )
         ) {
           req.alias = 'fseReportingListFiltered'

@@ -1,5 +1,5 @@
 /**
- * @file PopupComponents.jsx
+ * @file PopupComponents.tsx
  * @description Reusable UI components for map popups
  */
 import Box from '@mui/material/Box'
@@ -30,7 +30,7 @@ interface PopupStatusConfig {
 interface CoordinatesDisplayProps {
   lat: number
   lng: number
-  googleMapsUrl: string
+  googleMapsUrl: string | null
 }
 
 /**
@@ -210,7 +210,7 @@ export const CoordinatesDisplay = ({
           <IconButton
             size="small"
             component="a"
-            href={googleMapsUrl}
+            href={googleMapsUrl ?? undefined}
             target="_blank"
             rel="noreferrer"
             sx={{

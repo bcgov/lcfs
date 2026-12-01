@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { MouseEvent } from 'react'
 import BCTypography from '@/components/BCTypography'
 import Grid2 from '@mui/material/Grid2'
 import { useTranslation } from 'react-i18next'
@@ -16,10 +17,9 @@ import {
 import { v4 as uuid } from 'uuid'
 import { ROUTES, buildPath } from '@/routes/routes'
 import { handleScheduleDelete, handleScheduleSave } from '@/utils/schedules'
-import { isArrayEmpty } from '@/utils/array'
 import { useApiService } from '@/services/useApiService'
 import { apiRoutes } from '@/constants/routes/index'
-import BCButton from '@/components/BCButton/index.jsx'
+import BCButton from '@/components/BCButton'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import { faCaretDown } from '@fortawesome/free-solid-svg-icons'
@@ -32,17 +32,104 @@ import {
   getCurrentQuarter,
   getQuarterDateRange
 } from '@/utils/dateQuarterUtils'
+import type { AgGridReact } from 'ag-grid-react'
+import type {
+  ColDef,
+  FirstDataRenderedEvent,
+  GridOptions
+} from 'ag-grid-community'
+import type {
+  BCGridEditContext,
+  BCGridRow
+} from '@/components/BCDataGrid/types'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
+import type { GridErrors, GridWarnings } from '@/types/schema'
+import type {
+  ScheduleRow,
+  ScheduleGridParams,
+  ScheduleGridApi
+} from '@/utils/schedules'
+import type { RowDataTransaction } from 'ag-grid-community'
+
+type FSEGridRow = ScheduleRow & {
+  id?: string | number
+  chargingEquipmentId?: string | number
+  chargingEquipmentVersion?: number
+  complianceReportId?: number | string | null
+  supplyFromDate?: string | null
+  supplyToDate?: string | null
+  organizationName?: string
+}
+
+type FSEGridAlertHandle = FloatingAlertHandle & {
+  clearAlert?: () => void
+}
+
+const getFSEGridRow = (row: BCGridRow | undefined): FSEGridRow | undefined => {
+  if (!row) return undefined
+  const equipmentId = row.chargingEquipmentId
+  const equipmentVersion = row.chargingEquipmentVersion
+  const id = row.id
+  if (typeof id === 'string' || typeof id === 'number') {
+    return { ...row, id }
+  }
+  if (typeof equipmentId === 'string' || typeof equipmentId === 'number') {
+    return {
+      ...row,
+      id: `${equipmentId}-${String(equipmentVersion ?? '')}`
+    }
+  }
+  return undefined
+}
+
+const createScheduleParams = (
+  context: BCGridEditContext<BCGridRow>
+): ScheduleGridParams<FSEGridRow> | undefined => {
+  const currentRow = getFSEGridRow(context.node.data)
+  if (!currentRow) return undefined
+
+  const api: ScheduleGridApi<FSEGridRow> = {
+    applyTransaction: (transaction) =>
+      context.api.applyTransaction(transaction),
+    forEachNode: (callback) =>
+      context.api.forEachNode((node) => {
+        const row = getFSEGridRow(node.data)
+        if (!row) return
+        callback({
+          data: row,
+          rowIndex: node.rowIndex,
+          updateData: (data) => node.updateData(data)
+        })
+      }),
+    isRowDataEmpty: () => context.api.getDisplayedRowCount() === 0,
+    startEditingCell: (params) =>
+      context.api.startEditingCell({
+        rowIndex: params.rowIndex ?? 0,
+        colKey: params.colKey
+      })
+  }
+
+  const saveParams: ScheduleGridParams<FSEGridRow> = {
+    node: {
+      data: currentRow,
+      rowIndex: context.node.rowIndex,
+      updateData: (data) => context.node.updateData(data)
+    },
+    api
+  }
+  return saveParams
+}
 
 /*
  * @deprecated - Final Supply Equipment schedule is deprecated and will be removed in a future release.
  * Please do not add any new features or make changes to this file without approval from the BC Gov team.
  */
 export const AddEditFinalSupplyEquipments = () => {
-  const [rowData, setRowData] = useState([])
-  const gridRef = useRef(null)
-  const [errors, setErrors] = useState({})
-  const [warnings, setWarnings] = useState({})
-  const [columnDefs, setColumnDefs] = useState([])
+  const [rowData, setRowData] = useState<FSEGridRow[]>([])
+  const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
+  const [errors, setErrors] = useState<GridErrors>({})
+  const [warnings, setWarnings] = useState<GridWarnings>({})
+  const [columnDefs, setColumnDefs] = useState<ColDef<BCGridRow>[]>([])
   const [isGridReady, setGridReady] = useState(false)
   const [isDownloading, setIsDownloading] = useState(false)
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
@@ -50,18 +137,19 @@ export const AddEditFinalSupplyEquipments = () => {
   const [hideOverwrite, setHideOverwrite] = useState(false)
   const apiService = useApiService()
 
-  const alertRef = useRef()
+  const alertRef = useRef<FSEGridAlertHandle | null>(null)
   const location = useLocation()
   const { t } = useTranslation(['common', 'finalSupplyEquipment', 'reports'])
   const guides = t('finalSupplyEquipment:reportingResponsibilityInfo', {
     returnObjects: true
-  })
+  }) as string[]
 
   const { complianceReportId, compliancePeriod } = useParams()
   const navigate = useNavigate()
 
-  const { data: currentReport, isLoading } =
-    useComplianceReportWithCache(complianceReportId)
+  const { data: currentReport, isLoading } = useComplianceReportWithCache(
+    complianceReportId ?? ''
+  )
 
   const {
     data: optionsData,
@@ -76,13 +164,13 @@ export const AddEditFinalSupplyEquipments = () => {
   const isEarlyIssuance =
     currentReport?.report?.reportingFrequency === 'Quarterly'
   const currentQuarter = isEarlyIssuance
-    ? getCurrentQuarter(compliancePeriod)
+    ? getCurrentQuarter(compliancePeriod ?? '')
     : null
 
   // Calculate default dates based on report type
   const defaultDates = useMemo(() => {
     if (isEarlyIssuance && currentQuarter) {
-      return getQuarterDateRange(currentQuarter, compliancePeriod)
+      return getQuarterDateRange(currentQuarter, compliancePeriod ?? '')
     }
     return {
       from: `${compliancePeriod}-01-01`,
@@ -100,7 +188,7 @@ export const AddEditFinalSupplyEquipments = () => {
 
   // Decide when to hide or show Overwrite based on isOriginalReport + existing data
   useEffect(() => {
-    const hasData = data?.finalSupplyEquipments?.length > 0
+    const hasData = (data?.finalSupplyEquipments?.length ?? 0) > 0
     if (!isOriginalReport && hasData) {
       setHideOverwrite(true)
     } else {
@@ -108,7 +196,7 @@ export const AddEditFinalSupplyEquipments = () => {
     }
   }, [data, isOriginalReport])
 
-  const gridOptions = useMemo(
+  const gridOptions = useMemo<GridOptions<BCGridRow>>(
     () => ({
       overlayNoRowsTemplate: t(
         'finalSupplyEquipment:noFinalSupplyEquipmentsFound'
@@ -140,7 +228,8 @@ export const AddEditFinalSupplyEquipments = () => {
     if (isGridReady && data) {
       const defaultOrgName = optionsData?.organizationNames?.[0] || ''
 
-      if (isArrayEmpty(data)) {
+      const equipments = data.finalSupplyEquipments
+      if (equipments.length === 0) {
         setRowData([
           {
             id: uuid(),
@@ -152,7 +241,7 @@ export const AddEditFinalSupplyEquipments = () => {
         ])
       } else {
         setRowData([
-          ...data.finalSupplyEquipments.map((item) => ({
+          ...equipments.map((item) => ({
             ...item,
             id: uuid()
           })),
@@ -167,8 +256,10 @@ export const AddEditFinalSupplyEquipments = () => {
       }
 
       setTimeout(() => {
-        const lastRowIndex = gridRef.current.api.getLastDisplayedRowIndex()
-        gridRef.current.api.startEditingCell({
+        const gridApi = gridRef.current?.api
+        if (!gridApi) return
+        const lastRowIndex = gridApi.getLastDisplayedRowIndex()
+        gridApi.startEditingCell({
           rowIndex: lastRowIndex,
           colKey: 'organizationName'
         })
@@ -185,10 +276,10 @@ export const AddEditFinalSupplyEquipments = () => {
   ])
 
   useEffect(() => {
-    if (optionsData?.levelsOfEquipment?.length > 0) {
+    if (optionsData && (optionsData.levelsOfEquipment?.length ?? 0) > 0) {
       const updatedColumnDefs = finalSupplyEquipmentColDefs(
         optionsData,
-        compliancePeriod,
+        compliancePeriod ?? '',
         errors,
         warnings,
         isGridReady
@@ -197,16 +288,22 @@ export const AddEditFinalSupplyEquipments = () => {
     }
   }, [compliancePeriod, errors, warnings, optionsData, isGridReady])
 
-  const onFirstDataRendered = useCallback((params) => {
-    params.api?.autoSizeAllColumns?.({ scaleUpToFitGridWidth: true })
-  }, [])
+  const onFirstDataRendered = useCallback(
+    (params: FirstDataRenderedEvent<BCGridRow>) => {
+      params.api?.autoSizeAllColumns?.({ scaleUpToFitGridWidth: true })
+    },
+    []
+  )
 
   const onCellEditingStopped = useCallback(
-    async (params) => {
+    async (params: BCGridEditContext<BCGridRow>) => {
+      const rowData = params.node.data
+      const scheduleParams = createScheduleParams(params)
+      if (!rowData || !scheduleParams) return
       if (params.oldValue === params.newValue) return
 
       params.node.updateData({
-        ...params.node.data,
+        ...rowData,
         validationStatus: 'pending'
       })
 
@@ -216,9 +313,9 @@ export const AddEditFinalSupplyEquipments = () => {
       })
 
       // clean up any null or empty string values
-      const updatedData = Object.entries(params.node.data)
+      const updatedData = Object.entries(rowData)
         .filter(([, value]) => value !== null && value !== '')
-        .reduce((acc, [key, value]) => {
+        .reduce<Record<string, unknown>>((acc, [key, value]) => {
           acc[key] = value
           return acc
         }, {})
@@ -227,7 +324,7 @@ export const AddEditFinalSupplyEquipments = () => {
         alertRef,
         idField: 'finalSupplyEquipmentId',
         labelPrefix: 'finalSupplyEquipment:finalSupplyEquipmentColLabels',
-        params,
+        params: scheduleParams,
         setErrors,
         setWarnings,
         saveRow,
@@ -235,18 +332,26 @@ export const AddEditFinalSupplyEquipments = () => {
         updatedData
       })
 
-      alertRef.current?.clearAlert()
+      alertRef.current?.clearAlert?.()
       params.node.updateData(responseData)
       params.api?.autoSizeAllColumns?.({ scaleUpToFitGridWidth: true })
     },
     [saveRow, t]
   )
 
-  const onAction = async (action, params) => {
+  const onAction = async (
+    action: string,
+    params?: unknown
+  ): Promise<RowDataTransaction<BCGridRow> | void> => {
+    if (!params || typeof params !== 'object' || !('node' in params)) return
+    const context = params as BCGridEditContext<BCGridRow>
+    const rowData = getFSEGridRow(context.node.data)
+    const scheduleParams = createScheduleParams(context)
+    if (!rowData || !scheduleParams) return
     if (action === 'delete') {
       const defaultOrgName = optionsData?.organizationNames?.[0] || ''
       await handleScheduleDelete(
-        params,
+        scheduleParams,
         'finalSupplyEquipmentId',
         saveRow,
         alertRef,
@@ -262,8 +367,8 @@ export const AddEditFinalSupplyEquipments = () => {
     }
     if (action === 'duplicate') {
       const newRowID = uuid()
-      const rowData = {
-        ...params.node.data,
+      const duplicatedRow = {
+        ...rowData,
         id: newRowID,
         kwhUsage: null,
         serialNbr: null,
@@ -276,11 +381,11 @@ export const AddEditFinalSupplyEquipments = () => {
       }
 
       const transaction = {
-        add: [rowData],
-        addIndex: params.node?.rowIndex + 1
+        add: [duplicatedRow],
+        addIndex: (context.node.rowIndex ?? 0) + 1
       }
 
-      setErrors({ [newRowID]: 'finalSupplyEquipment' })
+      setErrors({ [newRowID]: ['finalSupplyEquipment'] })
 
       alertRef.current?.triggerAlert({
         message: 'Unable to save row: Final supply equipment fields required',
@@ -290,18 +395,18 @@ export const AddEditFinalSupplyEquipments = () => {
     }
   }
 
-  const handleDownload = async (includeData) => {
+  const handleDownload = async (includeData: boolean) => {
     try {
       handleCloseDownloadMenu()
       setIsDownloading(true)
       const endpoint = includeData
         ? apiRoutes.exportFinalSupplyEquipments.replace(
             ':reportID',
-            complianceReportId
+            String(complianceReportId)
           )
         : apiRoutes.downloadFinalSupplyEquipmentsTemplate.replace(
             ':reportID',
-            complianceReportId
+            String(complianceReportId)
           )
       await apiService.download({ url: endpoint })
     } catch (error) {
@@ -314,7 +419,7 @@ export const AddEditFinalSupplyEquipments = () => {
     }
   }
 
-  const openFileImportDialog = (isOverwrite) => {
+  const openFileImportDialog = (isOverwrite: boolean) => {
     setIsImportDialogOpen(true)
     setIsOverwrite(isOverwrite)
     handleCloseDownloadMenu()
@@ -323,8 +428,8 @@ export const AddEditFinalSupplyEquipments = () => {
   const handleNavigateBack = useCallback(() => {
     navigate(
       buildPath(ROUTES.REPORTS.VIEW, {
-        compliancePeriod,
-        complianceReportId
+        compliancePeriod: compliancePeriod ?? '',
+        complianceReportId: complianceReportId ?? ''
       }),
       {
         state: {
@@ -337,10 +442,10 @@ export const AddEditFinalSupplyEquipments = () => {
   }, [navigate, compliancePeriod, complianceReportId, t])
 
   const onAddRows = useCallback(
-    (numRows) => {
+    (numRows: number) => {
       const defaultOrgName = optionsData?.organizationNames?.[0] || ''
       return Array(numRows)
-        .fill()
+        .fill(undefined)
         .map(() => ({
           id: uuid(),
           complianceReportId,
@@ -354,17 +459,19 @@ export const AddEditFinalSupplyEquipments = () => {
     [complianceReportId, defaultDates, optionsData?.organizationNames]
   )
 
-  const [downloadAnchorEl, setDownloadAnchorEl] = useState(null)
-  const [importAnchorEl, setImportAnchorEl] = useState(null)
+  const [downloadAnchorEl, setDownloadAnchorEl] = useState<HTMLElement | null>(
+    null
+  )
+  const [importAnchorEl, setImportAnchorEl] = useState<HTMLElement | null>(null)
   const isDownloadOpen = Boolean(downloadAnchorEl)
   const isImportOpen = Boolean(importAnchorEl)
-  const handleDownloadClick = (event) => {
+  const handleDownloadClick = (event: MouseEvent<HTMLButtonElement>) => {
     setDownloadAnchorEl(event.currentTarget)
   }
   const handleCloseDownloadMenu = () => {
     setDownloadAnchorEl(null)
   }
-  const handleImportClick = (event) => {
+  const handleImportClick = (event: MouseEvent<HTMLButtonElement>) => {
     setImportAnchorEl(event.currentTarget)
   }
   const handleCloseImportMenu = () => {

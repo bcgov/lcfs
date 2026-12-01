@@ -27,6 +27,26 @@ import {
   findOverlappingPeriods
 } from './components/utils'
 import { useLocationService } from '@/services/locationService'
+import type { SupplyLocation } from './components/utils'
+import type {
+  GeofencingStatus as GeofencingStatusType,
+  PopupContentGenerator,
+  SupplyUnit
+} from './components/types'
+
+type GeoMappingProps = {
+  data: Parameters<typeof transformApiData>[0]
+  complianceReportId?: number | string
+}
+type LocationMetrics = {
+  equipmentCount: number
+  averageOperationalDays: number | null
+  operationalHours: number
+  averagePowerOutput: number | null
+  maxCapacity: number | null
+  reportedKwhUsage: number | null
+  utilization: number | null
+}
 
 // Fix Leaflet icon issue
 fixLeafletIcons()
@@ -34,7 +54,7 @@ fixLeafletIcons()
 const MILLISECONDS_PER_DAY = 1000 * 60 * 60 * 24
 const DEFAULT_OPERATIONAL_HOURS = 24
 
-const normalizeNumber = (value) => {
+const normalizeNumber = (value: unknown): number | null => {
   if (value === null || value === undefined) {
     return null
   }
@@ -43,7 +63,10 @@ const normalizeNumber = (value) => {
   return Number.isFinite(num) ? num : null
 }
 
-const calculateInclusiveDays = (from, to) => {
+const calculateInclusiveDays = (
+  from: string | null | undefined,
+  to: string | null | undefined
+): number | null => {
   if (!from || !to) {
     return null
   }
@@ -60,9 +83,11 @@ const calculateInclusiveDays = (from, to) => {
   return days > 0 ? days : null
 }
 
-const calculateLocationMetrics = (locGroup = []) => {
-  const equipmentIds = new Set()
-  const equipmentPower = new Map()
+const calculateLocationMetrics = (
+  locGroup: SupplyLocation[] = []
+): LocationMetrics => {
+  const equipmentIds = new Set<string>()
+  const equipmentPower = new Map<string, number>()
   let sumOperationalDays = 0
   let operationalDaySamples = 0
   let sumKwhUsage = 0
@@ -134,7 +159,10 @@ const calculateLocationMetrics = (locGroup = []) => {
   }
 }
 
-const formatNumber = (value, options = {}) => {
+const formatNumber = (
+  value: number | null | undefined,
+  options: Intl.NumberFormatOptions = {}
+): string | null => {
   if (value === null || value === undefined) {
     return null
   }
@@ -146,13 +174,20 @@ const formatNumber = (value, options = {}) => {
   }).format(value)
 }
 
-const GeoMapping = ({ data }) => {
-  const [locations, setLocations] = useState([])
-  const [groupedLocations, setGroupedLocations] = useState({})
-  const [error, setError] = useState(null)
-  const [overlapMap, setOverlapMap] = useState({})
-  const [geofencingResults, setGeofencingResults] = useState({})
-  const [geofencingStatus, setGeofencingStatus] = useState('idle')
+const GeoMapping = ({ data }: GeoMappingProps) => {
+  const [locations, setLocations] = useState<SupplyLocation[]>([])
+  const [groupedLocations, setGroupedLocations] = useState<
+    Record<string, SupplyLocation[]>
+  >({})
+  const [error, setError] = useState<Error | null>(null)
+  const [overlapMap, setOverlapMap] = useState<
+    Record<string, ReturnType<typeof findOverlappingPeriods>>
+  >({})
+  const [geofencingResults, setGeofencingResults] = useState<
+    Record<string, boolean>
+  >({})
+  const [geofencingStatus, setGeofencingStatus] =
+    useState<GeofencingStatusType>('idle')
   // Use the location service for geofencing
   const { batchProcessGeofencing } = useLocationService()
 
@@ -187,8 +222,8 @@ const GeoMapping = ({ data }) => {
       const uniqueLocations = Object.entries(groupedLocations).map(
         ([coordKey, group]) => ({
           id: coordKey,
-          lat: group[0].lat,
-          lng: group[0].lng
+          lat: group[0]!.lat,
+          lng: group[0]!.lng
         })
       )
 
@@ -208,7 +243,10 @@ const GeoMapping = ({ data }) => {
   // Calculate overlaps when locations and geofencing are completed
   useEffect(() => {
     if (locations.length > 0 && geofencingStatus === 'completed') {
-      const overlaps = {}
+      const overlaps: Record<
+        string,
+        ReturnType<typeof findOverlappingPeriods>
+      > = {}
       const stats = {
         total: locations.length,
         overlapping: 0,
@@ -243,31 +281,38 @@ const GeoMapping = ({ data }) => {
   }, [locations, geofencingResults, geofencingStatus])
 
   // Generate the popup content for a location group
-  const generatePopupContent = (coordKey, locGroup) => {
-    const firstLoc = locGroup[0]
+  const generatePopupContent: PopupContentGenerator = (
+    coordKey,
+    mapLocations
+  ) => {
+    const locGroup = mapLocations as SupplyLocation[]
+    const firstLoc = locGroup[0]!
     const isInBC = geofencingResults[coordKey] || false
 
     // Get unique supply units at this location
-    const uniqueSupplyUnits = {}
+    const uniqueSupplyUnits: Record<string, SupplyUnit & { fseId: string }> = {}
     locGroup.forEach((loc) => {
       if (!uniqueSupplyUnits[loc.id]) {
         uniqueSupplyUnits[loc.id] = {
-          fseId: loc.chargingEquipmentId,
-          serialNum: loc.serialNumber,
+          fseId: String(loc.chargingEquipmentId),
+          serialNum: String(loc.serialNumber),
           hasOverlap: false,
           records: []
         }
       }
 
       // Check if this specific record has overlaps
-      const hasOverlap =
+      const hasOverlap = Boolean(
         overlapMap[loc.uniqueId] && overlapMap[loc.uniqueId].length > 0
+      )
       if (hasOverlap) {
         uniqueSupplyUnits[loc.id].hasOverlap = true
       }
 
       uniqueSupplyUnits[loc.id].records.push({
-        ...loc,
+        uniqueId: loc.uniqueId,
+        supplyFromDate: loc.supplyFromDate,
+        supplyToDate: loc.supplyToDate,
         hasOverlap
       })
     })
@@ -370,7 +415,13 @@ const GeoMapping = ({ data }) => {
   }
 
   if (error) {
-    return <ErrorState error={error} resetGeofencing={resetGeofencing} />
+    return (
+      <ErrorState
+        error={error}
+        resetGeofencing={resetGeofencing}
+        refetch={resetGeofencing}
+      />
+    )
   }
 
   if (
@@ -378,7 +429,12 @@ const GeoMapping = ({ data }) => {
     !data.finalSupplyEquipments ||
     data.finalSupplyEquipments.length === 0
   )
-    return <NoDataState resetGeofencing={resetGeofencing} />
+    return (
+      <NoDataState
+        resetGeofencing={resetGeofencing}
+        refetch={resetGeofencing}
+      />
+    )
 
   return (
     <div>

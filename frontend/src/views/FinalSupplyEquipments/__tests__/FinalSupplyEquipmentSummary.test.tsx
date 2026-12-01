@@ -4,9 +4,70 @@ import { beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { FinalSupplyEquipmentSummary } from '../FinalSupplyEquipmentSummary'
 import { test } from '@/tests/utils/fixtures'
 import { COMPLIANCE_REPORT_STATUSES } from '@/constants/statuses'
+import type {
+  ReactNode,
+  PropsWithChildren,
+  HTMLAttributes,
+  ChangeEventHandler,
+  ComponentProps
+} from 'react'
+import type { RenderOptions, RenderResult } from '@testing-library/react'
+import type { useGetFSEReportingList } from '@/hooks/useFinalSupplyEquipment'
+import type { TranslationFunction } from '../components/types'
+import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
 
-let render
-const it = (name, fn) =>
+type FixtureRender = (
+  ui: ReactNode,
+  options?: Omit<RenderOptions, 'wrapper'>
+) => RenderResult
+type FSEReportingArgs = Parameters<typeof useGetFSEReportingList>
+type MockContainerProps = PropsWithChildren<HTMLAttributes<HTMLDivElement>>
+type SummaryProps = ComponentProps<typeof FinalSupplyEquipmentSummary>
+type EquipmentRow = {
+  chargingEquipmentId: number
+  organizationName: string
+  serialNbr: string
+  location?: string
+}
+type MockResponse = {
+  finalSupplyEquipments: EquipmentRow[] | undefined
+  totalKwhUsage?: number
+  pagination: { total: number; page: number; size: number }
+}
+type MockQueryData = {
+  data: MockResponse
+  isLoading: boolean
+  isError: boolean
+}
+type GridViewerProps = {
+  columnDefs: unknown[]
+  queryData: MockQueryData
+  gridOptions: {
+    overlayNoRowsTemplate?: string
+    autoSizeStrategy: {
+      type: string
+      defaultMinWidth: number
+      defaultMaxWidth: number
+    }
+    enableCellTextSelection?: boolean
+    ensureDomOrder?: boolean
+  }
+  defaultColDef: {
+    cellRenderer?: unknown
+    cellRendererParams: { url: () => string }
+    floatingFilter?: boolean
+    filter?: boolean
+  }
+  getRowId: (params: { data: { chargingEquipmentId: number } }) => string
+  onPaginationChange: (options: BCPaginationOptions) => void
+  paginationOptions: BCPaginationOptions
+  suppressPagination: boolean
+  dataKey: string
+  [key: string]: unknown
+}
+
+let render: FixtureRender
+const it = (name: string, fn: () => unknown) =>
   test(name, ({ render: fixtureRender, theme }) => {
     render = (ui, options) => fixtureRender(ui, [theme], options)
     return fn()
@@ -14,7 +75,7 @@ const it = (name, fn) =>
 
 // -------- mocks -------- //
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('react-router-dom', async () => {
@@ -25,16 +86,16 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
-let gridViewerProps
+let gridViewerProps!: GridViewerProps
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: (props) => {
+  BCGridViewer: (props: GridViewerProps) => {
     gridViewerProps = props
     return <div data-test="bc-grid-viewer" />
   }
 }))
 
 const mockFinalSupplyEquipmentSummaryColDefs = vi.hoisted(() =>
-  vi.fn(() => [
+  vi.fn((_t: TranslationFunction, _status: string, _isIdir: boolean) => [
     { field: 'organizationName', headerName: 'Organization' },
     { field: 'serialNbr', headerName: 'Serial Number' }
   ])
@@ -44,7 +105,11 @@ vi.mock('@/views/FinalSupplyEquipments/_schema', () => ({
   finalSupplyEquipmentSummaryColDefs: mockFinalSupplyEquipmentSummaryColDefs
 }))
 
-const mockUseCurrentUser = vi.fn()
+const mockUseCurrentUser = vi.fn<
+  () => {
+    hasAnyRole: (...roles: string[]) => boolean
+  }
+>()
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => mockUseCurrentUser()
 }))
@@ -53,13 +118,17 @@ vi.mock('@/utils/grid/cellRenderers', () => ({
   LinkRenderer: () => <span data-test="link-renderer" />
 }))
 
-const mockUseGetFSEReportingList = vi.fn()
+const mockUseGetFSEReportingList =
+  vi.fn<
+    (...args: FSEReportingArgs) => ReturnType<typeof useGetFSEReportingList>
+  >()
 vi.mock('@/hooks/useFinalSupplyEquipment', () => ({
-  useGetFSEReportingList: (...args) => mockUseGetFSEReportingList(...args)
+  useGetFSEReportingList: (...args: FSEReportingArgs) =>
+    mockUseGetFSEReportingList(...args)
 }))
 
 vi.mock('../GeoMapping', () => ({
-  default: ({ complianceReportId }) => (
+  default: ({ complianceReportId }: { complianceReportId?: string }) => (
     <div
       data-test="geo-mapping"
       data-compliance-report-id={complianceReportId}
@@ -68,7 +137,7 @@ vi.mock('../GeoMapping', () => ({
 }))
 
 vi.mock('@/components/BCBox', () => ({
-  default: ({ children, ...props }) => (
+  default: ({ children, ...props }: MockContainerProps) => (
     <div data-test="bc-box" {...props}>
       {children}
     </div>
@@ -76,7 +145,7 @@ vi.mock('@/components/BCBox', () => ({
 }))
 
 vi.mock('@mui/material/Grid2', () => ({
-  default: ({ children, ...props }) => (
+  default: ({ children, ...props }: MockContainerProps) => (
     <div data-test="grid2" {...props}>
       {children}
     </div>
@@ -84,7 +153,15 @@ vi.mock('@mui/material/Grid2', () => ({
 }))
 
 vi.mock('@mui/material/FormControlLabel', () => ({
-  default: ({ control, label, ...props }) => (
+  default: ({
+    control,
+    label,
+    ...props
+  }: {
+    control: ReactNode
+    label: ReactNode
+    [key: string]: unknown
+  }) => (
     <label data-test="form-control-label" {...props}>
       {control}
       {label}
@@ -93,7 +170,15 @@ vi.mock('@mui/material/FormControlLabel', () => ({
 }))
 
 vi.mock('@mui/material/Switch', () => ({
-  default: ({ checked, onChange, ...props }) => (
+  default: ({
+    checked,
+    onChange,
+    ...props
+  }: {
+    checked: boolean
+    onChange: ChangeEventHandler<HTMLInputElement>
+    [key: string]: unknown
+  }) => (
     <input
       data-test="switch"
       type="checkbox"
@@ -110,7 +195,7 @@ vi.mock('@/constants/schedules', () => ({
 }))
 
 // -------- test data -------- //
-const mockEquipmentData = [
+const mockEquipmentData: EquipmentRow[] = [
   {
     chargingEquipmentId: 1,
     organizationName: 'Test Org 1',
@@ -139,23 +224,33 @@ const createQueryData = ({
     page: 1,
     size: 10
   },
-  ...rest
-} = {}) => ({
-  data: {
-    finalSupplyEquipments: equipments,
-    totalKwhUsage,
-    pagination
-  },
-  isLoading: false,
-  isError: false,
-  refetch: vi.fn(),
-  ...rest
-})
+  isLoading = false,
+  isError = false
+}: {
+  equipments?: EquipmentRow[]
+  totalKwhUsage?: number
+  pagination?: { total: number; page: number; size: number }
+  isLoading?: boolean
+  isError?: boolean
+} = {}): ReturnType<typeof useGetFSEReportingList> =>
+  ({
+    data: {
+      finalSupplyEquipments: equipments,
+      totalKwhUsage,
+      pagination
+    },
+    isLoading,
+    isError,
+    refetch: vi.fn(),
+    isSuccess: true
+  }) as unknown as ReturnType<typeof useGetFSEReportingList>
 
-let hookCalls
+let hookCalls: FSEReportingArgs[]
 
 // -------- helpers -------- //
-const renderComponent = (props = {}) => {
+const renderComponent = (
+  props: Partial<SummaryProps> & { data?: unknown } = {}
+) => {
   const defaultProps = {
     data: { finalSupplyEquipments: mockEquipmentData },
     status: COMPLIANCE_REPORT_STATUSES.DRAFT
@@ -167,26 +262,29 @@ const renderComponent = (props = {}) => {
 describe('FinalSupplyEquipmentSummary', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    gridViewerProps = undefined
     hookCalls = []
     mockUseCurrentUser.mockReturnValue({
       hasAnyRole: () => false
     })
-    mockUseGetFSEReportingList.mockImplementation((...args) => {
-      hookCalls.push(args)
-      return createQueryData()
-    })
+    mockUseGetFSEReportingList.mockImplementation(
+      (...args: FSEReportingArgs) => {
+        hookCalls.push(args)
+        return createQueryData()
+      }
+    )
   })
 
   describe('Basic Rendering', () => {
     it('renders without data', () => {
-      mockUseGetFSEReportingList.mockImplementation((...args) => {
-        hookCalls.push(args)
-        return createQueryData({
-          equipments: [],
-          pagination: { total: 0, page: 1, size: 10 }
-        })
-      })
+      mockUseGetFSEReportingList.mockImplementation(
+        (...args: FSEReportingArgs) => {
+          hookCalls.push(args)
+          return createQueryData({
+            equipments: [],
+            pagination: { total: 0, page: 1, size: 10 }
+          })
+        }
+      )
       renderComponent({ data: null })
       expect(screen.getByTestId('bc-grid-viewer')).toBeInTheDocument()
     })
@@ -261,13 +359,15 @@ describe('FinalSupplyEquipmentSummary', () => {
 
   describe('PaginatedData Logic', () => {
     it('handles no data scenario', () => {
-      mockUseGetFSEReportingList.mockImplementation((...args) => {
-        hookCalls.push(args)
-        return createQueryData({
-          equipments: [],
-          pagination: { total: 0, page: 1, size: 10 }
-        })
-      })
+      mockUseGetFSEReportingList.mockImplementation(
+        (...args: FSEReportingArgs) => {
+          hookCalls.push(args)
+          return createQueryData({
+            equipments: [],
+            pagination: { total: 0, page: 1, size: 10 }
+          })
+        }
+      )
       renderComponent({ data: null })
       const queryData = gridViewerProps.queryData
       expect(queryData.data.finalSupplyEquipments).toEqual([])
@@ -277,16 +377,18 @@ describe('FinalSupplyEquipmentSummary', () => {
     })
 
     it('handles undefined finalSupplyEquipments', () => {
-      mockUseGetFSEReportingList.mockImplementation((...args) => {
-        hookCalls.push(args)
-        return {
-          ...createQueryData({ equipments: [] }),
-          data: {
-            finalSupplyEquipments: undefined,
-            pagination: { total: 0, page: 1, size: 10 }
-          }
+      mockUseGetFSEReportingList.mockImplementation(
+        (...args: FSEReportingArgs) => {
+          hookCalls.push(args)
+          return {
+            ...createQueryData({ equipments: [] }),
+            data: {
+              finalSupplyEquipments: undefined,
+              pagination: { total: 0, page: 1, size: 10 }
+            }
+          } as unknown as ReturnType<typeof useGetFSEReportingList>
         }
-      })
+      )
       renderComponent({ data: {} })
       const queryData = gridViewerProps.queryData
       expect(queryData.data.finalSupplyEquipments).toBeUndefined()
@@ -314,7 +416,7 @@ describe('FinalSupplyEquipmentSummary', () => {
       })
 
       expect(mockUseGetFSEReportingList).toHaveBeenCalledTimes(2)
-      const [, paginationOptions] = hookCalls.at(-1)
+      const paginationOptions = hookCalls[hookCalls.length - 1][1]!
       expect(paginationOptions.filters).toEqual([
         { field: 'organizationName', type: 'contains', filter: 'test' }
       ])
@@ -333,7 +435,7 @@ describe('FinalSupplyEquipmentSummary', () => {
       })
 
       expect(mockUseGetFSEReportingList).toHaveBeenCalledTimes(2)
-      const [, paginationOptions] = hookCalls.at(-1)
+      const paginationOptions = hookCalls[hookCalls.length - 1][1]!
       expect(paginationOptions.filters).toEqual([
         { field: 'organizationName', type: 'contains', filter: 'test' },
         { field: 'serialNbr', type: 'contains', filter: 'sn00' }
@@ -349,7 +451,7 @@ describe('FinalSupplyEquipmentSummary', () => {
         })
       })
 
-      const [, paginationOptions] = hookCalls.at(-1)
+      const paginationOptions = hookCalls[hookCalls.length - 1][1]!
       expect(paginationOptions.sortOrders).toEqual([
         { field: 'organizationName', direction: 'asc' }
       ])
@@ -364,7 +466,7 @@ describe('FinalSupplyEquipmentSummary', () => {
         })
       })
 
-      const [, paginationOptions] = hookCalls.at(-1)
+      const paginationOptions = hookCalls[hookCalls.length - 1][1]!
       expect(paginationOptions.sortOrders).toEqual([
         { field: 'organizationName', direction: 'desc' }
       ])
@@ -380,7 +482,7 @@ describe('FinalSupplyEquipmentSummary', () => {
         })
       })
 
-      const [, paginationOptions] = hookCalls.at(-1)
+      const paginationOptions = hookCalls[hookCalls.length - 1][1]!
       expect(paginationOptions.page).toBe(2)
       expect(paginationOptions.size).toBe(10)
     })
@@ -465,31 +567,35 @@ describe('FinalSupplyEquipmentSummary', () => {
       renderComponent()
       expect(gridViewerProps.suppressPagination).toBe(true)
 
-      mockUseGetFSEReportingList.mockImplementation((...args) => {
-        hookCalls.push(args)
-        const largeData = Array.from({ length: 15 }, (_, i) => ({
-          chargingEquipmentId: i + 1,
-          organizationName: `Org ${i + 1}`,
-          serialNbr: `SN${i + 1}`
-        }))
-        return createQueryData({
-          equipments: largeData,
-          pagination: { total: largeData.length, page: 1, size: 10 }
-        })
-      })
+      mockUseGetFSEReportingList.mockImplementation(
+        (...args: FSEReportingArgs) => {
+          hookCalls.push(args)
+          const largeData = Array.from({ length: 15 }, (_, i) => ({
+            chargingEquipmentId: i + 1,
+            organizationName: `Org ${i + 1}`,
+            serialNbr: `SN${i + 1}`
+          }))
+          return createQueryData({
+            equipments: largeData,
+            pagination: { total: largeData.length, page: 1, size: 10 }
+          })
+        }
+      )
 
       renderComponent({ data: { finalSupplyEquipments: [] } })
       expect(gridViewerProps.suppressPagination).toBe(false)
     })
 
     it('handles missing data for suppression calculation', () => {
-      mockUseGetFSEReportingList.mockImplementation((...args) => {
-        hookCalls.push(args)
-        return {
-          ...createQueryData({ equipments: [] }),
-          data: null
+      mockUseGetFSEReportingList.mockImplementation(
+        (...args: FSEReportingArgs) => {
+          hookCalls.push(args)
+          return {
+            ...createQueryData({ equipments: [] }),
+            data: null
+          } as unknown as ReturnType<typeof useGetFSEReportingList>
         }
-      })
+      )
 
       renderComponent({ data: null })
       expect(gridViewerProps.suppressPagination).toBe(true)
@@ -509,7 +615,7 @@ describe('FinalSupplyEquipmentSummary', () => {
         })
       })
 
-      const [, paginationOptions] = hookCalls.at(-1)
+      const paginationOptions = hookCalls[hookCalls.length - 1][1]!
       expect(paginationOptions.filters).toEqual([
         { field: 'organizationName', type: 'contains', filter: 'test' }
       ])
@@ -527,7 +633,7 @@ describe('FinalSupplyEquipmentSummary', () => {
         })
       })
 
-      const [, paginationOptions] = hookCalls.at(-1)
+      const paginationOptions = hookCalls[hookCalls.length - 1][1]!
       expect(paginationOptions.filters).toEqual([
         { field: 'organizationName', type: 'contains', filter: '' }
       ])
