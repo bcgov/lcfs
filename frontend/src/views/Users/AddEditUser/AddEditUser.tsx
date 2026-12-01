@@ -76,7 +76,7 @@ const createUserResolver = (
     const { errors } = await resolve(values, context, {
       ...options,
       names: options.names?.filter(
-        (name) => name !== 'userProfileID' && name !== 'mobile'
+        (name) => name !== 'userProfileID'
       )
     })
     return Object.keys(errors).length
@@ -282,7 +282,7 @@ export const AddEditUser = ({
         lastName: data?.lastName,
         userName: data?.keycloakUsername,
         phone: data?.phone,
-        mobile: data?.mobilePhone,
+        mobilePhone: data?.mobilePhone,
         status: data?.isActive ? 'Active' : 'Inactive',
         readOnly: dataRoles
           .filter((r) => r === roles.read_only.toLowerCase())
@@ -340,7 +340,7 @@ export const AddEditUser = ({
       keycloakEmail: data.keycloakEmail,
       email: emailValue,
       phone: data.phone,
-      mobilePhone: values.mobile,
+      mobilePhone: data.mobilePhone,
       isActive: data.status === 'Active',
       organizationId: orgID || currentUser?.organizationId,
       roles:
