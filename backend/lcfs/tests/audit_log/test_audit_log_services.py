@@ -1,16 +1,12 @@
-import pytest
 from unittest.mock import AsyncMock
-from lcfs.web.api.audit_log.services import AuditLogService
-from lcfs.web.api.audit_log.repo import AuditLogRepository
-from lcfs.web.api.audit_log.schema import (
-    AuditLogListSchema,
-    AuditLogSchema,
-)
-from lcfs.web.api.base import (
-    PaginationRequestSchema,
-    FilterModel,
-)
+
+import pytest
+
 from lcfs.db.models.audit.AuditLog import AuditLog
+from lcfs.web.api.audit_log.repo import AuditLogRepository
+from lcfs.web.api.audit_log.schema import AuditLogListSchema, AuditLogSchema
+from lcfs.web.api.audit_log.services import AuditLogService
+from lcfs.web.api.base import FilterModel, PaginationRequestSchema
 from lcfs.web.exception.exceptions import DataNotFoundException
 
 
@@ -106,6 +102,31 @@ async def test_get_audit_log_by_id_success(audit_log_service, mock_repo):
     assert result.audit_log_id == audit_log_id
     assert result.table_name == "users"
     mock_repo.get_audit_log_by_id.assert_called_once_with(audit_log_id)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("row_id", ["reindex_compliance_report_tables", "123", 123])
+async def test_audit_log_accepts_text_and_integer_row_ids(
+    audit_log_service, mock_repo, row_id
+):
+    log = AuditLog(
+        audit_log_id=1,
+        table_name="scheduled_job_lease",
+        operation="INSERT",
+        row_id=row_id,
+    )
+    mock_repo.get_audit_logs_paginated.return_value = ([log], 1)
+    mock_repo.get_audit_log_by_id.return_value = log
+
+    result = await audit_log_service.get_audit_logs_paginated(
+        PaginationRequestSchema(page=1, size=10, filters=[], sort_orders=[])
+    )
+    detail = await audit_log_service.get_audit_log_by_id(1)
+
+    assert result.audit_logs[0].row_id == row_id
+    assert type(result.audit_logs[0].row_id) is type(row_id)
+    assert detail.row_id == row_id
+    assert type(detail.row_id) is type(row_id)
 
 
 @pytest.mark.anyio

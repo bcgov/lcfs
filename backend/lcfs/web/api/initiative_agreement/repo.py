@@ -5,9 +5,10 @@ from decimal import Decimal, InvalidOperation
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from fastapi import Depends
-from sqlalchemy import BigInteger, Numeric
+from sqlalchemy import BigInteger
 from sqlalchemy import Date as SADate
 from sqlalchemy import (
+    Numeric,
     String,
     and_,
     asc,
@@ -59,6 +60,7 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreementLifecycleStatus impo
 )
 from lcfs.db.models.initiative_agreement.InitiativeAgreementNote import (
     InitiativeAgreementNote,
+    InitiativeAgreementNoteDesignatedAction,
 )
 from lcfs.db.models.initiative_agreement.InitiativeAgreementStatus import (
     InitiativeAgreementStatus,
@@ -1135,6 +1137,7 @@ class InitiativeAgreementRepository:
         note_text: str,
         note_number: Optional[Decimal] = None,
         username: Optional[str] = None,
+        designated_action_ids: Sequence[int] = (),
     ) -> InitiativeAgreementNote:
         """Create a note, serializing number allocation per agreement."""
         await self._lock_agreement(initiative_agreement_id)
@@ -1142,6 +1145,29 @@ class InitiativeAgreementRepository:
         if note_number is None:
             note_number = await self.next_note_number(initiative_agreement_id)
         await self._ensure_note_number_free(initiative_agreement_id, note_number)
+
+        action_ids = tuple(dict.fromkeys(designated_action_ids or ()))
+        actions = []
+        if action_ids:
+            actions = list(
+                (
+                    await self.db.scalars(
+                        select(DesignatedAction).where(
+                            DesignatedAction.initiative_agreement_id
+                            == initiative_agreement_id,
+                            DesignatedAction.designated_action_id.in_(action_ids),
+                        )
+                    )
+                ).all()
+            )
+            if len(actions) != len(action_ids):
+                raise ValueError(
+                    "Every designated action must belong to this initiative agreement."
+                )
+            if len({action.group_uuid for action in actions}) != len(actions):
+                raise ValueError(
+                    "Only one version of each designated action may be linked."
+                )
 
         note = InitiativeAgreementNote(
             initiative_agreement_id=initiative_agreement_id,
@@ -1151,6 +1177,17 @@ class InitiativeAgreementRepository:
             update_user=username,
         )
         self.db.add(note)
+        await self.db.flush()
+
+        self.db.add_all(
+            InitiativeAgreementNoteDesignatedAction(
+                initiative_agreement_note_id=note.initiative_agreement_note_id,
+                initiative_agreement_id=initiative_agreement_id,
+                designated_action_id=action.designated_action_id,
+                designated_action_group_uuid=action.group_uuid,
+            )
+            for action in actions
+        )
         await self.db.flush()
         return note
 
