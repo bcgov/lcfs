@@ -16,7 +16,7 @@ No backfill: versions are written only when a change order touches a
 record.
 
 Revision ID: fce153b2e467
-Revises: 573dc510e543
+Revises: c8e19a640f23
 Create Date: 2026-11-24 15:00:00.000000
 """
 
@@ -25,7 +25,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "fce153b2e467"
-down_revision = "573dc510e543"
+down_revision = "c8e19a640f23"
 branch_labels = None
 depends_on = None
 

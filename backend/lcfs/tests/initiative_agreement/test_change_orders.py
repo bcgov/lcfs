@@ -40,6 +40,7 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreementLifecycleHistory imp
 )
 from lcfs.db.models.initiative_agreement.InitiativeAgreementNote import (
     InitiativeAgreementNote,
+    InitiativeAgreementNoteDesignatedAction,
 )
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.tests.initiative_agreement.test_designated_actions_api import _seed_action
@@ -760,6 +761,129 @@ async def test_discarding_drops_the_edits_and_retires_what_was_added(dbsession):
     # A new change order can start afterwards.
     restarted = await _start(dbsession, package)
     assert restarted.change_order.change_order_number == 2
+
+
+@pytest.mark.anyio
+async def test_notes_a_change_order_added_take_their_action_links_with_them(
+    dbsession,
+):
+    """Notes can link to designated actions. A note the change order added
+    goes when it is removed or the change order is discarded, and its links
+    go with it."""
+    package = await _package(dbsession, "IA-26CO28")
+    await _start(dbsession, package)
+    analyst = _service(dbsession, ANALYST)
+    agreement_id = package.agreement.initiative_agreement_id
+    note_ids = [
+        (
+            await analyst.create_note(
+                agreement_id,
+                InitiativeAgreementNoteCreateSchema(note_text=f"<p>{text}</p>"),
+                ANALYST,
+            )
+        ).initiative_agreement_note_id
+        for text in ("Removed", "Discarded")
+    ]
+    dbsession.add_all(
+        InitiativeAgreementNoteDesignatedAction(
+            initiative_agreement_note_id=note_id,
+            initiative_agreement_id=agreement_id,
+            designated_action_id=package.first.designated_action_id,
+            designated_action_group_uuid=package.first.group_uuid,
+        )
+        for note_id in note_ids
+    )
+    await dbsession.flush()
+
+    async def links():
+        return await dbsession.scalar(
+            select(func.count())
+            .select_from(InitiativeAgreementNoteDesignatedAction)
+            .where(
+                InitiativeAgreementNoteDesignatedAction.initiative_agreement_note_id.in_(
+                    note_ids
+                )
+            )
+        )
+
+    assert await links() == 2
+    await analyst.delete_note(agreement_id, note_ids[0], ANALYST)
+    assert await links() == 1
+    await _service(dbsession, MANAGER).discard_change_order(agreement_id, MANAGER)
+    assert await links() == 0
+    assert [n.note_text for n in await analyst.get_notes(agreement_id, ANALYST)] == [
+        "<p>Original note</p>"
+    ]
+
+
+@pytest.mark.anyio
+async def test_action_links_on_accepted_notes_survive_discard_and_acceptance(
+    dbsession,
+):
+    """Change orders version a note's number and text, not its links. Live
+    note and action ids never change, so a link on an accepted note stays
+    through a discarded change order and an accepted one, including when
+    the change order edits both the note and the linked action."""
+    package = await _package(dbsession, "IA-26CO29")
+    agreement_id = package.agreement.initiative_agreement_id
+    note_id = package.note.initiative_agreement_note_id
+    dbsession.add(
+        InitiativeAgreementNoteDesignatedAction(
+            initiative_agreement_note_id=note_id,
+            initiative_agreement_id=agreement_id,
+            designated_action_id=package.first.designated_action_id,
+            designated_action_group_uuid=package.first.group_uuid,
+        )
+    )
+    await dbsession.flush()
+    analyst = _service(dbsession, ANALYST)
+    expected = [
+        (
+            note_id,
+            package.first.designated_action_id,
+            package.first.group_uuid,
+        )
+    ]
+
+    async def links():
+        rows = await dbsession.execute(
+            select(
+                InitiativeAgreementNoteDesignatedAction.initiative_agreement_note_id,
+                InitiativeAgreementNoteDesignatedAction.designated_action_id,
+                InitiativeAgreementNoteDesignatedAction.designated_action_group_uuid,
+            ).where(
+                InitiativeAgreementNoteDesignatedAction.initiative_agreement_id
+                == agreement_id
+            )
+        )
+        return [tuple(row) for row in rows.all()]
+
+    async def edit_note_and_action(text):
+        await _start(dbsession, package)
+        await analyst.update_note(
+            agreement_id,
+            note_id,
+            InitiativeAgreementNoteUpdateSchema(
+                note_number=Decimal(1), note_text=f"<p>{text}</p>"
+            ),
+            ANALYST,
+        )
+        await _edit_first_action(dbsession, package)
+
+    await edit_note_and_action("Discarded edit")
+    await _service(dbsession, MANAGER).discard_change_order(agreement_id, MANAGER)
+    assert await links() == expected
+
+    await edit_note_and_action("Accepted edit")
+    await _accept(dbsession, package)
+    assert await links() == expected
+    assert [n.note_text for n in await analyst.get_notes(agreement_id, ANALYST)] == [
+        "<p>Accepted edit</p>"
+    ]
+    action = await dbsession.get(DesignatedAction, package.first.designated_action_id)
+    await dbsession.refresh(action)
+    assert action.name == "Build the bigger plant"
+    assert action.group_uuid == expected[0][2]
 
 
 # --- Permissions and guards ------------------------------------------------------

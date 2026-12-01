@@ -919,9 +919,10 @@ class ChangeOrderService:
                     record_type.version.change_order_id == change_order_id
                 )
             )
-        # Notes have nothing attached and go. Actions and requirements may
-        # carry comments, documents or history, so they are retired and keep
-        # the discarded change order's mark, which hides them for good.
+        # Notes go, and their designated action links cascade with them.
+        # Actions and requirements may carry comments, documents or history,
+        # so they are retired and keep the discarded change order's mark,
+        # which hides them for good.
         await self.db.execute(
             delete(InitiativeAgreementNote).where(
                 InitiativeAgreementNote.pending_change_order_id == change_order_id
