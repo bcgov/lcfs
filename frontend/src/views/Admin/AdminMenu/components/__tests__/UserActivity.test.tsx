@@ -4,10 +4,19 @@ import { vi, describe, expect, beforeEach, afterEach } from 'vite-plus/test'
 import { UserActivity } from '../UserActivity'
 import { test } from '@/tests/utils/fixtures'
 import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
+import type { GetRowIdParams, GridApi } from 'ag-grid-community'
+import type { BCGridRow } from '@/components/BCDataGrid/types'
+
+const makeRowIdParams = (data: BCGridRow): GetRowIdParams<BCGridRow> => ({
+  data,
+  level: 0,
+  api: {} as GridApi<BCGridRow>,
+  context: {}
+})
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
@@ -23,7 +32,7 @@ vi.mock('react-router-dom', async () => {
 vi.mock(
   '@/views/Admin/AdminMenu/components/_schema',
   async (importOriginal) => {
-    const actual = await importOriginal()
+    const actual = await importOriginal<typeof import('../_schema')>()
     return {
       ...actual,
       userActivityColDefs: [
@@ -39,9 +48,9 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
   BCGridViewer: vi.fn(() => <div data-test="bc-grid-viewer">BCGridViewer</div>)
 }))
 
-const mockUseGetUserActivities = vi.fn()
+const mockUseGetUserActivities = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/useUser', () => ({
-  useGetUserActivities: (...args) => mockUseGetUserActivities(...args)
+  useGetUserActivities: mockUseGetUserActivities
 }))
 
 describe('UserActivity', () => {
@@ -75,7 +84,7 @@ describe('UserActivity', () => {
 
     // BCGridViewer has been mocked, so we can inspect its calls
     expect(BCGridViewer).toHaveBeenCalledTimes(1)
-    const gridProps = BCGridViewer.mock.calls[0][0]
+    const gridProps = vi.mocked(BCGridViewer).mock.calls[0][0]
 
     // 1) gridKey
     expect(gridProps.gridKey).toBe('all-user-activities-grid')
@@ -90,7 +99,8 @@ describe('UserActivity', () => {
     expect(gridProps.dataKey).toBe('activities')
 
     // 4) getRowId
-    expect(gridProps.getRowId).toBeDefined()
+    const getRowId = gridProps.getRowId
+    if (!getRowId) throw new Error('Expected grid row ID callback')
     // Optionally check the logic of getRowId
     // This is a unit-style check; you can do something like:
     const mockParams = {
@@ -100,24 +110,28 @@ describe('UserActivity', () => {
         actionTaken: 'CREATE'
       }
     }
-    expect(gridProps.getRowId(mockParams)).toBe('CREATE-AdminAdjustment-123')
+    expect(getRowId(makeRowIdParams(mockParams.data))).toBe(
+      'CREATE-AdminAdjustment-123'
+    )
 
     // 5) defaultColDef
-    expect(gridProps.defaultColDef).toBeDefined()
-    expect(typeof gridProps.defaultColDef.cellRendererParams.url).toBe(
-      'function'
-    )
+    const defaultColDef = gridProps.defaultColDef
+    if (!defaultColDef) throw new Error('Expected default column definition')
+    expect(typeof defaultColDef.cellRendererParams?.url).toBe('function')
   })
 
   test('generates correct URLs for each transaction type', ({ render }) => {
     render(<UserActivity />)
 
     // Extract the defaultColDef from BCGridViewer props
-    const gridProps = BCGridViewer.mock.calls[0][0]
-    const { url } = gridProps.defaultColDef.cellRendererParams
+    const gridProps = vi.mocked(BCGridViewer).mock.calls[0][0]
+    const defaultColDef = gridProps.defaultColDef
+    if (!defaultColDef) throw new Error('Expected default column definition')
+    const url = defaultColDef.cellRendererParams?.url
+    if (typeof url !== 'function') throw new Error('Expected URL renderer')
 
     // Test different transaction types
-    const mockData = (transactionType, transactionId) => ({
+    const mockData = (transactionType: string, transactionId: string) => ({
       data: { transactionType, transactionId }
     })
 
@@ -142,7 +156,7 @@ describe('UserActivity', () => {
     render(<UserActivity />)
 
     // BCGridViewer props
-    const gridProps = BCGridViewer.mock.calls[0][0]
+    const gridProps = vi.mocked(BCGridViewer).mock.calls[0][0]
     // Because data is mocked to []
     expect(gridProps.overlayNoRowsTemplate).toBe('admin:activitiesNotFound')
   })
@@ -153,8 +167,11 @@ describe('UserActivity', () => {
     render(<UserActivity />)
 
     // Extract the defaultColDef from BCGridViewer props
-    const gridProps = BCGridViewer.mock.calls[0][0]
-    const { url } = gridProps.defaultColDef.cellRendererParams
+    const gridProps = vi.mocked(BCGridViewer).mock.calls[0][0]
+    const defaultColDef = gridProps.defaultColDef
+    if (!defaultColDef) throw new Error('Expected default column definition')
+    const url = defaultColDef.cellRendererParams?.url
+    if (typeof url !== 'function') throw new Error('Expected URL renderer')
 
     // Test undefined transaction type
     const mockData = {
@@ -195,8 +212,11 @@ describe('UserActivity', () => {
     render(<UserActivity />)
 
     // Get the onPaginationChange callback from BCGridViewer props
-    const gridProps = BCGridViewer.mock.calls[0][0]
-    const { onPaginationChange } = gridProps
+    const gridProps = vi.mocked(BCGridViewer).mock.calls[0][0]
+    const onPaginationChange = gridProps.onPaginationChange
+    if (typeof onPaginationChange !== 'function') {
+      throw new Error('Expected pagination change callback')
+    }
 
     // Verify callback exists and is a function
     expect(onPaginationChange).toBeDefined()
@@ -207,7 +227,7 @@ describe('UserActivity', () => {
     render(<UserActivity />)
 
     // Get the onClearFilters callback from BCGridViewer props
-    const gridProps = BCGridViewer.mock.calls[0][0]
+    const gridProps = vi.mocked(BCGridViewer).mock.calls[0][0]
     const { onClearFilters } = gridProps
 
     // Verify callback exists and is a function
@@ -219,8 +239,11 @@ describe('UserActivity', () => {
     render(<UserActivity />)
 
     // Get the onPaginationChange callback from BCGridViewer props
-    const gridProps = BCGridViewer.mock.calls[0][0]
-    const { onPaginationChange } = gridProps
+    const gridProps = vi.mocked(BCGridViewer).mock.calls[0][0]
+    const onPaginationChange = gridProps.onPaginationChange
+    if (typeof onPaginationChange !== 'function') {
+      throw new Error('Expected pagination change callback')
+    }
 
     // Test the callback with new pagination data
     const newPagination = {

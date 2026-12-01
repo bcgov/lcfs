@@ -13,9 +13,24 @@ import BCTypography from '@/components/BCTypography'
 import { useTranslation } from 'react-i18next'
 import colors from '@/themes/base/colors'
 
+type AuditLogRecord = {
+  auditLogId: number
+  tableName: string
+  operation: string
+  rowId: number
+  createDate: string
+  createUser: string | null
+  oldValues: Record<string, unknown> | null
+  newValues: Record<string, unknown> | null
+  delta: Record<string, unknown> | null
+}
+
 export const ViewAuditLog = () => {
   const { auditLogId } = useParams()
-  const { data, isLoading, isError, error } = useAuditLog(auditLogId)
+  const { data, isLoading, isError, error } = useAuditLog<AuditLogRecord>(
+    auditLogId,
+    {}
+  )
   const { t } = useTranslation(['admin'])
 
   if (isLoading) return <Loading />
@@ -32,7 +47,7 @@ export const ViewAuditLog = () => {
     oldValues,
     newValues,
     delta
-  } = data
+  } = data!
 
   // Get all unique field names from oldValues and newValues
   const fieldNames = Array.from(
@@ -40,7 +55,7 @@ export const ViewAuditLog = () => {
   )
 
   // Function to format complex values
-  const formatValue = (value) => {
+  const formatValue = (value: unknown) => {
     if (typeof value === 'object' && value !== null) {
       return JSON.stringify(value, null, 2)
     }
@@ -103,21 +118,27 @@ export const ViewAuditLog = () => {
                 sx={{
                   width: '20%',
                   fontWeight: 'bold',
-                  whiteSpace: 'nowrap'
+                  whiteSpace: 'nowrap',
+                  bgcolor: colors.background.grey
                 }}
-                bgcolor={colors.background.grey}
               >
                 {t('Field')}
               </TableCell>
               <TableCell
-                sx={{ width: '40%', fontWeight: 'bold' }}
-                bgcolor={colors.background.grey}
+                sx={{
+                  width: '40%',
+                  fontWeight: 'bold',
+                  bgcolor: colors.background.grey
+                }}
               >
                 {t('OldValue')}
               </TableCell>
               <TableCell
-                sx={{ width: '40%', fontWeight: 'bold' }}
-                bgcolor={colors.background.grey}
+                sx={{
+                  width: '40%',
+                  fontWeight: 'bold',
+                  bgcolor: colors.background.grey
+                }}
               >
                 {t('NewValue')}
               </TableCell>
@@ -128,7 +149,7 @@ export const ViewAuditLog = () => {
               let isChanged = false
               if (operation === 'UPDATE') {
                 isChanged =
-                  delta && Object.prototype.hasOwnProperty.call(delta, field)
+                  !!delta && Object.prototype.hasOwnProperty.call(delta, field)
               }
 
               const fieldRowStyle = isChanged

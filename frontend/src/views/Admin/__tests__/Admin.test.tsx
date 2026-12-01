@@ -57,6 +57,7 @@ describe('Admin Component', () => {
       const { container } = render(<Admin />)
 
       const typography = container.querySelector('[data-test="bc-typography"]')
+      if (!typography) throw new Error('Expected typography element')
       expect(typography).toBeTruthy()
       expect(typography.textContent).toBe('Admin settings')
     })
@@ -65,6 +66,7 @@ describe('Admin Component', () => {
       const { container } = render(<Admin />)
 
       const button = container.querySelector('[data-test="bc-button"]')
+      if (!button) throw new Error('Expected button element')
       const icon = button.querySelector('[data-test="font-awesome-icon"]')
       expect(icon).toBeTruthy()
     })
@@ -77,6 +79,7 @@ describe('Admin Component', () => {
       render(<Admin />)
 
       const button = document.querySelector('[data-test="bc-button"]')
+      if (!button) throw new Error('Expected button element')
       await user.click(button)
 
       expect(mockNavigate).toHaveBeenCalledTimes(1)

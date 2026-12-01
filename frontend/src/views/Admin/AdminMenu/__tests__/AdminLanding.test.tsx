@@ -32,11 +32,18 @@ vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => mockUseCurrentUser()
 }))
 
+type UserData = Record<string, never> | null
+type MockUser = {
+  hasRoles: (role: string) => boolean
+  isLoading: boolean
+  data: UserData
+}
+
 const makeUser = ({
-  hasRoles = () => false,
+  hasRoles = (_role: string) => false,
   isLoading = false,
   data = {}
-} = {}) => ({
+}: Partial<MockUser> = {}): MockUser => ({
   data,
   isLoading,
   hasRoles

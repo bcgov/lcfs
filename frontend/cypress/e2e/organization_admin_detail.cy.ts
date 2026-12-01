@@ -1,3 +1,13 @@
+export {}
+
+type LedgerIntercept = {
+  request: {
+    body: {
+      filters?: unknown
+    }
+  }
+}
+
 /**
  * IDIR Organization admin detail views — E2E suite (#4091).
  *
@@ -357,14 +367,24 @@ describe('IDIR organization admin detail views (#4091)', () => {
       // Filtering by a compliance year re-POSTs with a compliance_period filter.
       cy.get('[role="combobox"]').click()
       cy.get('.MuiMenuItem-root').contains('2023').click()
-      cy.get('@ledgerList.all', { timeout: 15000 }).should((calls) => {
-        const filtered = calls.some((c) =>
-          (c.request.body.filters || []).some(
-            (f) => f.field === 'compliance_period'
-          )
-        )
-        expect(filtered, 'a year-filtered ledger request was sent').to.be.true
-      })
+      cy.get('@ledgerList.all', { timeout: 15000 }).should(
+        (calls: LedgerIntercept[]) => {
+          const filtered = calls.some((call) => {
+            const filters: unknown = call.request.body.filters
+            return (
+              Array.isArray(filters) &&
+              filters.some(
+                (filter: unknown) =>
+                  typeof filter === 'object' &&
+                  filter !== null &&
+                  'field' in filter &&
+                  filter.field === 'compliance_period'
+              )
+            )
+          })
+          expect(filtered, 'a year-filtered ledger request was sent').to.be.true
+        }
+      )
     })
   })
 

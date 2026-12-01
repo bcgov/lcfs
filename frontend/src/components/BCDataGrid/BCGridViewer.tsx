@@ -23,7 +23,12 @@ import {
   useState
 } from 'react'
 import type { AgGridReact } from 'ag-grid-react'
-import type { ChangeEvent, CSSProperties } from 'react'
+import type {
+  ChangeEvent,
+  CSSProperties,
+  ReactElement,
+  RefAttributes
+} from 'react'
 import type {
   ColumnMovedEvent,
   ColumnResizedEvent,
@@ -99,9 +104,16 @@ const isIntersectionObserverSupported = () => {
   return typeof window !== 'undefined' && 'IntersectionObserver' in window
 }
 
+type BCGridViewerComponent = {
+  <TData extends BCGridRow = BCGridRow>(
+    props: BCGridViewerProps<TData> & RefAttributes<AgGridReact<TData>>
+  ): ReactElement | null
+  displayName?: string
+}
+
 export const BCGridViewer = forwardRef<
   AgGridReact<BCGridRow>,
-  BCGridViewerProps
+  BCGridViewerProps<BCGridRow>
 >(
   ({
     gridRef: providedGridRef,
@@ -1268,6 +1280,6 @@ export const BCGridViewer = forwardRef<
       </BCBox>
     )
   }
-)
+) as BCGridViewerComponent
 
 BCGridViewer.displayName = 'BCGridViewer'

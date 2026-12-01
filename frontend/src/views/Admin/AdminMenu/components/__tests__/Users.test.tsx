@@ -15,20 +15,15 @@ import { vi, describe, expect, beforeEach } from 'vite-plus/test'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
 import '@testing-library/user-event'
 import React from 'react'
-import { Users } from '../Users.jsx'
+import type { ComponentProps, PropsWithChildren } from 'react'
+import type { BCGridViewerProps } from '@/components/BCDataGrid/types'
+import { Users } from '../Users.tsx'
 import { test } from '@/tests/utils/fixtures'
 
 // Mock dependencies
 const mockNavigate = vi.fn()
 const mockLocation = { state: null }
-const mockT = vi.fn((key) => key)
-// Global storage for captured callback functions
-const capturedCallbacks = {
-  getRowId: null,
-  handleGridKey: null,
-  onSetResetGrid: null,
-  resetGridFn: null
-}
+const mockT = vi.fn((key: string) => key)
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
@@ -46,7 +41,16 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ children, ...props }) => {
+  default: ({
+    children,
+    ...props
+  }: PropsWithChildren<
+    ComponentProps<'div'> & {
+      variant?: string
+      my?: number
+      color?: string
+    }
+  >) => {
     delete props.variant
     delete props.my
     delete props.color
@@ -61,10 +65,17 @@ vi.mock('@/components/BCTypography', () => ({
 vi.mock('@/components/BCButton', () => {
   const { forwardRef } = React
   return {
-    default: forwardRef(function DefaultMock(
-      { children, onClick, startIcon, ...props },
-      ref
-    ) {
+    default: forwardRef<
+      HTMLButtonElement,
+      PropsWithChildren<
+        ComponentProps<'button'> & {
+          startIcon?: React.ReactNode
+          variant?: string
+          size?: string
+          color?: string
+        }
+      >
+    >(function DefaultMock({ children, onClick, startIcon, ...props }, ref) {
       delete props.variant
       delete props.size
       delete props.color
@@ -79,7 +90,21 @@ vi.mock('@/components/BCButton', () => {
 })
 
 vi.mock('@/components/BCBox', () => ({
-  default: ({ children, className, style, ...props }) => {
+  default: ({
+    children,
+    className,
+    style,
+    ...props
+  }: PropsWithChildren<
+    ComponentProps<'div'> & {
+      component?: string
+      display?: string
+      alignItems?: string
+      gap?: number
+      mt?: number
+      my?: number
+    }
+  >) => {
     delete props.component
     delete props.display
     delete props.alignItems
@@ -95,7 +120,15 @@ vi.mock('@/components/BCBox', () => ({
 }))
 
 vi.mock('@/components/BCAlert', () => ({
-  default: ({ children, severity, ...props }) => (
+  default: ({
+    children,
+    severity,
+    ...props
+  }: PropsWithChildren<
+    ComponentProps<'div'> & {
+      severity?: 'success' | 'info' | 'warning' | 'error'
+    }
+  >) => (
     <div data-test="bc-alert" data-severity={severity} {...props}>
       {children}
     </div>
@@ -117,60 +150,34 @@ vi.mock('@/hooks/useUser', () => ({
 
 // Mock BCGridViewer to capture and utilize callback props - FIXED
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: React.forwardRef(function BCGridViewerMock({
-    gridRef,
+  BCGridViewer: ({
     apiEndpoint,
     apiData,
     gridKey,
-    getRowId,
-    handleGridKey,
     enableResetButton,
-    enableCopyButton,
-    onSetResetGrid,
-    ...props
-  }) {
-    delete props.columnDefs
-    delete props.gridOptions
-    delete props.defaultSortModel
-    delete props.defaultColDef
-    React.useEffect(() => {
-      // Store the actual callback functions
-      if (getRowId) capturedCallbacks.getRowId = getRowId
-      if (handleGridKey) capturedCallbacks.handleGridKey = handleGridKey
-      if (onSetResetGrid) capturedCallbacks.onSetResetGrid = onSetResetGrid
-
-      // Set up gridRef with API methods for handleGridKey to use
-      if (gridRef) {
-        gridRef.current = {
-          api: {
-            deselectAll: vi.fn()
-          }
-        }
-      }
-
-      // Call onSetResetGrid to establish resetGridFn in component state
-      if (onSetResetGrid) {
-        const mockResetFn = vi.fn()
-        capturedCallbacks.resetGridFn = mockResetFn
-        onSetResetGrid(mockResetFn)
-      }
-    }, [gridRef, getRowId, handleGridKey, onSetResetGrid])
+    enableCopyButton
+  }: Pick<
+    BCGridViewerProps,
+    'gridKey' | 'enableResetButton' | 'enableCopyButton'
+  > & {
+    apiEndpoint?: string
+    apiData?: unknown
+  }) => {
     return (
       <div
-        data-test="bc-grid-viewer" // ✅ Updated test id
+        data-test="bc-grid-viewer"
         data-api-endpoint={apiEndpoint}
         data-api-data={apiData}
         data-grid-key={gridKey}
         data-enable-reset-button={enableResetButton}
         data-enable-copy-button={enableCopyButton}
-        {...props}
       />
     )
-  })
+  }
 }))
 
 vi.mock('@/components/ClearFiltersButton', () => ({
-  ClearFiltersButton: ({ onClick, ...props }) => (
+  ClearFiltersButton: ({ onClick, ...props }: ComponentProps<'button'>) => (
     <button data-test="clear-filters-button" onClick={onClick} {...props}>
       Clear Filters
     </button>
@@ -178,7 +185,13 @@ vi.mock('@/components/ClearFiltersButton', () => ({
 }))
 
 vi.mock('@fortawesome/react-fontawesome', () => ({
-  FontAwesomeIcon: ({ icon, className }) => (
+  FontAwesomeIcon: ({
+    icon,
+    className
+  }: {
+    icon?: { iconName?: string }
+    className?: string
+  }) => (
     <span
       data-test="font-awesome-icon"
       data-icon={icon?.iconName}
@@ -229,12 +242,6 @@ describe('Users Component', () => {
     mockNavigate.mockClear()
     mockT.mockImplementation((key) => key)
     mockUsersColumnDefs.mockClear()
-
-    // Clear captured callbacks
-    capturedCallbacks.getRowId = null
-    capturedCallbacks.handleGridKey = null
-    capturedCallbacks.onSetResetGrid = null
-    capturedCallbacks.resetGridFn = null
   })
 
   describe('Rendering', () => {

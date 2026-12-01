@@ -1,3 +1,7 @@
+import type { TFunction } from 'i18next'
+import type { ColDef, ValueGetterParams } from 'ag-grid-community'
+import type { BCGridRow } from '@/components/BCDataGrid/types'
+
 import {
   dateFormatter,
   phoneNumberFormatter,
@@ -19,26 +23,59 @@ import {
   TRANSFER_STATUSES
 } from '@/constants/statuses'
 
-export const usersColumnDefs = (t) => [
+export type AdminUserGridRow = BCGridRow & {
+  userProfileId: number | string
+  firstName: string
+  lastName: string
+  isActive: boolean
+  roles: { name: string }[]
+  organization: { organizationId: number }
+}
+export type AdminActivityGridRow = BCGridRow & {
+  actionTaken: string
+  transactionType: string
+  transactionId: string | number
+  compliancePeriod: string | number
+  createDate?: string
+}
+export type AdminUserLoginHistoryGridRow = BCGridRow & {
+  userLoginHistoryId: number | string
+  isLoginSuccessful: boolean
+  createDate: string
+}
+export type AdminAuditLogGridRow = BCGridRow & {
+  auditLogId: number
+  createUser?: string | null
+  tableName: string
+  operation: string
+  rowId: number | string
+  changedFields?: string
+  createDate: string
+}
+
+export const usersColumnDefs = (t: TFunction): ColDef<AdminUserGridRow>[] => [
   {
     colId: 'firstName',
     field: 'firstName',
     minWidth: 200,
     headerName: t('admin:userColLabels.userName'),
-    valueGetter: (params) => params.data.firstName + ' ' + params.data.lastName
+    valueGetter: (params: ValueGetterParams<AdminUserGridRow>) => {
+      const row = params.data!
+      return row.firstName + ' ' + row.lastName
+    }
   },
   {
     colId: 'role',
     field: 'role',
     headerName: t('admin:userColLabels.role'),
-    valueGetter: (params) =>
-      params.data.isActive
-        ? params.data.roles.map((role) => role.name).join(', ')
-        : '',
+    valueGetter: (params: ValueGetterParams<AdminUserGridRow>) => {
+      const row = params.data!
+      return row.isActive ? row.roles.map((role) => role.name).join(', ') : ''
+    },
     sortable: false,
     suppressHeaderMenuButton: true,
     filterParams: {
-      textMatcher: (filter) => {
+      textMatcher: (filter: { filterText: string; value: string }) => {
         const filterTextArray = filter.filterText.split(',')
         const filterValueArray = filter.value.split(',')
         const existsInFilterText = filterTextArray.some((value) =>
@@ -80,7 +117,8 @@ export const usersColumnDefs = (t) => [
     colId: 'isActive',
     field: 'isActive',
     headerName: t('admin:userColLabels.status'),
-    valueGetter: (params) => params.data.isActive,
+    valueGetter: (params: ValueGetterParams<AdminUserGridRow>) =>
+      params.data!.isActive,
     filterParams: {
       textMatcher: () => {
         return true
@@ -108,19 +146,20 @@ export const usersColumnDefs = (t) => [
     field: 'organizationId',
     filter: 'agNumberColumnFilter',
     headerName: t('admin:OrgId'),
-    valueGetter: (params) => params.data.organization.organizationId,
+    valueGetter: (params: ValueGetterParams<AdminUserGridRow>) =>
+      params.data!.organization.organizationId,
     hide: true
   }
 ]
 
-const prefixMap = {
+const prefixMap: Record<string, string> = {
   Transfer: 'CT',
   AdminAdjustment: 'AA',
   InitiativeAgreement: 'IA',
   ComplianceReport: 'CR'
 }
 
-export const userActivityColDefs = [
+export const userActivityColDefs: ColDef<AdminActivityGridRow>[] = [
   {
     colId: 'actionTaken',
     field: 'actionTaken',
@@ -187,10 +226,11 @@ export const userActivityColDefs = [
     colId: 'transactionId',
     field: 'transactionId',
     headerName: 'Transaction ID',
-    valueGetter: (params) => {
-      const transactionType = params.data.transactionType
+    valueGetter: (params: ValueGetterParams<AdminActivityGridRow>) => {
+      const data = params.data!
+      const transactionType = data.transactionType
       const prefix = prefixMap[transactionType] || ''
-      return `${prefix}${params.data.transactionId}`
+      return `${prefix}${data.transactionId}`
     }
   },
   {
@@ -210,7 +250,9 @@ export const userActivityColDefs = [
   }
 ]
 
-export const userLoginHistoryColDefs = (t) => [
+export const userLoginHistoryColDefs = (
+  t: TFunction
+): ColDef<AdminUserLoginHistoryGridRow>[] => [
   {
     field: 'userLoginHistoryId',
     headerName: t('admin:userLoginHistoryColLabels.userLoginHistoryId'),
@@ -233,7 +275,8 @@ export const userLoginHistoryColDefs = (t) => [
     field: 'isLoginSuccessful',
     headerName: t('admin:userLoginHistoryColLabels.isLoginSuccessful'),
     cellRenderer: LoginStatusRenderer,
-    valueGetter: (params) => params.data.isLoginSuccessful,
+    valueGetter: (params: ValueGetterParams<AdminUserLoginHistoryGridRow>) =>
+      params.data!.isLoginSuccessful,
     filterParams: {
       textMatcher: () => {
         return true
@@ -269,7 +312,9 @@ export const userLoginHistoryColDefs = (t) => [
 
 export const defaultSortModel = [{ field: 'createDate', direction: 'desc' }]
 
-export const auditLogColDefs = (t) => [
+export const auditLogColDefs = (
+  t: TFunction
+): ColDef<AdminAuditLogGridRow>[] => [
   {
     colId: 'createUser',
     field: 'createUser',
@@ -321,7 +366,8 @@ export const auditLogColDefs = (t) => [
     cellDataType: 'dateString',
     headerName: t('admin:auditLogColLabels.createDate'),
     flex: 1,
-    valueGetter: ({ data }) => data.createDate || '',
+    valueGetter: ({ data }: ValueGetterParams<AdminAuditLogGridRow>) =>
+      data!.createDate || '',
     valueFormatter: timezoneFormatter,
     filter: 'agDateColumnFilter',
     filterParams: {

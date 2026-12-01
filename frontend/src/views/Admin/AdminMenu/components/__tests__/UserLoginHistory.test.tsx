@@ -1,3 +1,5 @@
+import type { ReactElement, ReactNode } from 'react'
+import type { RenderOptions } from '@testing-library/react'
 import 'react'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach } from 'vite-plus/test'
@@ -6,6 +8,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import theme from '@/themes'
 import { UserLoginHistory } from '../UserLoginHistory'
 import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
+import type { GetRowIdParams, GridApi } from 'ag-grid-community'
+import type { BCGridRow } from '@/components/BCDataGrid/types'
+
+const makeRowIdParams = (data: BCGridRow): GetRowIdParams<BCGridRow> => ({
+  data,
+  level: 0,
+  api: {} as GridApi<BCGridRow>,
+  context: {}
+})
 
 // Use vi.hoisted for proper hoisting of mock variables
 const mockUseGetUserLoginHistory = vi.hoisted(() => vi.fn())
@@ -13,7 +24,7 @@ const mockUseGetUserLoginHistory = vi.hoisted(() => vi.fn())
 // Mock react-i18next
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
@@ -26,10 +37,10 @@ vi.mock('@/hooks/useUser', () => ({
 vi.mock(
   '@/views/Admin/AdminMenu/components/_schema',
   async (importOriginal) => {
-    const actual = await importOriginal()
+    const actual = await importOriginal<typeof import('../_schema')>()
     return {
       ...actual,
-      userLoginHistoryColDefs: (t) => [
+      userLoginHistoryColDefs: (t: (key: string) => string) => [
         { headerName: t('headerNameExample'), field: 'exampleField' }
       ],
       defaultSortModel: [{ field: 'loginDate', sort: 'desc' }]
@@ -51,9 +62,9 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
 }))
 
 // Custom render function with providers
-const customRender = (ui, options = {}) => {
+const customRender = (ui: ReactElement, options: RenderOptions = {}) => {
   const queryClient = new QueryClient()
-  const AllTheProviders = ({ children }) => (
+  const AllTheProviders = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider theme={theme}>{children}</ThemeProvider>
     </QueryClientProvider>
@@ -104,7 +115,7 @@ describe('UserLoginHistory', () => {
         <div data-test="bc-grid-viewer">
           <button
             data-test="test-pagination-change"
-            onClick={() => props.onPaginationChange({ page: 2, size: 20 })}
+            onClick={() => props.onPaginationChange!({ page: 2, size: 20 })}
           >
             Test Pagination Change
           </button>
@@ -165,13 +176,14 @@ describe('UserLoginHistory', () => {
     customRender(<UserLoginHistory />)
 
     const getRowIdCall = vi.mocked(BCGridViewer).mock.calls[0][0].getRowId
+    if (!getRowIdCall) throw new Error('Expected grid row ID callback')
     const testParams = {
       data: {
         userLoginHistoryId: 123
       }
     }
 
-    const result = getRowIdCall(testParams)
+    const result = getRowIdCall(makeRowIdParams(testParams.data))
     expect(result).toBe('123')
   })
 
@@ -179,12 +191,17 @@ describe('UserLoginHistory', () => {
     customRender(<UserLoginHistory />)
 
     const getRowIdCall = vi.mocked(BCGridViewer).mock.calls[0][0].getRowId
+    if (!getRowIdCall) throw new Error('Expected grid row ID callback')
 
     // Test with number
-    expect(getRowIdCall({ data: { userLoginHistoryId: 456 } })).toBe('456')
+    expect(getRowIdCall(makeRowIdParams({ userLoginHistoryId: 456 }))).toBe(
+      '456'
+    )
 
     // Test with string number
-    expect(getRowIdCall({ data: { userLoginHistoryId: '789' } })).toBe('789')
+    expect(getRowIdCall(makeRowIdParams({ userLoginHistoryId: '789' }))).toBe(
+      '789'
+    )
   })
 
   it('handleClearFilters functionality works internally', async () => {
@@ -218,7 +235,7 @@ describe('UserLoginHistory', () => {
         <div data-test="bc-grid-viewer">
           <button
             data-test="test-pagination-change"
-            onClick={() => props.onPaginationChange({ page: 2, size: 20 })}
+            onClick={() => props.onPaginationChange!({ page: 2, size: 20 })}
           >
             Test Pagination Change
           </button>
@@ -235,12 +252,12 @@ describe('UserLoginHistory', () => {
   it('component handles undefined grid ref gracefully', async () => {
     // Override mock to have undefined ref
     vi.mocked(BCGridViewer).mockImplementation((props) => {
-      props.gridRef.current = undefined
+      Object.assign(props.gridRef!, { current: undefined })
       return (
         <div data-test="bc-grid-viewer">
           <button
             data-test="test-pagination-change"
-            onClick={() => props.onPaginationChange({ page: 2, size: 20 })}
+            onClick={() => props.onPaginationChange!({ page: 2, size: 20 })}
           >
             Test Pagination Change
           </button>
@@ -312,6 +329,6 @@ describe('UserLoginHistory', () => {
 
     const columnDefsCall = vi.mocked(BCGridViewer).mock.calls[0][0].columnDefs
     expect(Array.isArray(columnDefsCall)).toBe(true)
-    expect(columnDefsCall.length).toBeGreaterThan(0)
+    expect(columnDefsCall!.length).toBeGreaterThan(0)
   })
 })

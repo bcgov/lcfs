@@ -4,7 +4,20 @@ import { phoneNumberFormatter } from '@/utils/formatters'
 import { RoleSpanRenderer, StatusRenderer } from '@/utils/grid/cellRenderers'
 import { useTranslation } from 'react-i18next'
 
-export const UserProfile = ({ data }) => {
+export type AdminUserProfile = {
+  firstName?: string
+  lastName?: string
+  title?: string
+  organization?: { name: string } | null
+  isGovernmentUser?: boolean
+  keycloakEmail?: string
+  phone?: string | null
+  mobilePhone?: string | null
+  isActive?: boolean
+  roles: { name: string }[]
+}
+
+export const UserProfile = ({ data }: { data: AdminUserProfile }) => {
   const { t } = useTranslation(['common', 'admin'])
   return (
     <BCBox p={1}>

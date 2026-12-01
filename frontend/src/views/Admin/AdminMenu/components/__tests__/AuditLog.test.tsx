@@ -6,9 +6,10 @@ import { AuditLog } from '../AuditLog'
 // Import the mocked functions
 import { auditLogColDefs, defaultAuditLogSortModel } from '../_schema'
 import { useAuditLogs } from '@/hooks/useAuditLog.js'
+import type { UseQueryResult } from '@tanstack/react-query'
 
 // Mock react-i18next
-const mockT = vi.fn((key) => key)
+const mockT = vi.fn((key: string) => key)
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: mockT })
 }))
@@ -41,7 +42,10 @@ vi.mock('@/utils/grid/cellRenderers', () => ({
 
 // Mock UI components
 vi.mock('@/components/BCBox', () => ({
-  default: ({ children, ...props }) => (
+  default: ({
+    children,
+    ...props
+  }: React.PropsWithChildren<React.HTMLAttributes<HTMLDivElement>>) => (
     <div data-test="bc-box" {...props}>
       {children}
     </div>
@@ -49,7 +53,10 @@ vi.mock('@/components/BCBox', () => ({
 }))
 
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ children, ...props }) => (
+  default: ({
+    children,
+    ...props
+  }: React.PropsWithChildren<React.HTMLAttributes<HTMLDivElement>>) => (
     <div data-test="bc-typography" {...props}>
       {children}
     </div>
@@ -57,7 +64,10 @@ vi.mock('@/components/BCTypography', () => ({
 }))
 
 vi.mock('@/components/ClearFiltersButton', () => ({
-  ClearFiltersButton: ({ onClick, ...props }) => (
+  ClearFiltersButton: ({
+    onClick,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button data-test="clear-filters-button" onClick={onClick} {...props}>
       Clear Filters
     </button>
@@ -65,72 +75,119 @@ vi.mock('@/components/ClearFiltersButton', () => ({
 }))
 
 // Mock BCGridViewer with ref forwarding
-let capturedGridViewerProps = {}
+type AuditLogGridProps = {
+  gridKey: string
+  getRowId: (params: { data: { auditLogId: number | string } }) => string
+  onPaginationChange: (options: Record<string, unknown>) => void
+  dataKey: string
+  queryData: UseQueryResult<unknown, Error>
+  defaultSortModel: typeof defaultAuditLogSortModel
+  enableCopyButton: boolean
+  enableExportButton: boolean
+  exportName: string
+  autoSizeStrategy: {
+    type: string
+    defaultMinWidth: number
+    defaultMaxWidth: number
+  }
+  defaultColDef: {
+    cellRenderer: string
+    cellRendererParams: {
+      url: (params: {
+        data: { auditLogId: number | string }
+      }) => number | string
+    }
+  }
+  gridOptions: {
+    overlayNoRowsTemplate: string
+    suppressHeaderMenuButton: boolean
+    paginationPageSize: number
+  }
+  columnDefs: unknown[]
+  paginationOptions: {
+    page: number
+    size: number
+    sortOrders: typeof defaultAuditLogSortModel
+    filters: Array<{ field: string; value: string }>
+  }
+}
+let capturedGridViewerProps: AuditLogGridProps | undefined
+const getCapturedGridViewerProps = (): AuditLogGridProps => {
+  if (!capturedGridViewerProps) throw new Error('Expected grid props')
+  return capturedGridViewerProps
+}
 const mockClearFilters = vi.fn()
 
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: React.forwardRef(function BCGridViewerMock(props, ref) {
-    capturedGridViewerProps = props
+  BCGridViewer: React.forwardRef<unknown, AuditLogGridProps>(
+    function BCGridViewerMock(props, ref) {
+      capturedGridViewerProps = props
 
-    // Store the ref callback to simulate ref assignment
+      // Store the ref callback to simulate ref assignment
 
-    // Set up ref with clearFilters method
-    React.useEffect(() => {
-      if (ref) {
-        if (typeof ref === 'function') {
-          ref({
-            clearFilters: mockClearFilters
-          })
-        } else {
-          ref.current = {
-            clearFilters: mockClearFilters
+      // Set up ref with clearFilters method
+      React.useEffect(() => {
+        if (ref) {
+          if (typeof ref === 'function') {
+            ref({
+              clearFilters: mockClearFilters
+            })
+          } else {
+            ref.current = {
+              clearFilters: mockClearFilters
+            }
           }
         }
-      }
-    }, [ref])
-    return (
-      <div data-test="bc-grid-viewer" data-grid-key={props.gridKey}>
-        {/* Test row click and pagination change */}
-        <button
-          data-test="test-row-click"
-          onClick={() =>
-            props.getRowId &&
-            props.getRowId({
-              data: {
-                auditLogId: 123
-              }
-            })
-          }
-        >
-          Test Row
-        </button>
-        <button
-          data-test="test-pagination"
-          onClick={() =>
-            props.onPaginationChange &&
-            props.onPaginationChange({
-              page: 2,
-              size: 20
-            })
-          }
-        >
-          Test Pagination
-        </button>
-      </div>
-    )
-  })
+      }, [ref])
+      return (
+        <div data-test="bc-grid-viewer" data-grid-key={props.gridKey}>
+          {/* Test row click and pagination change */}
+          <button
+            data-test="test-row-click"
+            onClick={() =>
+              props.getRowId &&
+              props.getRowId({
+                data: {
+                  auditLogId: 123
+                }
+              })
+            }
+          >
+            Test Row
+          </button>
+          <button
+            data-test="test-pagination"
+            onClick={() =>
+              props.onPaginationChange &&
+              props.onPaginationChange({
+                page: 2,
+                size: 20
+              })
+            }
+          >
+            Test Pagination
+          </button>
+        </div>
+      )
+    }
+  )
 }))
 
 describe('AuditLog Component', () => {
+  type AuditLogsQueryFixture = {
+    data: { auditLogs: unknown[] }
+    isLoading: false
+    error: null
+  }
   const mockQueryData = {
     data: { auditLogs: [] },
     isLoading: false,
     error: null
-  }
+  } satisfies AuditLogsQueryFixture as UseQueryResult<unknown, Error>
 
   beforeEach(() => {
     vi.clearAllMocks()
-    capturedGridViewerProps = {}
+    capturedGridViewerProps = undefined
     vi.mocked(useAuditLogs).mockReturnValue(mockQueryData)
     vi.mocked(auditLogColDefs).mockReturnValue([])
   })
@@ -185,10 +242,12 @@ describe('AuditLog Component', () => {
 
       // The getRowId function should be called and convert the number to string
       expect(
-        typeof capturedGridViewerProps.getRowId({ data: { auditLogId: 123 } })
+        typeof getCapturedGridViewerProps().getRowId({
+          data: { auditLogId: 123 }
+        })
       ).toBe('string')
       expect(
-        capturedGridViewerProps.getRowId({ data: { auditLogId: 123 } })
+        getCapturedGridViewerProps().getRowId({ data: { auditLogId: 123 } })
       ).toBe('123')
     })
 
@@ -197,12 +256,12 @@ describe('AuditLog Component', () => {
 
       // Test with number
       expect(
-        capturedGridViewerProps.getRowId({ data: { auditLogId: 456 } })
+        getCapturedGridViewerProps().getRowId({ data: { auditLogId: 456 } })
       ).toBe('456')
 
       // Test with string
       expect(
-        capturedGridViewerProps.getRowId({ data: { auditLogId: '789' } })
+        getCapturedGridViewerProps().getRowId({ data: { auditLogId: '789' } })
       ).toBe('789')
     })
   })
@@ -232,7 +291,7 @@ describe('AuditLog Component', () => {
 
       // Mock a partial pagination change
       await act(async () => {
-        capturedGridViewerProps.onPaginationChange({ page: 3 })
+        getCapturedGridViewerProps().onPaginationChange({ page: 3 })
       })
 
       expect(vi.mocked(useAuditLogs)).toHaveBeenCalledWith(
@@ -253,22 +312,22 @@ describe('AuditLog Component', () => {
     })
 
     it('passes correct basic props to BCGridViewer', () => {
-      expect(capturedGridViewerProps.dataKey).toBe('auditLogs')
-      expect(capturedGridViewerProps.gridKey).toBe('audit-log-grid')
-      expect(capturedGridViewerProps.queryData).toBe(mockQueryData)
-      expect(capturedGridViewerProps.defaultSortModel).toBe(
+      expect(getCapturedGridViewerProps().dataKey).toBe('auditLogs')
+      expect(getCapturedGridViewerProps().gridKey).toBe('audit-log-grid')
+      expect(getCapturedGridViewerProps().queryData).toBe(mockQueryData)
+      expect(getCapturedGridViewerProps().defaultSortModel).toBe(
         defaultAuditLogSortModel
       )
     })
 
     it('passes correct button configurations', () => {
-      expect(capturedGridViewerProps.enableCopyButton).toBe(false)
-      expect(capturedGridViewerProps.enableExportButton).toBe(true)
-      expect(capturedGridViewerProps.exportName).toBe('AuditLog')
+      expect(getCapturedGridViewerProps().enableCopyButton).toBe(false)
+      expect(getCapturedGridViewerProps().enableExportButton).toBe(true)
+      expect(getCapturedGridViewerProps().exportName).toBe('AuditLog')
     })
 
     it('passes correct autoSizeStrategy configuration', () => {
-      expect(capturedGridViewerProps.autoSizeStrategy).toEqual({
+      expect(getCapturedGridViewerProps().autoSizeStrategy).toEqual({
         type: 'fitGridWidth',
         defaultMinWidth: 50,
         defaultMaxWidth: 600
@@ -276,17 +335,17 @@ describe('AuditLog Component', () => {
     })
 
     it('configures defaultColDef with LinkRenderer', () => {
-      expect(capturedGridViewerProps.defaultColDef.cellRenderer).toBe(
+      expect(getCapturedGridViewerProps().defaultColDef.cellRenderer).toBe(
         'LinkRenderer'
       )
       expect(
-        typeof capturedGridViewerProps.defaultColDef.cellRendererParams.url
+        typeof getCapturedGridViewerProps().defaultColDef.cellRendererParams.url
       ).toBe('function')
     })
 
     it('defaultColDef url function returns auditLogId', () => {
       const urlFunction =
-        capturedGridViewerProps.defaultColDef.cellRendererParams.url
+        getCapturedGridViewerProps().defaultColDef.cellRendererParams.url
       const result = urlFunction({ data: { auditLogId: 999 } })
       expect(result).toBe(999)
     })
@@ -298,17 +357,19 @@ describe('AuditLog Component', () => {
     })
 
     it('configures gridOptions correctly', () => {
-      expect(capturedGridViewerProps.gridOptions.overlayNoRowsTemplate).toBe(
-        'admin:auditLogsNotFound'
+      expect(
+        getCapturedGridViewerProps().gridOptions.overlayNoRowsTemplate
+      ).toBe('admin:auditLogsNotFound')
+      expect(
+        getCapturedGridViewerProps().gridOptions.suppressHeaderMenuButton
+      ).toBe(false)
+      expect(getCapturedGridViewerProps().gridOptions.paginationPageSize).toBe(
+        20
       )
-      expect(capturedGridViewerProps.gridOptions.suppressHeaderMenuButton).toBe(
-        false
-      )
-      expect(capturedGridViewerProps.gridOptions.paginationPageSize).toBe(20)
     })
 
     it('passes column definitions from schema', () => {
-      expect(capturedGridViewerProps.columnDefs).toBeDefined()
+      expect(getCapturedGridViewerProps().columnDefs).toBeDefined()
       expect(vi.mocked(auditLogColDefs)).toHaveBeenCalledWith(mockT)
     })
   })
@@ -317,7 +378,7 @@ describe('AuditLog Component', () => {
     it('initializes with correct pagination options', () => {
       render(<AuditLog />)
 
-      expect(capturedGridViewerProps.paginationOptions).toEqual({
+      expect(getCapturedGridViewerProps().paginationOptions).toEqual({
         page: 1,
         size: 10,
         sortOrders: defaultAuditLogSortModel,
@@ -329,7 +390,7 @@ describe('AuditLog Component', () => {
       render(<AuditLog />)
 
       await act(async () => {
-        capturedGridViewerProps.onPaginationChange({
+        getCapturedGridViewerProps().onPaginationChange({
           page: 2,
           size: 25,
           filters: [{ field: 'test', value: 'value' }]

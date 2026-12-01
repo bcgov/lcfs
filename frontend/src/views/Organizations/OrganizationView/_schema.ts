@@ -15,7 +15,10 @@ import {
   getOrgTypeDisplayLabel,
   getOrgTypesDisplayLabel
 } from '@/utils/organizationTypes'
-import { usersColumnDefs } from '@/views/Admin/AdminMenu/components/_schema'
+import {
+  usersColumnDefs,
+  type AdminUserGridRow
+} from '@/views/Admin/AdminMenu/components/_schema'
 
 type OrganizationTypeData = {
   organizationTypeId?: number
@@ -195,7 +198,7 @@ export const organizationsColDefs = (t: TFunction): ColDef<BCGridRow>[] => [
   }
 ]
 
-export const getUserColumnDefs = (t: TFunction) => {
+export const getUserColumnDefs = (t: TFunction): ColDef<AdminUserGridRow>[] => {
   return usersColumnDefs(t).map((colDef) => {
     if (colDef.field === 'isActive') {
       return {

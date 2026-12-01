@@ -1,3 +1,7 @@
+import type { AdminGridResponse } from './adminTypes'
+import type { AgGridReact } from 'ag-grid-react'
+import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
+import type { BCAlert2Handle } from '@/components/BCAlert/BCAlert2'
 import Loading from '@/components/Loading'
 import BCTypography from '@/components/BCTypography'
 import { BCAlert2, FloatingAlert } from '@/components/BCAlert'
@@ -11,7 +15,8 @@ import '@/utils/formatters'
 import { LinkRenderer } from '@/utils/grid/cellRenderers'
 import {
   defaultSortModel,
-  userActivityColDefs
+  userActivityColDefs,
+  type AdminActivityGridRow
 } from '@/views/Admin/AdminMenu/components/_schema'
 import { ROUTES, buildPath } from '@/routes/routes'
 import { roles } from '@/constants/roles'
@@ -19,22 +24,29 @@ import { useOrganizationUser } from '@/hooks/useOrganization'
 import { Role } from '@/components/Role'
 import BCWidgetCard from '@/components/BCWidgetCard/BCWidgetCard'
 import BCBox from '@/components/BCBox'
-import { UserProfile } from './UserProfile'
+import { UserProfile, type AdminUserProfile } from './UserProfile'
 import { AddEditUser } from '@/views/Users'
 
-export const UserDetailsCard = ({ addMode = false, userType = 'idir' }) => {
+export const UserDetailsCard = ({
+  addMode = false,
+  userType = 'idir'
+}: {
+  addMode?: boolean
+  userType?: 'idir' | 'bceid'
+}) => {
   const { t } = useTranslation(['common', 'admin'])
   const [isEditMode, setIsEditMode] = useState(addMode)
-  const gridRef = useRef()
-  const alertRef = useRef()
+  const gridRef = useRef<AgGridReact<AdminActivityGridRow> | null>(null)
+  const alertRef = useRef<BCAlert2Handle | null>(null)
 
   // Pagination state
-  const [paginationOptions, setPaginationOptions] = useState({
-    page: 1,
-    size: 20,
-    sortOrders: defaultSortModel,
-    filters: []
-  })
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>({
+      page: 1,
+      size: 20,
+      sortOrders: defaultSortModel,
+      filters: []
+    })
 
   const gridOptions = {
     overlayNoRowsTemplate: t('admin:activitiesNotFound'),
@@ -48,20 +60,25 @@ export const UserDetailsCard = ({ addMode = false, userType = 'idir' }) => {
 
   const { data, isLoading, isError, error, refetch } = hasRoles(roles.supplier)
     ? // oxlint-disable-next-line react/rules-of-hooks
-      useOrganizationUser(
+      useOrganizationUser<AdminUserProfile>(
         orgID || currentUser?.organization.organizationId,
         userID
       )
     : // oxlint-disable-next-line react/rules-of-hooks
-      useUser(parseInt(userID))
+      useUser<AdminUserProfile>(parseInt(userID ?? ''), {})
 
   const canEdit = hasRoles(roles.administrator) || hasRoles(roles.manage_users)
   const gridKey = `user-activity-grid-${userID}`
 
   // Use the user activities hook
-  const queryData = useUserActivities(userID, paginationOptions)
+  const query = useUserActivities<AdminGridResponse<AdminActivityGridRow>>(
+    userID,
+    paginationOptions,
+    {}
+  )
+  const queryData = query
 
-  const getRowId = useCallback((params) => {
+  const getRowId = useCallback((params: { data: AdminActivityGridRow }) => {
     return `${params.data.transactionType.toLowerCase()}-${
       params.data.transactionId
     }-${params.data.actionTaken.toLowerCase()}`
@@ -79,7 +96,7 @@ export const UserDetailsCard = ({ addMode = false, userType = 'idir' }) => {
       cellRenderer: LinkRenderer,
       cellRendererParams: {
         isAbsolute: true,
-        url: (data) => {
+        url: (data: { data: AdminActivityGridRow }) => {
           const { transactionType, transactionId, compliancePeriod } = data.data
           switch (transactionType) {
             case 'Transfer':
@@ -151,7 +168,9 @@ export const UserDetailsCard = ({ addMode = false, userType = 'idir' }) => {
   useEffect(() => {
     if (isError) {
       alertRef.current?.triggerAlert({
-        message: error.response?.data?.detail || error.message,
+        message:
+          (error as Error & { response?: { data?: { detail?: string } } })
+            .response?.data?.detail || error.message,
         severity: 'error'
       })
     }
@@ -206,7 +225,7 @@ export const UserDetailsCard = ({ addMode = false, userType = 'idir' }) => {
                 userType={userType}
               />
             ) : (
-              <UserProfile data={data} />
+              <UserProfile data={data!} />
             )
           }
         />
@@ -217,7 +236,7 @@ export const UserDetailsCard = ({ addMode = false, userType = 'idir' }) => {
             {t('admin:UserActivity')}
           </BCTypography>
           <BCBox sx={{ overflowX: 'auto' }}>
-            <BCGridViewer
+            <BCGridViewer<AdminActivityGridRow>
               gridRef={gridRef}
               gridKey={gridKey}
               columnDefs={userActivityColDefs}

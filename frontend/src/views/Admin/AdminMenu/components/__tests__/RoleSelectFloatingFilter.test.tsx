@@ -3,7 +3,12 @@ import { vi, describe, it, expect, beforeEach } from 'vite-plus/test'
 import { RoleSelectFloatingFilter } from '../RoleSelectFloatingFilter'
 
 import { BCSelectFloatingFilter } from '@/components/BCDataGrid/components/Filters/BCSelectFloatingFilter'
-import { useRoleList } from '@/hooks/useRole'
+
+const mockedUseRoleList = vi.hoisted(() =>
+  vi.fn<
+    () => { data: Array<Record<string, unknown>> | null; isLoading: boolean }
+  >()
+)
 
 vi.mock(
   '@/components/BCDataGrid/components/Filters/BCSelectFloatingFilter',
@@ -36,12 +41,9 @@ vi.mock(
   })
 )
 
-vi.mock('@/hooks/useRole', () => ({
-  useRoleList: vi.fn()
-}))
+vi.mock('@/hooks/useRole', () => ({ useRoleList: mockedUseRoleList }))
 
 const mockedBCSelectFloatingFilter = vi.mocked(BCSelectFloatingFilter)
-const mockedUseRoleList = vi.mocked(useRoleList)
 
 describe('RoleSelectFloatingFilter', () => {
   beforeEach(() => {
@@ -68,7 +70,7 @@ describe('RoleSelectFloatingFilter', () => {
         className: 'test-class'
       }
 
-      render(<RoleSelectFloatingFilter {...props} />)
+      render(<RoleSelectFloatingFilter onModelChange={vi.fn()} {...props} />)
 
       expect(
         screen.getByTestId('bc-select-floating-filter')
@@ -98,7 +100,7 @@ describe('RoleSelectFloatingFilter', () => {
         labelKey: 'name'
       }
 
-      render(<RoleSelectFloatingFilter {...props} />)
+      render(<RoleSelectFloatingFilter onModelChange={vi.fn()} {...props} />)
 
       expect(
         screen.getByTestId('bc-select-floating-filter')
@@ -123,7 +125,7 @@ describe('RoleSelectFloatingFilter', () => {
         customProp: 'customValue'
       }
 
-      render(<RoleSelectFloatingFilter {...props} />)
+      render(<RoleSelectFloatingFilter onModelChange={vi.fn()} {...props} />)
 
       expect(mockedBCSelectFloatingFilter).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -156,7 +158,7 @@ describe('RoleSelectFloatingFilter', () => {
         ...extraProps
       }
 
-      render(<RoleSelectFloatingFilter {...props} />)
+      render(<RoleSelectFloatingFilter onModelChange={vi.fn()} {...props} />)
 
       expect(mockedBCSelectFloatingFilter).toHaveBeenCalledWith(
         expect.objectContaining(extraProps),
@@ -181,6 +183,7 @@ describe('RoleSelectFloatingFilter', () => {
 
       render(
         <RoleSelectFloatingFilter
+          onModelChange={vi.fn()}
           params={params}
           valueKey="id"
           labelKey="name"
@@ -198,12 +201,17 @@ describe('RoleSelectFloatingFilter', () => {
       })
 
       render(
-        <RoleSelectFloatingFilter params={{}} valueKey="id" labelKey="name" />
+        <RoleSelectFloatingFilter
+          onModelChange={vi.fn()}
+          params={{}}
+          valueKey="id"
+          labelKey="name"
+        />
       )
 
       const component = screen.getByTestId('bc-select-floating-filter')
       const optionsResult = JSON.parse(
-        component.getAttribute('data-options-result')
+        component.getAttribute('data-options-result')!
       )
 
       expect(optionsResult).toEqual({
@@ -225,12 +233,17 @@ describe('RoleSelectFloatingFilter', () => {
       })
 
       render(
-        <RoleSelectFloatingFilter params={{}} valueKey="id" labelKey="name" />
+        <RoleSelectFloatingFilter
+          onModelChange={vi.fn()}
+          params={{}}
+          valueKey="id"
+          labelKey="name"
+        />
       )
 
       const component = screen.getByTestId('bc-select-floating-filter')
       const optionsResult = JSON.parse(
-        component.getAttribute('data-options-result')
+        component.getAttribute('data-options-result')!
       )
 
       expect(optionsResult).toEqual({
@@ -246,12 +259,17 @@ describe('RoleSelectFloatingFilter', () => {
       })
 
       render(
-        <RoleSelectFloatingFilter params={{}} valueKey="id" labelKey="name" />
+        <RoleSelectFloatingFilter
+          onModelChange={vi.fn()}
+          params={{}}
+          valueKey="id"
+          labelKey="name"
+        />
       )
 
       const component = screen.getByTestId('bc-select-floating-filter')
       const optionsResult = JSON.parse(
-        component.getAttribute('data-options-result')
+        component.getAttribute('data-options-result')!
       )
 
       expect(optionsResult).toEqual({
@@ -271,7 +289,12 @@ describe('RoleSelectFloatingFilter', () => {
       })
 
       render(
-        <RoleSelectFloatingFilter params={{}} valueKey="id" labelKey="name" />
+        <RoleSelectFloatingFilter
+          onModelChange={vi.fn()}
+          params={{}}
+          valueKey="id"
+          labelKey="name"
+        />
       )
 
       const [[callArgs]] = mockedBCSelectFloatingFilter.mock.calls
@@ -291,7 +314,12 @@ describe('RoleSelectFloatingFilter', () => {
       })
 
       render(
-        <RoleSelectFloatingFilter params={{}} valueKey="id" labelKey="name" />
+        <RoleSelectFloatingFilter
+          onModelChange={vi.fn()}
+          params={{}}
+          valueKey="id"
+          labelKey="name"
+        />
       )
 
       const [[callArgs]] = mockedBCSelectFloatingFilter.mock.calls
@@ -309,7 +337,12 @@ describe('RoleSelectFloatingFilter', () => {
       })
 
       render(
-        <RoleSelectFloatingFilter params={{}} valueKey="id" labelKey="name" />
+        <RoleSelectFloatingFilter
+          onModelChange={vi.fn()}
+          params={{}}
+          valueKey="id"
+          labelKey="name"
+        />
       )
 
       const [[callArgs]] = mockedBCSelectFloatingFilter.mock.calls
@@ -326,6 +359,7 @@ describe('RoleSelectFloatingFilter', () => {
 
       render(
         <RoleSelectFloatingFilter
+          onModelChange={vi.fn()}
           params={undefined}
           valueKey="id"
           labelKey="name"
@@ -345,7 +379,12 @@ describe('RoleSelectFloatingFilter', () => {
       })
 
       render(
-        <RoleSelectFloatingFilter params={{}} valueKey={null} labelKey={null} />
+        <RoleSelectFloatingFilter
+          onModelChange={vi.fn()}
+          params={{}}
+          valueKey={null}
+          labelKey={null}
+        />
       )
 
       expect(mockedBCSelectFloatingFilter).toHaveBeenCalledWith(
@@ -368,7 +407,9 @@ describe('RoleSelectFloatingFilter', () => {
         labelKey: 'name'
       }
 
-      render(<RoleSelectFloatingFilter {...minimalProps} />)
+      render(
+        <RoleSelectFloatingFilter onModelChange={vi.fn()} {...minimalProps} />
+      )
 
       expect(mockedUseRoleList).toHaveBeenCalledWith(undefined)
       expect(

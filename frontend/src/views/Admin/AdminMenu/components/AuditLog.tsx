@@ -1,8 +1,15 @@
+import type { AdminGridResponse } from './adminTypes'
+import type { AgGridReact } from 'ag-grid-react'
+import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import BCBox from '@/components/BCBox'
 import BCTypography from '@/components/BCTypography'
 import { useTranslation } from 'react-i18next'
-import { auditLogColDefs, defaultAuditLogSortModel } from './_schema'
+import {
+  auditLogColDefs,
+  defaultAuditLogSortModel,
+  type AdminAuditLogGridRow
+} from './_schema'
 import { LinkRenderer } from '@/utils/grid/cellRenderers'
 import '@/constants/schedules'
 import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
@@ -17,7 +24,7 @@ const initialPaginationOptions = {
 
 export const AuditLog = () => {
   const { t } = useTranslation(['common', 'admin'])
-  const gridRef = useRef()
+  const gridRef = useRef<AgGridReact<AdminAuditLogGridRow> | null>(null)
 
   const gridOptions = {
     overlayNoRowsTemplate: t('admin:auditLogsNotFound'),
@@ -25,24 +32,25 @@ export const AuditLog = () => {
     paginationPageSize: 20
   }
 
-  const getRowId = useCallback((params) => {
+  const getRowId = useCallback((params: { data: AdminAuditLogGridRow }) => {
     return params.data.auditLogId.toString()
   }, [])
 
-  const [paginationOptions, setPaginationOptions] = useState(
-    initialPaginationOptions
-  )
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>(initialPaginationOptions)
 
-  const queryData = useAuditLogs(paginationOptions, {
-    cacheTime: 0,
-    staleTime: 0
-  })
+  const queryOptions = { cacheTime: 0, staleTime: 0 }
+  const query = useAuditLogs<AdminGridResponse<AdminAuditLogGridRow>>(
+    paginationOptions,
+    queryOptions
+  )
+  const queryData = query
 
   const defaultColDef = useMemo(
     () => ({
       cellRenderer: LinkRenderer,
       cellRendererParams: {
-        url: (data) => data.data.auditLogId
+        url: (data: { data: AdminAuditLogGridRow }) => data.data.auditLogId
       }
     }),
     []
@@ -53,7 +61,7 @@ export const AuditLog = () => {
       <BCTypography variant="h5" color="primary" mb={2}>
         {t('admin:AuditLog')}
       </BCTypography>
-      <BCGridViewer
+      <BCGridViewer<AdminAuditLogGridRow>
         gridRef={gridRef}
         queryData={queryData}
         dataKey="auditLogs"

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type DragEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
 import Card from '@mui/material/Card'
@@ -29,37 +29,45 @@ import {
   useUploadLoginBgImage
 } from '@/hooks/useLoginBgImage'
 
-const imageStreamUrl = (imageId) =>
-  `${CONFIG.API_BASE}${apiRoutes.loginBgImageStream.replace(':imageId', imageId)}`
+type LoginImage = {
+  loginBgImageId: number
+  displayName: string
+  caption: string | null
+  isActive: boolean
+}
+type EditTarget = { id: number; displayName: string; caption: string }
+
+const imageStreamUrl = (imageId: number) =>
+  `${CONFIG.API_BASE}${apiRoutes.loginBgImageStream.replace(':imageId', String(imageId))}`
 
 export function LoginScreenBackground() {
   const { t } = useTranslation(['admin'])
 
-  const { data: images = [], isLoading } = useLoginBgImages()
+  const { data: images = [], isLoading } = useLoginBgImages<LoginImage[]>()
 
-  const [selectedId, setSelectedId] = useState(null)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
   const [uploadOpen, setUploadOpen] = useState(false)
-  const [editTarget, setEditTarget] = useState(null) // { id, displayName, caption }
-  const [deleteConfirmId, setDeleteConfirmId] = useState(null)
+  const [editTarget, setEditTarget] = useState<EditTarget | null>(null)
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null)
 
   // Upload form state
-  const [file, setFile] = useState(null)
+  const [file, setFile] = useState<File | null>(null)
   const [displayName, setDisplayName] = useState('')
   const [caption, setCaption] = useState('')
   const [dragOver, setDragOver] = useState(false)
-  const fileInputRef = useRef(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const uploadMutation = useUploadLoginBgImage()
   const updateMutation = useUpdateLoginBgImage()
   const activateMutation = useActivateLoginBgImage()
   const deleteMutation = useDeleteLoginBgImage()
 
-  const handleFileSelect = useCallback((selectedFile) => {
+  const handleFileSelect = useCallback((selectedFile: File | undefined) => {
     if (selectedFile) setFile(selectedFile)
   }, [])
 
   const handleDrop = useCallback(
-    (e) => {
+    (e: DragEvent<HTMLDivElement>) => {
       e.preventDefault()
       setDragOver(false)
       const dropped = e.dataTransfer.files?.[0]
@@ -95,7 +103,7 @@ export function LoginScreenBackground() {
     handleUploadClose()
   }
 
-  const handleEditOpen = (image) => {
+  const handleEditOpen = (image: LoginImage) => {
     setEditTarget({
       id: image.loginBgImageId,
       displayName: image.displayName,
@@ -366,7 +374,7 @@ export function LoginScreenBackground() {
             onChange={(e) =>
               editTarget
                 ? setEditTarget((prev) => ({
-                    ...prev,
+                    ...prev!,
                     displayName: e.target.value
                   }))
                 : setDisplayName(e.target.value)
@@ -386,7 +394,7 @@ export function LoginScreenBackground() {
             onChange={(e) =>
               editTarget
                 ? setEditTarget((prev) => ({
-                    ...prev,
+                    ...prev!,
                     caption: e.target.value
                   }))
                 : setCaption(e.target.value)

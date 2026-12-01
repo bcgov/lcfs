@@ -1,20 +1,24 @@
-import 'react'
+import React from 'react'
 import { vi, describe, expect, beforeEach } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
 import { test } from '@/tests/utils/fixtures'
 import { UserProfile } from '../UserProfile'
+import type { AdminUserProfile } from '../UserProfile'
 import * as formatters from '@/utils/formatters'
 import * as cellRenderers from '@/utils/grid/cellRenderers'
 
 // Mocks
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
 vi.mock('@/components/BCBox', () => ({
-  default: ({ children, ...props }) => (
+  default: ({
+    children,
+    ...props
+  }: React.PropsWithChildren<React.ComponentProps<'div'>>) => (
     <div data-test="bc-box" {...props}>
       {children}
     </div>
@@ -22,7 +26,13 @@ vi.mock('@/components/BCBox', () => ({
 }))
 
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ children, variant, ...props }) => (
+  default: ({
+    children,
+    variant,
+    ...props
+  }: React.PropsWithChildren<
+    React.ComponentProps<'div'> & { variant?: string }
+  >) => (
     <div data-test="bc-typography" data-variant={variant} {...props}>
       {children}
     </div>
@@ -32,7 +42,7 @@ vi.mock('@/components/BCTypography', () => ({
 vi.mock('@/utils/formatters')
 vi.mock('@/utils/grid/cellRenderers')
 
-const mockUser = {
+const mockUser: AdminUserProfile = {
   firstName: 'John',
   lastName: 'Doe',
   title: 'Software Developer',
@@ -42,10 +52,12 @@ const mockUser = {
   organization: {
     name: 'Test Organization'
   },
-  roles: [{ name: 'administrator' }, { name: 'user' }]
+  roles: [{ name: 'administrator' }, { name: 'user' }],
+  isGovernmentUser: false,
+  isActive: true
 }
 
-const mockGovernmentUser = {
+const mockGovernmentUser: AdminUserProfile = {
   firstName: 'Jane',
   lastName: 'Smith',
   title: 'Government Official',
@@ -53,7 +65,9 @@ const mockGovernmentUser = {
   phone: '5551234567',
   mobilePhone: '5559876543',
   organization: null, // Government users might not have organization
-  roles: [{ name: 'government' }]
+  roles: [{ name: 'government' }],
+  isGovernmentUser: true,
+  isActive: true
 }
 
 describe('UserProfile Component', () => {
@@ -62,22 +76,26 @@ describe('UserProfile Component', () => {
 
     // Mock the formatters
     vi.mocked(formatters.phoneNumberFormatter).mockImplementation(
-      ({ value }) =>
+      ({ value }: { value?: unknown }) =>
         value
-          ? `(${value.slice(0, 3)}) ${value.slice(3, 6)}-${value.slice(6)}`
+          ? `(${String(value).slice(0, 3)}) ${String(value).slice(3, 6)}-${String(value).slice(6)}`
           : ''
     )
 
     // Mock the cell renderers with safe defaults
-    vi.mocked(cellRenderers.StatusRenderer).mockImplementation(
-      ({ data }) => `Status: ${data?.status || 'Active'}`
+    vi.mocked(cellRenderers.StatusRenderer).mockImplementation(({ data }) =>
+      React.createElement('span', null, `Status: ${data?.status || 'Active'}`)
     )
 
     vi.mocked(cellRenderers.RoleSpanRenderer).mockImplementation(({ data }) => {
-      if (!data || !data.roles || data.roles.length === 0) {
-        return ''
+      if (!data || !Array.isArray(data.roles) || data.roles.length === 0) {
+        return React.createElement('span')
       }
-      return data.roles.map((role) => role.name).join(', ')
+      return React.createElement(
+        'span',
+        null,
+        data.roles.map((role: { name: string }) => role.name).join(', ')
+      )
     })
   })
 
@@ -389,7 +407,8 @@ describe('UserProfile Component', () => {
         firstName: 'John',
         lastName: undefined,
         title: 'Developer',
-        keycloakEmail: 'john@example.com'
+        keycloakEmail: 'john@example.com',
+        roles: []
       }
 
       render(<UserProfile data={partialData} />, [
@@ -643,7 +662,7 @@ describe('UserProfile Component', () => {
       localization,
       router
     }) => {
-      const minimalData = { firstName: 'Test' }
+      const minimalData = { firstName: 'Test', roles: [] }
       render(<UserProfile data={minimalData} />, [
         query,
         theme,
@@ -666,7 +685,12 @@ describe('UserProfile Component', () => {
       localization,
       router
     }) => {
-      render(<UserProfile data={{}} />, [query, theme, localization, router])
+      render(<UserProfile data={{ roles: [] }} />, [
+        query,
+        theme,
+        localization,
+        router
+      ])
 
       // Should render basic structure regardless of data
       const boxes = screen.getAllByTestId('bc-box')
@@ -770,7 +794,7 @@ describe('UserProfile Component', () => {
       localization,
       router
     }) => {
-      const emptyData = {}
+      const emptyData = { roles: [] }
       render(<UserProfile data={emptyData} />, [
         query,
         theme,

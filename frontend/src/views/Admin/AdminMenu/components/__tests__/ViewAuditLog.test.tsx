@@ -3,6 +3,7 @@ import { ViewAuditLog } from '../ViewAuditLog'
 import { useAuditLog } from '@/hooks/useAuditLog'
 import { useParams } from 'react-router-dom'
 import { vi } from 'vite-plus/test'
+import type { UseQueryResult } from '@tanstack/react-query'
 
 // Mock necessary modules
 vi.mock('react-router-dom', () => ({
@@ -20,9 +21,45 @@ vi.mock('@/components/Loading', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key)
+    t: (key: string, params?: Record<string, unknown>) =>
+      params ? `${key} ${JSON.stringify(params)}` : key
   })
 }))
+
+type AuditLogFixture = {
+  auditLogId: number
+  tableName: string
+  operation: 'UPDATE' | 'INSERT' | 'DELETE'
+  rowId: string
+  createDate: string
+  createUser: string | null
+  oldValues: Record<string, unknown> | null
+  newValues: Record<string, unknown> | null
+  delta: Record<string, unknown> | null
+}
+
+type QueryFixture = {
+  data?: AuditLogFixture
+  isLoading: boolean
+  isError: boolean
+  error?: Error | null
+}
+
+const setAuditLogResult = (fixture: QueryFixture) => {
+  vi.mocked(useAuditLog).mockReturnValue(
+    fixture as UseQueryResult<AuditLogFixture, Error>
+  )
+}
+
+const setAuditLogId = (auditLogId: string) => {
+  vi.mocked(useParams).mockReturnValue({ auditLogId })
+}
+
+const getTableRow = (field: string) => {
+  const row = screen.getByText(field).closest('tr')
+  if (!row) throw new Error(`Expected row for ${field}`)
+  return row
+}
 
 describe('ViewAuditLog Component', () => {
   beforeEach(() => {
@@ -30,26 +67,26 @@ describe('ViewAuditLog Component', () => {
   })
 
   it('renders loading state', () => {
-    useParams.mockReturnValue({ auditLogId: '123' })
-    useAuditLog.mockReturnValue({ isLoading: true })
+    setAuditLogId('123')
+    setAuditLogResult({ isLoading: true, isError: false })
     render(<ViewAuditLog />)
     expect(screen.getByTestId('loading')).toBeInTheDocument()
   })
 
   it('renders error state', () => {
-    useParams.mockReturnValue({ auditLogId: '123' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('123')
+    setAuditLogResult({
       isLoading: false,
       isError: true,
-      error: { message: 'Error occurred' }
+      error: new Error('Error occurred')
     })
     render(<ViewAuditLog />)
     expect(screen.getByText('Error: Error occurred')).toBeInTheDocument()
   })
 
   it('renders audit log details correctly', () => {
-    useParams.mockReturnValue({ auditLogId: '123' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('123')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -96,8 +133,8 @@ describe('ViewAuditLog Component', () => {
   })
 
   it('handles INSERT operation correctly', () => {
-    useParams.mockReturnValue({ auditLogId: '124' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('124')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -117,6 +154,7 @@ describe('ViewAuditLog Component', () => {
     // Check that 'name' row displays correctly
     const nameCells = screen.getAllByText('name')
     const nameRow = nameCells[0].closest('tr')
+    if (!nameRow) throw new Error('Expected name row')
     const nameRowCells = nameRow.querySelectorAll('td')
     expect(nameRowCells[1].textContent).toBe('') // Old value cell should be empty
     expect(nameRowCells[2].textContent).toBe('New User') // New value cell
@@ -124,14 +162,15 @@ describe('ViewAuditLog Component', () => {
     // Check that 'age' row displays correctly
     const ageCells = screen.getAllByText('age')
     const ageRow = ageCells[0].closest('tr')
+    if (!ageRow) throw new Error('Expected age row')
     const ageRowCells = ageRow.querySelectorAll('td')
     expect(ageRowCells[1].textContent).toBe('') // Old value cell should be empty
     expect(ageRowCells[2].textContent).toBe('25') // New value cell
   })
 
   it('handles DELETE operation correctly', () => {
-    useParams.mockReturnValue({ auditLogId: '125' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('125')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -151,6 +190,7 @@ describe('ViewAuditLog Component', () => {
     // Check that 'name' row displays correctly
     const nameCells = screen.getAllByText('name')
     const nameRow = nameCells[0].closest('tr')
+    if (!nameRow) throw new Error('Expected name row')
     const nameRowCells = nameRow.querySelectorAll('td')
     expect(nameRowCells[1].textContent).toBe('Deleted User') // Old value cell
     expect(nameRowCells[2].textContent).toBe('') // New value cell should be empty
@@ -158,14 +198,15 @@ describe('ViewAuditLog Component', () => {
     // Check that 'age' row displays correctly
     const ageCells = screen.getAllByText('age')
     const ageRow = ageCells[0].closest('tr')
+    if (!ageRow) throw new Error('Expected age row')
     const ageRowCells = ageRow.querySelectorAll('td')
     expect(ageRowCells[1].textContent).toBe('40') // Old value cell
     expect(ageRowCells[2].textContent).toBe('') // New value cell should be empty
   })
 
   it('applies correct styling for INSERT operation', () => {
-    useParams.mockReturnValue({ auditLogId: '124' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('124')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -183,13 +224,13 @@ describe('ViewAuditLog Component', () => {
     render(<ViewAuditLog />)
 
     // Check that INSERT operation applies light green background
-    const nameRow = screen.getByText('name').closest('tr')
+    const nameRow = getTableRow('name')
     expect(nameRow).toHaveStyle('background-color: rgb(232, 245, 233)') // Light green
   })
 
   it('applies correct styling for DELETE operation', () => {
-    useParams.mockReturnValue({ auditLogId: '125' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('125')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -207,13 +248,13 @@ describe('ViewAuditLog Component', () => {
     render(<ViewAuditLog />)
 
     // Check that DELETE operation applies light red background
-    const nameRow = screen.getByText('name').closest('tr')
+    const nameRow = getTableRow('name')
     expect(nameRow).toHaveStyle('background-color: rgb(255, 235, 238)') // Light red
   })
 
   it('highlights changed fields in UPDATE operation', () => {
-    useParams.mockReturnValue({ auditLogId: '123' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('123')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -231,17 +272,19 @@ describe('ViewAuditLog Component', () => {
     render(<ViewAuditLog />)
 
     // Check that changed field (name) has blue background
-    const nameRow = screen.getByText('name').closest('tr')
+    const nameRow = getTableRow('name')
     expect(nameRow).toHaveStyle('background-color: rgb(227, 242, 253)') // Light blue
 
     // Check that unchanged fields don't have special styling
-    const ageRow = screen.getByText('age').closest('tr')
+    const ageRow = getTableRow('age')
     expect(ageRow).not.toHaveStyle('background-color: rgb(227, 242, 253)')
 
     // Check that changed fields are bold
     const nameRowCells = nameRow.querySelectorAll('td')
     const oldNameCell = nameRowCells[1].querySelector('strong')
     const newNameCell = nameRowCells[2].querySelector('strong')
+    if (!oldNameCell || !newNameCell)
+      throw new Error('Expected changed value cells')
     expect(oldNameCell).toBeInTheDocument()
     expect(newNameCell).toBeInTheDocument()
     expect(oldNameCell.textContent).toBe('Old Name')
@@ -249,8 +292,8 @@ describe('ViewAuditLog Component', () => {
   })
 
   it('handles object values with formatValue function', () => {
-    useParams.mockReturnValue({ auditLogId: '126' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('126')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -296,8 +339,8 @@ describe('ViewAuditLog Component', () => {
   })
 
   it('handles null and undefined values with formatValue function', () => {
-    useParams.mockReturnValue({ auditLogId: '127' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('127')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -323,18 +366,18 @@ describe('ViewAuditLog Component', () => {
     render(<ViewAuditLog />)
 
     // Check that null/undefined values render as empty strings
-    const emailRow = screen.getByText('email').closest('tr')
+    const emailRow = getTableRow('email')
     const emailRowCells = emailRow.querySelectorAll('td')
     expect(emailRowCells[1].textContent).toBe('') // Old value (null) should be empty
 
-    const phoneRow = screen.getByText('phone').closest('tr')
+    const phoneRow = getTableRow('phone')
     const phoneRowCells = phoneRow.querySelectorAll('td')
     expect(phoneRowCells[1].textContent).toBe('') // Old value (undefined) should be empty
   })
 
   it('handles missing oldValues or newValues gracefully', () => {
-    useParams.mockReturnValue({ auditLogId: '128' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('128')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -356,15 +399,15 @@ describe('ViewAuditLog Component', () => {
     expect(screen.getByText('age')).toBeInTheDocument()
 
     // Old value cells should be empty
-    const nameRow = screen.getByText('name').closest('tr')
+    const nameRow = getTableRow('name')
     const nameRowCells = nameRow.querySelectorAll('td')
     expect(nameRowCells[1].textContent).toBe('') // Old value cell should be empty
     expect(nameRowCells[2].textContent).toBe('New User') // New value cell
   })
 
   it('renders table headers correctly', () => {
-    useParams.mockReturnValue({ auditLogId: '129' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('129')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -388,8 +431,8 @@ describe('ViewAuditLog Component', () => {
   })
 
   it('handles System user when createUser is null', () => {
-    useParams.mockReturnValue({ auditLogId: '130' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('130')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -412,8 +455,8 @@ describe('ViewAuditLog Component', () => {
   })
 
   it('merges oldValues and newValues keys correctly for fieldNames array', () => {
-    useParams.mockReturnValue({ auditLogId: '131' })
-    useAuditLog.mockReturnValue({
+    setAuditLogId('131')
+    setAuditLogResult({
       isLoading: false,
       isError: false,
       data: {
@@ -436,12 +479,12 @@ describe('ViewAuditLog Component', () => {
     expect(screen.getByText('phone')).toBeInTheDocument()
 
     // Check values are displayed correctly
-    const emailRow = screen.getByText('email').closest('tr')
+    const emailRow = getTableRow('email')
     const emailRowCells = emailRow.querySelectorAll('td')
     expect(emailRowCells[1].textContent).toBe('old@example.com') // Old value
     expect(emailRowCells[2].textContent).toBe('') // New value should be empty
 
-    const phoneRow = screen.getByText('phone').closest('tr')
+    const phoneRow = getTableRow('phone')
     const phoneRowCells = phoneRow.querySelectorAll('td')
     expect(phoneRowCells[1].textContent).toBe('') // Old value should be empty
     expect(phoneRowCells[2].textContent).toBe('123-456-7890') // New value

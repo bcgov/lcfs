@@ -1,7 +1,12 @@
 import PropTypes from 'prop-types'
-import BCBox from '@/components/BCBox'
+import BCBox, { type BCBoxProps } from '@/components/BCBox'
 
-export function AdminTabPanel(props) {
+type AdminTabPanelProps = Omit<BCBoxProps, 'ref'> & {
+  index: number
+  value: number | false
+}
+
+export function AdminTabPanel(props: AdminTabPanelProps) {
   const { children, value, index, ...other } = props
 
   return (

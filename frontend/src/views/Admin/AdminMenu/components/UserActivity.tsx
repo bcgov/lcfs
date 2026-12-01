@@ -1,10 +1,14 @@
+import type { AdminGridResponse } from './adminTypes'
+import type { AgGridReact } from 'ag-grid-react'
+import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
 import BCBox from '@/components/BCBox'
 import BCTypography from '@/components/BCTypography'
 import { useTranslation } from 'react-i18next'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   userActivityColDefs,
-  defaultSortModel
+  defaultSortModel,
+  type AdminActivityGridRow
 } from '@/views/Admin/AdminMenu/components/_schema'
 import { useGetUserActivities } from '@/hooks/useUser'
 import { LinkRenderer } from '@/utils/grid/cellRenderers'
@@ -21,18 +25,21 @@ const initialPaginationOptions = {
 
 export const UserActivity = () => {
   const { t } = useTranslation(['common', 'admin'])
-  const gridRef = useRef(null)
+  const gridRef = useRef<
+    (AgGridReact<AdminActivityGridRow> & { clearFilters?: () => void }) | null
+  >(null)
 
-  const [paginationOptions, setPaginationOptions] = useState(
-    initialPaginationOptions
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>(initialPaginationOptions)
+
+  const queryOptions = { cacheTime: 0, staleTime: 0 }
+  const query = useGetUserActivities<AdminGridResponse<AdminActivityGridRow>>(
+    paginationOptions,
+    queryOptions
   )
+  const queryData = query
 
-  const queryData = useGetUserActivities(paginationOptions, {
-    cacheTime: 0,
-    staleTime: 0
-  })
-
-  const getRowId = useCallback((params) => {
+  const getRowId = useCallback((params: { data: AdminActivityGridRow }) => {
     return `${params.data.actionTaken}-${params.data.transactionType}-${params.data.transactionId}`
   }, [])
 
@@ -41,7 +48,13 @@ export const UserActivity = () => {
       cellRenderer: LinkRenderer,
       cellRendererParams: {
         isAbsolute: true,
-        url: (data) => {
+        url: (data: {
+          data: {
+            transactionType: string
+            transactionId: number
+            compliancePeriod: string
+          }
+        }) => {
           const { transactionType, transactionId, compliancePeriod } = data.data
           switch (transactionType) {
             case 'Transfer':
@@ -87,7 +100,7 @@ export const UserActivity = () => {
         {t('admin:UserActivity')}
       </BCTypography>
       <BCBox component="div" sx={{ height: '100%', width: '100%' }}>
-        <BCGridViewer
+        <BCGridViewer<AdminActivityGridRow>
           gridRef={gridRef}
           gridKey="all-user-activities-grid"
           columnDefs={userActivityColDefs}

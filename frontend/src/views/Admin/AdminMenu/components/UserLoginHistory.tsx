@@ -1,10 +1,14 @@
+import type { AdminGridResponse } from './adminTypes'
+import type { AgGridReact } from 'ag-grid-react'
+import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
 import BCBox from '@/components/BCBox'
 import BCTypography from '@/components/BCTypography'
 import { useTranslation } from 'react-i18next'
 import { useCallback, useRef, useState } from 'react'
 import {
   userLoginHistoryColDefs,
-  defaultSortModel
+  defaultSortModel,
+  type AdminUserLoginHistoryGridRow
 } from '@/views/Admin/AdminMenu/components/_schema'
 import { useGetUserLoginHistory } from '@/hooks/useUser'
 import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
@@ -19,19 +23,22 @@ const initialPaginationOptions = {
 
 export const UserLoginHistory = () => {
   const { t } = useTranslation(['common', 'admin'])
-  const gridRef = useRef(null)
+  const gridRef = useRef<AgGridReact<AdminUserLoginHistoryGridRow> | null>(null)
 
-  const [paginationOptions, setPaginationOptions] = useState(
-    initialPaginationOptions
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>(initialPaginationOptions)
+  const queryOptions = { cacheTime: 0, staleTime: 0 }
+  const query = useGetUserLoginHistory<
+    AdminGridResponse<AdminUserLoginHistoryGridRow>
+  >(paginationOptions, queryOptions)
+  const queryData = query
+
+  const getRowId = useCallback(
+    (params: { data: AdminUserLoginHistoryGridRow }) => {
+      return params.data.userLoginHistoryId.toString()
+    },
+    []
   )
-  const queryData = useGetUserLoginHistory(paginationOptions, {
-    cacheTime: 0,
-    staleTime: 0
-  })
-
-  const getRowId = useCallback((params) => {
-    return params.data.userLoginHistoryId.toString()
-  }, [])
 
   return (
     <BCBox>
@@ -39,7 +46,7 @@ export const UserLoginHistory = () => {
         {t('admin:UserLoginHistory')}
       </BCTypography>
       <BCBox component="div" sx={{ height: '100%', width: '100%' }}>
-        <BCGridViewer
+        <BCGridViewer<AdminUserLoginHistoryGridRow>
           gridRef={gridRef}
           gridKey="user-login-history-grid"
           columnDefs={userLoginHistoryColDefs(t)}

@@ -1,3 +1,6 @@
+import type { AdminGridResponse } from './adminTypes'
+import type { AgGridReact } from 'ag-grid-react'
+import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
 /**
  * Users component for admin user management
  *
@@ -17,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import '@/constants/routes'
 import { ROUTES } from '@/routes/routes'
-import { usersColumnDefs } from './_schema'
+import { usersColumnDefs, type AdminUserGridRow } from './_schema'
 import { LinkRenderer } from '@/utils/grid/cellRenderers'
 import { useUsersList } from '@/hooks/useUser'
 
@@ -26,19 +29,21 @@ export const Users = () => {
   const location = useLocation()
   const [gridKey, setGridKey] = useState('users-grid')
   const [alertMessage, setAlertMessage] = useState('')
-  const [alertSeverity, setAlertSeverity] = useState('info')
+  const [alertSeverity, setAlertSeverity] =
+    useState<import('@/components/BCAlert/BCAlertRoot').AlertSeverity>('info')
   const newUserButtonRef = useRef(null)
 
   // Pagination state
-  const [paginationOptions, setPaginationOptions] = useState({
-    page: 1,
-    size: 10,
-    sortOrders: [
-      { field: 'isActive', direction: 'desc' },
-      { field: 'firstName', direction: 'asc' }
-    ],
-    filters: []
-  })
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>({
+      page: 1,
+      size: 10,
+      sortOrders: [
+        { field: 'isActive', direction: 'desc' },
+        { field: 'firstName', direction: 'asc' }
+      ],
+      filters: []
+    })
 
   const handleGridKey = useCallback(() => {
     setGridKey(`users-grid-${Math.random()}`)
@@ -59,7 +64,7 @@ export const Users = () => {
     navigate(ROUTES.ADMIN.USERS.ADD)
   }
 
-  const getRowId = useCallback((params) => {
+  const getRowId = useCallback((params: { data: AdminUserGridRow }) => {
     return params.data.userProfileId.toString()
   }, [])
 
@@ -67,13 +72,14 @@ export const Users = () => {
     () => ({
       cellRenderer: LinkRenderer,
       cellRendererParams: {
-        url: (data) => data.data.userProfileId
+        url: (data: { data: { userProfileId: number } }) =>
+          data.data.userProfileId
       }
     }),
     []
   )
 
-  const gridRef = useRef()
+  const gridRef = useRef<AgGridReact<AdminUserGridRow> | null>(null)
 
   useEffect(() => {
     if (location.state?.message) {
@@ -83,7 +89,11 @@ export const Users = () => {
   }, [location.state])
 
   // Use the users list hook
-  const queryData = useUsersList(paginationOptions)
+  const query = useUsersList<AdminGridResponse<AdminUserGridRow>>(
+    paginationOptions,
+    {}
+  )
+  const queryData = query
 
   return (
     <>
@@ -119,7 +129,7 @@ export const Users = () => {
           className="ag-theme-alpine"
           style={{ height: '100%', width: '100%' }}
         >
-          <BCGridViewer
+          <BCGridViewer<AdminUserGridRow>
             gridRef={gridRef}
             gridKey={gridKey}
             columnDefs={usersColumnDefs(t)}

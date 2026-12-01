@@ -7,7 +7,17 @@ import * as useUserHook from '@/hooks/useUser.js'
 import * as useCurrentUserHook from '@/hooks/useCurrentUser.js'
 import * as useOrganizationHook from '@/hooks/useOrganization.js'
 import { test } from '@/tests/utils/fixtures'
-import { UserDetailsCard } from '../UserDetailsCard.jsx'
+import { UserDetailsCard } from '../UserDetailsCard.tsx'
+import type { UseQueryResult } from '@tanstack/react-query'
+import type { GetRowIdParams, GridApi } from 'ag-grid-community'
+import type { BCGridRow } from '@/components/BCDataGrid/types'
+
+const makeRowIdParams = (data: BCGridRow): GetRowIdParams<BCGridRow> => ({
+  data,
+  level: 0,
+  api: {} as GridApi<BCGridRow>,
+  context: {}
+})
 
 // Mocks
 vi.mock('@react-keycloak/web', () => ({
@@ -30,7 +40,7 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
@@ -66,8 +76,8 @@ vi.mock('@/routes/routes', () => ({
       }
     }
   },
-  buildPath: vi.fn((route, params) =>
-    route.replace(/:(\w+)/g, (match, param) => params[param])
+  buildPath: vi.fn((route: string, params: Record<string, string>) =>
+    route.replace(/:(\w+)/g, (_match: string, param: string) => params[param])
   )
 }))
 
@@ -85,11 +95,11 @@ vi.mock('@/components/Loading', () => ({
 }))
 
 vi.mock('@/components/Role', () => ({
-  Role: ({ children }) => <>{children}</>
+  Role: ({ children }: React.PropsWithChildren) => <>{children}</>
 }))
 
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: vi.fn((props) => (
+  BCGridViewer: vi.fn((props: { gridKey?: string }) => (
     <div
       data-test="bc-grid-container"
       data-grid-key={props.gridKey}
@@ -101,13 +111,16 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
 }))
 
 vi.mock('@/components/BCAlert', () => ({
-  BCAlert2: React.forwardRef(function BCAlert2Mock(props, ref) {
+  BCAlert2: React.forwardRef(function BCAlert2Mock(_props: object, ref) {
     React.useImperativeHandle(ref, () => ({
       triggerAlert: vi.fn()
     }))
     return <div data-test="bc-alert">Alert Component</div>
   }),
-  FloatingAlert: React.forwardRef(function FloatingAlertMock(props, ref) {
+  FloatingAlert: React.forwardRef(function FloatingAlertMock(
+    _props: object,
+    ref
+  ) {
     React.useImperativeHandle(ref, () => ({
       triggerAlert: vi.fn()
     }))
@@ -116,7 +129,17 @@ vi.mock('@/components/BCAlert', () => ({
 }))
 
 vi.mock('@/components/BCWidgetCard/BCWidgetCard', () => ({
-  default: ({ title, editButton, content, id }) => (
+  default: ({
+    title,
+    editButton,
+    content,
+    id
+  }: {
+    title: React.ReactNode
+    editButton?: { onClick: () => void; id?: string; text: string }
+    content: React.ReactNode
+    id?: string
+  }) => (
     <div data-test={id || 'widget-card'}>
       <div data-test="card-title">{title}</div>
       {editButton && (
@@ -134,7 +157,11 @@ vi.mock('@/components/BCWidgetCard/BCWidgetCard', () => ({
 }))
 
 vi.mock('@/views/UserDetailsCard/UserProfile', () => ({
-  UserProfile: ({ data }) => (
+  UserProfile: ({
+    data
+  }: {
+    data?: { firstName?: string; lastName?: string } | null
+  }) => (
     <div data-test="user-profile">
       User Profile for {data?.firstName} {data?.lastName}
     </div>
@@ -143,7 +170,11 @@ vi.mock('@/views/UserDetailsCard/UserProfile', () => ({
 
 // Try alternative paths in case the structure is different
 vi.mock('../UserProfile', () => ({
-  UserProfile: ({ data }) => (
+  UserProfile: ({
+    data
+  }: {
+    data?: { firstName?: string; lastName?: string } | null
+  }) => (
     <div data-test="user-profile">
       User Profile for {data?.firstName} {data?.lastName}
     </div>
@@ -151,7 +182,11 @@ vi.mock('../UserProfile', () => ({
 }))
 
 vi.mock('./UserProfile', () => ({
-  UserProfile: ({ data }) => (
+  UserProfile: ({
+    data
+  }: {
+    data?: { firstName?: string; lastName?: string } | null
+  }) => (
     <div data-test="user-profile">
       User Profile for {data?.firstName} {data?.lastName}
     </div>
@@ -159,7 +194,15 @@ vi.mock('./UserProfile', () => ({
 }))
 
 vi.mock('@/views/Users', () => ({
-  AddEditUser: ({ handleSaveSuccess, handleCancelEdit, userType }) => (
+  AddEditUser: ({
+    handleSaveSuccess,
+    handleCancelEdit,
+    userType
+  }: {
+    handleSaveSuccess: () => void
+    handleCancelEdit: () => void
+    userType?: string
+  }) => (
     <div data-test="add-edit-user">
       <div>Add/Edit User Component - {userType}</div>
       <button data-test="save-button" onClick={() => handleSaveSuccess()}>
@@ -173,11 +216,21 @@ vi.mock('@/views/Users', () => ({
 }))
 
 vi.mock('@/components/BCBox', () => ({
-  default: ({ children, ...props }) => <div {...props}>{children}</div>
+  default: ({
+    children,
+    ...props
+  }: React.PropsWithChildren<React.HTMLAttributes<HTMLDivElement>>) => (
+    <div {...props}>{children}</div>
+  )
 }))
 
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ children, ...props }) => <div {...props}>{children}</div>
+  default: ({
+    children,
+    ...props
+  }: React.PropsWithChildren<React.HTMLAttributes<HTMLDivElement>>) => (
+    <div {...props}>{children}</div>
+  )
 }))
 
 vi.mock('@/hooks/useUser')
@@ -185,15 +238,15 @@ vi.mock('@/hooks/useCurrentUser')
 vi.mock('@/hooks/useOrganization')
 
 // Helper functions for data-test queries since the framework expects data-test instead of data-testid
-const getByDataTest = (testId) => {
-  const element = document.querySelector(`[data-test="${testId}"]`)
+const getByDataTest = (testId: string): HTMLElement => {
+  const element = document.querySelector<HTMLElement>(`[data-test="${testId}"]`)
   if (!element) {
     throw new Error(`Unable to find element with data-test="${testId}"`)
   }
   return element
 }
 
-const queryByDataTest = (testId) =>
+const queryByDataTest = (testId: string): HTMLElement | null =>
   document.querySelector(`[data-test="${testId}"]`)
 
 const mockNavigate = vi.fn()
@@ -214,6 +267,38 @@ const mockCurrentUser = {
   roles: [{ name: 'administrator' }]
 }
 
+type UserQueryFixture = {
+  data: typeof mockUser | null
+  isLoading: boolean
+  isLoadingError: boolean
+  isError: boolean
+  error:
+    | Error
+    | { message: string; response?: { data?: { detail?: string } } }
+    | null
+  refetch: () => void
+}
+
+const setUserResult = (fixture: UserQueryFixture) =>
+  vi
+    .mocked(useUserHook.useUser)
+    .mockReturnValue(fixture as UseQueryResult<unknown, Error>)
+
+const setOrganizationUserResult = (fixture: UserQueryFixture) =>
+  vi
+    .mocked(useOrganizationHook.useOrganizationUser)
+    .mockReturnValue(fixture as UseQueryResult<unknown, Error>)
+
+const setCurrentUserResult = (fixture: {
+  hasRoles: (...roles: string[]) => boolean
+  data: typeof mockCurrentUser
+}) =>
+  vi
+    .mocked(useCurrentUserHook.useCurrentUser)
+    .mockReturnValue(
+      fixture as ReturnType<typeof useCurrentUserHook.useCurrentUser>
+    )
+
 describe('UserDetailsCard Component', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -227,14 +312,14 @@ describe('UserDetailsCard Component', () => {
       orgID: '123'
     })
 
-    const defaultHasRoles = vi.fn((roleInput) => {
+    const defaultHasRoles = vi.fn((roleInput: string | string[]) => {
       // Handle both single role strings and arrays of roles
       const rolesToCheck = Array.isArray(roleInput) ? roleInput : [roleInput]
       const userRoles = ['administrator', 'manage_users']
-      return rolesToCheck.some((role) => userRoles.includes(role))
+      return rolesToCheck.some((role: string) => userRoles.includes(role))
     })
 
-    vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
+    setCurrentUserResult({
       hasRoles: defaultHasRoles,
       data: mockCurrentUser
     })
@@ -249,10 +334,8 @@ describe('UserDetailsCard Component', () => {
       refetch: vi.fn()
     }
 
-    vi.mocked(useUserHook.useUser).mockReturnValue(mockHookReturn)
-    vi.mocked(useOrganizationHook.useOrganizationUser).mockReturnValue(
-      mockHookReturn
-    )
+    setUserResult(mockHookReturn)
+    setOrganizationUserResult(mockHookReturn)
   })
 
   describe('Loading and Error States', () => {
@@ -263,7 +346,7 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useUserHook.useUser).mockReturnValue({
+      setUserResult({
         data: null,
         isLoading: true,
         isLoadingError: false,
@@ -284,7 +367,7 @@ describe('UserDetailsCard Component', () => {
       router
     }) => {
       const errorMessage = 'An error occurred'
-      vi.mocked(useUserHook.useUser).mockReturnValue({
+      setUserResult({
         data: null,
         isLoading: false,
         isLoadingError: false,
@@ -374,10 +457,10 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn((role) => {
+      setCurrentUserResult({
+        hasRoles: vi.fn((role: string | string[]) => {
           if (Array.isArray(role)) {
-            return role.some((r) =>
+            return role.some((r: string) =>
               ['administrator', 'manage_users'].includes(r)
             )
           }
@@ -399,8 +482,8 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn(() => false),
+      setCurrentUserResult({
+        hasRoles: vi.fn((_role: string) => false),
         data: mockCurrentUser
       })
 
@@ -416,10 +499,10 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn((role) => {
+      setCurrentUserResult({
+        hasRoles: vi.fn((role: string | string[]) => {
           if (Array.isArray(role)) {
-            return role.some((r) =>
+            return role.some((r: string) =>
               ['administrator', 'manage_users'].includes(r)
             )
           }
@@ -446,10 +529,10 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn((role) => {
+      setCurrentUserResult({
+        hasRoles: vi.fn((role: string | string[]) => {
           if (Array.isArray(role)) {
-            return role.some((r) =>
+            return role.some((r: string) =>
               ['administrator', 'manage_users'].includes(r)
             )
           }
@@ -484,8 +567,8 @@ describe('UserDetailsCard Component', () => {
         userID: undefined
       })
 
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn((role) => {
+      setCurrentUserResult({
+        hasRoles: vi.fn((role: string | string[]) => {
           if (Array.isArray(role)) {
             return role.includes('supplier')
           }
@@ -516,10 +599,10 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn((role) => {
+      setCurrentUserResult({
+        hasRoles: vi.fn((role: string | string[]) => {
           if (Array.isArray(role)) {
-            return role.some((r) =>
+            return role.some((r: string) =>
               ['administrator', 'manage_users'].includes(r)
             )
           }
@@ -582,7 +665,7 @@ describe('UserDetailsCard Component', () => {
       router
     }) => {
       const mockRefetch = vi.fn()
-      vi.mocked(useUserHook.useUser).mockReturnValue({
+      setUserResult({
         data: mockUser,
         isLoading: false,
         isLoadingError: false,
@@ -591,10 +674,10 @@ describe('UserDetailsCard Component', () => {
         refetch: mockRefetch
       })
 
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn((role) => {
+      setCurrentUserResult({
+        hasRoles: vi.fn((role: string | string[]) => {
           if (Array.isArray(role)) {
-            return role.some((r) =>
+            return role.some((r: string) =>
               ['administrator', 'manage_users'].includes(r)
             )
           }
@@ -630,8 +713,8 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn((role) => {
+      setCurrentUserResult({
+        hasRoles: vi.fn((role: string | string[]) => {
           if (Array.isArray(role)) {
             return role.includes('supplier')
           }
@@ -655,14 +738,14 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn(() => false),
+      setCurrentUserResult({
+        hasRoles: vi.fn((_role: string) => false),
         data: mockCurrentUser
       })
 
       render(<UserDetailsCard />, [query, theme, localization, router])
 
-      expect(useUserHook.useUser).toHaveBeenCalledWith(1)
+      expect(useUserHook.useUser).toHaveBeenCalledWith(1, {})
     })
 
     test('shows user activity grid for admin/manage_users roles', ({
@@ -672,10 +755,10 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn((role) => {
+      setCurrentUserResult({
+        hasRoles: vi.fn((role: string | string[]) => {
           if (Array.isArray(role)) {
-            return role.some((r) =>
+            return role.some((r: string) =>
               ['administrator', 'manage_users'].includes(r)
             )
           }
@@ -689,21 +772,23 @@ describe('UserDetailsCard Component', () => {
       expect(getByDataTest('bc-grid-container')).toBeInTheDocument()
       expect(screen.getByText('admin:UserActivity')).toBeInTheDocument()
 
-      const gridProps = BCGridViewer.mock.calls.at(-1)[0]
-      const submittedRowId = gridProps.getRowId({
-        data: {
+      const gridCalls = vi.mocked(BCGridViewer).mock.calls
+      const gridProps = gridCalls[gridCalls.length - 1]?.[0]
+      if (!gridProps?.getRowId) throw new Error('Expected grid row ID callback')
+      const submittedRowId = gridProps.getRowId(
+        makeRowIdParams({
           transactionType: 'ComplianceReport',
           transactionId: 5521,
           actionTaken: 'Submitted'
-        }
-      })
-      const adjustmentRowId = gridProps.getRowId({
-        data: {
+        })
+      )
+      const adjustmentRowId = gridProps.getRowId(
+        makeRowIdParams({
           transactionType: 'ComplianceReport',
           transactionId: 5521,
           actionTaken: 'Analyst adjustment'
-        }
-      })
+        })
+      )
 
       expect(submittedRowId).toBe('compliancereport-5521-submitted')
       expect(adjustmentRowId).toBe('compliancereport-5521-analyst adjustment')
@@ -717,7 +802,7 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
+      setCurrentUserResult({
         hasRoles: vi.fn(() => true),
         data: mockCurrentUser
       })
@@ -741,10 +826,10 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn((role) => {
+      setCurrentUserResult({
+        hasRoles: vi.fn((role: string | string[]) => {
           if (Array.isArray(role)) {
-            return role.some((r) =>
+            return role.some((r: string) =>
               ['administrator', 'manage_users'].includes(r)
             )
           }
@@ -784,10 +869,10 @@ describe('UserDetailsCard Component', () => {
       localization,
       router
     }) => {
-      vi.mocked(useCurrentUserHook.useCurrentUser).mockReturnValue({
-        hasRoles: vi.fn((role) => {
+      setCurrentUserResult({
+        hasRoles: vi.fn((role: string | string[]) => {
           if (Array.isArray(role)) {
-            return role.some((r) =>
+            return role.some((r: string) =>
               ['administrator', 'manage_users'].includes(r)
             )
           }

@@ -306,6 +306,7 @@ describe('AdminMenu Component', () => {
       const { container } = render(<AdminMenu />)
 
       const tabs = container.querySelector('[data-test="tabs"]')
+      if (!tabs) throw new Error('Expected tabs element')
       await user.click(tabs)
 
       expect(mockNavigate).toHaveBeenCalledWith('/admin/user-activity')

@@ -21,7 +21,7 @@ import { roles } from '@/constants/roles'
 import { CONFIG } from '@/constants/config'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 
-function a11yProps(index) {
+function a11yProps(index: number) {
   return {
     id: `full-width-tab-${index}`,
     'aria-controls': `full-width-admin-tabs-${index}`
@@ -30,7 +30,9 @@ function a11yProps(index) {
 
 export function AdminMenu() {
   const { t } = useTranslation(['admin'])
-  const [tabsOrientation, setTabsOrientation] = useState('horizontal')
+  const [tabsOrientation, setTabsOrientation] = useState<
+    'horizontal' | 'vertical'
+  >('horizontal')
   const navigate = useNavigate()
   const location = useLocation()
   const { hasRoles } = useCurrentUser()
@@ -128,7 +130,10 @@ export function AdminMenu() {
     return () => window.removeEventListener('resize', handleTabsOrientation)
   }, [tabsOrientation])
 
-  const handleSetTabValue = (event, newValue) => {
+  const handleSetTabValue = (
+    _event: React.SyntheticEvent,
+    newValue: number
+  ) => {
     const next = tabs[newValue]
     if (next) {
       navigate(next.path)

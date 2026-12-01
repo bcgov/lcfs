@@ -3,12 +3,19 @@ import { screen, fireEvent, waitFor } from '@testing-library/react'
 import 'react'
 import { LoginScreenBackground } from '../LoginScreenBackground'
 import { test as fixtureTest } from '@/tests/utils/fixtures'
+import type { TestRender, TestFixtures } from '@/tests/utils/fixtures'
 
-const test = (name, callback) =>
+const test = (
+  name: string,
+  callback: (fixtures: {
+    render: TestRender
+    theme: TestFixtures['theme']
+  }) => void | Promise<void>
+) =>
   fixtureTest(name, ({ render, theme }) =>
     callback({
-      render: (ui, providers = [], options = {}) =>
-        render(ui, [theme, ...providers], options),
+      render: ((ui, providers = [], options = {}) =>
+        render(ui, [theme, ...providers], options)) satisfies TestRender,
       theme
     })
   )
@@ -72,7 +79,7 @@ vi.mock('@/constants/routes', () => ({
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 // ---------------------------------------------------------------------------
@@ -137,8 +144,8 @@ describe('LoginScreenBackground', () => {
       render(<LoginScreenBackground />)
       const card =
         screen.getByAltText('Ocean View').closest('.MuiCard-root') ||
-        screen.getByAltText('Ocean View').parentElement.parentElement
-      fireEvent.click(card)
+        screen.getByAltText('Ocean View').parentElement!.parentElement!
+      fireEvent.click(card!)
       const btn = screen.getByText('loginBg.setBackgroundBtn').closest('button')
       expect(btn).not.toBeDisabled()
     })
@@ -148,10 +155,10 @@ describe('LoginScreenBackground', () => {
     }) => {
       render(<LoginScreenBackground />)
       // Click the card for image id=2
-      fireEvent.click(screen.getByAltText('Ocean View').closest('[class]'))
+      fireEvent.click(screen.getByAltText('Ocean View').closest('[class]')!)
 
       const btn = screen.getByText('loginBg.setBackgroundBtn').closest('button')
-      fireEvent.click(btn)
+      fireEvent.click(btn!)
 
       await waitFor(() => {
         expect(mockActivateMutateAsync).toHaveBeenCalledWith(2)
@@ -163,7 +170,7 @@ describe('LoginScreenBackground', () => {
     test('opens upload modal when "Upload image" is clicked', ({ render }) => {
       render(<LoginScreenBackground />)
       fireEvent.click(
-        screen.getByText('loginBg.uploadImageBtn').closest('button')
+        screen.getByText('loginBg.uploadImageBtn').closest('button')!
       )
       expect(screen.getByText('loginBg.uploadTitle')).toBeInTheDocument()
     })
@@ -171,7 +178,7 @@ describe('LoginScreenBackground', () => {
     test('closes upload modal when Cancel is clicked', async ({ render }) => {
       render(<LoginScreenBackground />)
       fireEvent.click(
-        screen.getByText('loginBg.uploadImageBtn').closest('button')
+        screen.getByText('loginBg.uploadImageBtn').closest('button')!
       )
 
       const cancelBtn = screen.getByRole('button', {
@@ -200,8 +207,10 @@ describe('LoginScreenBackground', () => {
       const editButtons = screen.getAllByText('loginBg.editImageBtn')
       fireEvent.click(editButtons[0])
 
-      const nameInput = screen.getByPlaceholderText('loginBg.namePlaceholder')
-      const captionInput = screen.getByPlaceholderText(
+      const nameInput = screen.getByPlaceholderText<HTMLInputElement>(
+        'loginBg.namePlaceholder'
+      )
+      const captionInput = screen.getByPlaceholderText<HTMLInputElement>(
         'loginBg.captionPlaceholder'
       )
 
@@ -250,7 +259,7 @@ describe('LoginScreenBackground', () => {
       const confirmBtn = screen
         .getAllByRole('button', { name: 'loginBg.deleteBtn' })
         .find((b) => b.closest('[role="dialog"]'))
-      fireEvent.click(confirmBtn)
+      fireEvent.click(confirmBtn!)
 
       await waitFor(() => {
         expect(mockDeleteMutateAsync).toHaveBeenCalledWith(1)

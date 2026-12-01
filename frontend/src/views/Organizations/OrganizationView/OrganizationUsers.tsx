@@ -8,6 +8,7 @@ import { useState, useCallback, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LinkRenderer } from '@/utils/grid/cellRenderers'
 import { defaultSortModel, getUserColumnDefs } from './_schema'
+import type { AdminUserGridRow } from '@/views/Admin/AdminMenu/components/_schema'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { buildPath, ROUTES } from '@/routes/routes'
@@ -22,14 +23,13 @@ import type {
   BCGridQueryData
 } from '@/components/BCDataGrid/types'
 import type { GetRowIdParams } from 'ag-grid-community'
-import type { BCGridRow } from '@/components/BCDataGrid/types'
 
-type UserGridRow = { userProfileId?: string | number }
+type UserGridRow = Pick<AdminUserGridRow, 'userProfileId'>
 const isUserGridRow = (value: unknown): value is UserGridRow =>
   typeof value === 'object' && value !== null && 'userProfileId' in value
 const isGridResponseData = (
   value: unknown
-): value is NonNullable<BCGridQueryData['data']> =>
+): value is NonNullable<BCGridQueryData<AdminUserGridRow>['data']> =>
   typeof value === 'object' && value !== null
 
 export const OrganizationUsers = () => {
@@ -45,7 +45,7 @@ export const OrganizationUsers = () => {
 
   const gridKey = `users-grid-${orgID}-active`
 
-  const gridRef = useRef<BCGridRef['current'] | null>(null)
+  const gridRef = useRef<BCGridRef<AdminUserGridRow>['current'] | null>(null)
 
   // Pagination state
   const [paginationOptions, setPaginationOptions] =
@@ -94,7 +94,7 @@ export const OrganizationUsers = () => {
   )
 
   const getRowId = useCallback(
-    (params: GetRowIdParams<BCGridRow>) =>
+    (params: GetRowIdParams<AdminUserGridRow>) =>
       String(params.data?.userProfileId ?? ''),
     []
   )
@@ -133,7 +133,7 @@ export const OrganizationUsers = () => {
     queryPaginationOptions,
     {}
   )
-  const queryData: BCGridQueryData = {
+  const queryData: BCGridQueryData<AdminUserGridRow> = {
     data: isGridResponseData(usersQuery.data) ? usersQuery.data : null,
     error: usersQuery.error,
     isError: usersQuery.isError,
@@ -171,7 +171,7 @@ export const OrganizationUsers = () => {
 
       {/* The users data grid */}
       <BCBox sx={{ height: '100%', width: '100%' }}>
-        <BCGridViewer
+        <BCGridViewer<AdminUserGridRow>
           gridRef={gridRef}
           gridKey={gridKey}
           columnDefs={getUserColumnDefs(t)}
