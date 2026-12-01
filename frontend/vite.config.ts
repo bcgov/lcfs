@@ -150,7 +150,7 @@ export default defineConfig({
       include: ['src'],
       exclude: [
         'src/**/*.d.ts',
-        'src/*.{jsx,js,tsx,ts}',
+        'src/*.{tsx,ts}',
         'src/assets',
         'src/constants',
         'src/themes',
@@ -163,7 +163,7 @@ export default defineConfig({
         test: {
           name: 'node',
           environment: 'node',
-          include: ['src/**/*.{node.test,node.spec}.{js,jsx,ts,tsx}'],
+          include: ['src/**/*.{node.test,node.spec}.{ts,tsx}'],
           setupFiles: []
         }
       },
@@ -172,8 +172,8 @@ export default defineConfig({
         test: {
           name: 'jsdom',
           environment: 'jsdom',
-          include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
-          exclude: ['src/**/*.{node.test,node.spec}.{js,jsx,ts,tsx}'],
+          include: ['src/**/*.{test,spec}.{ts,tsx}'],
+          exclude: ['src/**/*.{node.test,node.spec}.{ts,tsx}'],
           setupFiles: './testSetup.ts'
         }
       }

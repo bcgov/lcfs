@@ -29,8 +29,38 @@ const pendingDocument = {
 const asUser = ({ government = false, administrator = false } = {}) =>
   vi.mocked(useCurrentUser).mockReturnValue({
     data: { isGovernmentUser: government },
-    hasRoles: vi.fn((role) => administrator && role === 'Administrator')
-  } as never)
+    hasRoles: vi.fn((role) => administrator && role === 'Administrator'),
+    hasAnyRole: vi.fn((role) =>
+      role === 'Administrator' ? administrator : false
+    ),
+    sameOrganization: vi.fn(() => false),
+    fullName: vi.fn(() => ''),
+    status: 'success',
+    fetchStatus: 'idle',
+    isPending: false,
+    isLoading: false,
+    isFetching: false,
+    isPlaceholderData: false,
+    isRefetching: false,
+    isInitialLoading: false,
+    isEnabled: true,
+    isSuccess: true,
+    isError: false,
+    isFetched: true,
+    isFetchedAfterMount: true,
+    isStale: false,
+    isPaused: false,
+    isLoadingError: false,
+    isRefetchError: false,
+    error: null,
+    dataUpdatedAt: 0,
+    errorUpdatedAt: 0,
+    failureCount: 0,
+    failureReason: null,
+    errorUpdateCount: 0,
+    refetch: vi.fn(),
+    promise: Promise.resolve({ isGovernmentUser: government })
+  } as ReturnType<typeof useCurrentUser>)
 
 describe('DocumentScanStatus', () => {
   let reviewScan: ReturnType<typeof vi.fn>
@@ -39,8 +69,23 @@ describe('DocumentScanStatus', () => {
     vi.clearAllMocks()
     reviewScan = vi.fn().mockResolvedValue({})
     vi.mocked(useReviewDocumentScan).mockReturnValue({
-      mutateAsync: reviewScan
-    } as never)
+      mutate: vi.fn(),
+      mutateAsync: reviewScan,
+      reset: vi.fn(),
+      status: 'idle',
+      isIdle: true,
+      isPending: false,
+      isError: false,
+      isSuccess: false,
+      isPaused: false,
+      data: undefined,
+      error: null,
+      variables: undefined,
+      submittedAt: 0,
+      failureCount: 0,
+      failureReason: null,
+      context: undefined
+    } as ReturnType<typeof useReviewDocumentScan>)
   })
 
   const renderStatus = (

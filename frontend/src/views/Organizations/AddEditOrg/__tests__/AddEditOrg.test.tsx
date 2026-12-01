@@ -130,7 +130,7 @@ describe('AddEditOrg', () => {
     )
   })
 
-  // Note: Tests for AddEditOrgForm component rendering should be in AddEditOrgForm.test.jsx
+  // Note: Tests for AddEditOrgForm component rendering should be in AddEditOrgForm.test.tsx
   // This test suite tests the AddEditOrg container component only
 
   it('renders in edit mode when orgID is present', () => {

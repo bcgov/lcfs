@@ -45,7 +45,7 @@
     "type-check": "npm run typecheck"
   },
   "lint-staged": {
-    "*.{js,jsx,ts,tsx}": [
+    "*.{ts,tsx}": [
       "vp lint --max-warnings 0",
       "vp fmt"
     ]

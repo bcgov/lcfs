@@ -2,6 +2,7 @@ import { test } from '@/tests/utils/fixtures'
 import { screen } from '@testing-library/react'
 import { vi, describe, expect, beforeEach } from 'vite-plus/test'
 import * as XLSX from 'xlsx'
+import { AxiosHeaders, type AxiosResponse } from 'axios'
 import DocumentPreviewDialog from '../DocumentPreviewDialog'
 import { useDownloadDocument, useFetchDocument } from '@/hooks/useDocuments'
 
@@ -33,18 +34,33 @@ const buildWorkbook = () => {
 }
 
 describe('DocumentPreviewDialog', () => {
-  let fetchDocument: ReturnType<typeof vi.fn>
+  const fetchDocument = vi.fn()
 
   beforeEach(() => {
     vi.clearAllMocks()
     const bytes = buildWorkbook()
-    fetchDocument = vi.fn().mockResolvedValue({
+    fetchDocument.mockReset()
+    fetchDocument.mockResolvedValue({
       // jsdom's Blob has no arrayBuffer(), so hand over a blob-like object
       data: { type: XLSX_TYPE, arrayBuffer: async () => bytes },
       headers: { 'content-type': XLSX_TYPE }
     })
-    vi.mocked(useFetchDocument).mockReturnValue(fetchDocument as never)
-    vi.mocked(useDownloadDocument).mockReturnValue(vi.fn() as never)
+    vi.mocked(useFetchDocument).mockReturnValue(async (documentID) => {
+      await fetchDocument(documentID)
+      const data = Object.assign(new Blob([bytes], { type: XLSX_TYPE }), {
+        arrayBuffer: async () => bytes
+      })
+      return {
+        data,
+        headers: new AxiosHeaders({ 'content-type': XLSX_TYPE }),
+        status: 200,
+        statusText: 'OK',
+        config: { headers: new AxiosHeaders() }
+      } satisfies AxiosResponse<Blob>
+    })
+    vi.mocked(useDownloadDocument).mockReturnValue(
+      async () => new Blob([bytes], { type: XLSX_TYPE })
+    )
   })
 
   test('renders spreadsheet cells and sheet tabs', async ({
