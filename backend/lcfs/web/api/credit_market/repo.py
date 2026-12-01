@@ -360,6 +360,13 @@ class CreditMarketRepository:
         return result.all()
 
     @repo_handler
+    async def get_report_current_month(self):
+        result = await self.db.execute(
+            select(func.to_char(func.current_timestamp(), "YYYY-MM"))
+        )
+        return result.scalar_one()
+
+    @repo_handler
     async def get_report_agreement_months(self):
         """Recorded Category A transfers by agreement month, excluding the current month."""
         period = func.date_trunc("month", Transfer.agreement_date).label("period")
@@ -386,9 +393,7 @@ class CreditMarketRepository:
                 TransferStatus.status == TransferStatusEnum.Recorded,
                 Transfer.agreement_date.isnot(None),
                 Transfer.agreement_date
-                < func.date_trunc(
-                    "month", func.timezone("America/Vancouver", func.now())
-                ),
+                < func.date_trunc("month", func.current_timestamp()),
                 Transfer.price_per_unit > 0,
                 Transfer.quantity > 0,
                 Transfer.transfer_category.has(

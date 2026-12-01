@@ -48,6 +48,7 @@ vi.mock('xlsx', () => ({
 }))
 
 const mockReport = {
+  currentMonth: '2026-06',
   monthly: [
     {
       period: '2026-06',
@@ -816,27 +817,71 @@ describe('PublicMarketData', () => {
     render,
     theme
   }) => {
-    vi.setSystemTime(new Date('2026-01-15T12:00:00Z'))
-    render(<PublicMarketData />, [theme])
+    const originalMonth = mockReport.currentMonth
+    mockReport.currentMonth = '2026-01'
+    try {
+      render(<PublicMarketData />, [theme])
 
-    const chart = getChartOptions().find(
-      (option) =>
-        option.series?.[0].name ===
-        'publicDashboard.marketData.trendCharts.weightedAverage'
-    )
-    expect(chart?.xAxis?.data?.[0]).toBe('Jan 2025')
-    expect(chart?.xAxis?.data?.[11]).toBe('Dec 2025')
-    const agreementTable = screen
-      .getByTestId('agreement-month-report')
-      .querySelector('[data-pdf-table="agreementMonthly"]')
-    expect(agreementTable?.textContent).toContain('Dec 2025')
-    expect(agreementTable?.textContent).not.toContain('Jan 2026')
-    expect(screen.getByTestId('agreement-two-month-details')).toHaveTextContent(
-      'Nov 2025 – Dec 2025'
-    )
-    expect(
-      screen.getByTestId('agreement-two-month-details')
-    ).not.toHaveTextContent('Jan 2026')
+      const chart = getChartOptions().find(
+        (option) =>
+          option.series?.[0].name ===
+          'publicDashboard.marketData.trendCharts.weightedAverage'
+      )
+      expect(chart?.xAxis?.data?.[0]).toBe('Jan 2025')
+      expect(chart?.xAxis?.data?.[11]).toBe('Dec 2025')
+      const agreementTable = screen
+        .getByTestId('agreement-month-report')
+        .querySelector('[data-pdf-table="agreementMonthly"]')
+      expect(agreementTable?.textContent).toContain('Dec 2025')
+      expect(agreementTable?.textContent).not.toContain('Jan 2026')
+      expect(
+        screen.getByTestId('agreement-two-month-details')
+      ).toHaveTextContent('Nov 2025 – Dec 2025')
+      expect(
+        screen.getByTestId('agreement-two-month-details')
+      ).not.toHaveTextContent('Jan 2026')
+    } finally {
+      mockReport.currentMonth = originalMonth
+    }
+  })
+
+  test('uses the database month for the agreement snapshot, table and graph', ({
+    render,
+    theme
+  }) => {
+    const originalMonth = mockReport.currentMonth
+    const originalRows = mockReport.agreementMonthly
+    const originalLabel = mockReport.kpis.labelPeriod
+    try {
+      vi.setSystemTime(new Date('2026-12-01T00:30:00Z'))
+      mockReport.currentMonth = '2026-12'
+      mockReport.kpis.labelPeriod = '2026-11'
+      mockReport.agreementMonthly = [
+        { ...originalRows[0], period: '2026-10' },
+        { ...originalRows[1], period: '2026-11' }
+      ]
+      render(<PublicMarketData />, [theme])
+      expect(
+        screen.getByTestId('agreement-two-month-details')
+      ).toHaveTextContent('Oct 2026 – Nov 2026')
+      expect(screen.getByTestId('average-price-all')).toHaveTextContent(
+        'publicDashboard.marketData.snapshot.allDetails: November 2026'
+      )
+      const table = screen
+        .getByTestId('agreement-month-report')
+        .querySelector('[data-pdf-table="agreementMonthly"]')
+      expect(table?.textContent).toContain('Nov 2026')
+      const chart = getChartOptions().find(
+        (option) =>
+          option.series?.[0].name ===
+          'publicDashboard.marketData.trendCharts.weightedAverage'
+      )
+      expect(chart?.xAxis?.data?.[11]).toBe('Nov 2026')
+    } finally {
+      mockReport.currentMonth = originalMonth
+      mockReport.agreementMonthly = originalRows
+      mockReport.kpis.labelPeriod = originalLabel
+    }
   })
 
   test('shows every legend entry without canvas paging or series toggles', ({

@@ -103,6 +103,7 @@ type MarketReportKpis = {
 }
 
 type PublicMarketReportPayload = {
+  currentMonth: string
   monthly: MarketReportPeriod[]
   a1Monthly?: MarketReportPeriod[]
   agreementMonthly: MarketReportPeriod[]
@@ -572,17 +573,9 @@ export const PublicMarketData = () => {
   const ytdKpis = data?.ytdKpis ?? kpis
   const allTime = data?.allTime
   const agreementMonthlyChartRows = useMemo(() => {
-    const rows = data?.agreementMonthly ?? []
-    const now = new Date()
-    const monthParts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Vancouver',
-      year: 'numeric',
-      month: '2-digit'
-    }).formatToParts(now)
-    const year = Number(monthParts.find((part) => part.type === 'year')?.value)
-    const month = Number(
-      monthParts.find((part) => part.type === 'month')?.value
-    )
+    if (!data) return []
+    const rows = data.agreementMonthly ?? []
+    const [year, month] = data.currentMonth.split('-').map(Number)
     const rowsByMonth = new Map(rows.map((row) => [row.period, row]))
     return Array.from({ length: AGREEMENT_MONTHS }, (_, index) => {
       const date = new Date(
@@ -600,7 +593,7 @@ export const PublicMarketData = () => {
         maxPrice: rowsByMonth.get(period)?.maxPrice ?? null
       }
     })
-  }, [data?.agreementMonthly])
+  }, [data])
   const agreementMonthlyRows = (data?.agreementMonthly ?? []).filter((row) =>
     agreementMonthlyChartRows.some((month) => month.period === row.period)
   )
