@@ -1,7 +1,17 @@
-import PropTypes from 'prop-types'
+import type { ReactNode } from 'react'
+import type { ButtonProps } from '@mui/material/Button'
 import BCButton from '@/components/BCButton'
 
-const CommentActionButton = ({ children, color = 'primary', ...props }) => (
+type CommentActionButtonProps = Omit<ButtonProps, 'color' | 'children'> & {
+  children: ReactNode
+  color?: 'primary' | 'error'
+}
+
+const CommentActionButton = ({
+  children,
+  color = 'primary',
+  ...props
+}: CommentActionButtonProps) => (
   <BCButton
     {...props}
     type="button"
@@ -21,10 +31,5 @@ const CommentActionButton = ({ children, color = 'primary', ...props }) => (
     {children}
   </BCButton>
 )
-
-CommentActionButton.propTypes = {
-  children: PropTypes.node.isRequired,
-  color: PropTypes.oneOf(['primary', 'error'])
-}
 
 export default CommentActionButton

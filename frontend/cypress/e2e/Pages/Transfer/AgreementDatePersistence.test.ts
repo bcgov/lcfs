@@ -30,7 +30,7 @@ Given('a new draft transfer is open', () => {
 
 When(
   'I change the agreement date from {string} to {string} and save the draft',
-  (originalDate, updatedDate) => {
+  (originalDate: string, updatedDate: string) => {
     cy.get(agreementDateInput).should('have.value', originalDate)
     cy.get(agreementDateInput).clear()
     cy.get(agreementDateInput).type(updatedDate)

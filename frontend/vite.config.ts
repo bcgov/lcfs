@@ -19,7 +19,7 @@ const hmrClientPort = Number(process.env.VITE_HMR_CLIENT_PORT ?? 3000)
 //
 // Thresholds are only enforced when ENFORCE_COVERAGE_THRESHOLDS is set, because
 // Vitest checks them against whatever was collected in the current process:
-//   - a filtered run (`vitest run src/views/Foo.test.jsx`) or a CI shard
+//   - a filtered run (`vitest run src/views/Foo.test.tsx`) or a CI shard
 //     (`--shard=N/M`) only covers a slice of the suite and would always fail;
 //   - `npm run test:coverage` (full run) and the CI `--merge-reports` step
 //     (all shards merged) are the two places that see the whole suite, and
@@ -106,7 +106,9 @@ export default defineConfig({
     categories: { correctness: 'error' },
     options: {
       typeAware: true,
-      typeCheck: true,
+      // TypeScript diagnostics are run by the dedicated app, Vitest, Node, and
+      // Cypress projects in `npm run typecheck`.
+      typeCheck: false,
       maxWarnings: 0,
       reportUnusedDisableDirectives: 'error'
     }

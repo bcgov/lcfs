@@ -20,9 +20,22 @@
     },
     "allowJs": true,
     "checkJs": false,
-    "types": ["vitest/globals", "node"]
+    "types": ["node", "vite/client"]
   },
-  "include": ["src", "testSetup.ts", "**/*.js", "**/*.jsx"],
-  "exclude": ["cypress", "cypress.config.ts"],
+  "include": ["src", "**/*.js", "**/*.jsx"],
+  "exclude": [
+    "cypress",
+    "cypress.config.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.test.js",
+    "src/**/*.test.jsx",
+    "src/**/*.spec.ts",
+    "src/**/*.spec.tsx",
+    "src/**/*.spec.js",
+    "src/**/*.spec.jsx",
+    "src/**/__tests__/**/*.*",
+    "src/tests/**/*.*"
+  ],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
