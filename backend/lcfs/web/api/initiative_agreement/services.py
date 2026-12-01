@@ -3,7 +3,7 @@ import math
 from datetime import datetime, timezone
 from decimal import Decimal
 from html import unescape
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
 import nh3
 import structlog
@@ -51,15 +51,15 @@ from lcfs.web.api.base import (
 )
 from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
 from lcfs.web.api.initiative_agreement.schema import (
-    AllDesignatedActionsListSchema,
-    AssignedAnalystSchema,
-    DesignatedActionListItemSchema,
     AgreementCreateSchema,
     AgreementUpdateSchema,
+    AllDesignatedActionsListSchema,
     AnalystAssignmentSchema,
+    AssignedAnalystSchema,
     CreateInitiativeAgreementHistorySchema,
     DesignatedActionCreateSchema,
     DesignatedActionHistorySchema,
+    DesignatedActionListItemSchema,
     DesignatedActionProfileSchema,
     DesignatedActionSchema,
     DesignatedActionsListSchema,
@@ -82,14 +82,19 @@ from lcfs.web.api.initiative_agreement.schema import (
 )
 from lcfs.web.api.initiative_agreement.workflow import (
     ACTION_APPROVE,
-    LIFECYCLE_STATUSES_OPEN_TO_NEW_ACTIONS,
+    IN_REVIEW_STATUSES,
+    LIFECYCLE_STATUS_UNDERWAY,
+    LIFECYCLE_STATUSES_SETTABLE_UNDERWAY,
+    SET_UNDERWAY_ROLES,
     STATUS_APPROVED,
     STATUS_NOT_STARTED,
     TRANSITIONS,
     WORKFLOW_ACTIONS,
+    ensure_package_editable,
     hidden_lifecycle_statuses,
     initial_lifecycle_status,
     is_hidden_from,
+    is_package_editable,
 )
 from lcfs.web.api.internal_comment.schema import (
     AudienceScopeEnum,
@@ -312,6 +317,7 @@ class InitiativeAgreementServices:
             contact_phone=agreement.contact_phone,
             create_date=agreement.create_date,
             designated_actions=designated_actions,
+            package_editable=is_package_editable(agreement),
         )
 
     @service_handler
@@ -329,8 +335,8 @@ class InitiativeAgreementServices:
 
         The starting lifecycle status depends on who creates it (see
         INITIAL_LIFECYCLE_STATUS_RULES). An agreement government enters
-        starts Underway. Draft is kept for the applications BCeID
-        proponents will start.
+        starts as a Draft, hidden from the organization until a Director
+        sets it Underway (#5553).
         """
         if data.organization_id is not None:
             organization = await self.org_service.get_organization(data.organization_id)
@@ -404,6 +410,15 @@ class InitiativeAgreementServices:
         )
         # The status history starts with the status the agreement was
         # created in; the table's audit trigger records the insert itself.
+        await self._record_lifecycle_status(agreement, lifecycle_status, user)
+        return await self.get_initiative_agreement_profile(
+            agreement.initiative_agreement_id
+        )
+
+    async def _record_lifecycle_status(self, agreement, lifecycle_status, user):
+        """Append the status the agreement just entered, and who put it
+        there, to its lifecycle history."""
+        username = getattr(user, "keycloak_username", None)
         display_name = " ".join(
             p
             for p in (getattr(user, "first_name", ""), getattr(user, "last_name", ""))
@@ -421,9 +436,75 @@ class InitiativeAgreementServices:
                 update_user=username,
             )
         )
-        return await self.get_initiative_agreement_profile(
-            agreement.initiative_agreement_id
+
+    @service_handler
+    async def set_agreement_underway(
+        self, initiative_agreement_id: int, user
+    ) -> InitiativeAgreementProfileSchema:
+        """Release a completed draft package to its organization (#5553).
+
+        Only a Director may do it, and only from Draft. The package (the
+        agreement, its notes, designated actions and evidence requirements)
+        has one lifecycle, the agreement's, so this single update moves all
+        of it and can never leave part of it behind. The history row records
+        who did it and when, in the same transaction.
+
+        The agreement's row is locked first, so two Directors confirming at
+        once cannot both move it and record the change twice.
+        """
+        if not any(user_has_roles(user, [role]) for role in SET_UNDERWAY_ROLES):
+            raise HTTPException(
+                status_code=403,
+                detail="Only a Director can set an initiative agreement to Underway.",
+            )
+
+        agreement = await self.repo.get_initiative_agreement_by_id(
+            initiative_agreement_id, for_update=True
         )
+        if (
+            not agreement
+            or agreement.record_kind != RECORD_KIND_AGREEMENT
+            or is_hidden_from(agreement, user)
+        ):
+            raise DataNotFoundException(
+                f"Initiative Agreement with id {initiative_agreement_id} not found"
+            )
+
+        lifecycle = (
+            agreement.lifecycle_status.status if agreement.lifecycle_status else None
+        )
+        if lifecycle not in LIFECYCLE_STATUSES_SETTABLE_UNDERWAY:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Only a draft agreement can be set to Underway; this one "
+                    f"is '{lifecycle or 'not set'}'."
+                ),
+            )
+        # Underway opens the package to the organization, and the edit that
+        # would fill in a missing organization is closed after it.
+        if agreement.to_organization_id is None:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Set the agreement's organization before setting it to Underway."
+                ),
+            )
+
+        underway = await self.repo.get_lifecycle_status_by_name(
+            LIFECYCLE_STATUS_UNDERWAY
+        )
+        if underway is None:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Lifecycle status '{LIFECYCLE_STATUS_UNDERWAY}' is not configured.",
+            )
+
+        agreement.lifecycle_status = underway
+        agreement.update_user = getattr(user, "keycloak_username", None)
+        await self.repo.db.flush()
+        await self._record_lifecycle_status(agreement, underway, user)
+        return await self.get_initiative_agreement_profile(initiative_agreement_id)
 
     @service_handler
     async def update_agreement(
@@ -432,9 +513,9 @@ class InitiativeAgreementServices:
         data: AgreementUpdateSchema,
         user,
     ) -> InitiativeAgreementProfileSchema:
-        """Edit an agreement's details, in any lifecycle status the caller
-        can see. A draft is hidden from government (#5186), so it reads as
-        missing here too."""
+        """Edit an agreement's details while its package is open to edits
+        (#5554). A draft is hidden from anyone outside government (#5553),
+        so it reads as missing to them here too."""
         agreement = await self.repo.get_initiative_agreement_by_id(
             initiative_agreement_id
         )
@@ -446,6 +527,7 @@ class InitiativeAgreementServices:
             raise DataNotFoundException(
                 f"Initiative Agreement with id {initiative_agreement_id} not found"
             )
+        await self._lock_editable_package(agreement.initiative_agreement_id)
 
         provided = data.model_fields_set
 
@@ -530,11 +612,12 @@ class InitiativeAgreementServices:
         data: DesignatedActionCreateSchema,
         user,
     ) -> DesignatedActionSchema:
-        """Add a designated action to an agreement that is still open.
+        """Add a designated action while the agreement's package is open to
+        edits (#5554).
 
-        Agreements government enters start Underway (#5186), and that is
-        when an analyst sets out the schedule. A completed or terminated
-        agreement takes no new actions.
+        An analyst sets out the schedule while government prepares the
+        agreement as a Draft (#5553). Once it is Underway, a new action
+        comes through a change order.
         """
         agreement = await self.repo.get_initiative_agreement_by_id(
             initiative_agreement_id
@@ -544,17 +627,7 @@ class InitiativeAgreementServices:
                 f"Initiative Agreement with id {initiative_agreement_id} not found"
             )
 
-        lifecycle = (
-            agreement.lifecycle_status.status if agreement.lifecycle_status else None
-        )
-        if lifecycle not in LIFECYCLE_STATUSES_OPEN_TO_NEW_ACTIONS:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    "Designated actions can only be added while the agreement "
-                    f"is a draft or underway; this one is '{lifecycle or 'not set'}'."
-                ),
-            )
+        await self._lock_editable_package(initiative_agreement_id)
 
         name = (data.name or "").strip()
         if not name:
@@ -608,13 +681,13 @@ class InitiativeAgreementServices:
     ) -> DesignatedActionSchema:
         """Correct a designated action's details.
 
-        Editable at any point in the agreement's life: an analyst who
-        spots a wrong figure or a mistyped name should be able to fix it
-        rather than work around it. Every change is recorded with its
-        before and after, so the record shows what was altered and by
-        whom.
+        Editable while the agreement's package is open to edits (#5554);
+        once it is Underway, a correction comes through a change order.
+        Every change is recorded with its before and after, so the record
+        shows what was altered and by whom.
         """
         action = await self._get_action_or_404(designated_action_id, user)
+        await self._lock_editable_package(action.initiative_agreement_id)
 
         changes = {}
 
@@ -816,6 +889,12 @@ class InitiativeAgreementServices:
             available_actions=self._available_actions(
                 action, self.request.user if self.request else None
             ),
+            package_editable=is_package_editable(action.initiative_agreement),
+            agreement_lifecycle_status=(
+                action.initiative_agreement.lifecycle_status.status
+                if action.initiative_agreement.lifecycle_status
+                else None
+            ),
         )
 
     async def _get_action_or_404(
@@ -823,8 +902,8 @@ class InitiativeAgreementServices:
     ) -> DesignatedAction:
         """The action, unless it is missing or its agreement is hidden from
         the caller. Every route to an action comes through here, so a
-        draft's actions read as missing everywhere, not only on the
-        profile (#5186)."""
+        draft's actions read as missing to the organization everywhere,
+        not only on the profile (#5553)."""
         if user is None and self.request:
             user = self.request.user
         action = await self.repo.get_designated_action_by_id(
@@ -837,8 +916,8 @@ class InitiativeAgreementServices:
         return action
 
     async def _get_requirement_or_404(self, evidence_requirement_id: int, user):
-        """The evidence requirement, unless it is missing or its action is
-        hidden from the caller (see _get_action_or_404)."""
+        """The evidence requirement and its action, unless it is missing or
+        its action is hidden from the caller (see _get_action_or_404)."""
         requirement = await self.repo.get_evidence_requirement(evidence_requirement_id)
         action = (
             await self.repo.get_designated_action_by_id(
@@ -851,7 +930,7 @@ class InitiativeAgreementServices:
             raise DataNotFoundException(
                 f"Evidence requirement with id {evidence_requirement_id} not found"
             )
-        return requirement
+        return requirement, action
 
     def _user_may(self, transition, user) -> bool:
         return any(user_has_roles(user, [role]) for role in transition.roles)
@@ -914,12 +993,14 @@ class InitiativeAgreementServices:
         action = await self._get_action_or_404(
             designated_action_id, user, for_update=True
         )
-        if action.transaction_id is not None or (
-            action.current_status and action.current_status.status == STATUS_APPROVED
+        current_status = action.current_status.status if action.current_status else None
+        if (
+            action.transaction_id is not None
+            or current_status not in IN_REVIEW_STATUSES
         ):
             raise HTTPException(
                 status_code=400,
-                detail="Recommended credits cannot be changed after approval.",
+                detail="Recommended credits can only be changed while an action is in review.",
             )
         if credits is not None:
             if credits < 0:
@@ -1218,7 +1299,8 @@ class InitiativeAgreementServices:
         user,
     ) -> EvidenceRequirementSchema:
         """Add an evidence requirement to an action (the wireframe's Add EOC)."""
-        await self._get_action_or_404(designated_action_id, user)
+        action = await self._get_action_or_404(designated_action_id, user)
+        await self._lock_editable_package(action.initiative_agreement_id)
         title = (data.title or "").strip()
         if not title:
             raise HTTPException(
@@ -1247,6 +1329,27 @@ class InitiativeAgreementServices:
         return EvidenceRequirementSchema.model_validate(requirement)
 
     @service_handler
+    async def create_initiative_agreement_note(
+        self,
+        initiative_agreement_id: int,
+        note_text: str,
+        note_number: Optional[Decimal] = None,
+        designated_action_ids: Sequence[int] = (),
+        user=None,
+    ) -> InitiativeAgreementNote:
+        """Persist a note and translate known input conflicts into validation errors."""
+        try:
+            return await self.repo.add_initiative_agreement_note(
+                initiative_agreement_id=initiative_agreement_id,
+                note_text=note_text,
+                note_number=note_number,
+                designated_action_ids=designated_action_ids,
+                username=getattr(user, "keycloak_username", None),
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+
+    @service_handler
     async def update_evidence_requirement(
         self,
         evidence_requirement_id: int,
@@ -1258,8 +1361,17 @@ class InitiativeAgreementServices:
         Recording an assessment stamps who decided and when. The previous
         round's finding is not lost when information is requested: the round
         is captured with its full payload in designated_action_history.
+
+        The wording (title, description, type and number) is part of the
+        package and changes only while it is open to edits (#5554). The
+        assessment is the analyst review, which is what an Underway package
+        is for, so it stays open.
         """
-        requirement = await self._get_requirement_or_404(evidence_requirement_id, user)
+        requirement, action = await self._get_requirement_or_404(
+            evidence_requirement_id, user
+        )
+        if self._changes_requirement_wording(requirement, data):
+            await self._lock_editable_package(action.initiative_agreement_id)
 
         # The text an analyst saves deliberately — title, description and
         # evaluation — is recorded with its before and after, the way a
@@ -1361,13 +1473,38 @@ class InitiativeAgreementServices:
         refreshed = await self.repo.get_evidence_requirement(evidence_requirement_id)
         return EvidenceRequirementSchema.model_validate(refreshed)
 
+    @staticmethod
+    def _changes_requirement_wording(
+        requirement: EvidenceRequirement, data: EvidenceRequirementUpdateSchema
+    ) -> bool:
+        """Whether this update would change the requirement's wording. A
+        value sent unchanged is not a change, so a client that saves the
+        whole card does not trip the package lock with an assessment."""
+        sent = {
+            "title": (data.title or "").strip() if data.title is not None else None,
+            "description": (
+                (data.description or "").strip()
+                if data.description is not None
+                else None
+            ),
+            "evidence_type": data.evidence_type,
+            "requirement_number": data.requirement_number,
+        }
+        return any(
+            value is not None and value != getattr(requirement, field)
+            for field, value in sent.items()
+        )
+
     @service_handler
     async def deactivate_evidence_requirement(
         self, evidence_requirement_id: int, user
     ) -> None:
         """Remove a requirement from the list without erasing it — a
         requirement that was once reviewed is part of the record."""
-        requirement = await self._get_requirement_or_404(evidence_requirement_id, user)
+        requirement, action = await self._get_requirement_or_404(
+            evidence_requirement_id, user
+        )
+        await self._lock_editable_package(action.initiative_agreement_id)
         requirement.is_active = False
         requirement.update_user = getattr(user, "keycloak_username", None)
         await self.repo.db.flush()
@@ -1629,6 +1766,25 @@ class InitiativeAgreementServices:
                 )
             )
 
+    async def _lock_editable_package(self, initiative_agreement_id: int):
+        """Refuse a direct edit unless the agreement's package is open to one
+        (#5554), holding the agreement's row until the edit is saved.
+
+        The status is read under the lock, so a concurrent Set to Underway
+        cannot slip between this check and the edit's save: it either waits
+        for the edit, or the edit waits for it and is refused. Every package
+        write calls this before it changes anything.
+        """
+        agreement = await self.repo.lock_agreement_for_package_edit(
+            initiative_agreement_id
+        )
+        if agreement is None:
+            raise DataNotFoundException(
+                f"Initiative Agreement with id {initiative_agreement_id} not found"
+            )
+        ensure_package_editable(agreement)
+        return agreement
+
     async def _agreement_or_404(self, initiative_agreement_id: int, user):
         """The agreement, unless it is missing or hidden from the caller."""
         agreement = await self.repo.get_initiative_agreement_by_id(
@@ -1699,6 +1855,7 @@ class InitiativeAgreementServices:
         user,
     ) -> InitiativeAgreementNoteSchema:
         await self._agreement_or_404(initiative_agreement_id, user)
+        await self._lock_editable_package(initiative_agreement_id)
         try:
             note = await self.repo.add_initiative_agreement_note(
                 initiative_agreement_id=initiative_agreement_id,
@@ -1721,6 +1878,7 @@ class InitiativeAgreementServices:
         user,
     ) -> InitiativeAgreementNoteSchema:
         await self._agreement_or_404(initiative_agreement_id, user)
+        await self._lock_editable_package(initiative_agreement_id)
         note_text = self._require_note_text(data.note_text)
         try:
             await self.repo.update_initiative_agreement_note(
@@ -1739,6 +1897,7 @@ class InitiativeAgreementServices:
         self, initiative_agreement_id: int, note_id: int, user
     ) -> None:
         await self._agreement_or_404(initiative_agreement_id, user)
+        await self._lock_editable_package(initiative_agreement_id)
         await self.repo.delete_initiative_agreement_note(
             initiative_agreement_id, note_id
         )

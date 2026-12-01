@@ -34,6 +34,7 @@ from lcfs.web.api.initiative_agreement.schema import (
 )
 from lcfs.web.api.initiative_agreement.services import InitiativeAgreementServices
 from lcfs.web.api.initiative_agreement.validation import InitiativeAgreementValidation
+from lcfs.web.api.initiative_agreement.workflow import SET_UNDERWAY_ROLES
 from lcfs.web.core.decorators import view_handler
 
 # Agreement-management endpoints are scoped to the Initiative Agreement roles.
@@ -53,6 +54,15 @@ IA_IDIR_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER, RoleEnum.DIRECTOR]
 # Recording an assessment is the analyst's job and a manager may cover for
 # them; directors see the review but do not author it (#4899).
 IA_REVIEW_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER]
+
+# Legacy award routes are not general Government endpoints. They are limited
+# to staff who work in the IA or analyst workflow.
+IA_LEGACY_ROLES = [
+    RoleEnum.ANALYST,
+    RoleEnum.IA_ANALYST,
+    RoleEnum.IA_MANAGER,
+    RoleEnum.DIRECTOR,
+]
 
 router = APIRouter()
 
@@ -98,8 +108,24 @@ async def create_agreement(
     service: InitiativeAgreementServices = Depends(),
 ):
     """Start a new initiative agreement. One entered by government starts
-    Underway (#5186)."""
+    as a Draft (#5553)."""
     return await service.create_agreement(data, request.user)
+
+
+@router.put(
+    "/agreements/{initiative_agreement_id}/underway",
+    response_model=InitiativeAgreementProfileSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(list(SET_UNDERWAY_ROLES))
+async def set_agreement_underway(
+    request: Request,
+    initiative_agreement_id: int,
+    service: InitiativeAgreementServices = Depends(),
+):
+    """Set a draft agreement Underway, releasing the package to its
+    organization (#5553). Directors only."""
+    return await service.set_agreement_underway(initiative_agreement_id, request.user)
 
 
 @router.put(
@@ -496,7 +522,7 @@ async def get_initiative_agreement(
 @router.put(
     "/", response_model=InitiativeAgreementSchema, status_code=status.HTTP_200_OK
 )
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(IA_LEGACY_ROLES)
 async def update_initiative_agreement(
     request: Request,
     initiative_agreement_data: InitiativeAgreementUpdateSchema = ...,
@@ -504,7 +530,8 @@ async def update_initiative_agreement(
     validate: InitiativeAgreementValidation = Depends(),
 ):
     """Endpoint to update an existing initiative agreement."""
-    # A draft is hidden from government (#5186), here as on every other route.
+    # A draft is hidden from the organization (#5553), here as on every
+    # other route.
     await validate.validate_organization_access(
         initiative_agreement_data.initiative_agreement_id
     )
@@ -517,7 +544,7 @@ async def update_initiative_agreement(
 @router.post(
     "/", response_model=InitiativeAgreementSchema, status_code=status.HTTP_201_CREATED
 )
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(IA_LEGACY_ROLES)
 async def create_initiative_agreement(
     request: Request,
     initiative_agreement_create: InitiativeAgreementCreateSchema = ...,
