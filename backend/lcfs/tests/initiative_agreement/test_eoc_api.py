@@ -533,8 +533,10 @@ async def test_idir_request_information_authorizes_one_portal_revision(
 
 @pytest.mark.anyio
 async def test_ordinary_analyst_edit_does_not_reopen_returned_submission(
-    client, fastapi_app, set_mock_user, dbsession
+    client, fastapi_app, set_mock_user, dbsession, underway_packages_editable
 ):
+    # The analyst's rename below is a package edit, which #5554's lock refuses
+    # once Underway; this test is about what the edit does, not the lock.
     org, _ = await _two_org_ids(dbsession)
     agreement = await _seed_agreement(dbsession, org, "IA-5454-RETURN")
     action = await _seed_action(dbsession, agreement, 1, "Equipment")

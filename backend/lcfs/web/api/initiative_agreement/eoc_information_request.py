@@ -52,7 +52,10 @@ from lcfs.web.api.initiative_agreement.schema import (
     EOCInformationRequestResponseSchema,
 )
 from lcfs.web.api.initiative_agreement.services import InitiativeAgreementServices
-from lcfs.web.api.initiative_agreement.workflow import IN_REVIEW_STATUSES
+from lcfs.web.api.initiative_agreement.workflow import (
+    IN_REVIEW_STATUSES,
+    ensure_package_document_writable,
+)
 from lcfs.web.api.internal_comment.services import sanitize_comment_text
 from lcfs.web.api.notification.schema import NotificationMessageSchema
 from lcfs.web.api.role.schema import user_has_roles
@@ -635,9 +638,14 @@ class EocInformationRequestService:
         file: UploadFile,
         document_service,
     ):
-        await self._writable_request(designated_action_id, request_id)
-        # A new file at the DA tree root: under #5569 a proponent's new file
-        # is evidence, not a package change, and no folder is touched.
+        action, *_ = await self._writable_request(designated_action_id, request_id)
+        # A new file at the DA tree root: a proponent's new file is evidence,
+        # not a package change, and no folder is touched, so the package lock
+        # lets it through (#5554). Asked explicitly so these routes follow
+        # the lock if that exemption ever narrows.
+        ensure_package_document_writable(
+            action.initiative_agreement, PARENT_TYPE, self._user, new_file=True
+        )
         document = await document_service.upload_file(
             file, designated_action_id, PARENT_TYPE, self._user
         )
@@ -663,8 +671,14 @@ class EocInformationRequestService:
     ):
         from lcfs.services.s3.client import _normalize_display_name
 
-        await self._writable_request(designated_action_id, request_id)
+        action, *_ = await self._writable_request(designated_action_id, request_id)
         document = await self._request_document(request_id, document_id)
+        ensure_package_document_writable(
+            action.initiative_agreement,
+            PARENT_TYPE,
+            self._user,
+            file_owner=document.create_user,
+        )
         new_name = _normalize_display_name(display_name, document.file_name)
         for sibling in (await self._linked_documents([request_id])).get(request_id, []):
             if sibling.document_id == document_id:
@@ -686,8 +700,14 @@ class EocInformationRequestService:
         document_id: int,
         document_service,
     ):
-        await self._writable_request(designated_action_id, request_id)
-        await self._request_document(request_id, document_id)
+        action, *_ = await self._writable_request(designated_action_id, request_id)
+        document = await self._request_document(request_id, document_id)
+        ensure_package_document_writable(
+            action.initiative_agreement,
+            PARENT_TYPE,
+            self._user,
+            file_owner=document.create_user,
+        )
         await self.db.execute(
             delete(da_eoc_information_request_document_association).where(
                 da_eoc_information_request_document_association.c.da_eoc_information_request_id

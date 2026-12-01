@@ -1,4 +1,5 @@
 import structlog
+from typing import Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 
 from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
@@ -42,9 +43,14 @@ async def _validate_parent_access(
     ia_validate: InitiativeAgreementValidation,
     write: bool = False,
     folder_operation: bool = False,
+    document_id: Optional[int] = None,
 ) -> None:
     """Allow-list first, then the same access resolution the shared
-    document routes use: a designated action's audience is its agreement's."""
+    document routes use: a designated action's audience is its agreement's.
+    A *write* also needs the agreement's package open to edits (#5554):
+    binning, restoring or deleting a file and every folder change edit it.
+    *document_id* names the file a write acts on; without one it is a
+    folder change."""
     service.ensure_parent_type_enabled(parent_type)
     if parent_type == "designatedAction":
         agreement_id = await document_service.get_designated_action_agreement_id(
@@ -78,6 +84,13 @@ async def _validate_parent_access(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Unsupported document parent type.",
+        )
+    if write:
+        await ia_validate.validate_package_document_write(
+            parent_type,
+            parent_id,
+            document_id,
+            folder_change=document_id is None,
         )
 
 
@@ -155,6 +168,7 @@ async def soft_delete_document(
         document_service,
         ia_validate,
         write=True,
+        document_id=document_id,
     )
     await service.soft_delete_document(
         parent_type, parent_id, document_id, request.user
@@ -185,6 +199,7 @@ async def restore_document(
         document_service,
         ia_validate,
         write=True,
+        document_id=document_id,
     )
     await service.restore_document(parent_type, parent_id, document_id, request.user)
 
@@ -212,6 +227,7 @@ async def hard_delete_document(
         document_service,
         ia_validate,
         write=True,
+        document_id=document_id,
     )
     await service.hard_delete_document(
         parent_type, parent_id, document_id, request.user, document_service

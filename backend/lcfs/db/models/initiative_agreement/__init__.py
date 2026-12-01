@@ -11,6 +11,10 @@ from .InitiativeAgreementHistory import InitiativeAgreementHistory
 from .InitiativeAgreementNote import InitiativeAgreementNote
 from .InitiativeAgreementLifecycleHistory import InitiativeAgreementLifecycleHistory
 from .InitiativeAgreementLifecycleStatus import InitiativeAgreementLifecycleStatus
+from .InitiativeAgreementNote import (
+    InitiativeAgreementNote,
+    InitiativeAgreementNoteDesignatedAction,
+)
 from .InitiativeAgreementStatus import InitiativeAgreementStatus
 
 __all__ = [
@@ -28,5 +32,7 @@ __all__ = [
     "InitiativeAgreementNote",
     "InitiativeAgreementLifecycleHistory",
     "InitiativeAgreementLifecycleStatus",
+    "InitiativeAgreementNote",
+    "InitiativeAgreementNoteDesignatedAction",
     "InitiativeAgreementStatus",
 ]

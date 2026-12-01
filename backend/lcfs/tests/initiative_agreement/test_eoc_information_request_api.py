@@ -648,3 +648,29 @@ async def test_one_open_request_per_eoc_is_enforced_by_the_database(scenario):
     with pytest.raises(IntegrityError):
         await s.db.flush()
     await nested.rollback()
+
+
+@pytest.mark.anyio
+async def test_request_files_defer_to_the_package_lock(scenario, monkeypatch):
+    """The agreement is Underway, so its package is read-only (#5554). A
+    proponent's per-EOC file is evidence, which the lock's exemption lets
+    through. With that exemption taken away the same upload is refused,
+    which shows these routes ask the lock rather than bypass it."""
+    from lcfs.web.api.initiative_agreement import workflow
+
+    s = scenario
+    storage = MagicMock()
+    s.app.dependency_overrides[get_s3_client] = lambda: storage
+    try:
+        request_id = (await s.request(s.eoc1)).json()["informationRequests"][0]["id"]
+        s.as_proponent()
+        upload = {"file": ("invoice.pdf", b"%PDF-1.4 test", "application/pdf")}
+        assert (
+            await s.client.post(s.documents_url(request_id), files=upload)
+        ).status_code == 201
+
+        monkeypatch.setattr(workflow, "is_eoc_evidence_write", lambda *a, **k: False)
+        refused = await s.client.post(s.documents_url(request_id), files=upload)
+        assert refused.status_code == 409, refused.text
+    finally:
+        s.app.dependency_overrides.pop(get_s3_client, None)
