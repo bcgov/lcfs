@@ -63,6 +63,17 @@ from lcfs.db.models.comment.InternalComment import (
 )
 from lcfs.db.models.comment.PenaltyLogInternalComment import PenaltyLogInternalComment
 from lcfs.services.comment_permissions import can_manage_penalty_comment
+from lcfs.db.models.comment.LCJFIPApplicationInternalComment import (
+    LCJFIPApplicationInternalComment,
+)
+from lcfs.db.models.lcjfip.LCJFIPApplication import (
+    LCJFIPApplication,
+    lcjfip_application_document_association,
+)
+from lcfs.db.models.lcjfip.LCJFIPApplicationStatus import (
+    LCJFIPApplicationStatus,
+    LCJFIPApplicationStatusEnum,
+)
 from lcfs.db.models.comment.CIApplicationInternalComment import (
     CIApplicationInternalComment,
 )
@@ -131,6 +142,10 @@ DOCUMENT_PARENT_ASSOCIATIONS = {
     "internal_comment": (
         internal_comment_document_association,
         "internal_comment_id",
+    ),
+    "lcjfip_application": (
+        lcjfip_application_document_association,
+        "lcjfip_application_id",
     ),
 }
 
@@ -613,9 +628,10 @@ class DocumentService:
         Organizations owning the entities a comment hangs off, restricted to
         the entity types a non-government caller may read.
 
-        Only compliance report and CI application threads are resolved, because
-        those are the only ones InternalCommentService.get_internal_comments
-        exposes to a non-government caller. A comment on any other entity — or
+        Only compliance report, CI application and LCJFIP application threads
+        are resolved, because those are the only ones
+        InternalCommentService.get_internal_comments exposes to a
+        non-government caller. A comment on any other entity — or
         on none — resolves to an empty set and is refused.
 
         The organization is derived live from the association tables rather than
@@ -646,8 +662,45 @@ class DocumentService:
                 CIApplicationInternalComment.internal_comment_id == internal_comment_id
             )
         )
-        result = await self.db.execute(report_orgs.union(application_orgs))
+        lcjfip_orgs = (
+            select(LCJFIPApplication.organization_id)
+            .join(
+                LCJFIPApplicationInternalComment,
+                LCJFIPApplicationInternalComment.lcjfip_application_id
+                == LCJFIPApplication.lcjfip_application_id,
+            )
+            .where(
+                LCJFIPApplicationInternalComment.internal_comment_id
+                == internal_comment_id
+            )
+        )
+        result = await self.db.execute(report_orgs.union(application_orgs, lcjfip_orgs))
         return {row[0] for row in result.all() if row[0] is not None}
+
+    async def _is_comment_on_draft_lcjfip_application(
+        self, internal_comment_id: int
+    ) -> bool:
+        """True when the comment belongs to an LCJFIP application still in Draft."""
+        stmt = (
+            select(LCJFIPApplicationInternalComment.internal_comment_id)
+            .join(
+                LCJFIPApplication,
+                LCJFIPApplication.lcjfip_application_id
+                == LCJFIPApplicationInternalComment.lcjfip_application_id,
+            )
+            .join(
+                LCJFIPApplicationStatus,
+                LCJFIPApplicationStatus.lcjfip_application_status_id
+                == LCJFIPApplication.status_id,
+            )
+            .where(
+                LCJFIPApplicationInternalComment.internal_comment_id
+                == internal_comment_id,
+                LCJFIPApplicationStatus.status
+                == LCJFIPApplicationStatusEnum.Draft.value,
+            )
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none() is not None
 
     async def verify_internal_comment_access(self, parent_id, user, write=False):
         """Authorise attachment access for an internal comment.
@@ -662,8 +715,9 @@ class DocumentService:
           belonging to their own organization.
 
         A comment on a draft agreement, or on one of its designated actions,
-        reads as missing to government (#5186), like its thread, and so do
-        its attachments.
+        reads as missing outside government (#5553), like its thread, and so
+        do its attachments. A comment on a Draft LCJFIP application, which is
+        still the applicant's own, reads as missing to government (#5532).
         """
         comment = await self.db.get(InternalComment, parent_id)
         if not comment:
@@ -675,6 +729,10 @@ class DocumentService:
             raise HTTPException(status_code=404, detail="Internal comment not found")
 
         is_government = RoleEnum.GOVERNMENT in user.role_names
+        if is_government and await self._is_comment_on_draft_lcjfip_application(
+            parent_id
+        ):
+            raise HTTPException(status_code=404, detail="Internal comment not found")
 
         if write:
             is_penalty_log = (
@@ -724,7 +782,11 @@ class DocumentService:
         return comment
 
     async def _get_document_for_parent(
-        self, document_id: int, parent_id: int, parent_type: str
+        self,
+        document_id: int,
+        parent_id: int,
+        parent_type: str,
+        include_deleted: bool = False,
     ) -> Document:
         association_info = DOCUMENT_PARENT_ASSOCIATIONS.get(parent_type)
         if not association_info:
@@ -734,16 +796,20 @@ class DocumentService:
             )
 
         association_table, parent_column = association_info
+        filters = [
+            Document.document_id == document_id,
+            getattr(association_table.c, parent_column) == parent_id,
+        ]
+        if not include_deleted:
+            filters.append(Document.deleted_date.is_(None))
+
         result = await self.db.execute(
             select(Document)
             .join(
                 association_table,
                 association_table.c.document_id == Document.document_id,
             )
-            .where(
-                Document.document_id == document_id,
-                getattr(association_table.c, parent_column) == parent_id,
-            )
+            .where(*filters)
         )
         document = result.scalar_one_or_none()
         if not document:
@@ -765,7 +831,9 @@ class DocumentService:
             )
 
         document = await self._get_document_for_parent(
-            document_id, parent_id, parent_type
+            document_id,
+            parent_id,
+            parent_type,
         )
         new_display_name = _normalize_display_name(display_name, document.file_name)
 
@@ -858,7 +926,10 @@ class DocumentService:
         # The caller was authorized for the parent, so the document must hang
         # off that parent; one linked elsewhere reads as missing.
         document = await self._get_document_for_parent(
-            document_id, parent_id, parent_type
+            document_id,
+            parent_id,
+            parent_type,
+            include_deleted=require_physical_delete,
         )
         association_table, parent_column = DOCUMENT_PARENT_ASSOCIATIONS[parent_type]
 
