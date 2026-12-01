@@ -385,6 +385,52 @@ describe('TransferDetails Component', () => {
   })
 
   describe('form field interactions', () => {
+    test('can dismiss and later trigger the balance adjustment alert again', async ({
+      render,
+      theme
+    }) => {
+      const MockFormProvider = createMockFormProvider()
+      const { container } = render(
+        <MockFormProvider>
+          <TransferDetails />
+        </MockFormProvider>,
+        [theme]
+      )
+
+      const quantityInput = screen.getByTestId('quantity')
+
+      await act(async () => {
+        fireEvent.change(quantityInput, { target: { value: '1001' } })
+      })
+
+      expect(
+        screen.getByText('transfer:quantityAdjusted: 1,000')
+      ).toBeInTheDocument()
+
+      const closeIcon = container.querySelector('[data-testid="CloseIcon"]')
+      expect(closeIcon).not.toBeNull()
+
+      await act(async () => {
+        fireEvent.click(closeIcon as Element)
+      })
+
+      expect(
+        screen.queryByText('transfer:quantityAdjusted: 1,000')
+      ).not.toBeInTheDocument()
+
+      await act(async () => {
+        fireEvent.change(quantityInput, { target: { value: '500' } })
+      })
+
+      await act(async () => {
+        fireEvent.change(quantityInput, { target: { value: '1001' } })
+      })
+
+      expect(
+        screen.getByText('transfer:quantityAdjusted: 1,000')
+      ).toBeInTheDocument()
+    })
+
     test('handles quantity field input', async ({ render, theme }) => {
       const MockFormProvider = createMockFormProvider()
       render(

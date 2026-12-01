@@ -131,7 +131,12 @@ export const TransferDetails = () => {
     <BCBox data-test="transfer-details">
       <LabelBox label={t('transfer:detailsLabel')}>
         {showAdjustmentAlert && (
-          <BCAlert severity="warning" dismissible sx={{ mb: 2 }}>
+          <BCAlert
+            severity="warning"
+            dismissible
+            onDismiss={() => setShowAdjustmentAlert(false)}
+            sx={{ mb: 2 }}
+          >
             {availableBalance === 0
               ? `${t('transfer:noAvailableBalance')}: 0`
               : `${t(
@@ -163,18 +168,13 @@ export const TransferDetails = () => {
                     setShowAdjustmentAlert(true)
                     return false
                   }
+                  setShowAdjustmentAlert(false)
                   return (
                     floatValue === undefined || typeof floatValue === 'number'
                   )
                 }}
                 onValueChange={(values) => {
                   const newValue = values.floatValue || 0
-                  if (newValue > availableBalance) {
-                    onChange(availableBalance)
-                    setShowAdjustmentAlert(true)
-                    return
-                  }
-                  setShowAdjustmentAlert(false)
                   onChange(newValue)
                 }}
                 onBlur={onBlur}

@@ -30,6 +30,7 @@ export interface BCAlertHandle {
 export interface BCAlertProps extends Omit<BoxProps, 'color'> {
   severity?: AlertSeverity
   dismissible?: boolean
+  onDismiss?: () => void
   noFade?: boolean
   delay?: number
   children: ReactNode
@@ -40,6 +41,7 @@ export const BCAlert = forwardRef(
     {
       severity = 'info',
       dismissible = false,
+      onDismiss,
       noFade = false,
       delay = 5000,
       children,
@@ -96,7 +98,10 @@ export const BCAlert = forwardRef(
       []
     )
 
-    const handleAlertStatus = () => setAlertStatus('fadeOut')
+    const handleAlertStatus = () => {
+      setAlertStatus('fadeOut')
+      onDismiss?.()
+    }
 
     const alertTemplate = (mount = true) => (
       <Fade in={mount} timeout={300}>

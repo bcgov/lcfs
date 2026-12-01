@@ -80,6 +80,7 @@ interface MockComponentProps extends React.HTMLAttributes<HTMLDivElement> {
   justifyContent?: React.CSSProperties['justifyContent']
   flexWrap?: React.CSSProperties['flexWrap']
   dismissible?: boolean
+  onDismiss?: () => void
   noFade?: boolean
   delay?: number
   severity?: string
@@ -322,12 +323,26 @@ vi.mock('@/components/BCAlert', () => ({
       const { children, severity, ...domProps } = omitProperties(props, [
         'dismissible',
         'noFade',
-        'delay'
+        'delay',
+        'onDismiss'
       ])
+      const dismissible = props.dismissible
+      const onDismiss = props.onDismiss
       return React.createElement(
         'div',
         { 'data-test': 'bc-alert', ...domProps, 'data-severity': severity },
-        children
+        children,
+        dismissible
+          ? React.createElement(
+              'button',
+              {
+                type: 'button',
+                'data-testid': 'CloseIcon',
+                onClick: () => onDismiss?.()
+              },
+              'Close'
+            )
+          : null
       )
     }
   ),
