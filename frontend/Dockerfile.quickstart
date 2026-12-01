@@ -14,4 +14,6 @@ FROM docker.io/nginxinc/nginx-unprivileged:1.30.1-alpine
 COPY --from=builder /usr/src/app/dist /app
 COPY ./nginx.conf /etc/nginx/nginx.conf
 EXPOSE 8080
+# nginx-unprivileged's non-root user
+USER 101
 CMD ["nginx", "-g", "daemon off;"]

@@ -59,6 +59,10 @@ RUN chmod +x /app/wait-for-it.sh /app/lcfs/prestart.sh /app/lcfs/start.sh
 # Set the APP_ENVIRONMENT variable to 'production'
 ENV APP_ENVIRONMENT=prod
 
+# Run as non-root; /app and /.cache are group-root writable, so OpenShift's
+# arbitrary UID (always in group 0) works too.
+USER 1001
+
 # CMD ["/app/lcfs/start.sh"] replaced with the following to allow for config file to be sourced
 CMD ["/bin/sh", "-c", "\
   for cfg in database redis objectstorage email; do \
