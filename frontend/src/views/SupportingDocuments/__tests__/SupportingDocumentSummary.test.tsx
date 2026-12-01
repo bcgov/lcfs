@@ -1,6 +1,9 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach } from 'vite-plus/test'
+import type { MouseEventHandler, ReactNode } from 'react'
 import { SupportingDocumentSummary } from '../SupportingDocumentSummary'
+import type { useDownloadDocument } from '@/hooks/useDocuments'
+import type { timezoneFormatter } from '@/utils/formatters'
 
 // Mock dependencies
 vi.mock('@/hooks/useDocuments.js', () => ({
@@ -25,11 +28,19 @@ vi.mock('@/utils/formatters', () => ({
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ children, onClick, ...props }) => (
+  default: ({
+    children,
+    onClick,
+    ...props
+  }: {
+    children?: ReactNode
+    onClick?: MouseEventHandler<HTMLSpanElement>
+    [key: string]: unknown
+  }) => (
     <span data-test="bc-typography" onClick={onClick} {...props}>
       {children}
     </span>
@@ -37,9 +48,9 @@ vi.mock('@/components/BCTypography', () => ({
 }))
 
 describe('SupportingDocumentSummary', () => {
-  const mockDownloadDocument = vi.fn()
-  const mockHasRoles = vi.fn()
-  const mockTimezoneFormatter = vi.fn()
+  const mockDownloadDocument = vi.fn<ReturnType<typeof useDownloadDocument>>()
+  const mockHasRoles = vi.fn<(...roleNames: string[]) => boolean>()
+  const mockTimezoneFormatter = vi.fn<typeof timezoneFormatter>()
 
   const defaultProps = {
     parentID: 123,
@@ -56,7 +67,9 @@ describe('SupportingDocumentSummary', () => {
     const { timezoneFormatter } = await import('@/utils/formatters')
 
     vi.mocked(useDownloadDocument).mockReturnValue(mockDownloadDocument)
-    vi.mocked(useCurrentUser).mockReturnValue({ hasRoles: mockHasRoles })
+    vi.mocked(useCurrentUser).mockReturnValue({
+      hasRoles: mockHasRoles
+    } as never)
     vi.mocked(timezoneFormatter).mockImplementation(mockTimezoneFormatter)
 
     mockTimezoneFormatter.mockReturnValue('2023-01-01 12:00')
@@ -253,7 +266,9 @@ describe('SupportingDocumentSummary detailed mode', () => {
     const { useCurrentUser } = await import('@/hooks/useCurrentUser')
     const { timezoneFormatter } = await import('@/utils/formatters')
     vi.mocked(useDownloadDocument).mockReturnValue(vi.fn())
-    vi.mocked(useCurrentUser).mockReturnValue({ hasRoles: () => false })
+    vi.mocked(useCurrentUser).mockReturnValue({
+      hasRoles: () => false
+    } as never)
     vi.mocked(timezoneFormatter).mockReturnValue('2026-06-01 12:00')
   })
 

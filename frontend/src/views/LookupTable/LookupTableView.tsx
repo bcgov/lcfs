@@ -17,8 +17,22 @@ import {
 } from '@/hooks/useCalculator'
 import { CURRENT_COMPLIANCE_YEAR } from '@/constants/common'
 import { createLookupTableColumnDefs } from './_schema'
+import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
 
-const buildColumnFilterOptions = (rows, field) => {
+interface LookupTableRow extends Record<string, unknown> {
+  energyDensity?: number | null
+}
+
+interface LookupTableResponse {
+  data?: {
+    data?: LookupTableRow[]
+  }
+}
+
+const buildColumnFilterOptions = (
+  rows: LookupTableRow[],
+  field: string
+): { name: string }[] => {
   return Array.from(
     new Set(
       rows
@@ -73,12 +87,13 @@ export const LookupTableView = () => {
   }, [formattedCompliancePeriods])
 
   const [selectedYear, setSelectedYear] = useState(defaultCompliancePeriod)
-  const [paginationOptions, setPaginationOptions] = useState({
-    page: 1,
-    size: 10000,
-    sortOrders: [],
-    filters: []
-  })
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>({
+      page: 1,
+      size: 10000,
+      sortOrders: [],
+      filters: []
+    })
 
   useEffect(() => {
     setSelectedYear(defaultCompliancePeriod)
@@ -86,7 +101,7 @@ export const LookupTableView = () => {
 
   // Fetch lookup table data
   const { data: lookupTableData, isLoading: isLoadingData } =
-    useGetLookupTableData(selectedYear)
+    useGetLookupTableData(selectedYear, {})
 
   // Handle year navigation
   const handlePreviousYear = () => {
@@ -117,8 +132,9 @@ export const LookupTableView = () => {
     formattedCompliancePeriods.findIndex((p) => p.value === selectedYear) > 0
 
   const rowData = useMemo(() => {
-    if (!lookupTableData?.data?.data) return []
-    return lookupTableData.data.data
+    const response = lookupTableData as LookupTableResponse | undefined
+    if (!response?.data?.data) return []
+    return response.data.data
   }, [lookupTableData])
 
   const columnFilterOptions = useMemo(

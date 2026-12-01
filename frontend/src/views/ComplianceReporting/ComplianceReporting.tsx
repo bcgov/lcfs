@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import type { ReactNode, SyntheticEvent } from 'react'
 import AppBar from '@mui/material/AppBar'
 import Box from '@mui/material/Box'
 import Tab from '@mui/material/Tab'
@@ -12,7 +13,15 @@ import { roles } from '@/constants/roles'
 import { ComplianceReports } from '../ComplianceReports/ComplianceReports'
 import { ChargingEquipment } from '../ChargingEquipment/ChargingEquipment'
 
-function TabPanel({ children, value, index }) {
+function TabPanel({
+  children,
+  value,
+  index
+}: {
+  children: ReactNode
+  value: number
+  index: number
+}) {
   return (
     <Box
       role="tabpanel"
@@ -34,7 +43,9 @@ export const ComplianceReporting = () => {
 
   const [searchParams, setSearchParams] = useSearchParams()
   const currentTab = searchParams.get('tab') || 'reports'
-  const [tabsOrientation, setTabsOrientation] = useState('horizontal')
+  const [tabsOrientation, setTabsOrientation] = useState<
+    'horizontal' | 'vertical'
+  >('horizontal')
 
   // Tab configuration
   const tabs = [
@@ -98,7 +109,7 @@ export const ComplianceReporting = () => {
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
-  const handleChangeTab = (event, newValue) => {
+  const handleChangeTab = (_event: SyntheticEvent, newValue: number) => {
     const selectedTab = availableTabs[newValue]
     if (selectedTab) {
       const newSearchParams = new URLSearchParams(searchParams)

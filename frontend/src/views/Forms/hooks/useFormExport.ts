@@ -1,23 +1,36 @@
 import { useCallback, useState } from 'react'
 import axios from 'axios'
+import type { RawAxiosRequestHeaders } from 'axios'
 import { useKeycloak } from '@react-keycloak/web'
 import { useSnackbar } from 'notistack'
 import { CONFIG } from '@/constants/config'
+
+interface UseFormExportOptions {
+  formSlug: string | undefined
+  linkKey: string | undefined
+  organizationName: string | undefined
+}
+
+type ExportFormat = 'pdf' | 'docx'
 
 /**
  * Posts form data to the export endpoint and triggers a file download.
  * Handles both authenticated and anonymous (link-key) access automatically.
  */
-export function useFormExport({ formSlug, linkKey, organizationName }) {
+export function useFormExport({
+  formSlug,
+  linkKey,
+  organizationName
+}: UseFormExportOptions) {
   const { keycloak } = useKeycloak()
   const { enqueueSnackbar } = useSnackbar()
-  const [downloading, setDownloading] = useState(null) // 'pdf' | 'docx' | null
+  const [downloading, setDownloading] = useState<ExportFormat | null>(null)
   const [downloadSuccess, setDownloadSuccess] = useState(false)
 
   const { authenticated, token } = keycloak
 
   const exportForm = useCallback(
-    async (values, format = 'docx') => {
+    async (values: Record<string, unknown>, format: ExportFormat = 'docx') => {
       setDownloading(format)
       setDownloadSuccess(false)
 
@@ -27,7 +40,9 @@ export function useFormExport({ formSlug, linkKey, organizationName }) {
           ? `${CONFIG.API_BASE}/forms/${formSlug}/${linkKey}/export`
           : `${CONFIG.API_BASE}/forms/${formSlug}/export`
 
-        const headers = { 'Content-Type': 'application/json' }
+        const headers: RawAxiosRequestHeaders = {
+          'Content-Type': 'application/json'
+        }
         if (!isAnon && authenticated) {
           headers.Authorization = `Bearer ${token}`
         }

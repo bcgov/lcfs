@@ -7,6 +7,21 @@ import { useDownloadDocument } from '@/hooks/useDocuments.js'
 import { timezoneFormatter } from '@/utils/formatters'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import DocumentPreviewButton from '@/components/Documents/DocumentPreviewButton'
+export interface SupportingDocument {
+  documentId: number | string
+  fileName: string
+  createDate: string | null
+  fileSize?: number
+  createUser?: string | null
+  uploadingOrganizationCode?: string | null
+}
+
+interface SupportingDocumentSummaryProps {
+  parentID: number | string
+  parentType: string
+  data?: SupportingDocument[] | null
+  detailed?: boolean
+}
 
 // `detailed` adds the file size and the uploading organization's code to
 // each row (initiative agreement wireframes); other callers keep the
@@ -16,7 +31,7 @@ export const SupportingDocumentSummary = ({
   parentType,
   data,
   detailed = false
-}) => {
+}: SupportingDocumentSummaryProps) => {
   const { t } = useTranslation(['common'])
   const downloadDocument = useDownloadDocument(parentType, parentID)
   const { hasRoles } = useCurrentUser()
@@ -34,7 +49,7 @@ export const SupportingDocumentSummary = ({
                 keyboard and announces nothing to a screen reader. */}
             <BCTypography
               component="button"
-              type="button"
+              {...{ type: 'button' }}
               variant="subtitle2"
               color="link"
               onClick={() => {

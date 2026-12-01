@@ -6,8 +6,10 @@ import { I18nextProvider } from 'react-i18next'
 import i18n from '@/i18n'
 import FormView from '../FormView'
 import { CONFIG } from '@/constants/config'
+import type { ReactNode } from 'react'
 
 vi.mock('axios')
+const mockAxiosGet = vi.mocked(axios.get)
 
 vi.mock('../registry', () => ({
   FORM_COMPONENTS: {
@@ -22,10 +24,13 @@ let mockKeycloak = {
 
 vi.mock('@react-keycloak/web', () => ({
   useKeycloak: () => ({ keycloak: mockKeycloak }),
-  ReactKeycloakProvider: ({ children }) => children
+  ReactKeycloakProvider: ({ children }: { children: ReactNode }) => children
 }))
 
-const renderWithRouter = (path, keycloakOverride = {}) => {
+const renderWithRouter = (
+  path: string,
+  keycloakOverride: Partial<typeof mockKeycloak> = {}
+) => {
   if (keycloakOverride) {
     mockKeycloak = { ...mockKeycloak, ...keycloakOverride }
   }
@@ -51,7 +56,7 @@ describe('FormView', () => {
 
   describe('Basic Rendering', () => {
     it('shows loading state initially', async () => {
-      axios.get.mockImplementation(() => new Promise(() => {}))
+      mockAxiosGet.mockImplementation(() => new Promise(() => {}))
       renderWithRouter('/forms/test-form')
 
       expect(screen.getByRole('progressbar')).toBeInTheDocument()
@@ -70,7 +75,7 @@ describe('FormView', () => {
         slug: 'test-form'
       }
 
-      axios.get.mockResolvedValue({ data: mockData })
+      mockAxiosGet.mockResolvedValue({ data: mockData })
       renderWithRouter('/forms/test-form')
 
       await waitFor(() => {
@@ -89,7 +94,7 @@ describe('FormView', () => {
         slug: 'test-form'
       }
 
-      axios.get.mockResolvedValue({ data: mockData })
+      mockAxiosGet.mockResolvedValue({ data: mockData })
       renderWithRouter('/forms/test-form')
 
       await waitFor(() => {
@@ -108,7 +113,7 @@ describe('FormView', () => {
         slug: 'test-form'
       }
 
-      axios.get.mockResolvedValue({ data: mockData })
+      mockAxiosGet.mockResolvedValue({ data: mockData })
       renderWithRouter('/forms/test-form')
 
       await waitFor(() => {
@@ -119,7 +124,7 @@ describe('FormView', () => {
 
     it('shows unsupported message for unknown form slug', async () => {
       const mockData = { name: 'Unknown Form', status: 'Active' }
-      axios.get.mockResolvedValue({ data: mockData })
+      mockAxiosGet.mockResolvedValue({ data: mockData })
       renderWithRouter('/forms/unknown-form')
 
       await waitFor(() => {
@@ -131,12 +136,12 @@ describe('FormView', () => {
   describe('Authentication Paths', () => {
     it('uses authenticated API endpoint when no linkKey', async () => {
       const mockData = { name: 'Auth Form', status: 'Active' }
-      axios.get.mockResolvedValue({ data: mockData })
+      mockAxiosGet.mockResolvedValue({ data: mockData })
 
       renderWithRouter('/forms/test-form')
 
       await waitFor(() => {
-        expect(axios.get).toHaveBeenCalledWith(
+        expect(mockAxiosGet).toHaveBeenCalledWith(
           `${CONFIG.API_BASE}/forms/test-form`,
           {
             headers: {
@@ -149,12 +154,12 @@ describe('FormView', () => {
 
     it('uses anonymous API endpoint when linkKey provided', async () => {
       const mockData = { name: 'Anon Form', status: 'Active' }
-      axios.get.mockResolvedValue({ data: mockData })
+      mockAxiosGet.mockResolvedValue({ data: mockData })
 
       renderWithRouter('/forms/test-form/abc123')
 
       await waitFor(() => {
-        expect(axios.get).toHaveBeenCalledWith(
+        expect(mockAxiosGet).toHaveBeenCalledWith(
           `${CONFIG.API_BASE}/forms/test-form/abc123`,
           {}
         )
@@ -163,12 +168,12 @@ describe('FormView', () => {
 
     it('handles unauthenticated keycloak for authenticated route', async () => {
       const mockData = { name: 'Test Form', status: 'Active' }
-      axios.get.mockResolvedValue({ data: mockData })
+      mockAxiosGet.mockResolvedValue({ data: mockData })
 
       renderWithRouter('/forms/test-form', { authenticated: false })
 
       await waitFor(() => {
-        expect(axios.get).toHaveBeenCalledWith(
+        expect(mockAxiosGet).toHaveBeenCalledWith(
           `${CONFIG.API_BASE}/forms/test-form`,
           {}
         )
@@ -178,7 +183,7 @@ describe('FormView', () => {
 
   describe('Error Handling', () => {
     it('displays error for 404 with anonymous access', async () => {
-      axios.get.mockRejectedValue({ response: { status: 404 } })
+      mockAxiosGet.mockRejectedValue({ response: { status: 404 } })
       renderWithRouter('/forms/test-form/invalid-key')
 
       await waitFor(() => {
@@ -187,7 +192,7 @@ describe('FormView', () => {
     })
 
     it('displays error for 404 with authenticated access', async () => {
-      axios.get.mockRejectedValue({ response: { status: 404 } })
+      mockAxiosGet.mockRejectedValue({ response: { status: 404 } })
       renderWithRouter('/forms/test-form')
 
       await waitFor(() => {
@@ -196,7 +201,7 @@ describe('FormView', () => {
     })
 
     it('displays error for 401 with anonymous access', async () => {
-      axios.get.mockRejectedValue({ response: { status: 401 } })
+      mockAxiosGet.mockRejectedValue({ response: { status: 401 } })
       renderWithRouter('/forms/test-form/key123')
 
       await waitFor(() => {
@@ -205,7 +210,7 @@ describe('FormView', () => {
     })
 
     it('displays error for 401 with authenticated access', async () => {
-      axios.get.mockRejectedValue({ response: { status: 401 } })
+      mockAxiosGet.mockRejectedValue({ response: { status: 401 } })
       renderWithRouter('/forms/test-form')
 
       await waitFor(() => {
@@ -214,7 +219,7 @@ describe('FormView', () => {
     })
 
     it('displays error for connection refused', async () => {
-      axios.get.mockRejectedValue({ code: 'ECONNREFUSED' })
+      mockAxiosGet.mockRejectedValue({ code: 'ECONNREFUSED' })
       renderWithRouter('/forms/test-form')
 
       await waitFor(() => {
@@ -223,7 +228,7 @@ describe('FormView', () => {
     })
 
     it('displays custom error from response data', async () => {
-      axios.get.mockRejectedValue({
+      mockAxiosGet.mockRejectedValue({
         response: { data: { detail: 'Custom error message' } }
       })
       renderWithRouter('/forms/test-form')
@@ -234,7 +239,7 @@ describe('FormView', () => {
     })
 
     it('displays generic error message', async () => {
-      axios.get.mockRejectedValue({ message: 'Network error' })
+      mockAxiosGet.mockRejectedValue({ message: 'Network error' })
       renderWithRouter('/forms/test-form')
 
       await waitFor(() => {
@@ -243,7 +248,7 @@ describe('FormView', () => {
     })
 
     it('displays fallback error message', async () => {
-      axios.get.mockRejectedValue({})
+      mockAxiosGet.mockRejectedValue({})
       renderWithRouter('/forms/test-form')
 
       await waitFor(() => {
@@ -268,7 +273,7 @@ describe('FormView', () => {
         await new Promise((resolve) => setTimeout(resolve, 100))
       })
 
-      expect(axios.get).not.toHaveBeenCalled()
+      expect(mockAxiosGet).not.toHaveBeenCalled()
     })
   })
 })

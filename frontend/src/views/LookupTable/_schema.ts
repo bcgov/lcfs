@@ -1,4 +1,28 @@
 import { BCSelectFloatingFilter } from '@/components/BCDataGrid/components/Filters/BCSelectFloatingFilter'
+import type { ColDef } from 'ag-grid-community'
+
+interface LookupTableRow {
+  targetCi?: number | null
+  eer?: number | null
+  ciOfFuel?: number | null
+  uci?: number | null
+  energyDensity?: number | null
+  energyDensityUnit?: string
+  [key: string]: unknown
+}
+
+interface FilterOption {
+  name: string
+}
+
+interface LookupTableFilterOptions {
+  fuelType?: FilterOption[]
+  fuelCategory?: FilterOption[]
+  endUse?: FilterOption[]
+  determiningCarbonIntensity?: FilterOption[]
+}
+
+type HeaderTranslator = (key: string, fallback: string) => string
 
 export const DEFAULT_QUANTITY = 100000
 
@@ -11,7 +35,7 @@ const textFilter = {
   }
 }
 
-const createSelectFilter = (options = []) => ({
+const createSelectFilter = (options: FilterOption[] = []) => ({
   filter: 'agTextColumnFilter',
   floatingFilter: true,
   floatingFilterComponent: BCSelectFloatingFilter,
@@ -36,11 +60,18 @@ const numberFilter = {
   }
 }
 
-const getHeader = (t, key, fallback) => {
+const getHeader = (
+  t: HeaderTranslator | undefined,
+  key: string,
+  fallback: string
+) => {
   return typeof t === 'function' ? t(key, fallback) : fallback
 }
 
-export const createLookupTableColumnDefs = (filterOptions = {}, t) => [
+export const createLookupTableColumnDefs = (
+  filterOptions: LookupTableFilterOptions = {},
+  t?: HeaderTranslator
+): ColDef<LookupTableRow>[] => [
   {
     field: 'compliance_units',
     headerName: getHeader(
@@ -53,7 +84,7 @@ export const createLookupTableColumnDefs = (filterOptions = {}, t) => [
     sortable: true,
     ...numberFilter,
     valueGetter: (params) => {
-      const { targetCi, eer, ciOfFuel, uci, energyDensity } = params.data
+      const { targetCi, eer, ciOfFuel, uci, energyDensity } = params.data!
       if (
         !targetCi ||
         !eer ||
@@ -100,7 +131,7 @@ export const createLookupTableColumnDefs = (filterOptions = {}, t) => [
     sortable: true,
     ...textFilter,
     valueGetter: (params) => {
-      const unit = params.data.energyDensityUnit
+      const unit = params.data!.energyDensityUnit
       return unit ? unit.replace('MJ/', '') : 'N/A'
     }
   },
@@ -205,9 +236,9 @@ export const createLookupTableColumnDefs = (filterOptions = {}, t) => [
     sortable: true,
     ...numberFilter,
     valueFormatter: (params) =>
-      params.data.energyDensity !== null &&
-      params.data.energyDensity !== undefined
-        ? params.data.energyDensity.toFixed(2)
+      params.data!.energyDensity !== null &&
+      params.data!.energyDensity !== undefined
+        ? params.data!.energyDensity!.toFixed(2)
         : 'N/A'
   },
   {
@@ -234,7 +265,7 @@ export const createLookupTableColumnDefs = (filterOptions = {}, t) => [
     sortable: true,
     ...numberFilter,
     valueGetter: (params) => {
-      const energyDensity = params.data.energyDensity
+      const energyDensity = params.data!.energyDensity
       if (!energyDensity) return 'N/A'
       return DEFAULT_QUANTITY * energyDensity
     },
@@ -247,4 +278,5 @@ export const createLookupTableColumnDefs = (filterOptions = {}, t) => [
   }
 ]
 
-export const lookupTableColumnDefs = createLookupTableColumnDefs()
+export const lookupTableColumnDefs: ColDef<LookupTableRow>[] =
+  createLookupTableColumnDefs()

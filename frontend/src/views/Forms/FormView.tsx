@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { AxiosError } from 'axios'
 import { useParams } from 'react-router-dom'
 import axios from 'axios'
 import { useKeycloak } from '@react-keycloak/web'
@@ -6,16 +7,16 @@ import BCBox from '@/components/BCBox'
 import BCTypography from '@/components/BCTypography'
 import Loading from '@/components/Loading'
 import { CONFIG } from '@/constants/config'
-import { FORM_COMPONENTS } from './registry'
+import { FORM_COMPONENTS, type FormMetadata } from './registry'
 
 export default function FormView() {
   const { formSlug, linkKey } = useParams()
   const { keycloak } = useKeycloak()
   const isAnonymous = Boolean(linkKey)
 
-  const [formMeta, setFormMeta] = useState(null)
+  const [formMeta, setFormMeta] = useState<FormMetadata | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     const load = async () => {
@@ -31,8 +32,11 @@ export default function FormView() {
         const { data } = await axios.get(url, config)
         setFormMeta(data)
       } catch (err) {
+        const axiosError = err as AxiosError<{ detail?: string }>
         setError(
-          err.response?.data?.detail || err.message || 'Failed to load form.'
+          axiosError.response?.data?.detail ||
+            axiosError.message ||
+            'Failed to load form.'
         )
       } finally {
         setLoading(false)
@@ -53,7 +57,7 @@ export default function FormView() {
     )
   }
 
-  const FormComponent = FORM_COMPONENTS[formSlug]
+  const FormComponent = formSlug ? FORM_COMPONENTS[formSlug] : undefined
   if (!FormComponent) {
     return (
       <BCBox p={3}>

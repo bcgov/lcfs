@@ -22,6 +22,7 @@ import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons'
 import BCTypography from '@/components/BCTypography'
 import BCButton from '@/components/BCButton'
 import { useFormExport } from '../hooks/useFormExport'
+import type { FormComponentProps } from '../registry'
 
 // ── Options ───────────────────────────────────────────────────────────────────
 
@@ -62,7 +63,7 @@ const schema = yup.object({
   certified: yup.boolean().oneOf([true], 'You must certify before exporting')
 })
 
-const DEFAULT_VALUES = {
+const DEFAULT_VALUES: yup.InferType<typeof schema> = {
   reporting_period: String(new Date().getFullYear() - 1),
   declaration_type: 'Full',
   contact_name: 'Jane Smith',
@@ -81,7 +82,7 @@ export default function FuelSupplierDeclaration({
   formMeta,
   formSlug,
   linkKey
-}) {
+}: FormComponentProps) {
   const { exportForm, downloading, downloadSuccess } = useFormExport({
     formSlug,
     linkKey,
