@@ -114,6 +114,7 @@ async def validate_parent_access(
     cs_validate: ChargingSiteValidation,
     ci_validate,
     write: bool = False,
+    document_id: Optional[int] = None,
 ) -> None:
     """
     Assert the caller may reach *parent_id* of *parent_type*.
@@ -122,7 +123,9 @@ async def validate_parent_access(
     handled fails closed rather than silently skipping validation. *write*
     applies each parent's module-specific mutation rules, including the
     supplier Draft window for compliance reports, government-only agreement
-    surfaces, CI application upload windows, and facility restrictions.
+    surfaces, the initiative agreement package lock (#5554), CI application
+    upload windows, and facility restrictions. A write's *document_id* names
+    the file it acts on; without one it is an upload.
     """
     if write and RoleEnum.READ_ONLY in request.user.role_names:
         raise HTTPException(
@@ -156,6 +159,10 @@ async def validate_parent_access(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only Government Staff can change files on Initiative Agreements.",
             )
+        if write:
+            await ia_validate.validate_package_document_write(
+                parent_type, parent_id, document_id
+            )
     elif parent_type in ("adminAdjustment", "administrativeAdjustment"):
         # The service layer and the delete route spell this
         # "administrativeAdjustment"; the frontend sends the same. Accept both
@@ -176,6 +183,10 @@ async def validate_parent_access(
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only Government Staff can change files on designated actions.",
+            )
+        if write:
+            await ia_validate.validate_package_document_write(
+                parent_type, parent_id, document_id
             )
     elif parent_type == "charging_site":
         await cs_validate.validate_organization_access(parent_id)
@@ -397,6 +408,7 @@ async def rename_file(
         cs_validate,
         ci_validate,
         write=True,
+        document_id=document_id,
     )
 
     document = await document_service.rename_file(
@@ -500,6 +512,7 @@ async def delete_file(
         cs_validate,
         ci_validate,
         write=True,
+        document_id=document_id,
     )
 
     await document_service.delete_file(document_id, parent_id, parent_type)
