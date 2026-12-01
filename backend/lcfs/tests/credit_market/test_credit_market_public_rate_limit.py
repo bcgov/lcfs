@@ -17,6 +17,7 @@ PUBLIC_ROUTES = [
 
 def _services():
     repo = MagicMock()
+    repo.get_report_current_month = AsyncMock(return_value="2026-12")
     repo.get_report_periods = AsyncMock(return_value=[])
     repo.get_report_a1_periods = AsyncMock(return_value=[])
     repo.get_report_agreement_months = AsyncMock(return_value=[])
