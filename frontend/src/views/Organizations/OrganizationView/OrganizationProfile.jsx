@@ -148,13 +148,11 @@ export const OrganizationProfile = ({
               : t('org:registeredTransferNo')}
           </BCTypography>
         </SettingRow>
-        {(hasRoles(roles.government) || orgData?.hasEarlyIssuance) && (
-          <EarlyIssuanceToggle
-            orgID={orgID}
-            hasEarlyIssuance={orgData?.hasEarlyIssuance}
-            canEdit={canEditEarlyIssuance}
-          />
-        )}
+        <EarlyIssuanceToggle
+          orgID={orgID}
+          hasEarlyIssuance={orgData?.hasEarlyIssuance}
+          canEdit={canEditEarlyIssuance}
+        />
         <RepresentativeAgreement
           orgID={orgID}
           hasRepresentativeAgreement={orgData?.hasRepresentativeAgreement}
