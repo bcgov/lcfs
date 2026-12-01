@@ -140,8 +140,7 @@ export type UserFormValues = {
   keycloakEmail: string
   altEmail: string
   phone: string
-  mobile: string
-  mobilePhone?: string | null
+  mobilePhone: string
   status: 'Active' | 'Inactive'
   adminRole: string[]
   idirRole: string
@@ -159,7 +158,7 @@ export const defaultValues: UserFormValues = {
   keycloakEmail: '',
   altEmail: '',
   phone: '',
-  mobile: '',
+  mobilePhone: '',
   status: 'Active',
   adminRole: [],
   idirRole: '',

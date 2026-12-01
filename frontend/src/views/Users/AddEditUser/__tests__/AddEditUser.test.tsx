@@ -72,7 +72,6 @@ vi.mock('react-i18next', () => ({
       if (key === 'admin:userForm.bceidAltEmail') return 'Alternate Email'
       if (key === 'admin:userForm.phone') return 'Phone'
       if (key === 'admin:userForm.mobilePhone') return 'Mobile Phone'
-      if (key === 'admin:userForm.mobile') return 'Mobile'
       if (key === 'admin:userForm.activeLabel') return 'Active'
       if (key === 'admin:userForm.inactiveLabel') return 'Inactive'
       if (key === 'admin:idirRole.analyst') return 'Analyst'
@@ -629,8 +628,12 @@ describe('AddEditUser', () => {
     await waitFor(() => {
       expect(document.getElementById('firstName')).toHaveValue('John')
       expect(document.getElementById('lastName')).toHaveValue('Doe')
+      expect(document.getElementById('mobilePhone')).toHaveValue(
+        '098-765-4321'
+      )
     })
 
+    fillField('mobilePhone', '098-765-4322')
     fireEvent.click(screen.getByTestId('saveUser'))
 
     fireEvent.click(await screen.findByTestId('impact-modal-confirm-btn'))
@@ -641,7 +644,8 @@ describe('AddEditUser', () => {
         payload: expect.objectContaining({
           userProfileId: 'user123',
           firstName: 'John',
-          lastName: 'Doe'
+          lastName: 'Doe',
+          mobilePhone: '098-765-4322'
         })
       })
       expect(mockCreateUser).not.toHaveBeenCalled()
