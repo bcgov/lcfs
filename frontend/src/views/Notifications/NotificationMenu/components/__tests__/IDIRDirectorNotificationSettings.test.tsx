@@ -5,7 +5,11 @@ import IDIRDirectorNotificationSettings from '../IDIRDirectorNotificationSetting
 
 // Mock the NotificationSettingsForm component
 vi.mock('../NotificationSettingsForm', () => ({
-  default: ({ categories }) => (
+  default: ({
+    categories
+  }: {
+    categories: Record<string, { title: string; [key: string]: string }>
+  }) => (
     <div data-test="notification-settings-form">
       {Object.keys(categories).map((categoryKey) => (
         <div key={categoryKey} data-test={`category-${categoryKey}`}>

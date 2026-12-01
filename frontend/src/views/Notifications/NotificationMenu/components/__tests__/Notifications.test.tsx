@@ -5,10 +5,25 @@ import { vi } from 'vite-plus/test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { Notifications } from '../Notifications'
+import type { ReactNode } from 'react'
+
+type NotificationMockRow = {
+  notificationMessageId: string
+  message: string
+  type?: string
+}
+type GridMockProps = {
+  gridRef?: { current: unknown }
+  onGridReady?: (params: unknown) => void
+  onSelectionChanged?: (params: unknown) => void
+  onRowClicked?: (params: unknown) => void
+  onCellClicked?: (params: unknown) => void
+}
 
 const navigateMock = vi.fn()
 vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom')
+  const actual =
+    await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return { ...actual, useNavigate: () => navigateMock }
 })
 
@@ -16,7 +31,7 @@ const createWrapper = () => {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
   })
-  return function TestWrapper({ children }) {
+  return function TestWrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={queryClient}>
         <MemoryRouter>{children}</MemoryRouter>
@@ -42,12 +57,18 @@ vi.mock('@/hooks/useNotifications', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
 vi.mock('@/components/BCButton', () => ({
-  default: ({ children, ...props }) => (
+  default: ({
+    children,
+    ...props
+  }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+    children?: ReactNode
+    'data-test'?: string
+  }) => (
     <button
       data-test={props['data-test']}
       data-testid={props['data-test']}
@@ -59,7 +80,7 @@ vi.mock('@/components/BCButton', () => ({
 }))
 
 vi.mock('@/components/ClearFiltersButton', () => ({
-  ClearFiltersButton: ({ onClick }) => (
+  ClearFiltersButton: ({ onClick }: { onClick?: () => void }) => (
     <button onClick={onClick} data-test="clear-filters">
       Clear Filters
     </button>
@@ -68,7 +89,9 @@ vi.mock('@/components/ClearFiltersButton', () => ({
 
 const clearFiltersMock = vi.fn()
 const forEachNodeMock = vi.fn()
-const getSelectedNodesMock = vi.fn(() => [])
+const getSelectedNodesMock = vi.fn<
+  () => Array<{ data: { notificationMessageId: string } }>
+>(() => [])
 const setSelectedMock = vi.fn()
 vi.fn(() => false)
 
@@ -77,9 +100,9 @@ const mockGridApi = {
   getSelectedNodes: getSelectedNodesMock
 }
 
-let rowNotification
+let rowNotification: NotificationMockRow
 
-const createMockNode = (id, selected = false) => ({
+const createMockNode = (id: string, selected = false) => ({
   data: { notificationMessageId: id },
   isSelected: () => selected,
   setSelected: setSelectedMock
@@ -87,64 +110,66 @@ const createMockNode = (id, selected = false) => ({
 
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => {
   return {
-    BCGridViewer: React.forwardRef(function NotificationsGridMock(props) {
-      const {
-        gridRef,
-        onGridReady,
-        onSelectionChanged,
-        onRowClicked,
-        onCellClicked
-      } = props
-      React.useEffect(() => {
-        if (gridRef) {
-          gridRef.current = {
-            api: mockGridApi,
-            clearFilters: clearFiltersMock
+    BCGridViewer: React.forwardRef<unknown, GridMockProps>(
+      function NotificationsGridMock(props) {
+        const {
+          gridRef,
+          onGridReady,
+          onSelectionChanged,
+          onRowClicked,
+          onCellClicked
+        } = props
+        React.useEffect(() => {
+          if (gridRef) {
+            gridRef.current = {
+              api: mockGridApi,
+              clearFilters: clearFiltersMock
+            }
+            if (onGridReady) {
+              onGridReady({ api: mockGridApi })
+            }
+            // Trigger onSelectionChanged to enable buttons
+            if (onSelectionChanged) {
+              onSelectionChanged({ api: mockGridApi })
+            }
           }
-          if (onGridReady) {
-            onGridReady({ api: mockGridApi })
-          }
-          // Trigger onSelectionChanged to enable buttons
-          if (onSelectionChanged) {
-            onSelectionChanged({ api: mockGridApi })
-          }
-        }
-      }, [gridRef, onGridReady, onSelectionChanged])
+        }, [gridRef, onGridReady, onSelectionChanged])
 
-      return (
-        <div data-test="bc-grid-viewer" data-testid="bc-grid-viewer">
-          BCGridViewer
-          <div
-            data-test="test-row"
-            onClick={() =>
-              onRowClicked?.({
-                data: rowNotification,
-                event: { target: { dataset: {} } }
-              })
-            }
-          >
-            Test Row
+        return (
+          <div data-test="bc-grid-viewer" data-testid="bc-grid-viewer">
+            BCGridViewer
+            <div
+              data-test="test-row"
+              onClick={() =>
+                onRowClicked?.({
+                  data: rowNotification,
+                  event: { target: { dataset: {} } }
+                })
+              }
+            >
+              Test Row
+            </div>
+            <div
+              data-test="test-cell"
+              onClick={() =>
+                onCellClicked?.({
+                  data: { notificationMessageId: 'test-id' },
+                  column: { getColId: () => 'action' },
+                  event: { target: { dataset: { action: 'delete' } } }
+                })
+              }
+            >
+              Test Cell
+            </div>
           </div>
-          <div
-            data-test="test-cell"
-            onClick={() =>
-              onCellClicked?.({
-                data: { notificationMessageId: 'test-id' },
-                column: { colId: 'action' },
-                event: { target: { dataset: { action: 'delete' } } }
-              })
-            }
-          >
-            Test Cell
-          </div>
-        </div>
-      )
-    })
+        )
+      }
+    )
   }
 })
 
 vi.mock('../_schema', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('../_schema')>()
   return {
     ...actual,
     columnDefs: () => [],
@@ -285,7 +310,7 @@ describe('Notifications Component', () => {
       getSelectedNodesMock.mockReturnValue([
         { data: { notificationMessageId: 'n1' } }
       ])
-      markAsReadMutateMock.mockImplementation((payload, { onSuccess }) => {
+      markAsReadMutateMock.mockImplementation((_payload, { onSuccess }) => {
         onSuccess()
       })
 
@@ -314,7 +339,7 @@ describe('Notifications Component', () => {
         { data: { notificationMessageId: 'n1' } }
       ])
       const error = new Error('Test error')
-      markAsReadMutateMock.mockImplementation((payload, { onError }) => {
+      markAsReadMutateMock.mockImplementation((_payload, { onError }) => {
         onError(error)
       })
 

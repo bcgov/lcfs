@@ -5,7 +5,7 @@ import IDIRComplianceManagerNotificationSettings from '../IDIRComplianceManagerN
 // Mock the NotificationSettingsForm component
 const mockNotificationSettingsForm = vi.fn()
 vi.mock('../NotificationSettingsForm', () => ({
-  default: (props) => {
+  default: (props: Record<string, unknown>) => {
     mockNotificationSettingsForm(props)
     return <div data-test="notification-settings-form-mock" />
   }

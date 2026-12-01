@@ -13,7 +13,10 @@ vi.mock('@/components/BCDataGrid/columns', () => ({
 describe('Notification Schema', () => {
   describe('routesMapping', () => {
     it('returns correct routes for government users', () => {
-      const currentUser = { isGovernmentUser: true }
+      const currentUser = {
+        isGovernmentUser: true,
+        organization: { organizationId: 1 }
+      }
       const mapping = routesMapping(currentUser)
 
       expect(mapping.Transfer).toBe(ROUTES.TRANSFERS.VIEW)
@@ -27,7 +30,10 @@ describe('Notification Schema', () => {
     })
 
     it('returns correct routes for non-government users', () => {
-      const currentUser = { isGovernmentUser: false }
+      const currentUser = {
+        isGovernmentUser: false,
+        organization: { organizationId: 1 }
+      }
       const mapping = routesMapping(currentUser)
 
       expect(mapping.Transfer).toBe(ROUTES.TRANSFERS.VIEW)
@@ -41,7 +47,10 @@ describe('Notification Schema', () => {
     })
 
     it('includes all fuel code notification types', () => {
-      const currentUser = { isGovernmentUser: true }
+      const currentUser = {
+        isGovernmentUser: true,
+        organization: { organizationId: 1 }
+      }
       const mapping = routesMapping(currentUser)
 
       const fuelCodeTypes = [
@@ -59,7 +68,10 @@ describe('Notification Schema', () => {
     })
 
     it('returns all required notification types', () => {
-      const currentUser = { isGovernmentUser: true }
+      const currentUser = {
+        isGovernmentUser: true,
+        organization: { organizationId: 1 }
+      }
       const mapping = routesMapping(currentUser)
 
       // Check that all expected keys exist
@@ -87,8 +99,11 @@ describe('Notification Schema', () => {
 
   describe('columnDefs', () => {
     it('returns column definitions with required fields', () => {
-      const mockT = (key) => key
-      const currentUser = { isGovernmentUser: true }
+      const mockT = (key: string) => key
+      const currentUser = {
+        isGovernmentUser: true,
+        organization: { organizationId: 1 }
+      }
       const columns = columnDefs(mockT, currentUser)
 
       expect(Array.isArray(columns)).toBe(true)
@@ -103,8 +118,11 @@ describe('Notification Schema', () => {
     })
 
     it('includes delete action column', () => {
-      const mockT = (key) => key
-      const currentUser = { isGovernmentUser: true }
+      const mockT = (key: string) => key
+      const currentUser = {
+        isGovernmentUser: true,
+        organization: { organizationId: 1 }
+      }
       const columns = columnDefs(mockT, currentUser)
 
       const actionColumn = columns.find((col) => col.headerName === 'Delete')
@@ -112,31 +130,37 @@ describe('Notification Schema', () => {
     })
 
     it('configures date column with proper filter', () => {
-      const mockT = (key) => key
-      const currentUser = { isGovernmentUser: true }
+      const mockT = (key: string) => key
+      const currentUser = {
+        isGovernmentUser: true,
+        organization: { organizationId: 1 }
+      }
       const columns = columnDefs(mockT, currentUser)
 
       const dateColumn = columns.find((col) => col.colId === 'date')
       expect(dateColumn).toBeDefined()
-      expect(dateColumn.filter).toBe('agDateColumnFilter')
-      expect(dateColumn.floatingFilterComponent).toBeDefined()
+      expect(dateColumn?.filter).toBe('agDateColumnFilter')
+      expect(dateColumn?.floatingFilterComponent).toBeDefined()
     })
 
     it('uses proper value getters for nested data', () => {
-      const mockT = (key) => key
-      const currentUser = { isGovernmentUser: true }
+      const mockT = (key: string) => key
+      const currentUser = {
+        isGovernmentUser: true,
+        organization: { organizationId: 1 }
+      }
       const columns = columnDefs(mockT, currentUser)
 
       const userColumn = columns.find((col) => col.colId === 'user')
-      expect(userColumn.valueGetter).toBeDefined()
+      expect(userColumn?.valueGetter).toBeDefined()
 
       const dateColumn = columns.find((col) => col.colId === 'date')
-      expect(dateColumn.valueGetter).toBeDefined()
+      expect(dateColumn?.valueGetter).toBeDefined()
 
       const transactionColumn = columns.find(
         (col) => col.colId === 'transactionId'
       )
-      expect(transactionColumn.valueGetter).toBeDefined()
+      expect(transactionColumn?.valueGetter).toBeDefined()
     })
   })
 

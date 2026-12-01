@@ -5,6 +5,7 @@ import '@tanstack/react-query'
 import '@mui/material/styles/ThemeProvider'
 import '@/themes'
 import '../Notifications'
+import type { ReactNode, ButtonHTMLAttributes } from 'react'
 
 // Import actual routes mapping
 import { routesMapping } from '../_schema'
@@ -15,7 +16,8 @@ import { ROUTES } from '@/routes/routes'
 // Mock dependencies
 const navigateMock = vi.fn()
 vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom')
+  const actual =
+    await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return { ...actual, useNavigate: () => navigateMock }
 })
 
@@ -40,12 +42,18 @@ vi.mock('@/hooks/useNotifications', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
 vi.mock('@/components/BCButton', () => ({
-  default: ({ children, ...props }) => (
+  default: ({
+    children,
+    ...props
+  }: ButtonHTMLAttributes<HTMLButtonElement> & {
+    children?: ReactNode
+    'data-test'?: string
+  }) => (
     <button
       data-test={props['data-test']}
       data-testid={props['data-test']}
@@ -57,13 +65,13 @@ vi.mock('@/components/BCButton', () => ({
 }))
 
 vi.mock('@/components/ClearFiltersButton', () => ({
-  ClearFiltersButton: ({ onClick }) => (
+  ClearFiltersButton: ({ onClick }: { onClick?: () => void }) => (
     <button onClick={onClick}>Clear Filters</button>
   )
 }))
 
 vi.mock('../_schema', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('../_schema')>()
   return {
     ...actual,
     columnDefs: () => [],

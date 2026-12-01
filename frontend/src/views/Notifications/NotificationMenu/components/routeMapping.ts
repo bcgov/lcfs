@@ -1,6 +1,13 @@
 import { ROUTES } from '@/routes/routes'
 
-export const routesMapping = (currentUser) => ({
+type NotificationUser = {
+  isGovernmentUser?: boolean
+  [key: string]: unknown
+}
+
+export const routesMapping = (
+  currentUser: NotificationUser
+): Record<string, string> => ({
   Transfer: ROUTES.TRANSFERS.VIEW,
   AdminAdjustment: currentUser.isGovernmentUser
     ? ROUTES.TRANSACTIONS.ADMIN_ADJUSTMENT.VIEW

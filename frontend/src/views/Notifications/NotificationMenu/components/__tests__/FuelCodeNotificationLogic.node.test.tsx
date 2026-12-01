@@ -5,13 +5,19 @@ import { ROUTES } from '@/routes/routes'
 describe('Fuel Code Notification Logic', () => {
   describe('handleRowClicked logic', () => {
     // Simulate the logic from handleRowClicked function
-    const simulateHandleRowClicked = (params, currentUser) => {
+    const simulateHandleRowClicked = (
+      params: {
+        data: { message: string; type?: string }
+        event?: { target?: { dataset?: { action?: string } } }
+      },
+      currentUser: { isGovernmentUser?: boolean }
+    ) => {
       const { id, service, compliancePeriod } = JSON.parse(params.data.message)
       // For fuel codes, use the notification type since they don't have a service field
       const serviceKey = service || params.data.type
       const routeTemplate = routesMapping(currentUser)[serviceKey]
 
-      if (routeTemplate && params.event.target.dataset.action !== 'delete') {
+      if (routeTemplate && params.event?.target?.dataset?.action !== 'delete') {
         // Simulate navigation
         return routeTemplate
           .replace(':transactionId', id)

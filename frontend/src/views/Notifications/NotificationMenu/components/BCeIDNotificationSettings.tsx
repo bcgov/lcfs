@@ -4,7 +4,8 @@ import NotificationSettingsForm from './NotificationSettingsForm'
 
 const BCeIDNotificationSettings = () => {
   const { data: currentUser } = useCurrentUser()
-  const userRoles = currentUser?.roles?.map((role) => role.name) || []
+  const userRoles =
+    currentUser?.roles?.map((role: { name: string }) => role.name) || []
   const isCIApplicant = userRoles.includes(roles.ci_applicant)
 
   // Categories for BCeID users

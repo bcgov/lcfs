@@ -7,7 +7,7 @@ import { NotificationSettings } from '../NotificationSettings'
  * We dynamically control the roles returned by the useCurrentUser hook so
  * every test can exercise a different branch of <NotificationSettings />.
  */
-let currentUserRoles = []
+let currentUserRoles: string[] | null = []
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => {
     if (currentUserRoles === null) {

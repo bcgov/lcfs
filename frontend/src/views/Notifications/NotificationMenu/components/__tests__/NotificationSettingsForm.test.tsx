@@ -6,12 +6,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import theme from '@/themes'
 import * as useNotificationsHook from '@/hooks/useNotifications'
 import { MemoryRouter } from 'react-router-dom'
+import type { ReactElement, ReactNode } from 'react'
+import type { RenderOptions } from '@testing-library/react'
+import type { NotificationSubscription } from '@/hooks/useNotifications'
 
 // Mock translation function
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => {
-      const translations = {
+    t: (key: string) => {
+      const translations: Record<string, string> = {
         'title.ConfigureNotifications': 'Configure Notifications',
         'general.title': 'General Notifications',
         'notifications:notificationType1': 'Notification Type 1',
@@ -43,14 +46,17 @@ vi.mock('@/constants/notificationTypes', () => ({
   }
 }))
 
-const customRender = (ui, options = {}) => {
+const customRender = (
+  ui: ReactElement,
+  options: Omit<RenderOptions, 'wrapper'> = {}
+) => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retry: false }
     }
   })
-  const AllTheProviders = ({ children }) => (
+  const AllTheProviders = ({ children }: { children: ReactNode }) => (
     <MemoryRouter>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider theme={theme}>{children}</ThemeProvider>
@@ -87,21 +93,26 @@ describe('NotificationSettingsForm Component', () => {
   ]
 
   // Mock functions
-  const mockCreateSubscription = vi.fn()
-  const mockDeleteSubscription = vi.fn()
-  const mockUpdateEmail = vi.fn()
+  const mockCreateSubscription = vi.fn<(...args: unknown[]) => Promise<void>>()
+  const mockDeleteSubscription = vi.fn<(...args: unknown[]) => Promise<void>>()
+  const mockUpdateEmail = vi.fn<(...args: unknown[]) => Promise<void>>()
 
   beforeEach(() => {
     vi.clearAllMocks()
 
     // Reset mock implementations
-    mockCreateSubscription.mockResolvedValue()
-    mockDeleteSubscription.mockResolvedValue()
-    mockUpdateEmail.mockResolvedValue()
+    mockCreateSubscription.mockResolvedValue(undefined)
+    mockDeleteSubscription.mockResolvedValue(undefined)
+    mockUpdateEmail.mockResolvedValue(undefined)
   })
 
   // Helper function to setup default mocks
-  const setupDefaultMocks = (overrides = {}) => {
+  const setupDefaultMocks = (
+    overrides: {
+      subscriptionsData?: NotificationSubscription[] | null
+      isLoading?: boolean
+    } = {}
+  ) => {
     const defaults = {
       subscriptionsData: mockSubscriptionsData,
       isLoading: false,
@@ -114,22 +125,28 @@ describe('NotificationSettingsForm Component', () => {
     ).mockReturnValue({
       data: defaults.subscriptionsData,
       isLoading: defaults.isLoading
-    })
+    } as ReturnType<typeof useNotificationsHook.useNotificationSubscriptions>)
 
     vi.spyOn(useNotificationsHook, 'useCreateSubscription').mockReturnValue({
       mutateAsync: mockCreateSubscription
-    })
+    } as unknown as ReturnType<
+      typeof useNotificationsHook.useCreateSubscription
+    >)
 
     vi.spyOn(useNotificationsHook, 'useDeleteSubscription').mockReturnValue({
       mutateAsync: mockDeleteSubscription
-    })
+    } as unknown as ReturnType<
+      typeof useNotificationsHook.useDeleteSubscription
+    >)
 
     vi.spyOn(
       useNotificationsHook,
       'useUpdateNotificationsEmail'
     ).mockReturnValue({
       mutateAsync: mockUpdateEmail
-    })
+    } as unknown as ReturnType<
+      typeof useNotificationsHook.useUpdateNotificationsEmail
+    >)
   }
 
   describe('Basic Rendering Tests', () => {

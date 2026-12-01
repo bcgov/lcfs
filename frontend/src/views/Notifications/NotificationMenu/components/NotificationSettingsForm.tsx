@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
-import { useForm, FormProvider, Controller } from 'react-hook-form'
+import {
+  useForm,
+  FormProvider,
+  Controller,
+  type ControllerRenderProps,
+  type Resolver
+} from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import Checkbox from '@mui/material/Checkbox'
 import TextField from '@mui/material/TextField'
@@ -32,6 +38,15 @@ import Mail from '@mui/icons-material/Mail'
 import Notifications from '@mui/icons-material/Notifications'
 import Info from '@mui/icons-material/Info'
 
+type NotificationCategory = Record<string, string> & { title: string }
+type NotificationCategories = Record<string, NotificationCategory>
+type NotificationFormValues = Record<string, unknown> & { email?: string }
+type NotificationSettingsFormProps = {
+  categories: NotificationCategories
+  showEmailField?: boolean
+  initialEmail?: string
+}
+
 const EMAIL_ONLY_NOTIFICATION_TYPES = new Set([
   'PUBLIC__CREDIT_MARKET_MONTHLY_REPORT'
 ])
@@ -40,15 +55,15 @@ const NotificationSettingsForm = ({
   categories,
   showEmailField = false,
   initialEmail = ''
-}) => {
+}: NotificationSettingsFormProps) => {
   const { t } = useTranslation(['notifications'])
   const [isFormLoading, setIsFormLoading] = useState(false)
   const [message, setMessage] = useState('')
   const { data: subscriptionsData, isLoading: isSubscriptionsLoading } =
-    useNotificationSubscriptions()
-  const createSubscription = useCreateSubscription()
-  const deleteSubscription = useDeleteSubscription()
-  const updateEmail = useUpdateNotificationsEmail()
+    useNotificationSubscriptions({})
+  const createSubscription = useCreateSubscription({})
+  const deleteSubscription = useDeleteSubscription({})
+  const updateEmail = useUpdateNotificationsEmail({})
 
   // Validation schema
   const validationSchema = Yup.object().shape({
@@ -59,8 +74,8 @@ const NotificationSettingsForm = ({
     })
   })
 
-  const formMethods = useForm({
-    resolver: yupResolver(validationSchema),
+  const formMethods = useForm<NotificationFormValues>({
+    resolver: yupResolver(validationSchema) as Resolver<NotificationFormValues>,
     mode: 'onChange'
   })
 
@@ -81,9 +96,9 @@ const NotificationSettingsForm = ({
   }, [subscriptionsData, showEmailField, initialEmail, setValue])
 
   const handleCheckboxChange = async (
-    notificationTypeName,
-    notificationChannelName,
-    isChecked
+    notificationTypeName: string,
+    notificationChannelName: string,
+    isChecked: boolean
   ) => {
     setIsFormLoading(true)
     setMessage('') // Clear any existing messages
@@ -97,7 +112,7 @@ const NotificationSettingsForm = ({
         })
       } else {
         // Find the subscription ID
-        const subscription = subscriptionsData.find(
+        const subscription = subscriptionsData?.find(
           (sub) =>
             sub.notificationTypeName === notificationTypeName &&
             sub.notificationChannelName === notificationChannelName
@@ -117,7 +132,7 @@ const NotificationSettingsForm = ({
     }
   }
 
-  const onSubmit = async (data) => {
+  const onSubmit = async (data: NotificationFormValues) => {
     setIsFormLoading(true)
     setMessage('') // Clear any existing messages
     try {
@@ -308,8 +323,18 @@ const NotificationSettingsForm = ({
                         .filter(([key]) => key !== 'title')
                         .map(([notificationTypeName, notificationLabelKey]) => {
                           const notificationTypeKey = notificationTypeName
+                          if (
+                            !Object.prototype.hasOwnProperty.call(
+                              notificationTypes,
+                              notificationTypeName
+                            )
+                          ) {
+                            return null
+                          }
                           const notificationTypeId =
-                            notificationTypes[notificationTypeName]
+                            notificationTypes[
+                              notificationTypeName as keyof typeof notificationTypes
+                            ]
                           if (!notificationTypeId) return null
 
                           // Government notifications only have email (no in-app)
@@ -326,10 +351,19 @@ const NotificationSettingsForm = ({
                               ? 'emailOnlyNotificationNoInApp'
                               : 'governmentNotificationNoInApp'
 
-                          const renderNotificationCheckbox = (channel) =>
-                            function NotificationCheckbox({ field }) {
+                          const renderNotificationCheckbox = (
+                            channel: string
+                          ) =>
+                            function NotificationCheckbox({
+                              field
+                            }: {
+                              field: ControllerRenderProps<
+                                NotificationFormValues,
+                                string
+                              >
+                            }) {
                               const checkboxTestId = `notification-toggle-${notificationTypeKey}-${channel?.toLowerCase?.() || ''}`
-                              const toggleSelection = (isChecked) => {
+                              const toggleSelection = (isChecked: boolean) => {
                                 field.onChange(isChecked)
                                 handleCheckboxChange(
                                   notificationTypeKey,
@@ -338,7 +372,9 @@ const NotificationSettingsForm = ({
                                 )
                               }
 
-                              const handleKeyDown = (event) => {
+                              const handleKeyDown = (
+                                event: React.KeyboardEvent<HTMLElement>
+                              ) => {
                                 if (
                                   event.key !== 'Enter' ||
                                   event.defaultPrevented
@@ -358,14 +394,18 @@ const NotificationSettingsForm = ({
                                   inputRef={field.ref}
                                   onBlur={field.onBlur}
                                   checked={!!field.value}
-                                  onChange={(event) =>
-                                    toggleSelection(event.target.checked)
-                                  }
+                                  onChange={(
+                                    event: React.ChangeEvent<HTMLInputElement>
+                                  ) => toggleSelection(event.target.checked)}
                                   onKeyDown={handleKeyDown}
-                                  inputProps={{
-                                    onKeyDown: handleKeyDown,
-                                    'data-test': checkboxTestId
-                                  }}
+                                  inputProps={
+                                    {
+                                      onKeyDown: handleKeyDown,
+                                      'data-test': checkboxTestId
+                                    } as React.InputHTMLAttributes<HTMLInputElement> & {
+                                      'data-test': string
+                                    }
+                                  }
                                   color="primary"
                                   disabled={isFormLoading}
                                 />
@@ -527,10 +567,12 @@ const NotificationSettingsForm = ({
   )
 }
 
-NotificationSettingsForm.propTypes = {
-  categories: PropTypes.object.isRequired,
-  showEmailField: PropTypes.bool,
-  initialEmail: PropTypes.string
-}
+Object.assign(NotificationSettingsForm, {
+  propTypes: {
+    categories: PropTypes.object.isRequired,
+    showEmailField: PropTypes.bool,
+    initialEmail: PropTypes.string
+  }
+})
 
 export default NotificationSettingsForm

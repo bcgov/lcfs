@@ -2,6 +2,12 @@ import 'react'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { vi } from 'vite-plus/test'
 import { NotificationMenu } from '../NotificationMenu'
+import type {
+  ReactNode,
+  HTMLAttributes,
+  ButtonHTMLAttributes,
+  SyntheticEvent
+} from 'react'
 
 // Mock external dependencies
 const mockNavigate = vi.fn()
@@ -12,13 +18,16 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
 vi.mock('@/components/BCBox', () => ({
   __esModule: true,
-  default: ({ children, ...props }) => (
+  default: ({
+    children,
+    ...props
+  }: HTMLAttributes<HTMLDivElement> & { children?: ReactNode }) => (
     <div data-test="bc-box" {...props}>
       {children}
     </div>
@@ -44,7 +53,10 @@ vi.mock('@/themes/base/breakpoints', () => ({
 }))
 
 vi.mock('@mui/material/AppBar', () => ({
-  default: ({ children, ...props }) => (
+  default: ({
+    children,
+    ...props
+  }: HTMLAttributes<HTMLDivElement> & { children?: ReactNode }) => (
     <div data-test="app-bar" {...props}>
       {children}
     </div>
@@ -52,19 +64,25 @@ vi.mock('@mui/material/AppBar', () => ({
 }))
 
 vi.mock('@mui/material/Tabs', () => ({
-  default: ({ children, onChange, ...props }) => (
-    <div
-      data-test="tabs"
-      {...props}
-      onClick={(e) => onChange && onChange(e, 1)}
-    >
+  default: ({
+    children,
+    onChange,
+    ...props
+  }: HTMLAttributes<HTMLDivElement> & {
+    children?: ReactNode
+    onChange?: (event: SyntheticEvent, value: number) => void
+  }) => (
+    <div data-test="tabs" {...props} onClick={(e) => onChange?.(e, 1)}>
       {children}
     </div>
   )
 }))
 
 vi.mock('@mui/material/Tab', () => ({
-  default: ({ label, ...props }) => (
+  default: ({
+    label,
+    ...props
+  }: ButtonHTMLAttributes<HTMLButtonElement> & { label?: ReactNode }) => (
     <button data-test="tab" {...props}>
       {label}
     </button>
@@ -72,7 +90,17 @@ vi.mock('@mui/material/Tab', () => ({
 }))
 
 vi.mock('../components/NotificationTabPanel', () => ({
-  NotificationTabPanel: ({ children, value, index, ...props }) => (
+  NotificationTabPanel: ({
+    children,
+    value,
+    index,
+    ...props
+  }: {
+    children?: ReactNode
+    value: number
+    index: number
+    [key: string]: unknown
+  }) => (
     <div data-test="tab-panel" data-value={value} data-index={index} {...props}>
       {value === index && children}
     </div>
@@ -89,6 +117,7 @@ vi.mock('../index', () => ({
 }))
 
 describe('NotificationMenu', () => {
+  const mockAddEventListener = vi.fn<typeof window.addEventListener>()
   beforeEach(() => {
     Object.defineProperty(window, 'innerWidth', {
       writable: true,
@@ -96,7 +125,7 @@ describe('NotificationMenu', () => {
       value: 1024
     })
 
-    window.addEventListener = vi.fn()
+    window.addEventListener = mockAddEventListener
     window.removeEventListener = vi.fn()
     mockNavigate.mockClear()
   })
@@ -309,9 +338,9 @@ describe('NotificationMenu', () => {
       render(<NotificationMenu tabIndex={0} />)
 
       // Get the resize handler
-      const resizeHandler = window.addEventListener.mock.calls.find(
+      const resizeHandler = mockAddEventListener.mock.calls.find(
         (call) => call[0] === 'resize'
-      )[1]
+      )?.[1] as EventListener
 
       // Simulate window resize to smaller width
       Object.defineProperty(window, 'innerWidth', {
@@ -321,7 +350,7 @@ describe('NotificationMenu', () => {
       })
 
       await act(async () => {
-        resizeHandler()
+        resizeHandler(new Event('resize'))
       })
 
       expect(screen.getByTestId('tabs')).toHaveAttribute(

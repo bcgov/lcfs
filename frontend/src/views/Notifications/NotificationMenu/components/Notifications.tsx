@@ -1,4 +1,21 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
+import type {
+  CellClickedEvent,
+  GridApi,
+  GridReadyEvent,
+  RowClassParams,
+  RowClickedEvent,
+  SelectionChangedEvent,
+  IRowNode
+} from 'ag-grid-community'
+import type { UseMutationResult } from '@tanstack/react-query'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
+import type {
+  BCGridQueryData,
+  BCGridRow,
+  BCPaginationOptions
+} from '@/components/BCDataGrid/types'
+import type { AgGridReact } from 'ag-grid-react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import Grid from '@mui/material/Grid'
@@ -24,16 +41,35 @@ const initialPaginationOptions = {
   filters: []
 }
 
+type NotificationGridRow = BCGridRow & {
+  notificationMessageId: number | string
+  type: string
+  message: string
+  isRead?: boolean
+}
+type NotificationMutationPayload = {
+  applyToAll?: boolean
+  notification_ids?: Array<number | string>
+  length?: number
+}
+type RouteMessage = {
+  id: string
+  service?: string
+  compliancePeriod?: string
+  linkPath?: string
+}
+
 export const Notifications = () => {
-  const gridRef = useRef(null)
-  const alertRef = useRef(null)
-  const [gridApi, setGridApi] = useState(null)
+  const gridRef = useRef<
+    (AgGridReact<BCGridRow> & { clearFilters?: () => void }) | null
+  >(null)
+  const alertRef = useRef<FloatingAlertHandle | null>(null)
+  const [gridApi, setGridApi] = useState<GridApi<BCGridRow> | null>(null)
   const [isAllSelected, setIsAllSelected] = useState(false)
   const [selectedRowCount, setSelectedRowCount] = useState(0)
 
-  const [paginationOptions, setPaginationOptions] = useState(
-    initialPaginationOptions
-  )
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>(initialPaginationOptions)
 
   const { t } = useTranslation(['notifications'])
   const navigate = useNavigate()
@@ -42,15 +78,23 @@ export const Notifications = () => {
   const markAsReadMutation = useMarkNotificationAsRead()
   const deleteMutation = useDeleteNotificationMessages()
 
-  const queryData = useGetNotificationMessages(paginationOptions, {
-    cacheTime: 0,
+  const notificationQuery = useGetNotificationMessages(paginationOptions, {
+    gcTime: 0,
     staleTime: 0
   })
+  const queryData: BCGridQueryData<BCGridRow> = {
+    data: notificationQuery.data
+      ? { notifications: notificationQuery.data.notifications }
+      : null,
+    error: notificationQuery.error,
+    isError: notificationQuery.isError,
+    isLoading: notificationQuery.isLoading
+  }
 
   // row class rules for unread messages
   const rowClassRules = useMemo(
     () => ({
-      'unread-row': (params) => !params.data.isRead
+      'unread-row': (params: RowClassParams<BCGridRow>) => !params.data?.isRead
     }),
     []
   )
@@ -64,13 +108,18 @@ export const Notifications = () => {
   }, [])
   const rowSelection = useMemo(() => {
     return {
-      mode: 'multiRow'
+      mode: 'multiRow' as const
     }
   }, [])
 
   // Consolidated mutation handler
   const handleMutation = useCallback(
-    (mutation, selectedNotifications, successMessage, errorMessage) => {
+    (
+      mutation: UseMutationResult<unknown, Error, unknown, unknown>,
+      selectedNotifications: NotificationMutationPayload,
+      successMessage?: string,
+      errorMessage?: string
+    ) => {
       if (selectedNotifications.length === 0) {
         alertRef.current?.triggerAlert({
           message: t('notifications:noNotificationsSelectedText'),
@@ -88,9 +137,9 @@ export const Notifications = () => {
             })
           refetch()
         },
-        onError: (error) => {
+        onError: (error: Error) => {
           alertRef.current?.triggerAlert({
-            message: t(errorMessage, { error: error.message }),
+            message: t(errorMessage as string, { error: error.message }),
             severity: 'error'
           })
         }
@@ -99,7 +148,7 @@ export const Notifications = () => {
     [t, refetch]
   )
 
-  const onGridReady = useCallback((params) => {
+  const onGridReady = useCallback((params: GridReadyEvent<BCGridRow>) => {
     setGridApi(params.api)
   }, [])
 
@@ -120,7 +169,7 @@ export const Notifications = () => {
       : {
           notification_ids: gridApi
             .getSelectedNodes()
-            .map((n) => n.data.notificationMessageId)
+            .map((n) => (n.data as NotificationGridRow).notificationMessageId)
         }
     handleMutation(
       markAsReadMutation,
@@ -137,7 +186,7 @@ export const Notifications = () => {
       : {
           notification_ids: gridApi
             .getSelectedNodes()
-            .map((n) => n.data.notificationMessageId)
+            .map((n) => (n.data as NotificationGridRow).notificationMessageId)
         }
     handleMutation(
       deleteMutation,
@@ -148,33 +197,36 @@ export const Notifications = () => {
   }, [gridApi, isAllSelected, handleMutation, deleteMutation])
 
   const handleRowClicked = useCallback(
-    (params) => {
+    (params: RowClickedEvent<BCGridRow>) => {
+      const row = params.data as NotificationGridRow
       const { id, service, compliancePeriod, linkPath } = JSON.parse(
-        params.data.message
-      )
+        row.message
+      ) as RouteMessage
       // Select the appropriate route based on the notification type
       // For fuel codes, use the notification type since they don't have a service field
-      const serviceKey = service || params.data.type
+      const serviceKey = service || row.type
       // Mention links are resolved alongside their email links on the server,
       // including the parent agreement needed to open a designated action.
       const routeTemplate =
-        params.data.type === 'Mention' && linkPath
+        row.type === 'Mention' && linkPath
           ? linkPath
           : routesMapping(currentUser)[serviceKey]
 
-      if (routeTemplate && params.event.target.dataset.action !== 'delete') {
+      const action = (params.event?.target as HTMLElement | null)?.dataset
+        .action
+      if (routeTemplate && action !== 'delete') {
         navigate(
           // replace any matching query params by chaining these replace methods
           routeTemplate
             .replace(':transactionId', id)
             .replace(':transferId', id)
-            .replace(':compliancePeriod', compliancePeriod)
+            .replace(':compliancePeriod', String(compliancePeriod))
             .replace(':complianceReportId', id)
             .replace(':ciApplicationId', id)
             .replace(':fuelCodeID', id)
         )
         handleMutation(markAsReadMutation, {
-          notification_ids: [params.data.notificationMessageId]
+          notification_ids: [row.notificationMessageId]
         })
       }
     },
@@ -182,14 +234,18 @@ export const Notifications = () => {
   )
 
   const onCellClicked = useCallback(
-    (params) => {
+    (params: CellClickedEvent<BCGridRow>) => {
       if (
-        params.column.colId === 'action' &&
-        params.event.target.dataset.action
+        params.column.getColId() === 'action' &&
+        (params.event?.target as HTMLElement | null)?.dataset.action
       ) {
         handleMutation(
           deleteMutation,
-          { notification_ids: [params.data.notificationMessageId] },
+          {
+            notification_ids: [
+              (params.data as NotificationGridRow).notificationMessageId
+            ]
+          },
           'notifications:deleteSuccessText',
           'notifications:deleteErrorText'
         )
@@ -198,23 +254,26 @@ export const Notifications = () => {
     [handleMutation, deleteMutation]
   )
 
-  const onSelectionChanged = useCallback((params) => {
-    const { api } = params
-    const visibleRows = []
-    api.forEachNodeAfterFilterAndSort((node) => {
-      visibleRows.push(node)
-    })
-    const selectedRows = visibleRows.filter((node) => node.isSelected())
-    setSelectedRowCount(selectedRows.length)
-    setIsAllSelected(
-      visibleRows.length > 0 && visibleRows.length === selectedRows.length
-    )
-  }, [])
+  const onSelectionChanged = useCallback(
+    (params: SelectionChangedEvent<BCGridRow>) => {
+      const { api } = params
+      const visibleRows: IRowNode<BCGridRow>[] = []
+      api.forEachNodeAfterFilterAndSort((node) => {
+        visibleRows.push(node)
+      })
+      const selectedRows = visibleRows.filter((node) => node.isSelected())
+      setSelectedRowCount(selectedRows.length)
+      setIsAllSelected(
+        visibleRows.length > 0 && visibleRows.length === selectedRows.length
+      )
+    },
+    []
+  )
 
   const handleClearFilters = () => {
     setPaginationOptions(initialPaginationOptions)
     if (gridRef && gridRef.current) {
-      gridRef.current.clearFilters()
+      gridRef.current.clearFilters?.()
     }
   }
 
