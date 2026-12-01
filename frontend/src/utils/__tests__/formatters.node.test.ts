@@ -365,7 +365,7 @@ describe('calculateRowHeight', () => {
   })
 
   it('should handle an empty roles array', () => {
-    const rolesArray = []
+    const rolesArray: Array<{ name: string }> = []
     expect(calculateRowHeight(100, rolesArray)).toEqual(42) // 1 row (default)
   })
 

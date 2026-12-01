@@ -5,23 +5,79 @@ import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useForm, FormProvider } from 'react-hook-form'
+import type { FieldValues, UseFormReturn } from 'react-hook-form'
+import type { HTMLAttributes, ReactNode } from 'react'
+import type { RenderOptions, RenderResult } from '@testing-library/react'
 import { BCFormRadio } from '@/components/BCForm/BCFormRadio'
+import type { BCFormRadioProps } from '@/components/BCForm/BCFormRadio'
 import { test as fixtureTest } from '@/tests/utils/fixtures'
+import type { ProviderValue, TestFixtures } from '@/tests/utils/fixtures'
+import type { CustomLabelProps } from '../CustomLabel'
 
 vi.unmock('@/components/BCForm/BCFormRadio')
 
-const test = (name, callback) =>
-  fixtureTest(name, ({ render: fixtureRender, theme }) =>
-    callback({
-      render: (ui, providers = [], options = {}) =>
-        fixtureRender(ui, providers.filter(Boolean), options),
-      theme
-    })
+const test = (
+  name: string,
+  callback: (fixtures: FixtureContext) => void | Promise<void>
+) =>
+  fixtureTest(
+    name,
+    ({
+      server,
+      query,
+      router,
+      theme,
+      localization,
+      i18n,
+      app,
+      render,
+      renderHook
+    }: TestFixtures) =>
+      callback(
+        withFlexibleRender({
+          server,
+          query,
+          router,
+          theme,
+          localization,
+          i18n,
+          app,
+          render,
+          renderHook
+        })
+      )
   )
+
+type FixtureContext = Partial<Omit<TestFixtures, 'render'>> & {
+  render: (
+    ui: ReactNode,
+    providers?: readonly (ProviderValue | undefined)[],
+    options?: Omit<RenderOptions, 'wrapper'>
+  ) => RenderResult
+}
+
+const withFlexibleRender = (fixtures: TestFixtures): FixtureContext => ({
+  ...fixtures,
+  render: (ui, providers = [], options = {}) =>
+    fixtures.render(
+      ui,
+      providers.filter((provider) => provider !== undefined),
+      options
+    )
+})
 
 // Mock BCTypography
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ variant, component, children, ...props }) => (
+  default: ({
+    variant,
+    component,
+    children,
+    ...props
+  }: {
+    variant?: string
+    component?: string
+    children?: ReactNode
+  } & HTMLAttributes<HTMLElement>) => (
     <span
       data-test="bc-typography"
       data-variant={variant}
@@ -35,7 +91,7 @@ vi.mock('@/components/BCTypography', () => ({
 
 // Mock CustomLabel
 vi.mock('../CustomLabel', () => ({
-  CustomLabel: ({ header, text }) => (
+  CustomLabel: ({ header, text }: CustomLabelProps) => (
     <span data-test="custom-label">
       <strong>{header}</strong> — {text}
     </span>
@@ -44,16 +100,18 @@ vi.mock('../CustomLabel', () => ({
 
 describe('BCFormRadio', { concurrent: false }, () => {
   // Form wrapper for integration tests
-  const FormWrapper = ({ children, defaultValues = {} }) => {
+  const FormWrapper = ({
+    children,
+    defaultValues = {}
+  }: {
+    children: (context: UseFormReturn<FieldValues>) => ReactNode
+    defaultValues?: FieldValues
+  }) => {
     const methods = useForm({
       defaultValues,
       mode: 'onChange'
     })
-    return (
-      <FormProvider {...methods}>
-        {children({ control: methods.control, ...methods })}
-      </FormProvider>
-    )
+    return <FormProvider {...methods}>{children(methods)}</FormProvider>
   }
 
   beforeEach(() => {
@@ -73,8 +131,8 @@ describe('BCFormRadio', { concurrent: false }, () => {
   }
 
   const renderBCFormRadio = (
-    { render, query, theme, localization, router, i18n },
-    props = {},
+    { render, query, theme, localization, router, i18n }: FixtureContext,
+    props: Partial<BCFormRadioProps> = {},
     formDefaults = {}
   ) => {
     const finalDefaults = {
@@ -445,7 +503,7 @@ describe('BCFormRadio', { concurrent: false }, () => {
         { value: 'has-value', label: 'Has Both' },
         { label: 'Missing Value' },
         { value: 'missing-label' }
-      ]
+      ] as BCFormRadioProps['options']
 
       expect(() =>
         renderBCFormRadio({ render, theme }, { options: incompleteOptions })
@@ -538,7 +596,7 @@ describe('BCFormRadio', { concurrent: false }, () => {
     })
 
     test('accepts all documented props', ({ render, theme }) => {
-      const allProps = {
+      const allProps: Partial<BCFormRadioProps> = {
         name: 'fullTest',
         label: 'Full Test Radio',
         options: [
@@ -630,7 +688,10 @@ describe('BCFormRadio', { concurrent: false }, () => {
     })
 
     test('handles invalid orientation gracefully', ({ render, theme }) => {
-      renderBCFormRadio({ render, theme }, { orientation: 'invalid' })
+      renderBCFormRadio(
+        { render, theme },
+        { orientation: 'invalid' as BCFormRadioProps['orientation'] }
+      )
 
       const radioGroup = screen.getByRole('radiogroup')
       expect(radioGroup).toBeInTheDocument()

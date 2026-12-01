@@ -26,9 +26,12 @@ vi.mock('@/views/CarbonIntensity', async () => {
 
 describe('CI application routes', () => {
   it('preserves wizard state when saving a new draft navigates from Add to Edit', async () => {
-    const router = createMemoryRouter(ciApplicationRoutes, {
-      initialEntries: [ROUTES.CI_APPLICATIONS.ADD]
-    })
+    const router = createMemoryRouter(
+      ciApplicationRoutes.map(({ path, element }) => ({ path, element })),
+      {
+        initialEntries: [ROUTES.CI_APPLICATIONS.ADD]
+      }
+    )
     render(<RouterProvider router={router} />)
     fireEvent.click(screen.getByRole('button', { name: 'Expand section' }))
 

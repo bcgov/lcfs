@@ -5,23 +5,79 @@ import { describe, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
 import { cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AddressAutocomplete } from '@/components/BCForm/AddressAutocomplete'
+import type { AddressAutocompleteProps } from '@/components/BCForm/AddressAutocomplete'
 import { test as fixtureTest } from '@/tests/utils/fixtures'
+import type { TestFixtures, ProviderValue } from '@/tests/utils/fixtures'
+import type { RenderOptions, RenderResult } from '@testing-library/react'
+import type { ReactNode } from 'react'
 
-const test = (name, callback) =>
-  fixtureTest(name, ({ render: fixtureRender, theme }) =>
-    callback({
-      render: (ui, providers = [], options = {}) =>
-        fixtureRender(ui, providers.filter(Boolean), options),
-      theme
-    })
+const test = (
+  name: string,
+  callback: (fixtures: FixtureContext) => void | Promise<void>
+) =>
+  fixtureTest(
+    name,
+    ({
+      server,
+      query,
+      router,
+      theme,
+      localization,
+      i18n,
+      app,
+      render,
+      renderHook
+    }: TestFixtures) =>
+      callback(
+        withFlexibleRender({
+          server,
+          query,
+          router,
+          theme,
+          localization,
+          i18n,
+          app,
+          render,
+          renderHook
+        })
+      )
   )
+
+type FixtureContext = Partial<Omit<TestFixtures, 'render'>> & {
+  render: (
+    ui: ReactNode,
+    providers?: readonly (ProviderValue | undefined)[],
+    options?: Omit<RenderOptions, 'wrapper'>
+  ) => RenderResult
+}
+
+const withFlexibleRender = (fixtures: TestFixtures): FixtureContext => ({
+  ...fixtures,
+  render: (ui, providers = [], options = {}) =>
+    fixtures.render(
+      ui,
+      providers.filter((provider) => provider !== undefined),
+      options
+    )
+})
 
 // Override the global mock for this test file
 vi.unmock('@/components/BCForm/AddressAutocomplete')
 
 // Mock BCTypography
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ variant, component, color, children, ...props }) => (
+  default: ({
+    variant,
+    component,
+    color,
+    children,
+    ...props
+  }: {
+    variant?: string
+    component?: React.ElementType
+    color?: string
+    children?: React.ReactNode
+  } & React.HTMLAttributes<HTMLElement>) => (
     <span
       data-test="bc-typography"
       data-variant={variant}
@@ -78,7 +134,7 @@ vi.mock('@/constants/routes', () => ({
 
 // Mock autosuggest-highlight modules
 vi.mock('autosuggest-highlight/parse', () => ({
-  default: (text, matches) => {
+  default: (text: string, matches: Array<[number, number]> | undefined) => {
     if (!matches || matches.length === 0) {
       return [{ text, highlight: false }]
     }
@@ -90,7 +146,7 @@ vi.mock('autosuggest-highlight/parse', () => ({
 }))
 
 vi.mock('autosuggest-highlight/match', () => ({
-  default: (text, query) => {
+  default: (text: string, query: string) => {
     const index = text.toLowerCase().indexOf(query.toLowerCase())
     if (index === -1) return []
     return [[index, index + query.length]]
@@ -106,10 +162,13 @@ describe('AddressAutocomplete', { concurrent: false }, () => {
     mockValidateAddress.mockResolvedValue({ addresses: [] })
 
     // Mock AbortController for any remaining direct fetch usage
-    global.AbortController = vi.fn(() => ({
-      signal: {},
-      abort: vi.fn()
-    }))
+    vi.stubGlobal(
+      'AbortController',
+      class MockAbortController {
+        signal = {} as AbortSignal
+        abort = vi.fn()
+      }
+    )
   })
 
   afterEach(() => {
@@ -117,7 +176,7 @@ describe('AddressAutocomplete', { concurrent: false }, () => {
     vi.restoreAllMocks()
   })
 
-  const defaultProps = {
+  const defaultProps: AddressAutocompleteProps = {
     value: '',
     onChange: vi.fn(),
     onSelectAddress: vi.fn()
@@ -164,16 +223,15 @@ describe('AddressAutocomplete', { concurrent: false }, () => {
   }
 
   const renderAddressAutocomplete = (
-    { render, query, theme, localization, router, i18n },
+    { render, query, theme, localization, router, i18n }: FixtureContext,
     props = {}
   ) => {
-    return render(<AddressAutocomplete {...defaultProps} {...props} />, [
-      query,
-      theme,
-      localization,
-      router,
-      i18n
-    ])
+    return render(
+      <AddressAutocomplete {...defaultProps} {...props} />,
+      [query, theme, localization, router, i18n].filter(
+        (provider) => provider !== undefined
+      )
+    )
   }
 
   describe('Basic Rendering', () => {

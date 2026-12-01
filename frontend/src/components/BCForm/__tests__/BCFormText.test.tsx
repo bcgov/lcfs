@@ -5,23 +5,80 @@ import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useForm, FormProvider } from 'react-hook-form'
+import type { FieldValues, UseFormReturn } from 'react-hook-form'
+import type { HTMLAttributes, ReactNode } from 'react'
+import type { RenderOptions, RenderResult } from '@testing-library/react'
 import { BCFormText } from '@/components/BCForm/BCFormText'
+import type { BCFormTextProps } from '@/components/BCForm/BCFormText'
 import { test as fixtureTest } from '@/tests/utils/fixtures'
+import type { ProviderValue, TestFixtures } from '@/tests/utils/fixtures'
 
 vi.unmock('@/components/BCForm/BCFormText')
 
-const test = (name, callback) =>
-  fixtureTest(name, ({ render: fixtureRender, theme }) =>
-    callback({
-      render: (ui, providers = [], options = {}) =>
-        fixtureRender(ui, providers.filter(Boolean), options),
-      theme
-    })
+const test = (
+  name: string,
+  callback: (fixtures: FixtureContext) => void | Promise<void>
+) =>
+  fixtureTest(
+    name,
+    ({
+      server,
+      query,
+      router,
+      theme,
+      localization,
+      i18n,
+      app,
+      render,
+      renderHook
+    }: TestFixtures) =>
+      callback(
+        withFlexibleRender({
+          server,
+          query,
+          router,
+          theme,
+          localization,
+          i18n,
+          app,
+          render,
+          renderHook
+        })
+      )
   )
+
+type FixtureContext = Partial<Omit<TestFixtures, 'render'>> & {
+  render: (
+    ui: ReactNode,
+    providers?: readonly (ProviderValue | undefined)[],
+    options?: Omit<RenderOptions, 'wrapper'>
+  ) => RenderResult
+}
+
+const withFlexibleRender = (fixtures: TestFixtures): FixtureContext => ({
+  ...fixtures,
+  render: (ui, providers = [], options = {}) =>
+    fixtures.render(
+      ui,
+      providers.filter((provider) => provider !== undefined),
+      options
+    )
+})
 
 // Mock BCTypography
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ variant, component, color, children, ...props }) => (
+  default: ({
+    variant,
+    component,
+    color,
+    children,
+    ...props
+  }: {
+    variant?: string
+    component?: string
+    color?: string
+    children?: ReactNode
+  } & HTMLAttributes<HTMLElement>) => (
     <span
       data-test="bc-typography"
       data-variant={variant}
@@ -36,14 +93,22 @@ vi.mock('@/components/BCTypography', () => ({
 
 describe('BCFormText', { concurrent: false }, () => {
   // Form wrapper for integration tests
-  const FormWrapper = ({ children, defaultValues = {} }) => {
+  const FormWrapper = ({
+    children,
+    defaultValues = {}
+  }: {
+    children: (
+      context: UseFormReturn<FieldValues> & { form: UseFormReturn<FieldValues> }
+    ) => ReactNode
+    defaultValues?: FieldValues
+  }) => {
     const methods = useForm({
       defaultValues,
       mode: 'onChange'
     })
     return (
       <FormProvider {...methods}>
-        {children({ form: methods, control: methods.control, ...methods })}
+        {children({ form: methods, ...methods })}
       </FormProvider>
     )
   }
@@ -58,19 +123,14 @@ describe('BCFormText', { concurrent: false }, () => {
   }
 
   const renderBCFormText = (
-    { render, query, theme, localization, router, i18n },
-    props = {},
+    { render, query, theme, localization, router, i18n }: FixtureContext,
+    props: Partial<BCFormTextProps> = {},
     formDefaults = {}
   ) => {
     return render(
       <FormWrapper defaultValues={formDefaults}>
-        {({ control, form }) => (
-          <BCFormText
-            form={form}
-            control={control}
-            {...defaultProps}
-            {...props}
-          />
+        {({ control }) => (
+          <BCFormText control={control} {...defaultProps} {...props} />
         )}
       </FormWrapper>,
       [query, theme, localization, router, i18n].filter(Boolean)
@@ -319,7 +379,7 @@ describe('BCFormText', { concurrent: false }, () => {
       const input = screen.getByRole('textbox')
 
       // Simulate rapid typing
-      await user.type(input, 'RapidInput', { delay: 10 })
+      await user.type(input, 'RapidInput')
 
       expect(input).toHaveValue('RapidInput')
     })
@@ -366,7 +426,7 @@ describe('BCFormText', { concurrent: false }, () => {
     test('does not cause unnecessary re-renders', ({ render, theme }) => {
       const renderSpy = vi.fn()
 
-      const TestComponentWrapper = (props) => {
+      const TestComponentWrapper = (props: Partial<BCFormTextProps> = {}) => {
         renderSpy()
         return (
           <FormWrapper>

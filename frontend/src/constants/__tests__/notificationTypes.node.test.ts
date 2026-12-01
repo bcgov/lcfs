@@ -11,7 +11,9 @@ describe('notificationTypes', () => {
 
     fuelCodeNotifications.forEach((notification) => {
       expect(notificationTypes).toHaveProperty(notification)
-      expect(notificationTypes[notification]).toBe(notification)
+      expect(
+        notificationTypes[notification as keyof typeof notificationTypes]
+      ).toBe(notification)
     })
   })
 
@@ -63,7 +65,7 @@ describe('notificationTypes', () => {
       expect(key).toMatch(/__[A-Z_]+$/)
 
       // Value should match key
-      expect(notificationTypes[key]).toBe(key)
+      expect(notificationTypes[key as keyof typeof notificationTypes]).toBe(key)
     })
   })
 

@@ -5,19 +5,70 @@ import { describe, expect, vi } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
 import { CustomLabel } from '../CustomLabel'
 import { test as fixtureTest } from '@/tests/utils/fixtures'
+import type { TestFixtures, TestRender } from '@/tests/utils/fixtures'
+import type { ReactNode, HTMLAttributes } from 'react'
 
-const test = (name, callback) =>
-  fixtureTest(name, ({ render: fixtureRender }) =>
-    callback({
-      render: (ui, providers = [], options = {}) =>
-        fixtureRender(ui, providers.filter(Boolean), options),
-      theme: undefined
-    })
+const test = (
+  name: string,
+  callback: (fixtures: TestFixtures) => void | Promise<void>
+) =>
+  fixtureTest(
+    name,
+    ({
+      server,
+      query,
+      router,
+      theme,
+      localization,
+      i18n,
+      app,
+      render,
+      renderHook
+    }: TestFixtures) =>
+      callback({
+        server,
+        query,
+        router,
+        theme,
+        localization,
+        i18n,
+        app,
+        render: flexibleRender({
+          server,
+          query,
+          router,
+          theme,
+          localization,
+          i18n,
+          app,
+          render,
+          renderHook
+        }),
+        renderHook
+      })
   )
+
+const flexibleRender =
+  (fixtures: TestFixtures): TestRender =>
+  (ui, providers = [], options = {}) =>
+    fixtures.render(ui, providers, options)
+
+type FixtureContext = Partial<Omit<TestFixtures, 'render'>> & {
+  render: TestRender
+}
 
 // Mock BCTypography component
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ variant, component, children, ...props }) => (
+  default: ({
+    variant,
+    component,
+    children,
+    ...props
+  }: {
+    variant?: string
+    component?: string
+    children?: ReactNode
+  } & HTMLAttributes<HTMLElement>) => (
     <span
       data-test="bc-typography"
       data-variant={variant}
@@ -35,8 +86,14 @@ describe('CustomLabel', { concurrent: false }, () => {
     text: 'Test description text'
   }
 
-  const renderCustomLabel = ({ render, theme }, props = {}) => {
-    return render(<CustomLabel {...defaultProps} {...props} />, [theme])
+  const renderCustomLabel = (
+    { render, theme }: FixtureContext,
+    props: Partial<typeof defaultProps> = {}
+  ) => {
+    return render(
+      <CustomLabel {...defaultProps} {...props} />,
+      [theme].filter((provider) => provider !== undefined)
+    )
   }
 
   describe('Rendering', () => {
@@ -96,7 +153,7 @@ describe('CustomLabel', { concurrent: false }, () => {
       renderCustomLabel({ render, query, theme, localization, router, i18n })
 
       const typography = document.querySelector('[data-test="bc-typography"]')
-      expect(typography.textContent).toContain(
+      expect(typography!.textContent).toContain(
         'Test Header —\u00A0Test description text'
       )
     })
@@ -157,7 +214,7 @@ describe('CustomLabel', { concurrent: false }, () => {
       )
 
       const typography = document.querySelector('[data-test="bc-typography"]')
-      expect(typography.textContent).toBe(' —\u00A0')
+      expect(typography!.textContent).toBe(' —\u00A0')
     })
 
     test('handles special characters in header', ({
@@ -266,7 +323,7 @@ describe('CustomLabel', { concurrent: false }, () => {
       )
 
       const typography = document.querySelector('[data-test="bc-typography"]')
-      expect(typography.textContent).toContain(
+      expect(typography!.textContent).toContain(
         'Important Information —\u00A0This is crucial for accessibility'
       )
     })
@@ -365,8 +422,8 @@ describe('CustomLabel', { concurrent: false }, () => {
       )
 
       const typography = document.querySelector('[data-test="bc-typography"]')
-      expect(typography.textContent).toContain('Header\nwith\nbreaks')
-      expect(typography.textContent).toContain('Text\nwith\nbreaks')
+      expect(typography!.textContent).toContain('Header\nwith\nbreaks')
+      expect(typography!.textContent).toContain('Text\nwith\nbreaks')
     })
 
     test('handles numeric content', ({

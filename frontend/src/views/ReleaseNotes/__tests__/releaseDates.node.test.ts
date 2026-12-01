@@ -27,13 +27,14 @@ describe('parseReleaseDates', () => {
   })
 
   it('ignores hotfix branches and release-notes commits', () => {
-    const dates = parseReleaseDates(LOG)
+    const dates: Record<string, string> = parseReleaseDates(LOG)
     expect(Object.keys(dates)).not.toContain('v1.3.8+7')
     expect(dates['v1.3.9']).not.toBe('2026-09-25')
   })
 
   it('keeps the first merge when a release branch merged twice', () => {
-    expect(parseReleaseDates(LOG)['v1.3.7']).toBe('2026-08-04')
+    const dates: Record<string, string> = parseReleaseDates(LOG)
+    expect(dates['v1.3.7']).toBe('2026-08-04')
   })
 })
 
@@ -51,7 +52,7 @@ describe('release dates argument', () => {
 })
 
 describe('applyReleaseDates', () => {
-  const entries = [
+  const entries: Array<{ version: string; tag: string; date: string }> = [
     { version: '1.3.9', tag: 'v1.3.9', date: '2026-09-25' },
     { version: '1.3.8', tag: 'v1.3.8', date: '2026-08-27' },
     { version: '1.2.0', tag: 'v1.2.0', date: '2025-01-01' }
@@ -62,11 +63,9 @@ describe('applyReleaseDates', () => {
       'v1.3.9': '2026-10-06',
       'v1.3.8': '2026-08-27'
     })
-    expect(updated.map((e) => e.date)).toEqual([
-      '2026-10-06',
-      '2026-08-27',
-      '2025-01-01'
-    ])
+    expect(
+      updated.map((entry: (typeof entries)[number]) => entry.date)
+    ).toEqual(['2026-10-06', '2026-08-27', '2025-01-01'])
     expect(changes).toEqual([
       { tag: 'v1.3.9', from: '2026-09-25', to: '2026-10-06' }
     ])

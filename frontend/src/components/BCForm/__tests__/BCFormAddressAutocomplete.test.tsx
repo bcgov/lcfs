@@ -8,21 +8,80 @@ import { useForm, FormProvider } from 'react-hook-form'
 import { BCFormAddressAutocomplete } from '@/components/BCForm/BCFormAddressAutocomplete'
 import { addressHasPostalCode } from '@/components/BCForm/addressHelpers'
 import { test as fixtureTest } from '@/tests/utils/fixtures'
+import type { TestFixtures, ProviderValue } from '@/tests/utils/fixtures'
+import type { BCFormAddressAutocompleteProps } from '../BCFormAddressAutocomplete'
+import type { AddressAutocompleteProps } from '../AddressAutocomplete'
+import type { ReactNode } from 'react'
+import type { FieldValues, UseFormReturn } from 'react-hook-form'
+import type { RenderOptions, RenderResult } from '@testing-library/react'
 
-const test = (name, callback) =>
-  fixtureTest(name, ({ render: fixtureRender, theme }) =>
-    callback({
-      render: (ui, providers = [], options = {}) =>
-        fixtureRender(ui, providers.filter(Boolean), options),
-      theme
-    })
+const test = (
+  name: string,
+  callback: (fixtures: FixtureContext) => void | Promise<void>
+) =>
+  fixtureTest(
+    name,
+    ({
+      server,
+      query,
+      router,
+      theme,
+      localization,
+      i18n,
+      app,
+      render,
+      renderHook
+    }: TestFixtures) =>
+      callback(
+        withFlexibleRender({
+          server,
+          query,
+          router,
+          theme,
+          localization,
+          i18n,
+          app,
+          render,
+          renderHook
+        })
+      )
   )
+
+type FixtureContext = Partial<Omit<TestFixtures, 'render'>> & {
+  render: (
+    ui: ReactNode,
+    providers?: readonly (ProviderValue | undefined)[],
+    options?: Omit<RenderOptions, 'wrapper'>
+  ) => RenderResult
+}
+
+const withFlexibleRender = (fixtures: TestFixtures): FixtureContext => ({
+  ...fixtures,
+  render: (ui, providers = [], options = {}) =>
+    fixtures.render(
+      ui,
+      providers.filter((provider) => provider !== undefined),
+      options
+    )
+})
 
 // Mock BCTypography
 vi.unmock('@/components/BCForm/BCFormAddressAutocomplete')
 
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ variant, component, color, children, ...props }) => (
+  default: ({
+    variant,
+    component,
+    color,
+    children,
+    ...props
+  }: {
+    variant?: string
+    component?: string
+    color?: string
+    children?: ReactNode
+    [key: string]: unknown
+  }) => (
     <span
       data-test="bc-typography"
       data-variant={variant}
@@ -43,11 +102,11 @@ vi.mock('../AddressAutocomplete', () => ({
     onSelectAddress,
     disabled,
     ...props
-  }) => (
+  }: AddressAutocompleteProps) => (
     <div data-test="address-autocomplete" {...props}>
       <input
         type="text"
-        value={value || ''}
+        value={typeof value === 'string' ? value : value?.fullAddress || ''}
         onChange={(e) => onChange?.(e.target.value)}
         onFocus={() => {
           // Simulate address selection
@@ -67,19 +126,22 @@ vi.mock('../AddressAutocomplete', () => ({
 }))
 
 describe('BCFormAddressAutocomplete', { concurrent: false }, () => {
-  let mockSetTimeout, mockClearTimeout
+  let mockSetTimeout: ReturnType<typeof vi.spyOn> | undefined
+  let mockClearTimeout: ReturnType<typeof vi.spyOn> | undefined
 
   // Form wrapper for integration tests
-  const FormWrapper = ({ children, defaultValues = {} }) => {
-    const methods = useForm({
+  const FormWrapper = ({
+    children,
+    defaultValues = {}
+  }: {
+    children: (methods: UseFormReturn<FieldValues>) => ReactNode
+    defaultValues?: FieldValues
+  }) => {
+    const methods = useForm<FieldValues>({
       defaultValues,
       mode: 'onChange'
     })
-    return (
-      <FormProvider {...methods}>
-        {children({ control: methods.control, ...methods })}
-      </FormProvider>
-    )
+    return <FormProvider {...methods}>{children(methods)}</FormProvider>
   }
 
   beforeEach(() => {
@@ -89,7 +151,7 @@ describe('BCFormAddressAutocomplete', { concurrent: false }, () => {
     mockSetTimeout = vi.spyOn(global, 'setTimeout').mockImplementation((fn) => {
       // Execute immediately for testing
       fn()
-      return 123
+      return 123 as unknown as ReturnType<typeof setTimeout>
     })
     mockClearTimeout = vi
       .spyOn(global, 'clearTimeout')
@@ -131,9 +193,9 @@ describe('BCFormAddressAutocomplete', { concurrent: false }, () => {
   })
 
   const renderBCFormAddressAutocomplete = (
-    { render, theme },
-    props = {},
-    formDefaults = {}
+    { render, theme }: FixtureContext,
+    props: Partial<BCFormAddressAutocompleteProps> = {},
+    formDefaults: FieldValues = {}
   ) => {
     const finalDefaults = {
       [props.name || defaultProps.name]: '',
@@ -149,7 +211,7 @@ describe('BCFormAddressAutocomplete', { concurrent: false }, () => {
           />
         )}
       </FormWrapper>,
-      [theme]
+      [theme].filter((provider) => provider !== undefined)
     )
   }
 
@@ -268,7 +330,7 @@ describe('BCFormAddressAutocomplete', { concurrent: false }, () => {
     test('handles form validation errors', ({ render, theme }) => {
       // Test with form that has validation error
       const FormWithError = () => {
-        const methods = useForm({
+        const methods = useForm<FieldValues>({
           defaultValues: { testError: '' },
           mode: 'onChange'
         })
@@ -591,7 +653,7 @@ describe('BCFormAddressAutocomplete', { concurrent: false }, () => {
       theme
     }) => {
       const FormWithError = () => {
-        const methods = useForm({
+        const methods = useForm<FieldValues>({
           defaultValues: { testError: '' },
           mode: 'onChange'
         })
@@ -675,7 +737,9 @@ describe('BCFormAddressAutocomplete', { concurrent: false }, () => {
         render(
           <BCFormAddressAutocomplete
             name="test"
-            control={undefined}
+            control={
+              undefined as unknown as UseFormReturn<FieldValues>['control']
+            }
             label="Test"
           />,
           [theme]
@@ -706,7 +770,9 @@ describe('BCFormAddressAutocomplete', { concurrent: false }, () => {
           <FormWrapper>
             {({ control }) => (
               <BCFormAddressAutocomplete
-                name={undefined}
+                name={
+                  undefined as unknown as BCFormAddressAutocompleteProps['name']
+                }
                 control={control}
                 label="Test"
               />
@@ -874,7 +940,9 @@ describe('BCFormAddressAutocomplete', { concurrent: false }, () => {
     }) => {
       const renderSpy = vi.fn()
 
-      const TestComponentWrapper = (props) => {
+      const TestComponentWrapper = (
+        props: Partial<BCFormAddressAutocompleteProps> = {}
+      ) => {
         renderSpy()
         return (
           <FormWrapper>

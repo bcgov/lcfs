@@ -1,10 +1,19 @@
 import { render, screen } from '@testing-library/react'
 import { vi } from 'vite-plus/test'
 import BCFooter from '../BCFooter'
+import type { BCFooterProps } from '../BCFooter'
+import type { HTMLAttributes, ReactNode } from 'react'
+
+const emptyRepoDetails = {} as NonNullable<BCFooterProps['repoDetails']>
 
 vi.mock('../BCBox', () => ({
   __esModule: true,
-  default: ({ children, ...props }) => <div {...props}>{children}</div>
+  default: ({
+    children,
+    ...props
+  }: HTMLAttributes<HTMLDivElement> & { children?: ReactNode }) => (
+    <div {...props}>{children}</div>
+  )
 }))
 
 describe('BCFooter', () => {
@@ -22,7 +31,7 @@ describe('BCFooter', () => {
       label: 'About this site'
     }
   ]
-  const repoDetails = {
+  const repoDetails: NonNullable<BCFooterProps['repoDetails']> = {
     id: 'footer-about-version',
     href: 'https://github.com/bcgov/lcfs/releases/tag/v1.3.4',
     name: 'v1.3.4',
@@ -50,10 +59,12 @@ describe('BCFooter', () => {
   })
 
   it('renders nothing if no links or repoDetails are provided', () => {
-    const { container } = render(<BCFooter links={[]} repoDetails={{}} />)
+    const { container } = render(
+      <BCFooter links={[]} repoDetails={emptyRepoDetails} />
+    )
     const footerLinks = container.querySelectorAll('a[data-test]')
     expect(footerLinks.length).toBe(0)
-    expect(container.querySelector('.MuiTypography-button').textContent).toBe(
+    expect(container.querySelector('.MuiTypography-button')!.textContent).toBe(
       ''
     )
   })
@@ -66,7 +77,7 @@ describe('BCFooter', () => {
   })
 
   it('renders only links if repoDetails is missing', () => {
-    render(<BCFooter links={links} repoDetails={{}} />)
+    render(<BCFooter links={links} repoDetails={emptyRepoDetails} />)
 
     links.forEach((link) => {
       expect(screen.getByTestId(link.id)).toBeInTheDocument()

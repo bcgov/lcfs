@@ -6,20 +6,46 @@ import {
   isValidCoordinates,
   formatCoordinates
 } from '../locationService'
+interface GeocoderMutation<TInput, TResult> {
+  mutateAsync: ReturnType<typeof vi.fn<(input: TInput) => Promise<TResult>>>
+  isPending?: boolean
+  error?: Error | null
+}
 
-const mockCheckBCBoundary = {
+interface GeocoderAddress {
+  full_address: string
+  street_address: string
+  city: string
+  province: string
+  country: string
+  postal_code: string
+  latitude: number
+  longitude: number
+  score: number
+}
+
+const mockCheckBCBoundary: GeocoderMutation<
+  { latitude: number; longitude: number },
+  { is_in_bc: boolean }
+> = {
   mutateAsync: vi.fn(),
   isPending: false,
   error: null
 }
 
-const mockReverseGeocode = {
+const mockReverseGeocode: GeocoderMutation<
+  { latitude: number; longitude: number; useFallback: boolean },
+  { success: boolean; address?: GeocoderAddress }
+> = {
   mutateAsync: vi.fn(),
   isPending: false,
   error: null
 }
 
-const mockValidateAddress = {
+const mockValidateAddress: GeocoderMutation<
+  { addressString: string; minScore: number; maxResults: number },
+  { addresses?: Partial<GeocoderAddress>[] }
+> = {
   mutateAsync: vi.fn()
 }
 
@@ -396,8 +422,12 @@ describe('isValidCoordinates', () => {
   it('rejects non-numeric values', () => {
     expect(isValidCoordinates(NaN, 0)).toBe(false)
     expect(isValidCoordinates(0, NaN)).toBe(false)
-    expect(isValidCoordinates('49', -123)).toBe(false)
-    expect(isValidCoordinates(null, -123)).toBe(false)
+    expect(Reflect.apply(isValidCoordinates, undefined, ['49', -123])).toBe(
+      false
+    )
+    expect(Reflect.apply(isValidCoordinates, undefined, [null, -123])).toBe(
+      false
+    )
   })
 })
 

@@ -6,6 +6,12 @@ import { router } from '../index'
 import { useKeycloak } from '@react-keycloak/web'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { test } from '@/tests/utils/fixtures'
+import type { ReactNode } from 'react'
+import type { TestFixtures, TestRender } from '@/tests/utils/fixtures'
+
+interface MockChildrenProps {
+  children?: ReactNode
+}
 
 // Import the mocked logout to verify calls
 
@@ -102,26 +108,31 @@ vi.mock('@/contexts/AuthorizationContext', () => ({
 
 // Mock RequireAuth
 vi.mock('@/components/RequireAuth', () => ({
-  RequireAuth: ({ children }) => children
+  RequireAuth: ({ children }: MockChildrenProps) => children
 }))
 
 // Mock Role component
 vi.mock('@/components/Role', () => ({
-  Role: ({ children }) => children
+  Role: ({ children }: MockChildrenProps) => children
 }))
 
 // Test component to track loader calls
 
 // Helper function to create test router
-const createTestRouter = (initialEntries = ['/']) => {
+type TestInitialEntry = string | { pathname: string; state?: unknown }
+
+const createTestRouter = (initialEntries: TestInitialEntry[] = ['/']) => {
   return createMemoryRouter(router.routes, {
     initialEntries
   })
 }
 
 // Helper function to render router with providers
-const renderRouterWithProviders = (testRouter, render, query) =>
-  render(<RouterProvider router={testRouter} />, [query])
+const renderRouterWithProviders = (
+  testRouter: ReturnType<typeof createTestRouter>,
+  render: TestRender,
+  query: TestFixtures['query']
+) => render(<RouterProvider router={testRouter} />, [query])
 
 describe('Special Routes', () => {
   const mockKeycloak = {
@@ -144,10 +155,12 @@ describe('Special Routes', () => {
   }
 
   beforeEach(() => {
-    useKeycloak.mockReturnValue({
+    vi.mocked(useKeycloak).mockReturnValue({
       keycloak: mockKeycloak
-    })
-    useCurrentUser.mockReturnValue(mockCurrentUser)
+    } as unknown as ReturnType<typeof useKeycloak>)
+    vi.mocked(useCurrentUser).mockReturnValue(
+      mockCurrentUser as ReturnType<typeof useCurrentUser>
+    )
 
     sessionStorage.clear()
   })
@@ -188,9 +201,9 @@ describe('Special Routes', () => {
     test('should have correct breadcrumb handle for API docs', () => {
       const apiDocsRoute = router.routes.find((route) => route.path === '/docs')
       expect(apiDocsRoute).toBeDefined()
-      expect(apiDocsRoute.handle).toBeDefined()
-      expect(apiDocsRoute.handle.crumb).toBeInstanceOf(Function)
-      expect(apiDocsRoute.handle.crumb()).toBe('API Docs')
+      expect(apiDocsRoute!.handle).toBeDefined()
+      expect(apiDocsRoute!.handle?.crumb).toBeInstanceOf(Function)
+      expect(apiDocsRoute!.handle?.crumb?.()).toBe('API Docs')
     })
 
     test('should be accessible without authentication', async ({
@@ -220,7 +233,7 @@ describe('Special Routes', () => {
         (route) => route.path === '/log-out'
       )
       expect(logoutRoute).toBeDefined()
-      expect(logoutRoute.loader).toBeInstanceOf(Function)
+      expect(logoutRoute!.loader).toBeInstanceOf(Function)
     })
 
     test('should have loader that returns null', async () => {
@@ -228,9 +241,17 @@ describe('Special Routes', () => {
         (route) => route.path === '/log-out'
       )
       expect(logoutRoute).toBeDefined()
-      expect(logoutRoute.loader).toBeInstanceOf(Function)
+      expect(logoutRoute!.loader).toBeInstanceOf(Function)
 
-      const result = await logoutRoute.loader()
+      const loader = logoutRoute!.loader
+      if (typeof loader !== 'function') throw new Error('Missing logout loader')
+      const result = await Reflect.apply(loader, undefined, [
+        {
+          request: new Request('http://localhost/log-out'),
+          params: {},
+          context: undefined
+        }
+      ])
       expect(result).toBeNull()
     })
 
@@ -242,8 +263,8 @@ describe('Special Routes', () => {
       )
       expect(logoutRoute).toBeDefined()
       // The route has no element or children, just a loader
-      expect(logoutRoute.element).toBeUndefined()
-      expect(logoutRoute.loader).toBeInstanceOf(Function)
+      expect(logoutRoute!.element).toBeUndefined()
+      expect(logoutRoute!.loader).toBeInstanceOf(Function)
     })
 
     test('should not render any component for logout route', () => {
@@ -255,9 +276,9 @@ describe('Special Routes', () => {
       )
       expect(logoutRoute).toBeDefined()
       // The logout route has no element, children, or Component - only a loader
-      expect(logoutRoute.element).toBeUndefined()
-      expect(logoutRoute.children).toBeUndefined()
-      expect(logoutRoute.Component).toBeUndefined()
+      expect(logoutRoute!.element).toBeUndefined()
+      expect(logoutRoute!.children).toBeUndefined()
+      expect(logoutRoute!.Component).toBeUndefined()
     })
   })
 
@@ -409,7 +430,7 @@ describe('Special Routes', () => {
       // Check for wildcard route
       const wildcardRoute = router.routes.find((route) => route.path === '*')
       expect(wildcardRoute).toBeDefined()
-      expect(wildcardRoute.element).toBeDefined()
+      expect(wildcardRoute!.element).toBeDefined()
     })
 
     test('should have logout route with loader', () => {
@@ -417,20 +438,20 @@ describe('Special Routes', () => {
         (route) => route.path === '/log-out'
       )
       expect(logoutRoute).toBeDefined()
-      expect(logoutRoute.loader).toBeInstanceOf(Function)
-      expect(logoutRoute.element).toBeUndefined() // No element for logout route
+      expect(logoutRoute!.loader).toBeInstanceOf(Function)
+      expect(logoutRoute!.element).toBeUndefined() // No element for logout route
     })
 
     test('should have API docs route with handle', () => {
       const apiDocsRoute = router.routes.find((route) => route.path === '/docs')
       expect(apiDocsRoute).toBeDefined()
-      expect(apiDocsRoute.handle).toBeDefined()
-      expect(apiDocsRoute.handle.crumb).toBeInstanceOf(Function)
+      expect(apiDocsRoute!.handle).toBeDefined()
+      expect(apiDocsRoute!.handle?.crumb).toBeInstanceOf(Function)
     })
 
     test('should not have handles for fallback routes', () => {
       const wildcardRoute = router.routes.find((route) => route.path === '*')
-      expect(wildcardRoute.handle).toBeUndefined()
+      expect(wildcardRoute!.handle).toBeUndefined()
     })
   })
 
@@ -448,10 +469,18 @@ describe('Special Routes', () => {
       const logoutRoute = router.routes.find(
         (route) => route.path === '/log-out'
       )
-      expect(logoutRoute.loader).toBeDefined()
+      expect(logoutRoute!.loader).toBeDefined()
 
       // The loader should handle any errors and still return null
-      const result = await logoutRoute.loader()
+      const loader = logoutRoute!.loader
+      if (typeof loader !== 'function') throw new Error('Missing logout loader')
+      const result = await Reflect.apply(loader, undefined, [
+        {
+          request: new Request('http://localhost/log-out'),
+          params: {},
+          context: undefined
+        }
+      ])
       expect(result).toBeNull()
     })
   })

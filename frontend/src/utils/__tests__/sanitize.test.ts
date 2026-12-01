@@ -4,6 +4,12 @@ import {
   sanitizeCommentHtml
 } from '../sanitizeCommentHtml'
 
+declare global {
+  interface Window {
+    __pwned?: boolean
+  }
+}
+
 describe('sanitizeCommentHtml', () => {
   it('returns empty string for nullish input', () => {
     expect(sanitizeCommentHtml(null)).toBe('')

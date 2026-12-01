@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vite-plus/test'
+import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import {
   organizationRoutes,
   orgDashboardRenderers
@@ -6,6 +7,49 @@ import {
 import * as OrganizationsModule from '@/views/Organizations'
 
 import UserDetailsCard from '@/views/Admin/AdminMenu/components/UserDetailsCard'
+import type { AppRouteObject, RouteHandle } from '../../types'
+
+interface RouteElementProps {
+  addMode?: boolean
+  userType?: string
+  organizationId?: string
+}
+
+type TestableRoute = AppRouteObject & {
+  path: string
+  handle: RouteHandle
+  element: ReactElement<RouteElementProps>
+}
+
+function routeByPath(path: string): TestableRoute {
+  const route = organizationRoutes.find((candidate) => candidate.path === path)
+  expect(route).toBeDefined()
+  if (
+    !route?.path ||
+    !route.handle ||
+    !isValidElement<RouteElementProps>(route.element)
+  ) {
+    throw new Error(`Expected a complete route for ${path}`)
+  }
+  return {
+    ...route,
+    path: route.path,
+    handle: route.handle,
+    element: route.element
+  }
+}
+
+function routeElement(node: ReactNode): ReactElement<RouteElementProps> {
+  if (!isValidElement<RouteElementProps>(node)) {
+    throw new Error('Expected a route element')
+  }
+  return node
+}
+
+function routeElementName(node: ReactNode): string {
+  const element = routeElement(node)
+  return typeof element.type === 'string' ? element.type : element.type.name
+}
 
 /**
  * Tests for organizationRoutes configuration
@@ -29,8 +73,10 @@ vi.mock('@/views/Users', () => ({
 }))
 
 vi.mock('@/views/Admin/AdminMenu/components/UserDetailsCard', () => {
-  const MockUserDetailsCard = vi.fn(() => 'UserDetailsCard')
-  MockUserDetailsCard.displayName = 'UserDetailsCard'
+  const MockUserDetailsCard = Object.assign(
+    vi.fn(() => 'UserDetailsCard'),
+    { displayName: 'UserDetailsCard' }
+  )
   return {
     __esModule: true,
     default: MockUserDetailsCard
@@ -102,7 +148,7 @@ describe('organizationRoutes', () => {
   describe('Route Groups', () => {
     it('should have correct IDIR organization admin routes', () => {
       const idirRoutes = organizationRoutes.filter((route) =>
-        route.path.startsWith('/organizations')
+        route.path?.startsWith('/organizations')
       )
       expect(idirRoutes.length).toBe(13)
 
@@ -130,8 +176,8 @@ describe('organizationRoutes', () => {
     it('should have correct BCeID self-service routes', () => {
       const bceidRoutes = organizationRoutes.filter(
         (route) =>
-          route.path.startsWith('/organization') &&
-          !route.path.startsWith('/organizations')
+          route.path?.startsWith('/organization') &&
+          !route.path?.startsWith('/organizations')
       )
       expect(bceidRoutes.length).toBe(5)
 
@@ -148,72 +194,56 @@ describe('organizationRoutes', () => {
       })
     })
   })
-  const listRoute = organizationRoutes.find(
-    (route) => route.path === '/organizations'
-  )
+  const listRoute = routeByPath('/organizations')
   expect(listRoute).toBeDefined()
   expect(listRoute.handle.title).toBe('Organizations')
-  expect(listRoute.handle.crumb()).toBe('Organizations')
+  expect(listRoute.handle.crumb?.()).toBe('Organizations')
 })
 
 it('should have correct route structure for add organization', () => {
-  const addRoute = organizationRoutes.find(
-    (route) => route.path === '/organizations/add-org'
-  )
+  const addRoute = routeByPath('/organizations/add-org')
   expect(addRoute).toBeDefined()
   expect(addRoute.handle.title).toBe('Add organization')
   expect(addRoute.handle.crumb).toBeUndefined()
 })
 
 it('should have correct route structure for organization profile view', () => {
-  const viewRoute = organizationRoutes.find(
-    (route) => route.path === '/organizations/:orgID'
-  )
+  const viewRoute = routeByPath('/organizations/:orgID')
   expect(viewRoute).toBeDefined()
   expect(viewRoute.handle.title).toBe('Organization profile')
   expect(viewRoute.handle.crumb).toBeUndefined()
 })
 
 it('should have correct route structure for add user to organization', () => {
-  const addUserRoute = organizationRoutes.find(
-    (route) => route.path === '/organizations/:orgID/add-user'
-  )
+  const addUserRoute = routeByPath('/organizations/:orgID/add-user')
   expect(addUserRoute).toBeDefined()
   expect(addUserRoute.handle.title).toBe('New user')
   expect(addUserRoute.handle.crumb).toBeUndefined()
 })
 
 it('should have correct route structure for view user in organization', () => {
-  const viewUserRoute = organizationRoutes.find(
-    (route) => route.path === '/organizations/:orgID/users/:userID'
-  )
+  const viewUserRoute = routeByPath('/organizations/:orgID/users/:userID')
   expect(viewUserRoute).toBeDefined()
   expect(viewUserRoute.handle.title).toBe('User profile')
-  expect(viewUserRoute.handle.crumb()).toBe('Users')
+  expect(viewUserRoute.handle.crumb?.()).toBe('Users')
 })
 
 it('should have correct route structure for organization (BCeID)', () => {
-  const orgRoute = organizationRoutes.find(
-    (route) => route.path === '/organization'
-  )
+  const orgRoute = routeByPath('/organization')
   expect(orgRoute).toBeDefined()
   expect(orgRoute.handle.title).toBe('Organization')
   expect(orgRoute.handle.crumb).toBeUndefined()
 })
 
 it('should have correct route structure for BCeID add user', () => {
-  const addUserRoute = organizationRoutes.find(
-    (route) => route.path === '/organization/add-user'
-  )
+  const addUserRoute = routeByPath('/organization/add-user')
   expect(addUserRoute).toBeDefined()
   expect(addUserRoute.handle.title).toBe('New user')
   expect(addUserRoute.handle.crumb).toBeUndefined()
 })
 
 it('should have correct route structure for BCeID view user', () => {
-  const viewUserRoute = organizationRoutes.find(
-    (route) => route.path === '/organization/users/:userID'
-  )
+  const viewUserRoute = routeByPath('/organization/users/:userID')
   expect(viewUserRoute).toBeDefined()
   expect(viewUserRoute.handle.title).toBe('User profile')
   expect(viewUserRoute.handle.crumb).toBeUndefined()
@@ -221,55 +251,41 @@ it('should have correct route structure for BCeID view user', () => {
 
 describe('Route Elements', () => {
   it('should use Organizations component for list route', () => {
-    const listRoute = organizationRoutes.find(
-      (route) => route.path === '/organizations'
-    )
+    const listRoute = routeByPath('/organizations')
     expect(listRoute.element.type).toBe(OrganizationsModule.Organizations)
   })
 
   it('should use OrganizationView with addMode for add organization route', () => {
-    const addRoute = organizationRoutes.find(
-      (route) => route.path === '/organizations/add-org'
-    )
+    const addRoute = routeByPath('/organizations/add-org')
     expect(addRoute.element.type).toBe(OrganizationsModule.OrganizationView)
     expect(addRoute.element.props.addMode).toBe(true)
   })
 
   it('should use OrganizationView for organization profile route', () => {
-    const viewRoute = organizationRoutes.find(
-      (route) => route.path === '/organizations/:orgID'
-    )
+    const viewRoute = routeByPath('/organizations/:orgID')
     expect(viewRoute.element.type).toBe(OrganizationsModule.OrganizationView)
     expect(viewRoute.element.props.addMode).toBeUndefined()
   })
 
   it('should use UserDetailsCard with correct props for add user routes', () => {
-    const addUserOrgRoute = organizationRoutes.find(
-      (route) => route.path === '/organizations/:orgID/add-user'
-    )
+    const addUserOrgRoute = routeByPath('/organizations/:orgID/add-user')
     expect(addUserOrgRoute.element.type).toBe(UserDetailsCard)
     expect(addUserOrgRoute.element.props.addMode).toBe(true)
     expect(addUserOrgRoute.element.props.userType).toBe('bceid')
 
-    const addUserBceidRoute = organizationRoutes.find(
-      (route) => route.path === '/organization/add-user'
-    )
+    const addUserBceidRoute = routeByPath('/organization/add-user')
     expect(addUserBceidRoute.element.type).toBe(UserDetailsCard)
     expect(addUserBceidRoute.element.props.addMode).toBe(true)
     expect(addUserBceidRoute.element.props.userType).toBe('bceid') // Updated: now has bceid
   })
 
   it('should use UserDetailsCard with correct props for view user routes', () => {
-    const viewUserOrgRoute = organizationRoutes.find(
-      (route) => route.path === '/organizations/:orgID/users/:userID'
-    )
+    const viewUserOrgRoute = routeByPath('/organizations/:orgID/users/:userID')
     expect(viewUserOrgRoute.element.type).toBe(UserDetailsCard)
     expect(viewUserOrgRoute.element.props.userType).toBe('bceid')
     expect(viewUserOrgRoute.element.props.addMode).toBeUndefined()
 
-    const viewUserBceidRoute = organizationRoutes.find(
-      (route) => route.path === '/organization/users/:userID'
-    )
+    const viewUserBceidRoute = routeByPath('/organization/users/:userID')
     expect(viewUserBceidRoute.element.type).toBe(UserDetailsCard)
     expect(viewUserBceidRoute.element.props.userType).toBe('bceid') // Updated: now has bceid
     expect(viewUserBceidRoute.element.props.addMode).toBeUndefined()
@@ -280,21 +296,21 @@ describe('Route Handle Properties', () => {
   it('should call all crumb functions without errors', () => {
     organizationRoutes.forEach((route) => {
       if (route.handle?.crumb) {
-        expect(typeof route.handle.crumb()).toBe('string')
+        expect(typeof route.handle?.crumb()).toBe('string')
       }
     })
   })
 
   it('should have title for all routes', () => {
     organizationRoutes.forEach((route) => {
-      expect(route.handle.title).toBeDefined()
-      expect(typeof route.handle.title).toBe('string')
+      expect(route.handle?.title).toBeDefined()
+      expect(typeof route.handle?.title).toBe('string')
     })
   })
 
   it('should have crumb function only for specific routes', () => {
     const routesWithCrumbs = organizationRoutes.filter(
-      (route) => route.handle.crumb
+      (route) => route.handle?.crumb
     )
     expect(routesWithCrumbs.length).toBe(4) // Organizations list and organization user view routes
 
@@ -305,19 +321,15 @@ describe('Route Handle Properties', () => {
       '/organizations/:orgID/penalty-log/manage'
     ]
     routesWithCrumbs.forEach((route) => {
-      expect(expectedCrumbRoutes.includes(route.path)).toBe(true)
+      expect(expectedCrumbRoutes.includes(route.path ?? '')).toBe(true)
     })
 
     // Verify the actual crumb values
-    const listRoute = organizationRoutes.find(
-      (route) => route.path === '/organizations'
-    )
-    expect(listRoute.handle.crumb()).toBe('Organizations')
+    const listRoute = routeByPath('/organizations')
+    expect(listRoute.handle.crumb?.()).toBe('Organizations')
 
-    const viewUserRoute = organizationRoutes.find(
-      (route) => route.path === '/organizations/:orgID/users/:userID'
-    )
-    expect(viewUserRoute.handle.crumb()).toBe('Users')
+    const viewUserRoute = routeByPath('/organizations/:orgID/users/:userID')
+    expect(viewUserRoute.handle.crumb?.()).toBe('Users')
   })
 
   describe('Route Structure Validation', () => {
@@ -339,23 +351,25 @@ describe('Route Handle Properties', () => {
   describe('User Type Configurations', () => {
     it('should set userType="bceid" for all user-related routes', () => {
       const allUserRoutes = organizationRoutes.filter(
-        (route) => route.path.includes('user') && route.element.props?.userType
+        (route) =>
+          route.path?.includes('user') &&
+          routeElement(route.element).props.userType
       )
 
       expect(allUserRoutes.length).toBe(4) // Should have 4 UserDetailsCard routes with userType
 
       allUserRoutes.forEach((route) => {
-        expect(route.element.props.userType).toBe('bceid')
+        expect(routeElement(route.element).props.userType).toBe('bceid')
       })
     })
 
     it('should not set userType for organization-only routes', () => {
       const nonUserRoutes = organizationRoutes.filter(
-        (route) => !route.path.includes('user')
+        (route) => !route.path?.includes('user')
       )
 
       nonUserRoutes.forEach((route) => {
-        expect(route.element.props.userType).toBeUndefined()
+        expect(routeElement(route.element).props.userType).toBeUndefined()
       })
     })
   })
@@ -363,21 +377,21 @@ describe('Route Handle Properties', () => {
   describe('Add Mode Configurations', () => {
     it('should set addMode=true only for add routes', () => {
       const addRoutes = organizationRoutes.filter((route) =>
-        route.path.includes('add')
+        route.path?.includes('add')
       )
 
       addRoutes.forEach((route) => {
-        expect(route.element.props.addMode).toBe(true)
+        expect(routeElement(route.element).props.addMode).toBe(true)
       })
     })
 
     it('should not set addMode for view routes', () => {
       const viewRoutes = organizationRoutes.filter(
-        (route) => !route.path.includes('add')
+        (route) => !route.path?.includes('add')
       )
 
       viewRoutes.forEach((route) => {
-        expect(route.element.props.addMode).toBeUndefined()
+        expect(routeElement(route.element).props.addMode).toBeUndefined()
       })
     })
   })
@@ -395,8 +409,8 @@ describe('Route Handle Properties', () => {
         mockNavigate
       )
 
-      expect(result.type.name).toBe('SupplyHistory')
-      expect(result.props.organizationId).toBe(mockOrgID)
+      expect(routeElementName(result)).toBe('SupplyHistory')
+      expect(routeElement(result).props.organizationId).toBe(mockOrgID)
     })
 
     it('should render CreditLedger with organizationId prop for IDIR users', () => {
@@ -408,8 +422,8 @@ describe('Route Handle Properties', () => {
         mockNavigate
       )
 
-      expect(result.type.name).toBe('CreditLedger')
-      expect(result.props.organizationId).toBe(mockOrgID)
+      expect(routeElementName(result)).toBe('CreditLedger')
+      expect(routeElement(result).props.organizationId).toBe(mockOrgID)
     })
 
     it('should render OrganizationUsers for user path', () => {
@@ -421,7 +435,7 @@ describe('Route Handle Properties', () => {
         mockNavigate
       )
 
-      expect(result.type.name).toBe('OrganizationUsers')
+      expect(routeElementName(result)).toBe('OrganizationUsers')
     })
 
     it('should render PenaltyLog for penalty-log path', () => {
@@ -433,7 +447,7 @@ describe('Route Handle Properties', () => {
         mockNavigate
       )
 
-      expect(result.type.name).toBe('PenaltyLog')
+      expect(routeElementName(result)).toBe('PenaltyLog')
     })
 
     it('should render PenaltyLogManage for penalty-log/manage path', () => {
@@ -445,7 +459,7 @@ describe('Route Handle Properties', () => {
         mockNavigate
       )
 
-      expect(result.type.name).toBe('PenaltyLogManage')
+      expect(routeElementName(result)).toBe('PenaltyLogManage')
     })
 
     it('should render ComplianceTracking for compliance-tracking path', () => {
@@ -457,7 +471,7 @@ describe('Route Handle Properties', () => {
         mockNavigate
       )
 
-      expect(result.type.name).toBe('ComplianceTracking')
+      expect(routeElementName(result)).toBe('ComplianceTracking')
     })
 
     it('should render OrganizationDetailsCard as default for IDIR users', () => {
@@ -469,8 +483,8 @@ describe('Route Handle Properties', () => {
         mockNavigate
       )
 
-      expect(result.type.name).toBe('OrganizationDetailsCard')
-      expect(result.props.addMode).toBe(false)
+      expect(routeElementName(result)).toBe('OrganizationDetailsCard')
+      expect(routeElement(result).props.addMode).toBe(false)
     })
 
     it('should render OrganizationDetailsCard with addMode for add organization', () => {
@@ -482,8 +496,8 @@ describe('Route Handle Properties', () => {
         mockNavigate
       )
 
-      expect(result.type.name).toBe('OrganizationDetailsCard')
-      expect(result.props.addMode).toBe(true)
+      expect(routeElementName(result)).toBe('OrganizationDetailsCard')
+      expect(routeElement(result).props.addMode).toBe(true)
     })
 
     describe('BCeID users', () => {
@@ -496,7 +510,7 @@ describe('Route Handle Properties', () => {
           mockNavigate
         )
 
-        expect(result.type.name).toBe('OrganizationUsers')
+        expect(routeElementName(result)).toBe('OrganizationUsers')
       })
 
       it('should render CreditLedger with organizationId for credit-ledger path', () => {
@@ -508,8 +522,8 @@ describe('Route Handle Properties', () => {
           mockNavigate
         )
 
-        expect(result.type.name).toBe('CreditLedger')
-        expect(result.props.organizationId).toBe(mockOrgID)
+        expect(routeElementName(result)).toBe('CreditLedger')
+        expect(routeElement(result).props.organizationId).toBe(mockOrgID)
       })
 
       it('should render OrganizationDetailsCard as default', () => {
@@ -521,8 +535,8 @@ describe('Route Handle Properties', () => {
           mockNavigate
         )
 
-        expect(result.type.name).toBe('OrganizationDetailsCard')
-        expect(result.props.addMode).toBe(false)
+        expect(routeElementName(result)).toBe('OrganizationDetailsCard')
+        expect(routeElement(result).props.addMode).toBe(false)
       })
     })
   })

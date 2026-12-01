@@ -5,19 +5,29 @@ import { describe, expect, vi } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useForm, FormProvider } from 'react-hook-form'
+import type { Control, DefaultValues, FieldValues } from 'react-hook-form'
+import type { ReactNode } from 'react'
 import { BCFormSelect } from '../BCFormSelect'
+import type { BCFormSelectProps } from '../BCFormSelect'
 import { test } from '@/tests/utils/fixtures'
+import type { TestFixtures } from '@/tests/utils/fixtures'
 
 describe('BCFormSelect', () => {
   // Form wrapper for integration tests
-  const FormWrapper = ({ children, defaultValues = {} }) => {
-    const methods = useForm({
+  const FormWrapper = ({
+    children,
+    defaultValues = {}
+  }: {
+    children: (context: { control: Control<FieldValues> }) => ReactNode
+    defaultValues?: DefaultValues<FieldValues>
+  }) => {
+    const methods = useForm<FieldValues>({
       defaultValues,
       mode: 'onChange'
     })
     return (
       <FormProvider {...methods}>
-        {children({ control: methods.control, ...methods })}
+        {children({ control: methods.control })}
       </FormProvider>
     )
   }
@@ -38,7 +48,13 @@ describe('BCFormSelect', () => {
     options: defaultOptions
   }
 
-  const renderBCFormSelect = ({ render }, props = {}, formDefaults = {}) => {
+  const renderBCFormSelect = (
+    {
+      render
+    }: Partial<Omit<TestFixtures, 'render'>> & Pick<TestFixtures, 'render'>,
+    props: Partial<BCFormSelectProps> = {},
+    formDefaults: DefaultValues<FieldValues> = {}
+  ) => {
     const finalDefaults = {
       [props.name || defaultProps.name]: '',
       ...formDefaults
@@ -246,7 +262,7 @@ describe('BCFormSelect', () => {
                 control={control}
                 name="test"
                 label="Test"
-                options={undefined}
+                options={undefined as unknown as BCFormSelectProps['options']}
               />
             )}
           </FormWrapper>
@@ -266,7 +282,7 @@ describe('BCFormSelect', () => {
         { value: 'has-value', label: 'Has Both' },
         { label: 'Missing Value' },
         { value: 'missing-label' }
-      ]
+      ] as BCFormSelectProps['options']
 
       expect(() =>
         renderBCFormSelect({ render, theme }, { options: incompleteOptions })

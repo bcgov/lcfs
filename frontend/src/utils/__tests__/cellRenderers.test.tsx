@@ -12,6 +12,13 @@ import {
   ChargingSiteStatusRenderer
 } from '../grid/cellRenderers'
 import { test } from '@/tests/utils/fixtures'
+import type { ReactNode } from 'react'
+import type { BCBadgeColor } from '@/components/BCBadge/BCBadgeRoot'
+
+interface LinkMockProps {
+  children: ReactNode
+  to: string
+}
 
 // Mock ResizeObserver
 global.ResizeObserver = vi.fn().mockImplementation(function () {
@@ -23,7 +30,7 @@ global.ResizeObserver = vi.fn().mockImplementation(function () {
 })
 
 vi.mock('react-router-dom', () => ({
-  Link: ({ children, to }) => <a href={to}>{children}</a>,
+  Link: ({ children, to }: LinkMockProps) => <a href={to}>{children}</a>,
   useLocation: () => ({ pathname: '/test' })
 }))
 
@@ -58,7 +65,7 @@ describe('TextRenderer', () => {
 
 describe('LinkRenderer', () => {
   test('renders link with value', ({ render }) => {
-    const props = { value: 'Link Text', node: { id: '123' } }
+    const props = { value: 'Link Text' }
     render(<LinkRenderer {...props} />, [])
     expect(screen.getByText('Link Text')).toBeInTheDocument()
   })
@@ -66,7 +73,8 @@ describe('LinkRenderer', () => {
   test('uses custom url function', ({ render }) => {
     const props = {
       value: 'Link',
-      url: ({ data }) => `custom/${data.id}`,
+      url: ({ data }: { data: unknown }) =>
+        `custom/${(data as { id: string }).id}`,
       data: { id: '456' }
     }
     render(<LinkRenderer {...props} />, [])
@@ -128,8 +136,7 @@ describe('CommonArrayRenderer', () => {
   test('renders array of strings', ({ render }) => {
     const props = {
       value: ['Item 1', 'Item 2'],
-      colDef: { field: 'test' },
-      api: { addEventListener: vi.fn(), removeEventListener: vi.fn() }
+      colDef: { field: 'test' }
     }
     render(<CommonArrayRenderer {...props} />, [])
     expect(screen.getByText('Item 1')).toBeInTheDocument()
@@ -138,8 +145,7 @@ describe('CommonArrayRenderer', () => {
   test('handles empty array', ({ render }) => {
     const props = {
       value: [],
-      colDef: { field: 'test' },
-      api: { addEventListener: vi.fn(), removeEventListener: vi.fn() }
+      colDef: { field: 'test' }
     }
     const { container } = render(<CommonArrayRenderer {...props} />, [])
     expect(container.firstChild).toBeInTheDocument()
@@ -162,7 +168,10 @@ describe('ChargingSiteStatusRenderer', () => {
 
 describe('createStatusRenderer', () => {
   test('creates custom status renderer', ({ render, theme }) => {
-    const colorMap = { Active: 'success', Inactive: 'error' }
+    const colorMap: Record<string, BCBadgeColor> = {
+      Active: 'success',
+      Inactive: 'error'
+    }
     const CustomRenderer = createStatusRenderer(colorMap, {
       statusField: 'customStatus'
     })
@@ -173,7 +182,7 @@ describe('createStatusRenderer', () => {
   })
 
   test('handles nested status field', ({ render, theme }) => {
-    const colorMap = { Draft: 'info' }
+    const colorMap: Record<string, BCBadgeColor> = { Draft: 'info' }
     const CustomRenderer = createStatusRenderer(colorMap, {
       statusField: 'status.value'
     })

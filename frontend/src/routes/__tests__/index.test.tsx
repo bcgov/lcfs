@@ -5,6 +5,23 @@ import { router } from '../index'
 import { useKeycloak } from '@react-keycloak/web'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { test } from '@/tests/utils/fixtures'
+import type { ReactNode } from 'react'
+import type { TestFixtures, TestRender } from '@/tests/utils/fixtures'
+import { isValidElement } from 'react'
+
+interface MockUserProps {
+  userType?: string
+  addMode?: boolean
+}
+
+interface MockNotificationMenuProps {
+  tabIndex?: number
+}
+
+interface MockAuthProps {
+  children?: ReactNode
+  redirectTo?: string
+}
 
 // Import the mocked logout to verify calls
 
@@ -62,14 +79,14 @@ vi.mock('@/views/Admin/AdminMenu/components/ViewAuditLog', () => ({
 }))
 
 vi.mock('@/views/Users', () => ({
-  AddEditUser: ({ userType }) => (
+  AddEditUser: ({ userType }: MockUserProps) => (
     <div data-test={`add-edit-user-${userType}`}>Add/Edit User {userType}</div>
   )
 }))
 
 vi.mock('@/views/Admin/AdminMenu/components/UserDetailsCard', () => ({
   __esModule: true,
-  default: ({ addMode, userType }) => (
+  default: ({ addMode, userType }: MockUserProps) => (
     <div
       data-test={
         addMode
@@ -144,7 +161,7 @@ vi.mock('@/views/FuelCodes', () => ({
 }))
 
 vi.mock('@/views/Notifications/NotificationMenu', () => ({
-  NotificationMenu: ({ tabIndex }) => (
+  NotificationMenu: ({ tabIndex }: MockNotificationMenuProps) => (
     <div data-test={`notification-menu-${tabIndex || 0}`}>
       Notification Menu {tabIndex || 0}
     </div>
@@ -220,29 +237,27 @@ vi.mock('@/contexts/AuthorizationContext', () => ({
 }))
 
 // Mock any role-related hooks that might be used
-vi.mock(
-  '@/hooks/useRoles',
-  () => ({
-    useRoles: () => ({
-      hasRoles: vi.fn(() => true),
-      hasRole: vi.fn(() => true),
-      roles: [],
-      isGovernmentUser: false
-    })
-  }),
-  { virtual: true }
-)
+vi.mock('@/hooks/useRoles', () => ({
+  useRoles: () => ({
+    hasRoles: vi.fn(() => true),
+    hasRole: vi.fn(() => true),
+    roles: [],
+    isGovernmentUser: false
+  })
+}))
 
 // Mock RequireAuth component
 vi.mock('@/components/RequireAuth', () => ({
-  RequireAuth: ({ children, redirectTo }) => {
+  RequireAuth: ({ children, redirectTo }: MockAuthProps) => {
     const { keycloak } = useKeycloak()
     const { isError, error } = useCurrentUser()
 
     if (isError) {
       return (
         <div data-test="user-error">
-          User Error: {error?.response?.data?.detail || 'Unknown error'}
+          User Error:{' '}
+          {(error as Error & { response?: { data?: { detail?: string } } })
+            ?.response?.data?.detail || 'Unknown error'}
         </div>
       )
     }
@@ -259,17 +274,25 @@ vi.mock('@/components/RequireAuth', () => ({
 
 // Mock Role component
 vi.mock('@/components/Role', () => ({
-  Role: ({ children }) => {
+  Role: ({ children }: MockAuthProps) => {
     return <div data-test="role-wrapper">{children}</div>
   }
 }))
 
 // Helper function to create test router with providers
-const renderRouterWithProviders = (testRouter, render, query) =>
-  render(<RouterProvider router={testRouter} />, [query])
+const renderRouterWithProviders = (
+  testRouter: ReturnType<typeof createTestRouter>,
+  render: TestRender,
+  query: TestFixtures['query']
+) => render(<RouterProvider router={testRouter} />, [query])
+
+const getElementName = (element: ReactNode): string | undefined =>
+  isValidElement(element) && typeof element.type === 'function'
+    ? element.type.name
+    : undefined
 
 // Helper function to create test router
-const createTestRouter = (initialEntries = ['/']) => {
+const createTestRouter = (initialEntries: string[] = ['/']) => {
   return createMemoryRouter(router.routes, {
     initialEntries
   })
@@ -297,10 +320,12 @@ describe('Router Configuration', () => {
     // Reset to default unauthenticated state
     mockKeycloak.authenticated = false
 
-    useKeycloak.mockReturnValue({
+    vi.mocked(useKeycloak).mockReturnValue({
       keycloak: mockKeycloak
-    })
-    useCurrentUser.mockReturnValue(mockCurrentUser)
+    } as unknown as ReturnType<typeof useKeycloak>)
+    vi.mocked(useCurrentUser).mockReturnValue(
+      mockCurrentUser as ReturnType<typeof useCurrentUser>
+    )
 
     // Clear session storage
     sessionStorage.clear()
@@ -465,14 +490,14 @@ describe('Router Configuration', () => {
       // Note: Navigation testing avoided due to AbortSignal compatibility issues
       // between MSW interceptors and react-router data router
       const mainLayoutRoute = router.routes.find(
-        (route) => route.element?.type?.name === 'MainLayout'
+        (route) => getElementName(route.element) === 'MainLayout'
       )
       const transfersRoute = mainLayoutRoute?.children?.find(
         (route) => route.path === '/transfers'
       )
       expect(transfersRoute).toBeDefined()
       // Note: The transfers route has a configuration issue - ROUTES.TRANSACTIONS is an object, not a string
-      expect(transfersRoute.element?.type?.name).toBe('Navigate')
+      expect(getElementName(transfersRoute!.element)).toBe('Navigate')
     })
 
     test('should render notifications', async ({ render, query }) => {
@@ -495,13 +520,13 @@ describe('Router Configuration', () => {
       // The /admin route delegates to a landing component that redirects
       // based on whether the current user is an Administrator or System Admin.
       const mainLayoutRoute = router.routes.find(
-        (route) => route.element?.type?.name === 'MainLayout'
+        (route) => getElementName(route.element) === 'MainLayout'
       )
       const adminRoute = mainLayoutRoute?.children?.find(
         (route) => route.path === '/admin'
       )
       expect(adminRoute).toBeDefined()
-      expect(adminRoute.element).toBeDefined()
+      expect(adminRoute!.element).toBeDefined()
     })
 
     test('should render admin users tab', async ({ render, query }) => {
@@ -658,7 +683,7 @@ describe('Router Configuration', () => {
         (route) => route.path === '/log-out'
       )
       expect(logoutRoute).toBeDefined()
-      expect(logoutRoute.loader).toBeInstanceOf(Function)
+      expect(logoutRoute!.loader).toBeInstanceOf(Function)
     })
   })
 
@@ -666,20 +691,20 @@ describe('Router Configuration', () => {
     test('should have correct handle metadata for API docs route', () => {
       const apiDocsRoute = router.routes.find((route) => route.path === '/docs')
       expect(apiDocsRoute).toBeDefined()
-      expect(apiDocsRoute.handle).toBeDefined()
-      expect(apiDocsRoute.handle.crumb()).toBe('API Docs')
+      expect(apiDocsRoute!.handle).toBeDefined()
+      expect(apiDocsRoute!.handle.crumb()).toBe('API Docs')
     })
 
     test('should have handle metadata for login route', () => {
       const publicLayoutRoute = router.routes.find(
-        (route) => route.element?.type?.name === 'default'
+        (route) => getElementName(route.element) === 'default'
       )
       const loginRoute = publicLayoutRoute?.children?.find(
         (route) => route.path === '/login'
       )
       expect(loginRoute).toBeDefined()
-      expect(loginRoute.handle).toBeDefined()
-      expect(loginRoute.handle.title).toBe('Login')
+      expect(loginRoute!.handle).toBeDefined()
+      expect(loginRoute!.handle.title).toBe('Login')
     })
   })
 

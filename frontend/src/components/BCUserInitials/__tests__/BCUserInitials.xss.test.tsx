@@ -4,6 +4,12 @@ import { describe, expect, vi } from 'vite-plus/test'
 import '@testing-library/react'
 import BCUserInitials from '../BCUserInitials'
 
+declare global {
+  interface Window {
+    __xss__?: () => void
+  }
+}
+
 describe('BCUserInitials tooltip sanitisation', () => {
   test('does not execute markup embedded in untrusted comment text', ({
     render,

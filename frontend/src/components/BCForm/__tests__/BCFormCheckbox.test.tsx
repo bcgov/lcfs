@@ -5,23 +5,79 @@ import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useForm, FormProvider } from 'react-hook-form'
+import type { FieldValues, UseFormReturn } from 'react-hook-form'
+import type { HTMLAttributes, ReactNode } from 'react'
 import { BCFormCheckbox } from '@/components/BCForm/BCFormCheckbox'
+import type { BCFormCheckboxProps } from '@/components/BCForm/BCFormCheckbox'
 import { test as fixtureTest } from '@/tests/utils/fixtures'
+import type { ProviderValue, TestFixtures } from '@/tests/utils/fixtures'
+import type { CustomLabelProps } from '../CustomLabel'
+import type { RenderOptions, RenderResult } from '@testing-library/react'
 
 vi.unmock('@/components/BCForm/BCFormCheckbox')
 
-const test = (name, callback) =>
-  fixtureTest(name, ({ render: fixtureRender, theme }) =>
-    callback({
-      render: (ui, providers = [], options = {}) =>
-        fixtureRender(ui, providers.filter(Boolean), options),
-      theme
-    })
+const test = (
+  name: string,
+  callback: (fixtures: FixtureContext) => void | Promise<void>
+) =>
+  fixtureTest(
+    name,
+    ({
+      server,
+      query,
+      router,
+      theme,
+      localization,
+      i18n,
+      app,
+      render,
+      renderHook
+    }: TestFixtures) =>
+      callback(
+        withFlexibleRender({
+          server,
+          query,
+          router,
+          theme,
+          localization,
+          i18n,
+          app,
+          render,
+          renderHook
+        })
+      )
   )
+
+type FixtureContext = Partial<Omit<TestFixtures, 'render'>> & {
+  render: (
+    ui: ReactNode,
+    providers?: readonly (ProviderValue | undefined)[],
+    options?: Omit<RenderOptions, 'wrapper'>
+  ) => RenderResult
+}
+
+const withFlexibleRender = (fixtures: TestFixtures): FixtureContext => ({
+  ...fixtures,
+  render: (ui, providers = [], options = {}) =>
+    fixtures.render(
+      ui,
+      providers.filter((provider) => provider !== undefined),
+      options
+    )
+})
 
 // Mock BCTypography
 vi.mock('@/components/BCTypography', () => ({
-  default: ({ variant, component, children, ...props }) => (
+  default: ({
+    variant,
+    component,
+    children,
+    ...props
+  }: {
+    variant?: string
+    component?: string
+    children?: ReactNode
+  } & HTMLAttributes<HTMLElement>) => (
     <span
       data-test="bc-typography"
       data-variant={variant}
@@ -35,7 +91,7 @@ vi.mock('@/components/BCTypography', () => ({
 
 // Mock CustomLabel
 vi.mock('../CustomLabel', () => ({
-  CustomLabel: ({ header, text }) => (
+  CustomLabel: ({ header, text }: CustomLabelProps) => (
     <span data-test="custom-label">
       <strong>{header}</strong> — {text}
     </span>
@@ -44,14 +100,22 @@ vi.mock('../CustomLabel', () => ({
 
 describe('BCFormCheckbox', { concurrent: false }, () => {
   // Form wrapper for integration tests
-  const FormWrapper = ({ children, defaultValues = {} }) => {
+  const FormWrapper = ({
+    children,
+    defaultValues = {}
+  }: {
+    children: (
+      context: UseFormReturn<FieldValues> & { form: UseFormReturn<FieldValues> }
+    ) => ReactNode
+    defaultValues?: FieldValues
+  }) => {
     const methods = useForm({
       defaultValues,
       mode: 'onChange'
     })
     return (
       <FormProvider {...methods}>
-        {children({ form: methods, control: methods.control, ...methods })}
+        {children({ form: methods, ...methods })}
       </FormProvider>
     )
   }
@@ -73,8 +137,8 @@ describe('BCFormCheckbox', { concurrent: false }, () => {
   }
 
   const renderBCFormCheckbox = (
-    { render, query, theme, localization, router, i18n },
-    props = {},
+    { render, query, theme, localization, router, i18n }: FixtureContext,
+    props: Partial<BCFormCheckboxProps> = {},
     formDefaults = {}
   ) => {
     const finalDefaults = {
@@ -487,7 +551,9 @@ describe('BCFormCheckbox', { concurrent: false }, () => {
         render(
           <BCFormCheckbox
             name="test"
-            form={undefined}
+            form={
+              undefined as unknown as NonNullable<BCFormCheckboxProps['form']>
+            }
             label="Test"
             options={defaultOptions}
           />,
@@ -527,7 +593,7 @@ describe('BCFormCheckbox', { concurrent: false }, () => {
       const incompleteOptions = [
         { label: 'Missing Value' },
         { value: 'has-value', label: 'Has Value' }
-      ]
+      ] as BCFormCheckboxProps['options']
 
       expect(() =>
         renderBCFormCheckbox(

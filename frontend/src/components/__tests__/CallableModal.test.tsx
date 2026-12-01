@@ -2,15 +2,26 @@ import { test } from '@/tests/utils/fixtures'
 import { screen, fireEvent, act } from '@testing-library/react'
 import { describe, expect, vi } from 'vite-plus/test'
 import { createRef } from 'react'
+import type { HTMLAttributes, MouseEventHandler, ReactNode } from 'react'
 import { BCAlert } from '@/components/BCAlert/BCAlert'
+import type { BCAlertHandle } from '@/components/BCAlert/BCAlert'
 import { FloatingAlert } from '@/components/BCAlert/FloatingAlert'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
+import type { CircularProgressProps } from '@mui/material/CircularProgress'
 // BCAlert and FloatingAlert are the modern equivalent of the legacy
 // CallableModal pattern: they expose an imperative `triggerAlert` handle
 // via `useImperativeHandle` so callers can programmatically trigger them.
 
 vi.mock('@/components/BCAlert/BCAlertRoot', () => ({
   __esModule: true,
-  default: ({ children, ownerState, ...props }) => (
+  default: ({
+    children,
+    ownerState,
+    ...props
+  }: HTMLAttributes<HTMLDivElement> & {
+    children?: ReactNode
+    ownerState?: { color?: string }
+  }) => (
     <div data-test="bc-alert-root" data-severity={ownerState?.color} {...props}>
       {children}
     </div>
@@ -34,7 +45,7 @@ vi.mock('@mui/icons-material/CheckCircle', () => ({
 }))
 
 vi.mock('@mui/icons-material/Close', () => ({
-  default: ({ onClick }) => (
+  default: ({ onClick }: { onClick?: MouseEventHandler<HTMLSpanElement> }) => (
     <span
       data-test="icon-close"
       onClick={onClick}
@@ -46,7 +57,7 @@ vi.mock('@mui/icons-material/Close', () => ({
 }))
 
 vi.mock('@mui/icons-material/ExpandMore', () => ({
-  default: ({ onClick }) => (
+  default: ({ onClick }: { onClick?: MouseEventHandler<HTMLSpanElement> }) => (
     <span data-test="icon-expand" onClick={onClick}>
       ▼
     </span>
@@ -55,15 +66,16 @@ vi.mock('@mui/icons-material/ExpandMore', () => ({
 
 vi.mock('@mui/material/Fade', () => ({
   __esModule: true,
-  default: ({ children, in: show }) =>
+  default: ({ children, in: show }: { children?: ReactNode; in?: boolean }) =>
     show ? <div data-test="fade-wrapper">{children}</div> : null
 }))
 
 vi.mock('@mui/material/CircularProgress', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual =
+    await importOriginal<typeof import('@mui/material/CircularProgress')>()
   return {
     ...actual,
-    default: ({ size }) => (
+    default: ({ size }: CircularProgressProps) => (
       <span data-test="circular-progress" data-size={size}>
         ⟳
       </span>
@@ -141,7 +153,7 @@ describe('BCAlert — dismissible', () => {
 
 describe('BCAlert — imperative triggerAlert ref', () => {
   test('exposes a triggerAlert method via ref', ({ render, theme }) => {
-    const alertRef = createRef()
+    const alertRef = createRef<BCAlertHandle>()
     render(
       <BCAlert ref={alertRef} severity="info" noFade>
         Triggered alert
@@ -155,7 +167,7 @@ describe('BCAlert — imperative triggerAlert ref', () => {
     render,
     theme
   }) => {
-    const alertRef = createRef()
+    const alertRef = createRef<BCAlertHandle>()
     render(
       <BCAlert ref={alertRef} severity="info" noFade>
         Re-triggered
@@ -163,7 +175,7 @@ describe('BCAlert — imperative triggerAlert ref', () => {
       [theme]
     )
     act(() => {
-      alertRef.current.triggerAlert()
+      alertRef.current!.triggerAlert()
     })
     expect(screen.getByText('Re-triggered')).toBeInTheDocument()
   })
@@ -180,11 +192,11 @@ describe('FloatingAlert — imperative triggerAlert ref', () => {
     render,
     theme
   }) => {
-    const alertRef = createRef()
+    const alertRef = createRef<FloatingAlertHandle>()
     render(<FloatingAlert ref={alertRef} delay={30000} />, [theme])
 
     act(() => {
-      alertRef.current.triggerAlert({ severity: 'success', message: 'Saved!' })
+      alertRef.current!.triggerAlert({ severity: 'success', message: 'Saved!' })
     })
 
     expect(screen.getByText('Saved!')).toBeInTheDocument()
@@ -194,11 +206,11 @@ describe('FloatingAlert — imperative triggerAlert ref', () => {
     render,
     theme
   }) => {
-    const alertRef = createRef()
+    const alertRef = createRef<FloatingAlertHandle>()
     render(<FloatingAlert ref={alertRef} delay={30000} />, [theme])
 
     act(() => {
-      alertRef.current.triggerAlert({ severity: 'error', message: 'Failed!' })
+      alertRef.current!.triggerAlert({ severity: 'error', message: 'Failed!' })
     })
     expect(screen.getByTestId('icon-error')).toBeInTheDocument()
     expect(screen.getByText('Failed!')).toBeInTheDocument()
@@ -208,10 +220,10 @@ describe('FloatingAlert — imperative triggerAlert ref', () => {
     render,
     theme
   }) => {
-    const alertRef = createRef()
+    const alertRef = createRef<FloatingAlertHandle>()
     render(<FloatingAlert ref={alertRef} delay={30000} />, [theme])
     act(() => {
-      alertRef.current.triggerAlert({ severity: 'info', message: 'Notice' })
+      alertRef.current!.triggerAlert({ severity: 'info', message: 'Notice' })
     })
     expect(screen.getByTestId('icon-close')).toBeInTheDocument()
   })
@@ -220,10 +232,10 @@ describe('FloatingAlert — imperative triggerAlert ref', () => {
     render,
     theme
   }) => {
-    const alertRef = createRef()
+    const alertRef = createRef<FloatingAlertHandle>()
     render(<FloatingAlert ref={alertRef} delay={30000} />, [theme])
     act(() => {
-      alertRef.current.triggerAlert({
+      alertRef.current!.triggerAlert({
         severity: 'warning',
         message: 'Watch out'
       })

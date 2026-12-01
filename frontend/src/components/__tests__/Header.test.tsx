@@ -1,8 +1,13 @@
 import { render, screen } from '@testing-library/react'
+import type { ComponentProps, HTMLAttributes, ReactNode } from 'react'
 import { describe, it, expect, vi } from 'vite-plus/test'
 import ThemeProvider from '@mui/material/styles/ThemeProvider'
+import type { ToolbarProps } from '@mui/material/Toolbar'
+import type { IconProps } from '@mui/material/Icon'
+import type { PopupState } from 'material-ui-popup-state/hooks'
 import theme from '@/themes'
 import HeaderBar from '@/components/BCNavbar/components/HeaderBar'
+import type { NavbarContextData } from '@/components/BCNavbar/types'
 
 // Mock heavy image assets so they don't cause import errors
 vi.mock('@/assets/images/logo-banner.svg', () => ({
@@ -12,10 +17,10 @@ vi.mock('@/assets/images/logo-banner.svg', () => ({
 // Mock MUI components used inside HeaderBar so the test does not require a
 // full theme setup for Toolbar / Icon internals.
 vi.mock('@mui/material/Toolbar', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('@mui/material/Toolbar')>()
   return {
     ...actual,
-    default: ({ children, ...props }) => {
+    default: ({ children, ...props }: ToolbarProps) => {
       delete props.sx
       return (
         <div data-test="toolbar" {...props}>
@@ -27,10 +32,10 @@ vi.mock('@mui/material/Toolbar', async (importOriginal) => {
 })
 
 vi.mock('@mui/material/Icon', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('@mui/material/Icon')>()
   return {
     ...actual,
-    default: ({ children, fontSize }) => (
+    default: ({ children, fontSize }: IconProps) => (
       <span data-test="menu-icon" data-fontsize={fontSize}>
         {children}
       </span>
@@ -40,7 +45,16 @@ vi.mock('@mui/material/Icon', async (importOriginal) => {
 
 vi.mock('@/components/BCBox', () => ({
   __esModule: true,
-  default: ({ children, className, ...props }) => {
+  default: ({
+    children,
+    className,
+    ...props
+  }: HTMLAttributes<HTMLDivElement> & {
+    children?: ReactNode
+    component?: unknown
+    sx?: unknown
+    display?: unknown
+  }) => {
     delete props.component
     delete props.sx
     delete props.display
@@ -54,7 +68,18 @@ vi.mock('@/components/BCBox', () => ({
 
 vi.mock('@/components/BCTypography', () => ({
   __esModule: true,
-  default: ({ children, variant, className, ...props }) => {
+  default: ({
+    children,
+    variant,
+    className,
+    ...props
+  }: HTMLAttributes<HTMLSpanElement> & {
+    children?: ReactNode
+    variant?: string
+    component?: unknown
+    color?: unknown
+    sx?: unknown
+  }) => {
     delete props.component
     delete props.color
     delete props.sx
@@ -68,17 +93,27 @@ vi.mock('@/components/BCTypography', () => ({
 
 // Minimal popup-state stub; HeaderBar calls bindTrigger(popupState) to attach
 // open/close handlers to the mobile hamburger icon container.
-const makePopupState = (isOpen = false) => ({
+const makePopupState = (isOpen = false): PopupState => ({
   isOpen,
   open: vi.fn(),
   close: vi.fn(),
   toggle: vi.fn(),
   setOpen: vi.fn(),
-  anchorEl: null,
-  popupId: 'test-popup'
+  onBlur: vi.fn(),
+  onMouseLeave: vi.fn(),
+  anchorEl: undefined,
+  anchorPosition: undefined,
+  setAnchorEl: vi.fn(),
+  setAnchorElUsed: false,
+  disableAutoFocus: false,
+  popupId: 'test-popup',
+  variant: 'popover',
+  _openEventType: undefined,
+  _childPopupState: undefined,
+  _setChildPopupState: vi.fn()
 })
 
-const baseData = {
+const baseData: NavbarContextData = {
   title: 'Low Carbon Fuel Standard',
   beta: false,
   routes: [],
@@ -86,7 +121,9 @@ const baseData = {
   menuRightPart: null
 }
 
-const renderHeader = (overrides = {}) => {
+const renderHeader = (
+  overrides: Partial<ComponentProps<typeof HeaderBar>> = {}
+) => {
   const props = {
     data: baseData,
     popupState: makePopupState(),

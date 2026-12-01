@@ -43,7 +43,7 @@ describe('Keycloak Utils', () => {
     // Reset mocks before each test
     vi.resetAllMocks()
     vi.restoreAllMocks()
-    getKeycloak().logout.mockResolvedValue(undefined)
+    vi.spyOn(getKeycloak(), 'logout').mockResolvedValue(undefined)
 
     // Mock console methods
     vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -63,11 +63,6 @@ describe('Keycloak Utils', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
     // Mock window.location
-    delete window.location
-    window.location = {
-      href: 'https://example.com',
-      assign: vi.fn()
-    }
     Object.defineProperty(window, 'location', {
       value: {
         href: 'https://example.com'

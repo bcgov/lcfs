@@ -6,10 +6,23 @@ import { router } from '../index'
 import { useKeycloak } from '@react-keycloak/web'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { test } from '@/tests/utils/fixtures'
+import type { ReactNode } from 'react'
+import type { TestRender, TestFixtures } from '@/tests/utils/fixtures'
+
+interface RequireAuthMockProps {
+  children?: ReactNode
+  redirectTo?: string
+}
+
+interface RoleMockProps {
+  allowedRoles?: string[]
+  children?: ReactNode
+  fallback?: ReactNode
+}
 
 // Mock RequireAuth to simulate authentication behavior
 vi.mock('@/components/RequireAuth', () => ({
-  RequireAuth: ({ children, redirectTo }) => {
+  RequireAuth: ({ children, redirectTo }: RequireAuthMockProps) => {
     const { keycloak } = useKeycloak()
     const { isError, error } = useCurrentUser()
 
@@ -17,7 +30,7 @@ vi.mock('@/components/RequireAuth', () => ({
       return createElement(
         'div',
         { 'data-test': 'user-error' },
-        `User Error: ${error?.response?.data?.detail || 'Unknown error'}`
+        `User Error: ${(error as Error & { response?: { data?: { detail?: string } } })?.response?.data?.detail || 'Unknown error'}`
       )
     }
 
@@ -131,7 +144,7 @@ vi.mock('@/contexts/AuthorizationContext', () => ({
 
 // Mock Role component for role-based access control
 vi.mock('@/components/Role', () => ({
-  Role: ({ allowedRoles, children, fallback }) => {
+  Role: ({ allowedRoles, children, fallback }: RoleMockProps) => {
     const { keycloak } = useKeycloak()
     const mockRoles = keycloak.realmAccess?.roles || []
 
@@ -154,18 +167,27 @@ vi.mock('@/components/Role', () => ({
 }))
 
 // Helper function to create test router
-const createTestRouter = (initialEntries = ['/']) => {
+const createTestRouter = (initialEntries: string[] = ['/']) => {
   return createMemoryRouter(router.routes, {
     initialEntries
   })
 }
 
 // Helper function to render router with providers
-const renderRouterWithProviders = (testRouter, render, query) =>
-  render(<RouterProvider router={testRouter} />, [query])
+const renderRouterWithProviders = (
+  testRouter: ReturnType<typeof createTestRouter>,
+  render: TestRender,
+  query: TestFixtures['query']
+) => render(<RouterProvider router={testRouter} />, [query])
 
 describe('Route Guards and Authentication', () => {
-  const mockKeycloak = {
+  const mockKeycloak: {
+    authenticated: boolean
+    login: ReturnType<typeof vi.fn>
+    logout: ReturnType<typeof vi.fn>
+    token: string | null
+    realmAccess: { roles: string[] } | null
+  } = {
     authenticated: false,
     login: vi.fn(),
     logout: vi.fn(),
@@ -185,17 +207,19 @@ describe('Route Guards and Authentication', () => {
   }
 
   beforeEach(() => {
-    useKeycloak.mockReturnValue({
+    vi.mocked(useKeycloak).mockReturnValue({
       keycloak: mockKeycloak
-    })
-    useCurrentUser.mockReturnValue(mockCurrentUser)
+    } as unknown as ReturnType<typeof useKeycloak>)
+    vi.mocked(useCurrentUser).mockReturnValue(
+      mockCurrentUser as ReturnType<typeof useCurrentUser>
+    )
 
     // Clear session storage
     sessionStorage.clear()
 
     // Reset mock state
     mockKeycloak.authenticated = false
-    mockKeycloak.realmAccess.roles = []
+    mockKeycloak.realmAccess!.roles = []
     mockCurrentUser.isError = false
     mockCurrentUser.error = null
   })
@@ -351,7 +375,7 @@ describe('Route Guards and Authentication', () => {
       render,
       query
     }) => {
-      mockKeycloak.realmAccess.roles = ['admin']
+      mockKeycloak.realmAccess!.roles = ['admin']
 
       const testRouter = createTestRouter(['/admin/users'])
       renderRouterWithProviders(testRouter, render, query)
@@ -457,7 +481,7 @@ describe('Route Guards and Authentication', () => {
     })
 
     test('should allow access with correct roles', async ({ render }) => {
-      mockKeycloak.realmAccess.roles = ['admin', 'user']
+      mockKeycloak.realmAccess!.roles = ['admin', 'user']
 
       // This would require actual Role component usage in routes
       // For now, we're testing the mock behavior
@@ -475,10 +499,10 @@ describe('Route Guards and Authentication', () => {
     })
 
     test('should deny access without required roles', async () => {
-      mockKeycloak.realmAccess.roles = ['user'] // missing 'admin' role
+      mockKeycloak.realmAccess!.roles = ['user'] // missing 'admin' role
 
       // This test would be more meaningful with actual Role usage in routes
-      expect(mockKeycloak.realmAccess.roles).not.toContain('admin')
+      expect(mockKeycloak.realmAccess!.roles).not.toContain('admin')
     })
   })
 
@@ -487,9 +511,9 @@ describe('Route Guards and Authentication', () => {
       render,
       query
     }) => {
-      useKeycloak.mockReturnValue({
+      vi.mocked(useKeycloak).mockReturnValue({
         keycloak: null
-      })
+      } as unknown as ReturnType<typeof useKeycloak>)
 
       const testRouter = createTestRouter(['/'])
       renderRouterWithProviders(testRouter, render, query)

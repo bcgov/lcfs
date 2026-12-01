@@ -13,22 +13,43 @@ import { useKeycloak } from '@react-keycloak/web'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { buildPath } from '../routes'
 import { test } from '@/tests/utils/fixtures'
+import type { ReactNode } from 'react'
+import type { NavigateFunction } from 'react-router-dom'
+import type { TestFixtures, TestRender } from '@/tests/utils/fixtures'
+
+interface MockChildrenProps {
+  children?: ReactNode
+}
+
+interface MockUserProps extends MockChildrenProps {
+  userType?: string
+  addMode?: boolean
+}
+
+interface NavigationTestProps {
+  onNavigate?: (path: string) => void
+}
 
 // Helper function to create test router
-const createTestRouter = (initialEntries = ['/']) => {
+type TestInitialEntry = string | { pathname: string; state?: unknown }
+
+const createTestRouter = (initialEntries: TestInitialEntry[] = ['/']) => {
   return createMemoryRouter(router.routes, {
     initialEntries
   })
 }
 
 // Helper function to render router with providers
-const renderRouterWithProviders = (testRouter, render, query) =>
-  render(<RouterProvider router={testRouter} />, [query])
+const renderRouterWithProviders = (
+  testRouter: ReturnType<typeof createTestRouter>,
+  render: TestRender,
+  query: TestFixtures['query']
+) => render(<RouterProvider router={testRouter} />, [query])
 
 // Mock navigation hook for testing
-let mockNavigate
+let mockNavigate: NavigateFunction = () => undefined
 vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('react-router-dom')>()
   return {
     ...actual,
     useNavigate: () => mockNavigate
@@ -232,7 +253,7 @@ vi.mock('@/views/Admin/AdminMenu/components/ViewAuditLog', () => ({
 }))
 
 vi.mock('@/views/Users', () => ({
-  AddEditUser: ({ userType }) => {
+  AddEditUser: ({ userType }: MockUserProps) => {
     const params = useParams()
     const location = useLocation()
     return (
@@ -246,7 +267,7 @@ vi.mock('@/views/Users', () => ({
 
 vi.mock('@/views/Admin/AdminMenu/components/UserDetailsCard', () => ({
   __esModule: true,
-  default: function UserDetailsMock({ addMode, userType }) {
+  default: function UserDetailsMock({ addMode, userType }: MockUserProps) {
     const params = useParams()
     const location = useLocation()
     const testId = addMode
@@ -362,16 +383,16 @@ vi.mock('@/contexts/AuthorizationContext', () => ({
 
 // Mock RequireAuth to allow authenticated access
 vi.mock('@/components/RequireAuth', () => ({
-  RequireAuth: ({ children }) => children
+  RequireAuth: ({ children }: MockChildrenProps) => children
 }))
 
 // Mock Role component
 vi.mock('@/components/Role', () => ({
-  Role: ({ children }) => children
+  Role: ({ children }: MockChildrenProps) => children
 }))
 
 // Navigation test component
-const NavigationTestComponent = ({ onNavigate }) => {
+const NavigationTestComponent = ({ onNavigate }: NavigationTestProps) => {
   const navigate = useNavigate()
   mockNavigate = navigate
 
@@ -438,13 +459,15 @@ describe('Dynamic Routes and Navigation', () => {
   }
 
   beforeEach(() => {
-    useKeycloak.mockReturnValue({
+    vi.mocked(useKeycloak).mockReturnValue({
       keycloak: mockKeycloak
-    })
-    useCurrentUser.mockReturnValue(mockCurrentUser)
+    } as unknown as ReturnType<typeof useKeycloak>)
+    vi.mocked(useCurrentUser).mockReturnValue(
+      mockCurrentUser as ReturnType<typeof useCurrentUser>
+    )
 
     sessionStorage.clear()
-    mockNavigate = vi.fn()
+    mockNavigate = () => undefined
   })
 
   afterEach(() => {

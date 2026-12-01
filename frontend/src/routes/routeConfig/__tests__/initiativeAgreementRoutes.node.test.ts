@@ -1,5 +1,23 @@
 import { describe, it, expect, vi } from 'vite-plus/test'
 import { initiativeAgreementRoutes } from '../initiativeAgreementRoutes'
+import type { AppRouteObject, RouteHandle } from '../../types'
+
+function expectRouteWithHandle(
+  route: AppRouteObject | undefined
+): asserts route is AppRouteObject & { handle: RouteHandle } {
+  expect(route).toBeDefined()
+  if (!route?.handle) throw new Error('Expected route to have a handle')
+}
+
+function expectRouteWithCrumb(
+  route: AppRouteObject | undefined
+): asserts route is AppRouteObject & {
+  handle: RouteHandle & { crumb: () => string }
+} {
+  expectRouteWithHandle(route)
+  expect(route.handle.crumb).toBeDefined()
+  if (!route.handle.crumb) throw new Error('Expected route to have a crumb')
+}
 
 vi.mock('@/constants/config', () => ({
   FEATURE_FLAGS: { INITIATIVE_AGREEMENTS: 'initiativeAgreements' },
@@ -37,7 +55,7 @@ describe('initiativeAgreementRoutes', () => {
     const listRoute = initiativeAgreementRoutes.find(
       (route) => route.path === '/initiative-agreements'
     )
-    expect(listRoute).toBeDefined()
+    expectRouteWithCrumb(listRoute)
     expect(listRoute.handle.title).toBe('Initiative agreements')
     expect(listRoute.handle.crumb()).toBe('Initiative agreements')
   })
@@ -46,7 +64,7 @@ describe('initiativeAgreementRoutes', () => {
     const tabRoute = initiativeAgreementRoutes.find(
       (route) => route.path === '/initiative-agreements/designated-actions'
     )
-    expect(tabRoute).toBeDefined()
+    expectRouteWithCrumb(tabRoute)
     expect(tabRoute.handle.title).toBe('Designated actions')
     expect(tabRoute.handle.crumb()).toBe('Designated actions')
   })
@@ -55,7 +73,7 @@ describe('initiativeAgreementRoutes', () => {
     const detailRoute = initiativeAgreementRoutes.find(
       (route) => route.path === '/initiative-agreements/:initiativeAgreementId'
     )
-    expect(detailRoute).toBeDefined()
+    expectRouteWithCrumb(detailRoute)
     expect(detailRoute.handle.title).toBe('Initiative agreement')
     expect(detailRoute.handle.crumb()).toBe('Initiative agreement')
   })
@@ -66,7 +84,7 @@ describe('initiativeAgreementRoutes', () => {
         route.path ===
         '/initiative-agreements/:initiativeAgreementId/designated-actions/:designatedActionId'
     )
-    expect(actionRoute).toBeDefined()
+    expectRouteWithCrumb(actionRoute)
     expect(actionRoute.handle.title).toBe('Designated action')
     expect(actionRoute.handle.crumb()).toBe('Designated action')
   })

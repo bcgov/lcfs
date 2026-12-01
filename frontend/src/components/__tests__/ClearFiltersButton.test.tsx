@@ -2,10 +2,11 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vite-plus/test'
 import userEvent from '@testing-library/user-event'
 import { ClearFiltersButton } from '../ClearFiltersButton'
+import type { SxProps, Theme } from '@mui/material/styles'
 
 // Mock i18n
-const mockT = vi.fn((key) => {
-  const translations = {
+const mockT = vi.fn((key: string): string => {
+  const translations: Record<string, string> = {
     'common:ClearFilters': 'Clear Filters'
   }
   return translations[key] || key
@@ -408,8 +409,8 @@ describe('ClearFiltersButton', () => {
       expect(screen.getByText('common:ClearFilters')).toBeInTheDocument()
 
       // Reset mock for other tests
-      mockT.mockImplementation((key) => {
-        const translations = {
+      mockT.mockImplementation((key: string) => {
+        const translations: Record<string, string> = {
           'common:ClearFilters': 'Clear Filters'
         }
         return translations[key] || key
@@ -418,7 +419,12 @@ describe('ClearFiltersButton', () => {
 
     it('handles invalid sx prop gracefully', () => {
       expect(() => {
-        render(<ClearFiltersButton {...defaultProps} sx="invalid-sx" />)
+        render(
+          <ClearFiltersButton
+            {...defaultProps}
+            sx={'invalid-sx' as unknown as SxProps<Theme>}
+          />
+        )
       }).not.toThrow()
     })
   })
@@ -463,7 +469,10 @@ describe('ClearFiltersButton', () => {
       }
 
       const clearAllFilters = vi.fn(() => {
-        Object.keys(filterStates).forEach((type) => {
+        const filterTypes = Object.keys(filterStates) as Array<
+          keyof typeof filterStates
+        >
+        filterTypes.forEach((type) => {
           filterStates[type] = []
         })
       })

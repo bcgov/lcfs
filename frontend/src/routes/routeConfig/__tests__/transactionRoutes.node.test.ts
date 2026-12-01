@@ -1,5 +1,23 @@
 import { describe, it, expect, vi } from 'vite-plus/test'
 import { transactionRoutes } from '../transactionRoutes'
+import type { AppRouteObject, RouteHandle } from '../../types'
+
+function expectRouteWithHandle(
+  route: AppRouteObject | undefined
+): asserts route is AppRouteObject & { handle: RouteHandle } {
+  expect(route).toBeDefined()
+  if (!route?.handle) throw new Error('Expected route to have a handle')
+}
+
+function expectRouteWithCrumb(
+  route: AppRouteObject | undefined
+): asserts route is AppRouteObject & {
+  handle: RouteHandle & { crumb: () => string }
+} {
+  expectRouteWithHandle(route)
+  expect(route.handle.crumb).toBeDefined()
+  if (!route.handle.crumb) throw new Error('Expected route to have a crumb')
+}
 
 // Mock the view components
 vi.mock('@/views/Transactions', () => ({
@@ -43,7 +61,7 @@ describe('transactionRoutes', () => {
     const listRoute = transactionRoutes.find(
       (route) => route.path === '/transactions'
     )
-    expect(listRoute).toBeDefined()
+    expectRouteWithCrumb(listRoute)
     expect(listRoute.handle.title).toBe('Transactions')
     expect(listRoute.handle.crumb()).toBe('Transactions')
   })
@@ -52,7 +70,7 @@ describe('transactionRoutes', () => {
     const route = transactionRoutes.find(
       (item) => item.path === '/transactions/credit-trading-market'
     )
-    expect(route).toBeDefined()
+    expectRouteWithCrumb(route)
     expect(route.handle.title).toBe('Credit trading market')
     expect(route.handle.crumb()).toBe('Transactions')
   })
@@ -61,7 +79,7 @@ describe('transactionRoutes', () => {
     const route = transactionRoutes.find(
       (item) => item.path === '/transactions/credit-trading-market-audit-log'
     )
-    expect(route).toBeDefined()
+    expectRouteWithCrumb(route)
     expect(route.handle.title).toBe('Credit trading market - Audit log')
     expect(route.handle.crumb()).toBe('Transactions')
   })
@@ -70,7 +88,7 @@ describe('transactionRoutes', () => {
     const addRoute = transactionRoutes.find(
       (route) => route.path === '/transactions/add'
     )
-    expect(addRoute).toBeDefined()
+    expectRouteWithHandle(addRoute)
     expect(addRoute.handle.title).toBe('New transaction')
     expect(addRoute.handle.mode).toBe('add')
   })
@@ -79,7 +97,7 @@ describe('transactionRoutes', () => {
     const editRoute = transactionRoutes.find(
       (route) => route.path === '/transactions/edit/:transactionId'
     )
-    expect(editRoute).toBeDefined()
+    expectRouteWithHandle(editRoute)
     expect(editRoute.handle.title).toBe('Edit transaction')
     expect(editRoute.handle.mode).toBe('edit')
   })
@@ -88,7 +106,7 @@ describe('transactionRoutes', () => {
     const viewRoute = transactionRoutes.find(
       (route) => route.path === '/transactions/:transactionId'
     )
-    expect(viewRoute).toBeDefined()
+    expectRouteWithHandle(viewRoute)
     expect(viewRoute.handle.title).toBe('View transaction')
     expect(viewRoute.handle.mode).toBe('view')
   })
@@ -97,7 +115,7 @@ describe('transactionRoutes', () => {
     const adminViewRoute = transactionRoutes.find(
       (route) => route.path === '/admin-adjustment/:transactionId'
     )
-    expect(adminViewRoute).toBeDefined()
+    expectRouteWithHandle(adminViewRoute)
     expect(adminViewRoute.handle.title).toBe('Admin adjustment')
     expect(adminViewRoute.handle.mode).toBe('view')
   })
@@ -106,7 +124,7 @@ describe('transactionRoutes', () => {
     const adminOrgViewRoute = transactionRoutes.find(
       (route) => route.path === '/org-admin-adjustment/:transactionId'
     )
-    expect(adminOrgViewRoute).toBeDefined()
+    expectRouteWithHandle(adminOrgViewRoute)
     expect(adminOrgViewRoute.handle.title).toBe('Admin adjustment')
   })
 
@@ -114,7 +132,7 @@ describe('transactionRoutes', () => {
     const adminEditRoute = transactionRoutes.find(
       (route) => route.path === '/admin-adjustment/edit/:transactionId'
     )
-    expect(adminEditRoute).toBeDefined()
+    expectRouteWithHandle(adminEditRoute)
     expect(adminEditRoute.handle.title).toBe('Edit admin adjustment')
     expect(adminEditRoute.handle.mode).toBe('edit')
   })
@@ -123,7 +141,7 @@ describe('transactionRoutes', () => {
     const initiativeViewRoute = transactionRoutes.find(
       (route) => route.path === '/initiative-agreement/:transactionId'
     )
-    expect(initiativeViewRoute).toBeDefined()
+    expectRouteWithHandle(initiativeViewRoute)
     expect(initiativeViewRoute.handle.title).toBe('Initiative agreement')
     expect(initiativeViewRoute.handle.mode).toBe('view')
   })
@@ -132,7 +150,7 @@ describe('transactionRoutes', () => {
     const initiativeOrgViewRoute = transactionRoutes.find(
       (route) => route.path === '/org-initiative-agreement/:transactionId'
     )
-    expect(initiativeOrgViewRoute).toBeDefined()
+    expectRouteWithHandle(initiativeOrgViewRoute)
     expect(initiativeOrgViewRoute.handle.title).toBe('Initiative agreement')
   })
 
@@ -140,7 +158,7 @@ describe('transactionRoutes', () => {
     const initiativeEditRoute = transactionRoutes.find(
       (route) => route.path === '/initiative-agreement/edit/:transactionId'
     )
-    expect(initiativeEditRoute).toBeDefined()
+    expectRouteWithHandle(initiativeEditRoute)
     expect(initiativeEditRoute.handle.title).toBe('Edit initiative agreement')
     expect(initiativeEditRoute.handle.mode).toBe('edit')
   })
@@ -169,7 +187,7 @@ describe('transactionRoutes', () => {
     expect(routesWithModes.length).toBeGreaterThan(0)
 
     routesWithModes.forEach((route) => {
-      expect(['add', 'edit', 'view']).toContain(route.handle.mode)
+      expect(['add', 'edit', 'view']).toContain(route.handle?.mode)
     })
   })
 })

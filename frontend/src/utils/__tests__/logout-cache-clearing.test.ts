@@ -32,8 +32,10 @@ describe('Logout - Cache Clearing', () => {
     vi.clearAllMocks()
 
     // Mock window.location
-    delete window.location
-    window.location = { href: '' }
+    Object.defineProperty(window, 'location', {
+      value: { href: '' },
+      writable: true
+    })
 
     // Mock sessionStorage
     const sessionStorageMock = {

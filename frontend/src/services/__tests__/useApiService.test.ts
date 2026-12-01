@@ -1,5 +1,22 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vite-plus/test'
 import axios from 'axios'
+type MockResponse = {
+  data: unknown
+  status?: number
+  headers?: Record<string, string>
+}
+
+interface RequestConfigMock {
+  headers: Record<string, string | undefined>
+}
+
+type RequestFulfilled = (
+  config: RequestConfigMock
+) => RequestConfigMock | Promise<never>
+type RequestRejected = (error: unknown) => Promise<never>
+type ResponseFulfilled = (response: MockResponse) => MockResponse
+type ResponseRejected = (error: unknown) => Promise<never>
+type UseApiService = typeof import('../useApiService').useApiService
 
 // Mock React to override useMemo
 vi.mock('react', async () => {
@@ -11,12 +28,18 @@ vi.mock('react', async () => {
 })
 
 // Mock dependencies
-const mockKeycloak = { authenticated: false, token: null }
+const mockKeycloak: {
+  authenticated: boolean
+  token: string | null | undefined
+} = {
+  authenticated: false,
+  token: null
+}
 const mockEnqueueSnackbar = vi.fn()
 const mockSetForbidden = vi.fn()
 const mockAddErrorRef = vi.fn()
 const mockSetErrorStatus = vi.fn()
-const mockServerErrorBlockedRef = { current: false }
+const mockServerErrorBlockedRef: { current: boolean } = { current: false }
 const mockUseAuthorization = vi.fn(() => ({
   setForbidden: mockSetForbidden,
   addErrorRef: mockAddErrorRef,
@@ -75,25 +98,31 @@ Object.defineProperty(window.URL, 'revokeObjectURL', {
 
 describe('useApiService', () => {
   const mockAxiosInstance = {
-    request: vi.fn(),
+    request: vi.fn<(config: unknown) => Promise<MockResponse>>(),
     interceptors: {
       request: {
-        use: vi.fn()
+        use: vi.fn<
+          (fulfilled: RequestFulfilled, rejected: RequestRejected) => number
+        >()
       },
       response: {
-        use: vi.fn()
+        use: vi.fn<
+          (fulfilled: ResponseFulfilled, rejected: ResponseRejected) => number
+        >()
       }
     }
   }
 
-  let useApiService
+  let useApiService: UseApiService
 
   beforeEach(async () => {
     vi.clearAllMocks()
 
     // Setup axios mock
     const mockedAxios = vi.mocked(axios)
-    mockedAxios.create.mockReturnValue(mockAxiosInstance)
+    mockedAxios.create.mockReturnValue(
+      mockAxiosInstance as unknown as ReturnType<typeof axios.create>
+    )
 
     // Reset mock state
     mockKeycloak.authenticated = false
@@ -173,10 +202,11 @@ describe('useApiService', () => {
 
       const requestInterceptor =
         mockAxiosInstance.interceptors.request.use.mock.calls[0][0]
-      const config = { headers: {} }
+      const config: RequestConfigMock = { headers: {} }
 
       const result = requestInterceptor(config)
 
+      if (result instanceof Promise) throw new Error('Request was rejected')
       expect(result.headers.Authorization).toBe('Bearer mock-token')
     })
 
@@ -189,10 +219,11 @@ describe('useApiService', () => {
 
       const requestInterceptor =
         mockAxiosInstance.interceptors.request.use.mock.calls[0][0]
-      const config = { headers: {} }
+      const config: RequestConfigMock = { headers: {} }
 
       const result = requestInterceptor(config)
 
+      if (result instanceof Promise) throw new Error('Request was rejected')
       expect(result.headers.Authorization).toBeUndefined()
     })
 
@@ -225,7 +256,7 @@ describe('useApiService', () => {
 
       const requestInterceptor =
         mockAxiosInstance.interceptors.request.use.mock.calls[0][0]
-      const config = { headers: {} }
+      const config: RequestConfigMock = { headers: {} }
 
       await expect(() => requestInterceptor(config)).rejects.toThrow(
         'Blocked: server is in error state'
@@ -254,6 +285,7 @@ describe('useApiService', () => {
 
       const result = requestInterceptor(config)
 
+      if (result instanceof Promise) throw new Error('Request was rejected')
       expect(result.headers.Authorization).toBe('Bearer test-token')
     })
   })
@@ -714,7 +746,7 @@ describe('useApiService', () => {
     it('should handle null options', () => {
       // useMemo is mocked globally
 
-      useApiService(null)
+      Reflect.apply(useApiService, undefined, [null])
 
       expect(axios.create).toHaveBeenCalledWith({
         baseURL: 'http://localhost:8000/api',
@@ -732,10 +764,11 @@ describe('useApiService', () => {
 
       const requestInterceptor =
         mockAxiosInstance.interceptors.request.use.mock.calls[0][0]
-      const config = { headers: {} }
+      const config: RequestConfigMock = { headers: {} }
 
       const result = requestInterceptor(config)
 
+      if (result instanceof Promise) throw new Error('Request was rejected')
       expect(result.headers.Authorization).toBe('Bearer undefined')
     })
   })

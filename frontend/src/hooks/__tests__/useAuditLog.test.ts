@@ -1,21 +1,26 @@
 import { waitFor } from '@testing-library/react'
 import { describe, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
 import { useApiService } from '@/services/useApiService'
+import type { ApiServiceInstance } from '@/services/useApiService'
+import axios from 'axios'
 import { test } from '@/tests/utils/fixtures'
 import { useAuditLog, useAuditLogs } from '../useAuditLog'
 
 vi.mock('@/services/useApiService')
 
 describe('useAuditLog', () => {
-  const mockGet = vi.fn()
-  const mockPost = vi.fn()
+  const mockGet = vi.fn<(url: string) => Promise<{ data: unknown }>>()
+  const mockPost =
+    vi.fn<(url: string, data?: unknown) => Promise<{ data: unknown }>>()
+  const mockApiService = Object.assign(axios.create(), {
+    get: mockGet,
+    post: mockPost,
+    download: vi.fn<ApiServiceInstance['download']>()
+  })
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useApiService).mockReturnValue({
-      get: mockGet,
-      post: mockPost
-    })
+    vi.mocked(useApiService).mockReturnValue(mockApiService)
   })
 
   afterEach(() => {
@@ -37,7 +42,7 @@ describe('useAuditLog', () => {
     }
     mockGet.mockResolvedValue({ data: mockData })
 
-    const { result } = renderHook(() => useAuditLog(123), [query])
+    const { result } = renderHook(() => useAuditLog(123, {}), [query])
 
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true)
@@ -51,7 +56,7 @@ describe('useAuditLog', () => {
     renderHook,
     query
   }) => {
-    const { result } = renderHook(() => useAuditLog(), [query])
+    const { result } = renderHook(() => useAuditLog(undefined, {}), [query])
 
     expect(result.current.isLoading).toBe(false)
     expect(result.current.fetchStatus).toBe('idle')
@@ -62,7 +67,7 @@ describe('useAuditLog', () => {
     renderHook,
     query
   }) => {
-    const { result } = renderHook(() => useAuditLog(null), [query])
+    const { result } = renderHook(() => useAuditLog(null, {}), [query])
 
     expect(result.current.isLoading).toBe(false)
     expect(result.current.fetchStatus).toBe('idle')
@@ -123,24 +128,31 @@ describe('useAuditLog', () => {
     }
     mockGet.mockResolvedValue({ data: mockData })
 
-    const { result } = renderHook(() => useAuditLog(1), [query])
+    const { result } = renderHook(() => useAuditLog(1, {}), [query])
 
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true)
     })
 
     expect(result.current.data).toEqual(mockData)
-    expect(result.current.data.createUser).toBe('John Doe')
-    expect(result.current.data.newValues.complianceUnits).toBe(150)
+    expect(result.current.data).toMatchObject({
+      createUser: 'John Doe',
+      newValues: { complianceUnits: 150 }
+    })
   })
 })
 
 describe('useAuditLogs', () => {
-  const mockPost = vi.fn()
+  const mockPost =
+    vi.fn<(url: string, data?: unknown) => Promise<{ data: unknown }>>()
+  const mockApiService = Object.assign(axios.create(), {
+    post: mockPost,
+    download: vi.fn<ApiServiceInstance['download']>()
+  })
 
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(useApiService).mockReturnValue({ post: mockPost })
+    vi.mocked(useApiService).mockReturnValue(mockApiService)
   })
 
   afterEach(() => {
@@ -162,12 +174,15 @@ describe('useAuditLogs', () => {
 
     const { result } = renderHook(
       () =>
-        useAuditLogs({
-          page: 1,
-          size: 10,
-          sortOrders: [{ field: 'createDate', direction: 'desc' }],
-          filters: [{ field: 'operation', value: 'CREATE' }]
-        }),
+        useAuditLogs(
+          {
+            page: 1,
+            size: 10,
+            sortOrders: [{ field: 'createDate', direction: 'desc' }],
+            filters: [{ field: 'operation', value: 'CREATE' }]
+          },
+          {}
+        ),
       [query]
     )
 
@@ -196,7 +211,7 @@ describe('useAuditLogs', () => {
     }
     mockPost.mockResolvedValue({ data: mockData })
 
-    const { result } = renderHook(() => useAuditLogs(), [query])
+    const { result } = renderHook(() => useAuditLogs({}, {}), [query])
 
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true)
@@ -224,7 +239,7 @@ describe('useAuditLogs', () => {
     mockPost.mockResolvedValue({ data: mockData })
 
     const { result } = renderHook(
-      () => useAuditLogs({ page: 2, size: 20 }),
+      () => useAuditLogs({ page: 2, size: 20 }, {}),
       [query]
     )
 
@@ -255,7 +270,10 @@ describe('useAuditLogs', () => {
       { field: 'operation', direction: 'asc' }
     ]
 
-    const { result } = renderHook(() => useAuditLogs({ sortOrders }), [query])
+    const { result } = renderHook(
+      () => useAuditLogs({ sortOrders }, {}),
+      [query]
+    )
 
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true)
@@ -284,7 +302,7 @@ describe('useAuditLogs', () => {
       { field: 'createUser', value: 'admin' }
     ]
 
-    const { result } = renderHook(() => useAuditLogs({ filters }), [query])
+    const { result } = renderHook(() => useAuditLogs({ filters }, {}), [query])
 
     await waitFor(() => {
       expect(result.current.isSuccess).toBe(true)
@@ -303,7 +321,10 @@ describe('useAuditLogs', () => {
     const errorMessage = 'Failed to fetch audit logs'
     mockPost.mockRejectedValue(new Error(errorMessage))
 
-    const { result } = renderHook(() => useAuditLogs({ retry: false }), [query])
+    const { result } = renderHook(
+      () => useAuditLogs({ retry: false }, {}),
+      [query]
+    )
 
     await waitFor(() => {
       expect(result.current.isError).toBe(true)
