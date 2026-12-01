@@ -5,6 +5,30 @@ import type { RenewableFuelSummaryRow } from '@/types/schema'
 
 const t = (key: string) => key
 
+const getColumn = (
+  columns: ReturnType<typeof renewableFuelColumns>,
+  id: string
+) => {
+  const column = columns.find((candidate) => candidate.id === id)
+  if (!column) {
+    throw new Error(`Expected renewable fuel column "${id}" to exist`)
+  }
+  return column
+}
+
+const getCellConstraint = (
+  column: ReturnType<typeof renewableFuelColumns>[number],
+  rowIndex: number
+) => {
+  const constraint = column.cellConstraints?.[rowIndex]
+  if (!constraint) {
+    throw new Error(
+      `Expected a cell constraint for column "${column.id}" at row ${rowIndex}`
+    )
+  }
+  return constraint
+}
+
 const createBaseSummaryData = (): RenewableFuelSummaryRow[] => {
   const rows: RenewableFuelSummaryRow[] = Array.from(
     { length: 11 },
@@ -64,22 +88,23 @@ describe('renewableFuelColumns retention and deferral', () => {
     data[SUMMARY.LINE_8].maxGasoline = 123
 
     const columns = renewableFuelColumns(t, data, true, '2025')
-    const diesel = columns.find((column) => column.id === 'diesel')
-    const gasoline = columns.find((column) => column.id === 'gasoline')
+    const diesel = getColumn(columns, 'diesel')
+    const gasoline = getColumn(columns, 'gasoline')
 
     expect(diesel.editableCells).toContain(SUMMARY.LINE_6)
     expect(diesel.editableCells).not.toContain(SUMMARY.LINE_8)
-    expect(diesel.cellConstraints[SUMMARY.LINE_6].max).toBe(675_827)
+    expect(getCellConstraint(diesel, SUMMARY.LINE_6).max).toBe(675_827)
     expect(gasoline.editableCells).toContain(SUMMARY.LINE_8)
     expect(gasoline.editableCells).not.toContain(SUMMARY.LINE_6)
-    expect(gasoline.cellConstraints[SUMMARY.LINE_8].max).toBe(123)
+    expect(getCellConstraint(gasoline, SUMMARY.LINE_8).max).toBe(123)
   })
 
   it('does not enable either line when both caps are zero', () => {
     const data = createBaseSummaryData()
     data[SUMMARY.LINE_6].maxGasoline = 0
-    const gasoline = renewableFuelColumns(t, data, true, '2025').find(
-      (column) => column.id === 'gasoline'
+    const gasoline = getColumn(
+      renewableFuelColumns(t, data, true, '2025'),
+      'gasoline'
     )
     expect(gasoline.editableCells).not.toContain(SUMMARY.LINE_6)
     expect(gasoline.editableCells).not.toContain(SUMMARY.LINE_8)
