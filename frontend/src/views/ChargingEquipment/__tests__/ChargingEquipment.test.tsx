@@ -44,14 +44,12 @@ vi.mock('@/hooks/useAuthorization', () => ({
 }))
 
 const mockNavigate = vi.fn()
-const mockSetSearchParams = vi.fn()
 const mockPathname = '/compliance-reporting/fse'
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
   return {
     ...actual,
     useNavigate: () => mockNavigate,
-    useSearchParams: () => [new URLSearchParams(), mockSetSearchParams],
     useLocation: () => ({ pathname: mockPathname, state: null })
   }
 })
@@ -129,7 +127,6 @@ interface MockGridViewerProps {
     api: { getSelectedNodes: () => { data: MockEquipmentRow }[] }
   }) => void
   gridRef?: { current: { api: MockGridApi } | null }
-  highlightedRowId?: string | null
   onPaginationChange?: (options: {
     page: number
     size: number
@@ -145,7 +142,6 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
     onRowClicked,
     onSelectionChanged,
     gridRef,
-    highlightedRowId,
     onPaginationChange
   }: MockGridViewerProps) => {
     const items = rowData ?? queryData?.data?.items ?? []
@@ -190,11 +186,6 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
             key={row.chargingEquipmentId}
             data-test={`equipment-row-${row.chargingEquipmentId}`}
             onClick={() => onRowClicked?.({ data: row })}
-            className={
-              highlightedRowId === row.chargingEquipmentId.toString()
-                ? 'highlighted'
-                : ''
-            }
           >
             <span data-test="status">{row.status}</span>
             <span data-test="serial-number">{row.serial_number}</span>
