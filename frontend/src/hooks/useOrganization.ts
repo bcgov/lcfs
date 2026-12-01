@@ -54,7 +54,8 @@ export interface OrganizationTypeData {
 }
 
 export interface OrganizationBalance {
-  totalBalance?: number
+  totalBalance: number
+  reservedBalance: number
   [key: string]: unknown
 }
 
