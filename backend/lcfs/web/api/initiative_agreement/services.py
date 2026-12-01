@@ -67,16 +67,16 @@ from lcfs.web.api.initiative_agreement.change_order import (
 )
 from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
 from lcfs.web.api.initiative_agreement.schema import (
-    AllDesignatedActionsListSchema,
-    AssignedAnalystSchema,
-    DesignatedActionListItemSchema,
     AgreementCreateSchema,
     AgreementUpdateSchema,
+    AllDesignatedActionsListSchema,
     AnalystAssignmentSchema,
+    AssignedAnalystSchema,
     ChangeOrderSchema,
     CreateInitiativeAgreementHistorySchema,
     DesignatedActionCreateSchema,
     DesignatedActionHistorySchema,
+    DesignatedActionListItemSchema,
     DesignatedActionProfileSchema,
     DesignatedActionSchema,
     DesignatedActionsListSchema,
@@ -100,6 +100,7 @@ from lcfs.web.api.initiative_agreement.schema import (
 )
 from lcfs.web.api.initiative_agreement.workflow import (
     ACTION_APPROVE,
+    IN_REVIEW_STATUSES,
     LIFECYCLE_STATUS_UNDERWAY,
     LIFECYCLE_STATUSES_SETTABLE_UNDERWAY,
     PACKAGE_EDITOR_ROLES,
@@ -1230,12 +1231,14 @@ class InitiativeAgreementServices:
             designated_action_id, user, for_update=True
         )
         self._require_not_pending(action)
-        if action.transaction_id is not None or (
-            action.current_status and action.current_status.status == STATUS_APPROVED
+        current_status = action.current_status.status if action.current_status else None
+        if (
+            action.transaction_id is not None
+            or current_status not in IN_REVIEW_STATUSES
         ):
             raise HTTPException(
                 status_code=400,
-                detail="Recommended credits cannot be changed after approval.",
+                detail="Recommended credits can only be changed while an action is in review.",
             )
         if credits is not None:
             if credits < 0:

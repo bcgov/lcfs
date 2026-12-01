@@ -63,6 +63,15 @@ IA_REVIEW_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER]
 # the service enforces (#5555).
 IA_PACKAGE_EDIT_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER, RoleEnum.DIRECTOR]
 
+# Legacy award routes are not general Government endpoints. They are limited
+# to staff who work in the IA or analyst workflow.
+IA_LEGACY_ROLES = [
+    RoleEnum.ANALYST,
+    RoleEnum.IA_ANALYST,
+    RoleEnum.IA_MANAGER,
+    RoleEnum.DIRECTOR,
+]
+
 router = APIRouter()
 
 
@@ -616,7 +625,7 @@ async def get_initiative_agreement(
 @router.put(
     "/", response_model=InitiativeAgreementSchema, status_code=status.HTTP_200_OK
 )
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(IA_LEGACY_ROLES)
 async def update_initiative_agreement(
     request: Request,
     initiative_agreement_data: InitiativeAgreementUpdateSchema = ...,
@@ -638,7 +647,7 @@ async def update_initiative_agreement(
 @router.post(
     "/", response_model=InitiativeAgreementSchema, status_code=status.HTTP_201_CREATED
 )
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(IA_LEGACY_ROLES)
 async def create_initiative_agreement(
     request: Request,
     initiative_agreement_create: InitiativeAgreementCreateSchema = ...,
