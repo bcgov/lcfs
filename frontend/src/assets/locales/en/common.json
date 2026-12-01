@@ -85,7 +85,7 @@
     },
     "marketData": {
       "title": "Credit market data",
-      "subtitle": "Credit transfer activity under the Low Carbon Fuel Standard. Prices are volume-weighted averages across all reported transfers; individual transactions are never shown.",
+      "subtitle": "Credit transfer activity under the Low Carbon Fuel Standard. Prices are volume-weighted averages across all reported transfers.",
       "disclaimer": "Credit market data are presented in aggregated and anonymized form; individual transactions are not disclosed. Data are updated monthly, with annual and quarterly statistics reflecting data reported through the end of the previous month. Published data may be updated to reflect additional information or corrections.",
       "downloadExcel": "Download Excel",
       "downloadAllExcel": "Download all Excel",
@@ -172,7 +172,7 @@
         "year": "Annual"
       },
       "tables": {
-        "monthly": "Monthly market report by recorded date",
+        "monthly": "Monthly market report",
         "agreementMonthly": "Monthly market report by agreement date",
         "agreementWindowNote": "Showing the last 12 completed agreement months.",
         "agreementMonth": "Agreement month",
