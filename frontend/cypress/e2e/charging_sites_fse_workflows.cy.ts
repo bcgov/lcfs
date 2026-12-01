@@ -1,3 +1,5 @@
+export {}
+
 const supplierCreds = () => ({
   username:
     Cypress.env('ORG1_BCEID_USERNAME') ||
@@ -66,7 +68,9 @@ const supplierSiteEquipment = [
   }
 ]
 
-const interceptCurrentUser = ({ type = 'supplier' } = {}) => {
+const interceptCurrentUser = ({
+  type = 'supplier'
+}: { type?: 'supplier' | 'idir' } = {}) => {
   const user =
     type === 'idir'
       ? {
@@ -149,7 +153,7 @@ const interceptViewChargingSite = ({
   ).as('getChargingSiteEquipment')
 }
 
-const setAgTextCell = (colId, value, rowIndex = 0) => {
+const setAgTextCell = (colId: string, value: string, rowIndex = 0) => {
   cy.inputTextWithRetry(`.ag-cell[col-id="${colId}"]`, value, rowIndex)
 }
 
@@ -285,7 +289,7 @@ describe('Charging Site and FSE supplier workflows', () => {
     cy.intercept(
       'GET',
       '**/charging-equipment/organizations/has-allocation-agreements',
-      false
+      { body: false }
     ).as('hasAllocations')
 
     cy.intercept('POST', '**/charging-equipment/', (req) => {

@@ -1,14 +1,20 @@
 import React from 'react'
+import type { RenderOptions, RenderResult } from '@testing-library/react'
 import { beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { screen } from '@testing-library/react'
 import { FSEProcessing } from '../FSEProcessing'
 import { test } from '@/tests/utils/fixtures'
 
-import { useCurrentUser } from '@/hooks/useCurrentUser'
-import { useFSEProcessing } from '@/hooks/useFSEProcessing'
+const mocks = vi.hoisted(() => ({
+  useCurrentUser: vi.fn(),
+  useFSEProcessing: vi.fn()
+}))
 
-let render
-const it = (name, fn) =>
+let render: (
+  ui: React.ReactNode,
+  options?: Omit<RenderOptions, 'wrapper'>
+) => RenderResult
+const it = (name: string, fn: () => void) =>
   test(name, ({ render: fixtureRender, theme }) => {
     render = (ui, options) => fixtureRender(ui, [theme], options)
     return fn()
@@ -24,21 +30,30 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key) => key
+    t: (key: string) => key
   })
 }))
 
 vi.mock('@/hooks/useCurrentUser', () => ({
-  useCurrentUser: vi.fn()
+  useCurrentUser: mocks.useCurrentUser
 }))
 
 vi.mock('@/hooks/useFSEProcessing', () => ({
-  useFSEProcessing: vi.fn()
+  useFSEProcessing: mocks.useFSEProcessing
 }))
 
 vi.mock('@/components/BCButton', () => ({
   __esModule: true,
-  default: ({ children, onClick, startIcon, endIcon, ...props }) => (
+  default: ({
+    children,
+    onClick,
+    startIcon,
+    endIcon,
+    ...props
+  }: React.ComponentProps<'button'> & {
+    startIcon?: React.ReactNode
+    endIcon?: React.ReactNode
+  }) => (
     <button type="button" onClick={onClick} {...props}>
       {startIcon}
       {children}
@@ -49,7 +64,9 @@ vi.mock('@/components/BCButton', () => ({
 
 vi.mock('@/components/BCAlert', () => ({
   __esModule: true,
-  default: ({ children }) => <div>{children}</div>,
+  default: ({ children }: { children: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
   BCAlert2: React.forwardRef(function BCAlert2Mock() {
     return <div data-testid="alert-box" />
   })
@@ -72,7 +89,7 @@ describe('FSEProcessing', () => {
   beforeEach(() => {
     vi.clearAllMocks()
 
-    useFSEProcessing.mockImplementation((siteId) => {
+    mocks.useFSEProcessing.mockImplementation((siteId: string | undefined) => {
       if (siteId) {
         return {
           data: {
@@ -98,6 +115,7 @@ describe('FSEProcessing', () => {
               total_count: 1
             }
           },
+          isPending: false,
           isLoading: false,
           isError: false,
           error: null,
@@ -108,6 +126,12 @@ describe('FSEProcessing', () => {
       return {
         validateEquipment: vi.fn(),
         returnToDraft: vi.fn(),
+        data: undefined,
+        isPending: false,
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
         isValidating: false,
         isReturningToDraft: false
       }
@@ -115,7 +139,7 @@ describe('FSEProcessing', () => {
   })
 
   it('hides return-to-draft action for BCeID users', () => {
-    useCurrentUser.mockReturnValue({
+    mocks.useCurrentUser.mockReturnValue({
       hasAnyRole: vi.fn(() => false)
     })
 
@@ -127,7 +151,7 @@ describe('FSEProcessing', () => {
   })
 
   it('shows return-to-draft action for IDIR users', () => {
-    useCurrentUser.mockReturnValue({
+    mocks.useCurrentUser.mockReturnValue({
       hasAnyRole: vi.fn(() => true)
     })
 

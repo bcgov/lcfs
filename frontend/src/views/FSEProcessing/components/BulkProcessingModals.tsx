@@ -8,6 +8,18 @@ import Box from '@mui/material/Box'
 import CircularProgress from '@mui/material/CircularProgress'
 import { useTranslation } from 'react-i18next'
 
+interface BulkProcessingModalsProps {
+  showValidateModal: boolean
+  showReturnToDraftModal: boolean
+  selectedCount: number
+  onValidateConfirm: () => void | Promise<void>
+  onReturnToDraftConfirm: () => void | Promise<void>
+  onValidateCancel: () => void
+  onReturnToDraftCancel: () => void
+  isValidating: boolean
+  isReturningToDraft: boolean
+}
+
 export const BulkProcessingModals = ({
   showValidateModal,
   showReturnToDraftModal,
@@ -18,7 +30,7 @@ export const BulkProcessingModals = ({
   onReturnToDraftCancel,
   isValidating,
   isReturningToDraft
-}) => {
+}: BulkProcessingModalsProps) => {
   useTranslation(['common', 'chargingEquipment'])
 
   return (

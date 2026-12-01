@@ -24,23 +24,48 @@ import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { govRoles } from '@/constants/roles'
 import Loading from '@/components/Loading'
 import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
-import { useFSEProcessing } from '@/hooks/useFSEProcessing'
+import {
+  useFSEProcessing,
+  type FSEProcessingEquipment
+} from '@/hooks/useFSEProcessing'
 import { BulkProcessingModals } from './components/BulkProcessingModals'
+import type {
+  ColDef,
+  GetRowIdParams,
+  ICellRendererParams,
+  RowClickedEvent,
+  SelectionChangedEvent
+} from 'ag-grid-community'
+import type {
+  BCGridRef,
+  BCGridRow,
+  BCPaginationOptions
+} from '@/components/BCDataGrid/types'
+import type { BCAlert2Handle } from '@/components/BCAlert/BCAlert2'
 
-const fseProcessingColDefs = [
+const isFSEProcessingEquipment = (
+  row: BCGridRow | undefined
+): row is FSEProcessingEquipment =>
+  typeof row?.charging_equipment_id === 'number' &&
+  typeof row.status === 'string'
+
+const fseProcessingColDefs: ColDef<BCGridRow>[] = [
   {
     field: 'status',
     headerName: 'Status',
     minWidth: 120,
-    cellRenderer: (params) => {
-      const status = params.value
-      const color =
-        {
-          Draft: 'default',
-          Submitted: 'info',
-          Validated: 'success',
-          Updated: 'warning'
-        }[status] || 'default'
+    cellRenderer: (params: ICellRendererParams<BCGridRow>) => {
+      const status = typeof params.value === 'string' ? params.value : ''
+      const statusColors: Record<
+        string,
+        'default' | 'info' | 'success' | 'warning'
+      > = {
+        Draft: 'default',
+        Submitted: 'info',
+        Validated: 'success',
+        Updated: 'warning'
+      }
+      const color = statusColors[status] || 'default'
       return <Chip label={status} color={color} size="small" />
     }
   },
@@ -89,7 +114,9 @@ const fseProcessingColDefs = [
   }
 ]
 
-const defaultSortModel = [{ colId: 'registration_number', sort: 'asc' }]
+const defaultSortModel = [
+  { colId: 'registration_number', sort: 'asc' as const }
+]
 
 const initialPaginationOptions = {
   page: 1,
@@ -103,21 +130,20 @@ export const FSEProcessing = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const { siteId } = useParams()
-  const gridRef = useRef()
-  const alertRef = useRef(null)
+  const gridRef = useRef<BCGridRef['current']>(null)
+  const alertRef = useRef<BCAlert2Handle>(null)
   const isProgrammaticSelection = useRef(false)
   const { hasAnyRole } = useCurrentUser()
   const isIDIR = hasAnyRole(...govRoles)
 
   // Alerts now use BCAlert2 via alertRef
-  const [selectedRows, setSelectedRows] = useState([])
+  const [selectedRows, setSelectedRows] = useState<FSEProcessingEquipment[]>([])
   const [showValidateModal, setShowValidateModal] = useState(false)
   const [showReturnToDraftModal, setShowReturnToDraftModal] = useState(false)
-  const [selectMode, setSelectMode] = useState(null) // 'submitted' or null
+  const [selectMode, setSelectMode] = useState<'submitted' | null>(null)
 
-  const [paginationOptions, setPaginationOptions] = useState(
-    initialPaginationOptions
-  )
+  const [paginationOptions, setPaginationOptions] =
+    useState<BCPaginationOptions>(initialPaginationOptions)
 
   const {
     data: processingData,
@@ -130,8 +156,8 @@ export const FSEProcessing = () => {
   const { validateEquipment, returnToDraft, isValidating, isReturningToDraft } =
     useFSEProcessing()
 
-  const getRowId = useCallback((params) => {
-    return params.data.charging_equipment_id
+  const getRowId = useCallback((params: GetRowIdParams<BCGridRow>) => {
+    return String(params.data.charging_equipment_id)
   }, [])
 
   const defaultColDef = useMemo(
@@ -154,14 +180,15 @@ export const FSEProcessing = () => {
 
   const handleSelectAllSubmitted = () => {
     // Ensure grid API is available
-    if (!gridRef.current?.api) {
+    const gridApi = gridRef.current?.api
+    if (!gridApi) {
       return
     }
 
     if (selectMode === 'submitted') {
       // Deselect all
       isProgrammaticSelection.current = true
-      gridRef.current.api.deselectAll()
+      gridApi.deselectAll()
       setSelectMode(null)
       setTimeout(() => {
         isProgrammaticSelection.current = false
@@ -170,13 +197,13 @@ export const FSEProcessing = () => {
       // Select all Submitted rows
       isProgrammaticSelection.current = true
       // Clear any existing selections first
-      gridRef.current.api.deselectAll()
+      gridApi.deselectAll()
       // Set mode state before starting selections
       setSelectMode('submitted')
       // Use a small delay to ensure deselectAll completes
       setTimeout(() => {
-        gridRef.current.api.forEachNode((node) => {
-          if (node.data.status === 'Submitted') {
+        gridApi.forEachNode((node) => {
+          if (node.data?.status === 'Submitted') {
             node.setSelected(true)
           }
         })
@@ -188,15 +215,21 @@ export const FSEProcessing = () => {
     }
   }
 
-  const handleSelectionChanged = (event) => {
+  const handleSelectionChanged = (event: SelectionChangedEvent<BCGridRow>) => {
     const selectedNodes = event.api.getSelectedNodes()
-    setSelectedRows(selectedNodes.map((node) => node.data))
+    setSelectedRows(
+      selectedNodes.flatMap((node) =>
+        isFSEProcessingEquipment(node.data) ? [node.data] : []
+      )
+    )
 
     // Skip mode reconciliation while running programmatic select-all
     if (isProgrammaticSelection.current) return
 
     // Clear select mode if manual selection doesn't match the mode
-    const selectedData = selectedNodes.map((node) => node.data)
+    const selectedData = selectedNodes.flatMap((node) =>
+      isFSEProcessingEquipment(node.data) ? [node.data] : []
+    )
     const allSubmitted = selectedData.every((row) => row.status === 'Submitted')
 
     if (!allSubmitted && selectMode === 'submitted') {
@@ -215,6 +248,7 @@ export const FSEProcessing = () => {
       // Optimistically update grid statuses
       gridRef.current?.api?.forEachNode((node) => {
         if (
+          isFSEProcessingEquipment(node.data) &&
           equipmentIds.includes(node.data.charging_equipment_id) &&
           node.data.status === 'Submitted'
         ) {
@@ -227,7 +261,9 @@ export const FSEProcessing = () => {
       gridRef.current?.api?.deselectAll()
     } catch (error) {
       alertRef.current?.triggerAlert({
-        message: error.message || 'Failed to validate equipment',
+        message:
+          (error instanceof Error && error.message) ||
+          'Failed to validate equipment',
         severity: 'error'
       })
     }
@@ -241,10 +277,10 @@ export const FSEProcessing = () => {
       // Check if all equipment on this site will now be Draft
       let allWillBeDraft = true
       gridRef.current?.api?.forEachNode((node) => {
-        const isDraftTarget = equipmentIds.includes(
-          node.data.charging_equipment_id
-        )
-        if (!isDraftTarget && node.data.status !== 'Draft') {
+        const isDraftTarget = isFSEProcessingEquipment(node.data)
+          ? equipmentIds.includes(node.data.charging_equipment_id)
+          : false
+        if (!isDraftTarget && node.data?.status !== 'Draft') {
           allWillBeDraft = false
         }
       })
@@ -261,6 +297,7 @@ export const FSEProcessing = () => {
       // Optimistically update grid statuses
       gridRef.current?.api?.forEachNode((node) => {
         if (
+          isFSEProcessingEquipment(node.data) &&
           equipmentIds.includes(node.data.charging_equipment_id) &&
           node.data.status === 'Submitted'
         ) {
@@ -273,7 +310,9 @@ export const FSEProcessing = () => {
       gridRef.current?.api?.deselectAll()
     } catch (error) {
       alertRef.current?.triggerAlert({
-        message: error.message || 'Failed to return equipment to draft',
+        message:
+          (error instanceof Error && error.message) ||
+          'Failed to return equipment to draft',
         severity: 'error'
       })
     }
@@ -284,16 +323,24 @@ export const FSEProcessing = () => {
     gridRef.current?.api?.setFilterModel(null)
   }
 
-  const handleRowClick = (params) => {
+  const handleRowClick = (params: RowClickedEvent<BCGridRow>) => {
     // Ignore clicks on the checkbox selection column
-    const colId = params?.column?.getColId?.()
+    const colId = (
+      params as RowClickedEvent<BCGridRow> & {
+        column?: { getColId: () => string }
+      }
+    ).column?.getColId?.()
     if (colId === '__select__') return
 
     // For BCeID users, navigate to the edit page
-    const { charging_equipment_id: chargingEquipmentId } = params.data
-    navigate(ROUTES.REPORTS.EDIT_FSE.replace(':fseId', chargingEquipmentId), {
-      state: { returnTo: location.pathname }
-    })
+    if (!isFSEProcessingEquipment(params.data)) return
+    const chargingEquipmentId = params.data.charging_equipment_id
+    navigate(
+      ROUTES.REPORTS.EDIT_FSE.replace(':fseId', String(chargingEquipmentId)),
+      {
+        state: { returnTo: location.pathname }
+      }
+    )
   }
 
   const canValidate = selectedRows.some((row) => row.status === 'Submitted')
