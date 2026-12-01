@@ -169,7 +169,7 @@ vi.mock('@/contexts/AuthorizationContext', () => ({
   })
 }))
 
-vi.mock('@/hooks/useTransactions.js', () => ({
+vi.mock('@/hooks/useTransactions', () => ({
   useTransactionDocuments: vi.fn(() => ({
     data: null,
     isPending: false

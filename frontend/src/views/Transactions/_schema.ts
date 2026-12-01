@@ -1,4 +1,4 @@
-import type { ColDef } from 'ag-grid-community'
+import type { ColDef, ValueFormatterParams } from 'ag-grid-community'
 import {
   numberFormatter,
   currencyFormatter,
@@ -11,8 +11,31 @@ import { TransactionStatusRenderer } from '@/utils/grid/cellRenderers'
 import { BCSelectFloatingFilter } from '@/components/BCDataGrid/components/Filters/BCSelectFloatingFilter'
 import { BCDateFloatingFilter } from '@/components/BCDataGrid/components/Filters/BCDateFloatingFilter'
 import { useTransactionStatuses } from '@/hooks/useTransactions'
+import type { BCGridRow } from '@/components/BCDataGrid/types'
 
-export const transactionsColDefs = (t: (key: string) => string): ColDef[] => [
+const transactionTypeFormatter = (
+  params: ValueFormatterParams<BCGridRow, unknown>
+): string => {
+  const transactionType =
+    typeof params.data?.transactionType === 'string'
+      ? params.data.transactionType
+      : undefined
+  const displayType =
+    transactionType === 'StandaloneTransaction'
+      ? 'Legacy Transaction'
+      : transactionType
+        ? spacesFormatter({ value: transactionType }) || ''
+        : ''
+  const suffix =
+    typeof params.data?.description === 'string'
+      ? params.data.description
+      : undefined
+  return suffix ? `${displayType} - ${suffix}` : displayType
+}
+
+export const transactionsColDefs = (
+  t: (key: string) => string
+): ColDef<BCGridRow>[] => [
   {
     colId: 'status',
     field: 'status',
@@ -54,16 +77,32 @@ export const transactionsColDefs = (t: (key: string) => string): ColDef[] => [
     field: 'transactionId',
     headerName: t('txn:txnColLabels.txnId'),
     minWidth: 130,
-    valueGetter: (params) =>
-      formatTransactionId(
-        params.data.transactionType,
-        params.data.transactionId
-      ),
+    valueGetter: (params) => {
+      const transactionType =
+        typeof params.data?.transactionType === 'string'
+          ? params.data.transactionType
+          : undefined
+      const transactionId =
+        typeof params.data?.transactionId === 'string' ||
+        typeof params.data?.transactionId === 'number'
+          ? params.data.transactionId
+          : undefined
+      return formatTransactionId(transactionType, transactionId)
+    },
     filterParams: {
       buttons: ['clear']
     },
-    comparator: (valueA, valueB) =>
-      parseTransactionIdNumber(valueB) - parseTransactionIdNumber(valueA)
+    comparator: (valueA, valueB) => {
+      const left =
+        typeof valueA === 'string' || typeof valueA === 'number'
+          ? valueA
+          : undefined
+      const right =
+        typeof valueB === 'string' || typeof valueB === 'number'
+          ? valueB
+          : undefined
+      return parseTransactionIdNumber(right) - parseTransactionIdNumber(left)
+    }
   },
   {
     colId: 'compliancePeriod',
@@ -83,23 +122,7 @@ export const transactionsColDefs = (t: (key: string) => string): ColDef[] => [
     colId: 'transactionType',
     field: 'transactionType',
     headerName: t('txn:txnColLabels.type'),
-    valueFormatter: (params) => {
-      const transactionType = params.data.transactionType
-      // Map StandaloneTransaction to Legacy Transaction for display
-      const displayType =
-        transactionType === 'StandaloneTransaction'
-          ? 'Legacy Transaction'
-          : spacesFormatter({ value: transactionType })
-      const suffix = params.data.description
-
-      if (suffix) {
-        return `${displayType} - ${suffix}`
-      }
-      // spacesFormatter passes through nonstring inputs unchanged; AG Grid
-      // models valueFormatter as returning a string, while this grid expects
-      // the helper's existing pass-through behavior.
-      return displayType as string
-    },
+    valueFormatter: transactionTypeFormatter,
     filter: true, // Enable filtering
     filterParams: {
       textFormatter: (value: string) => value.replace(/\s+/g, '').toLowerCase(),
@@ -148,7 +171,11 @@ export const transactionsColDefs = (t: (key: string) => string): ColDef[] => [
     minWidth: 300,
     flex: 2,
     valueGetter: (params) => {
-      return params.data.fromOrganization || 'N/A'
+      return (
+        (typeof params.data?.fromOrganization === 'string'
+          ? params.data.fromOrganization
+          : null) || 'N/A'
+      )
     },
     filterParams: {
       buttons: ['clear']
@@ -180,9 +207,8 @@ export const transactionsColDefs = (t: (key: string) => string): ColDef[] => [
     colId: 'pricePerUnit',
     field: 'pricePerUnit',
     headerName: t('txn:txnColLabels.pricePerUnit'),
-    // The formatter returns raw nonnumeric values unchanged; AG Grid's type
-    // models this callback as string even though the runtime supports pass-through values.
-    valueFormatter: (params) => currencyFormatter(params) as string,
+    valueFormatter: (params) =>
+      currencyFormatter({ value: params.value }) ?? '',
     minWidth: 190,
     valueGetter: (params) => {
       const value = params.data?.pricePerUnit

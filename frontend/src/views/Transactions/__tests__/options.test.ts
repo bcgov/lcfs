@@ -48,11 +48,11 @@ const makeRow = (
 })
 
 const formatterParams = (data: ReturnType<typeof makeRow>['data']) =>
-  ({ data, value: undefined }) as Parameters<
+  ({ data, value: undefined }) as unknown as Parameters<
     ReturnType<typeof valueFormatter>
   >[0]
 const getterParams = (data: ReturnType<typeof makeRow>['data']) =>
-  ({ data }) as Parameters<ReturnType<typeof valueGetter>>[0]
+  ({ data }) as unknown as Parameters<ReturnType<typeof valueGetter>>[0]
 
 // ---------------------------------------------------------------------------
 // defaultSortModel

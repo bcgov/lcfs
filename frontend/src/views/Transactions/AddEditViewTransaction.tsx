@@ -57,7 +57,7 @@ import {
 } from '@/views/Transactions/constants'
 import DocumentUploadDialog from '@/components/Documents/DocumentUploadDialog'
 import '@/views/SupportingDocuments/SupportingDocumentSummary.jsx'
-import { useTransactionDocuments } from '@/hooks/useTransactions.js'
+import { useTransactionDocuments } from '@/hooks/useTransactions'
 import TransactionDocuments from '@/views/Transactions/components/Documents'
 
 export const AddEditViewTransaction = () => {
