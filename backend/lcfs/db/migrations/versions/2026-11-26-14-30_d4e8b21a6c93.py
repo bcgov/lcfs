@@ -1,7 +1,7 @@
 """Add representative agreement fields to organization.
 
 Revision ID: d4e8b21a6c93
-Revises: c3a7e91d5f48
+Revises: c8e19a640f23
 Create Date: 2026-11-26 14:30:00
 """
 
@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "d4e8b21a6c93"
-down_revision = "c3a7e91d5f48"
+down_revision = "c8e19a640f23"
 branch_labels = None
 depends_on = None
 
