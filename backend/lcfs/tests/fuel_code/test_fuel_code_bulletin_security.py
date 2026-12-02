@@ -258,7 +258,7 @@ async def test_government_bulletin_routes_require_government_role(
 async def test_government_export_preserves_full_column_contract(
     bulletin_app, bulletin_type, export_format
 ):
-    app, repo, headers = bulletin_app(RoleEnum.GOVERNMENT)
+    app, repo, headers = bulletin_app((RoleEnum.GOVERNMENT, RoleEnum.ANALYST))
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test", headers=headers
     ) as client:
