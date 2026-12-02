@@ -544,6 +544,46 @@ describe('SignAndSubmitStep', () => {
       })
     })
 
+    test('re-enabling consent does not resurrect withdrawn values', ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      render(
+        <SignAndSubmitStep
+          {...baseProps}
+          ciApplication={{ ciApplicationId: 10 }}
+          onAutoSave={vi.fn()}
+        />,
+        [query, theme, localization, router]
+      )
+
+      const consent = screen.getByTestId('ci-step4-consultant-consent')
+      fireEvent.click(consent)
+
+      fireEvent.change(screen.getByTestId('ci-step4-consultant-name'), {
+        target: { value: 'Sam Anderson' }
+      })
+      fireEvent.change(screen.getByTestId('ci-step4-consultant-company'), {
+        target: { value: 'Anderson Fuel Consultants' }
+      })
+      fireEvent.change(screen.getByTestId('ci-step4-consultant-email'), {
+        target: { value: 'sam.anderson@afc.ar' }
+      })
+
+      fireEvent.click(consent)
+      expect(
+        screen.queryByTestId('ci-step4-consultant-name')
+      ).not.toBeInTheDocument()
+
+      fireEvent.click(consent)
+      expect(screen.getByTestId('ci-step4-consultant-name')).toHaveValue('')
+      expect(screen.getByTestId('ci-step4-consultant-company')).toHaveValue('')
+      expect(screen.getByTestId('ci-step4-consultant-email')).toHaveValue('')
+    })
+
     test('restores saved consultant details when a draft is reopened', ({
       render,
       query,

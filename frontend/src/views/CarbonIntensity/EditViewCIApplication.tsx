@@ -245,6 +245,7 @@ const EditViewCIApplicationBase = () => {
           message: getApiError(err, 'Failed to save consultant details.'),
           severity: 'error'
         })
+        throw err
       }
     },
     [updateStep4, t]

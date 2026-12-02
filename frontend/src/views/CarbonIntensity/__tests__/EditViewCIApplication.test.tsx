@@ -76,6 +76,7 @@ let mockGetCIApplication: {
 const mockCreate = vi.fn().mockResolvedValue({ ciApplicationId: 99 })
 const mockUpdate = vi.fn().mockResolvedValue({ ciApplicationId: 99 })
 const mockUpdateStep3 = vi.fn().mockResolvedValue({ ciApplicationId: 99 })
+const mockUpdateStep4 = vi.fn().mockResolvedValue({ ciApplicationId: 99 })
 const mockDelete = vi.fn().mockResolvedValue(undefined)
 const mockOptions = {
   data: {
@@ -105,7 +106,7 @@ vi.mock('@/hooks/useCIApplication', () => ({
     isPending: false
   })),
   useUpdateCIApplicationStep4: vi.fn(() => ({
-    mutateAsync: vi.fn().mockResolvedValue({ ciApplicationId: 99 }),
+    mutateAsync: mockUpdateStep4,
     isPending: false
   })),
   useSubmitCIApplication: vi.fn(() => ({
@@ -161,14 +162,34 @@ vi.mock('@/views/CarbonIntensity/components/DocumentsModellingStep', () => ({
 
 vi.mock('@/views/CarbonIntensity/components/SignAndSubmitStep', () => ({
   SignAndSubmitStep: ({
-    hasSigningAuthority
+    hasSigningAuthority,
+    onAutoSave
   }: {
     hasSigningAuthority?: boolean
+    onAutoSave?: (payload: unknown) => unknown | Promise<unknown>
   }) => (
     <div
       data-test="step4-stub"
       data-has-signing-authority={String(hasSigningAuthority)}
-    />
+    >
+      {onAutoSave && (
+        <button
+          data-test="step4-auto-save-trigger"
+          onClick={() =>
+            void Promise.resolve(
+              onAutoSave({
+                consultantConsent: true,
+                consultantName: 'Sam Anderson',
+                consultantCompany: 'Anderson Fuel Consultants',
+                consultantEmail: 'sam.anderson@afc.ar'
+              })
+            ).catch(() => undefined)
+          }
+        >
+          save consultant
+        </button>
+      )}
+    </div>
   )
 }))
 
@@ -415,6 +436,36 @@ describe('EditViewCIApplication', () => {
         'true'
       )
     })
+  })
+
+  test('Step 4 auto-save propagates failures so the parent callback retries', async ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    mockParams = { ciApplicationId: '10' }
+    mockGetCIApplication = {
+      data: {
+        ciApplicationId: 10,
+        organization: { name: 'Acme Corp' },
+        status: { status: 'Draft' }
+      },
+      isLoading: false
+    }
+    mockUpdateStep4
+      .mockRejectedValueOnce(new Error('save failed'))
+      .mockResolvedValueOnce({ ciApplicationId: 99 })
+
+    render(<EditViewCIApplication />, [query, theme, localization, router])
+
+    const trigger = await screen.findByTestId('step4-auto-save-trigger')
+    fireEvent.click(trigger)
+    await waitFor(() => expect(mockUpdateStep4).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(trigger)
+    await waitFor(() => expect(mockUpdateStep4).toHaveBeenCalledTimes(2))
   })
 
   test('shows the effective date notice in Step 1 for BCeID applicants', async ({

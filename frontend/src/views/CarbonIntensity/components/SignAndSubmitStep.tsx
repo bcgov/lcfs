@@ -205,6 +205,9 @@ export const SignAndSubmitStep = ({
       // what submission already does server-side. Ticking the box has nothing
       // to persist yet, so it waits for the first field blur.
       if (!checked) {
+        setConsultantName('')
+        setConsultantCompany('')
+        setConsultantEmail('')
         autoSave({ consent: false, name: '', company: '', email: '' })
       }
     },
