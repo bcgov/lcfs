@@ -331,7 +331,11 @@ async def test_equipment_revision_can_read_assessed_source_into_supplier_draft(
     from unittest.mock import AsyncMock, patch
 
     org, reports = visibility_reports
-    set_mock_user(fastapi_app, [R.SUPPLIER], {"organization_id": org})
+    set_mock_user(
+        fastapi_app,
+        [R.SUPPLIER, R.COMPLIANCE_REPORTING],
+        {"organization_id": org},
+    )
     payload = {
         "complianceReportId": reports["draft"],
         "organizationId": org,
