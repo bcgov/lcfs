@@ -628,9 +628,7 @@ describe('AddEditUser', () => {
     await waitFor(() => {
       expect(document.getElementById('firstName')).toHaveValue('John')
       expect(document.getElementById('lastName')).toHaveValue('Doe')
-      expect(document.getElementById('mobilePhone')).toHaveValue(
-        '098-765-4321'
-      )
+      expect(document.getElementById('mobilePhone')).toHaveValue('098-765-4321')
     })
 
     fillField('mobilePhone', '098-765-4322')
