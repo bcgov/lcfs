@@ -8,6 +8,10 @@ import type { ReactNode } from 'react'
 import type { FieldErrors } from 'react-hook-form'
 import type { TransferFormValues } from '@/views/Transfers/components/TransferDetails'
 
+// Exercise the real alert timeout callback so the parent visibility state is
+// tested alongside the alert's own timeout regression.
+vi.mock('@/components/BCAlert', async (importOriginal) => importOriginal())
+
 interface MockOrganization {
   organizationId: number | string
   name?: string | null
@@ -429,6 +433,44 @@ describe('TransferDetails Component', () => {
       expect(
         screen.getByText('transfer:quantityAdjusted: 1,000')
       ).toBeInTheDocument()
+    })
+
+    test('can trigger the balance adjustment alert again after timeout', ({
+      render,
+      theme
+    }) => {
+      vi.useFakeTimers()
+      try {
+        const MockFormProvider = createMockFormProvider()
+        render(
+          <MockFormProvider>
+            <TransferDetails />
+          </MockFormProvider>,
+          [theme]
+        )
+
+        const quantityInput = screen.getByTestId('quantity')
+        fireEvent.change(quantityInput, { target: { value: '1001' } })
+        expect(
+          screen.getByText('transfer:quantityAdjusted: 1,000')
+        ).toBeInTheDocument()
+
+        act(() => {
+          vi.advanceTimersByTime(5000)
+        })
+
+        expect(
+          screen.queryByText('transfer:quantityAdjusted: 1,000')
+        ).not.toBeInTheDocument()
+
+        fireEvent.change(quantityInput, { target: { value: '500' } })
+        fireEvent.change(quantityInput, { target: { value: '1001' } })
+        expect(
+          screen.getByText('transfer:quantityAdjusted: 1,000')
+        ).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     test('handles quantity field input', async ({ render, theme }) => {

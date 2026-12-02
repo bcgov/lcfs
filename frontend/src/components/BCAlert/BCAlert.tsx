@@ -54,6 +54,8 @@ export const BCAlert = forwardRef(
     const [isOverflowing, setIsOverflowing] = useState(false)
     const [isExpanded, setIsExpanded] = useState(false)
     const textContainerRef = useRef<HTMLDivElement | null>(null)
+    const onDismissRef = useRef(onDismiss)
+    onDismissRef.current = onDismiss
 
     const color = severity
 
@@ -84,6 +86,7 @@ export const BCAlert = forwardRef(
       if (noFade || severity === 'error' || severity === 'pending') return
       const timer = setTimeout(() => {
         setAlertStatus('fadeOut')
+        onDismissRef.current?.()
       }, delay)
       return () => clearTimeout(timer)
     }, [triggerCount, delay, severity, noFade])
@@ -100,7 +103,7 @@ export const BCAlert = forwardRef(
 
     const handleAlertStatus = () => {
       setAlertStatus('fadeOut')
-      onDismiss?.()
+      onDismissRef.current?.()
     }
 
     const alertTemplate = (mount = true) => (
