@@ -457,6 +457,59 @@ describe('SignAndSubmitStep', () => {
       expect(onAutoSave).toHaveBeenCalledTimes(1)
     })
 
+    test('retries the same values after persistence rejects', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      const onAutoSave = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('save failed'))
+        .mockResolvedValueOnce(undefined)
+      render(<SignAndSubmitStep {...baseProps} onAutoSave={onAutoSave} />, [
+        query,
+        theme,
+        localization,
+        router
+      ])
+      openConsultantBlock()
+
+      const name = screen.getByTestId('ci-step4-consultant-name')
+      fireEvent.change(name, { target: { value: 'Sam Anderson' } })
+      fireEvent.blur(name)
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(1))
+
+      fireEvent.blur(name)
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(2))
+    })
+
+    test('does not retry after persistence succeeds', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      const onAutoSave = vi.fn().mockResolvedValue(undefined)
+      render(<SignAndSubmitStep {...baseProps} onAutoSave={onAutoSave} />, [
+        query,
+        theme,
+        localization,
+        router
+      ])
+      openConsultantBlock()
+
+      const name = screen.getByTestId('ci-step4-consultant-name')
+      fireEvent.change(name, { target: { value: 'Sam Anderson' } })
+      fireEvent.blur(name)
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(1))
+      await Promise.resolve()
+      fireEvent.blur(name)
+      expect(onAutoSave).toHaveBeenCalledTimes(1)
+    })
+
     test('clears stored details when consent is withdrawn', async ({
       render,
       query,

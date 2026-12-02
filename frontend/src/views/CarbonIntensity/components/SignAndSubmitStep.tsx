@@ -116,6 +116,7 @@ export const SignAndSubmitStep = ({
     company: consultantCompany,
     email: consultantEmail
   })
+  const saveRevisionRef = useRef(0)
 
   const ciApplicationId = ciApplication?.ciApplicationId
 
@@ -153,13 +154,31 @@ export const SignAndSubmitStep = ({
       ) {
         return
       }
-      savedRef.current = next
-      onAutoSave({
-        consultantConsent: next.consent,
-        consultantName: next.consent ? next.name.trim() || null : null,
-        consultantCompany: next.consent ? next.company.trim() || null : null,
-        consultantEmail: next.consent ? next.email.trim() || null : null
-      })
+      const revision = ++saveRevisionRef.current
+      let result: unknown
+      try {
+        result = onAutoSave({
+          consultantConsent: next.consent,
+          consultantName: next.consent ? next.name.trim() || null : null,
+          consultantCompany: next.consent ? next.company.trim() || null : null,
+          consultantEmail: next.consent ? next.email.trim() || null : null
+        })
+      } catch {
+        return
+      }
+
+      if (result && typeof (result as { then?: unknown }).then === 'function') {
+        void Promise.resolve(result).then(
+          () => {
+            if (revision === saveRevisionRef.current) {
+              savedRef.current = next
+            }
+          },
+          () => undefined
+        )
+      } else if (revision === saveRevisionRef.current) {
+        savedRef.current = next
+      }
     },
     [readOnly, ciApplicationId, onAutoSave]
   )
