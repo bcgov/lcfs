@@ -278,7 +278,8 @@ export const AssessmentCard = ({
                 </BCTypography>
               </Box>
             )}
-            {filteredChain?.length > 0 &&
+            {filteredChain &&
+              filteredChain.length > 0 &&
               currentStatus !== COMPLIANCE_REPORT_STATUSES.DRAFT && (
                 <>
                   <BCTypography
