@@ -92,11 +92,7 @@ async def test_chain_filters_each_version_before_masking(
     chain = response.json()["chain"]
     assert {r["nickname"] for r in chain} == expected
     expected_statements = {
-        (
-            None
-            if actor == R.SUPPLIER and name == "draft"
-            else f"Statement for {name}"
-        )
+        (None if actor == R.SUPPLIER and name == "draft" else f"Statement for {name}")
         for name in expected
     }
     assert {r["assessmentStatement"] for r in chain} == expected_statements
@@ -253,7 +249,8 @@ async def test_equipment_writes_reject_hidden_reports_before_mutation(
     from unittest.mock import AsyncMock, patch
 
     org, reports = visibility_reports
-    set_mock_user(fastapi_app, [actor], {"organization_id": org})
+    actor_roles = [actor, R.COMPLIANCE_REPORTING] if actor == R.SUPPLIER else [actor]
+    set_mock_user(fastapi_app, actor_roles, {"organization_id": org})
     hidden = reports[name]
     # Existing-record routes must use the stored parent, despite an allowed
     # destination/decoy in the body. New-record routes must inspect row parents.
