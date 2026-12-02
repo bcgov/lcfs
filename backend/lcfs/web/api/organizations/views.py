@@ -1,3 +1,5 @@
+import json
+
 import structlog
 from typing import Dict, List, Optional
 
@@ -19,7 +21,7 @@ from lcfs.db import dependencies
 from lcfs.db.dependencies import extended_statement_timeout
 
 from lcfs.web.core.decorators import view_handler
-from lcfs.web.api.base import PaginationRequestSchema
+from lcfs.web.api.base import PaginationRequestSchema, StrJsonCoder
 from lcfs.db.models.organization.OrganizationStatus import OrgStatusEnum
 
 from .credit_market_service import OrganizationCreditMarketService
@@ -55,6 +57,7 @@ from lcfs.db.models.user.Role import RoleEnum
 
 logger = structlog.get_logger(__name__)
 router = APIRouter()
+ORGANIZATION_NAMES_CACHE_SECONDS = 60
 get_async_db = dependencies.get_async_db_session
 
 
@@ -369,16 +372,29 @@ def _extract_org_filters(request: Request) -> Dict[str, List[str]]:
     return filters
 
 
+def _organization_names_cache_key(func, namespace="", *, kwargs, **_):
+    params = {
+        name: sorted(value) if isinstance(value, list) else value
+        for name, value in kwargs.items()
+        if name != "service"
+    }
+    return f"{namespace}:{func.__name__}:{json.dumps(params, sort_keys=True)}"
+
+
+@cache(
+    expire=ORGANIZATION_NAMES_CACHE_SECONDS,
+    key_builder=_organization_names_cache_key,
+    coder=StrJsonCoder,
+)
 async def _fetch_organization_names(
-    request: Request,
+    *,
     service: OrganizationsService,
     statuses: Optional[List[str]],
     org_filter: str,
+    org_filters: Dict[str, List[str]],
 ):
-    order_by = ("name", "asc")
-    org_filters = _extract_org_filters(request)
     return await service.get_organization_names(
-        order_by, statuses, org_filter, org_filters or None
+        ("name", "asc"), statuses, org_filter, org_filters or None
     )
 
 
@@ -387,10 +403,7 @@ async def _fetch_organization_names(
     response_model=List[OrganizationSummaryResponseSchema],
     status_code=status.HTTP_200_OK,
 )
-@cache(expire=1)  # Cache for 1 hour
-@view_handler(
-    [RoleEnum.GOVERNMENT]
-)  # Ensure only government can access this endpoint because it returns balances
+@view_handler([RoleEnum.GOVERNMENT])
 async def get_organization_names(
     request: Request,
     statuses: Optional[List[str]] = Query(None),
@@ -398,7 +411,10 @@ async def get_organization_names(
 ):
     """Fetch fuel supplier organization names by default."""
     return await _fetch_organization_names(
-        request, service, statuses, org_filter="fuel_supplier"
+        service=service,
+        statuses=statuses,
+        org_filter="fuel_supplier",
+        org_filters=_extract_org_filters(request),
     )
 
 
@@ -407,7 +423,6 @@ async def get_organization_names(
     response_model=List[OrganizationSummaryResponseSchema],
     status_code=status.HTTP_200_OK,
 )
-@cache(expire=1)  # Cache for 1 hour
 @view_handler([RoleEnum.GOVERNMENT])
 async def get_organization_names_by_filter(
     request: Request,
@@ -418,7 +433,12 @@ async def get_organization_names_by_filter(
     """
     Fetch organization names for a specified organization type. Use 'all' to include every type.
     """
-    return await _fetch_organization_names(request, service, statuses, org_filter)
+    return await _fetch_organization_names(
+        service=service,
+        statuses=statuses,
+        org_filter=org_filter,
+        org_filters=_extract_org_filters(request),
+    )
 
 
 @router.get(
