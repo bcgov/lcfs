@@ -53,7 +53,7 @@ export const currencyFormatter = (
   params: FormatterParam,
   useParentheses: boolean = false,
   maxDecimals: number = 2
-): string | unknown => {
+): string | undefined => {
   const cellValue = hasValue(params) ? params.value : params
 
   if (
@@ -76,7 +76,9 @@ export const currencyFormatter = (
 
     return formatted
   }
-  return cellValue
+  if (typeof cellValue === 'string') return cellValue
+  if (cellValue == null) return undefined
+  return undefined
 }
 
 /**

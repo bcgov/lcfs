@@ -27,7 +27,7 @@ import Loading from '@/components/Loading'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { roles } from '@/constants/roles'
 import { useOrganizationSnapshot } from '@/hooks/useOrganizationSnapshot.js'
-import { CompareReports } from '@/views/CompareReports/CompareReports.jsx'
+import { CompareReports } from '@/views/CompareReports/CompareReports'
 import { TogglePanel } from '@/components/TogglePanel'
 import ExpandMore from '@mui/icons-material/ExpandMore'
 import { SUMMARY } from '@/constants/common'
@@ -36,6 +36,7 @@ import type {
   ComplianceReportSummaryRow
 } from '@/hooks/useComplianceReports'
 import type { ConfiguredButton } from '../buttonConfigs'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
 
 interface SummaryFormData extends Record<string, unknown> {
   isNonAssessment?: boolean
@@ -50,9 +51,7 @@ interface SummaryMethods {
 }
 
 interface AlertRef {
-  current?: {
-    triggerAlert: (alert: { message: string; severity: string }) => void
-  } | null
+  current: FloatingAlertHandle | null
 }
 
 interface ComplianceReportSummaryProps {
