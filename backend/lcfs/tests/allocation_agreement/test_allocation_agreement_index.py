@@ -135,7 +135,7 @@ def test_request_schema_rejects_out_of_range_paging(payload):
 async def test_index_view_returns_camel_case_payload(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     service = MagicMock(spec=AllocationAgreementServices)
     service.get_allocation_agreements_index = AsyncMock(
         return_value=AllocationAgreementIndexResponseSchema(
