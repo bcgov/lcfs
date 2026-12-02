@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
 }))
 const { useCurrentUser, useRegExtOrgs, useCurrentOrgBalance } = mocks
 
+vi.unmock('@/components/BCAlert')
+
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: mocks.useCurrentUser
 }))
@@ -435,7 +437,7 @@ describe('TransferDetails Component', () => {
       ).toBeInTheDocument()
     })
 
-    test('can trigger the balance adjustment alert again after timeout', ({
+    test('can show the balance adjustment alert again after it times out', ({
       render,
       theme
     }) => {
@@ -450,24 +452,21 @@ describe('TransferDetails Component', () => {
         )
 
         const quantityInput = screen.getByTestId('quantity')
+        const adjustmentMessage = 'transfer:quantityAdjusted: 1,000'
         fireEvent.change(quantityInput, { target: { value: '1001' } })
-        expect(
-          screen.getByText('transfer:quantityAdjusted: 1,000')
-        ).toBeInTheDocument()
+        expect(screen.getByText(adjustmentMessage)).toBeInTheDocument()
 
         act(() => {
           vi.advanceTimersByTime(5000)
         })
-
-        expect(
-          screen.queryByText('transfer:quantityAdjusted: 1,000')
-        ).not.toBeInTheDocument()
+        act(() => {
+          vi.advanceTimersByTime(400)
+        })
+        expect(screen.queryByText(adjustmentMessage)).not.toBeInTheDocument()
 
         fireEvent.change(quantityInput, { target: { value: '500' } })
         fireEvent.change(quantityInput, { target: { value: '1001' } })
-        expect(
-          screen.getByText('transfer:quantityAdjusted: 1,000')
-        ).toBeInTheDocument()
+        expect(screen.getByText(adjustmentMessage)).toBeInTheDocument()
       } finally {
         vi.useRealTimers()
       }

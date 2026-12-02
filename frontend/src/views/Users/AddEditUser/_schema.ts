@@ -25,7 +25,7 @@ export const userInfoSchema = (userType: string) =>
       .nullable(),
     mobilePhone: Yup.string()
       .matches(PHONE_REGEX, 'Phone number is not valid')
-      .nullable(),
+      .default(''),
     status: Yup.string(),
     adminRole: Yup.array<Yup.AnyObject, string>(),
     idirRole: Yup.string().test(

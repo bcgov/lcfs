@@ -650,6 +650,46 @@ describe('AddEditUser', () => {
     })
   })
 
+  test.for([
+    { description: 'a null response', response: null },
+    { description: 'clearing an existing value', response: '250-555-0100' }
+  ])(
+    'submits a null mobile phone after $description',
+    async ({ response }, { render, theme }) => {
+      mockUseParams.mockReturnValue({ userID: 'user123' })
+      userHook.mockReturnValue({
+        data: {
+          firstName: 'John',
+          lastName: 'Doe',
+          title: 'Developer',
+          keycloakEmail: 'john@example.com',
+          keycloakUsername: 'john.doe',
+          mobilePhone: response,
+          roles: [{ name: 'analyst' }],
+          isActive: true,
+          isGovernmentUser: true
+        },
+        isLoading: false,
+        isFetched: true
+      })
+
+      render(<AddEditUser userType="idir" />, [theme])
+
+      const mobilePhone = screen.getByRole('textbox', { name: 'Mobile Phone' })
+      expect(mobilePhone).toHaveValue(response ?? '')
+      if (response !== null) {
+        fireEvent.change(mobilePhone, { target: { value: '' } })
+      }
+      fireEvent.click(screen.getByTestId('saveUser'))
+      fireEvent.click(await screen.findByTestId('impact-modal-confirm-btn'))
+
+      expect(mockUpdateUser).toHaveBeenCalledWith({
+        userID: 'user123',
+        payload: expect.objectContaining({ mobilePhone: null })
+      })
+    }
+  )
+
   test('preserves LCJFIP Administrator without Applicant when IDIR edits a phone number', async ({
     render,
     theme
@@ -746,6 +786,7 @@ describe('AddEditUser', () => {
           title: 'Analyst',
           keycloakUsername: 'john.doe',
           keycloakEmail: 'john@gov.bc.ca',
+          mobilePhone: null,
           roles: expect.arrayContaining(['government'])
         })
       )
