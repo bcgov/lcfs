@@ -72,6 +72,32 @@ from lcfs.web.core.decorators import repo_handler
 logger = structlog.get_logger(__name__)
 
 
+def _pagination_for_report_viewer(
+    pagination: PaginationRequestSchema, is_supplier: bool
+) -> PaginationRequestSchema:
+    """Prevent supplier filters and sorts from probing hidden analyst fields."""
+    if not is_supplier:
+        return pagination
+
+    def is_hidden_analyst_field(field: str) -> bool:
+        return field.startswith("assigned_analyst")
+
+    return pagination.model_copy(
+        update={
+            "filters": [
+                item
+                for item in pagination.filters
+                if not is_hidden_analyst_field(item.field)
+            ],
+            "sort_orders": [
+                item
+                for item in pagination.sort_orders
+                if not is_hidden_analyst_field(item.field)
+            ],
+        }
+    )
+
+
 class ComplianceReportRepository:
     def __init__(
         self,
@@ -489,6 +515,7 @@ class ComplianceReportRepository:
 
         is_analyst = user_has_roles(user, [RoleEnum.ANALYST])
         is_supplier = user_has_roles(user, [RoleEnum.SUPPLIER])
+        query_pagination = _pagination_for_report_viewer(pagination, is_supplier)
         if not is_analyst:
             excluded_statuses.append(ComplianceReportStatusEnum.Analyst_adjustment)
 
@@ -499,8 +526,8 @@ class ComplianceReportRepository:
             excluded_statuses, user.organization_id
         )
 
-        if pagination.filters and len(pagination.filters) > 0:
-            self._apply_filters(pagination, conditions)
+        if query_pagination.filters:
+            self._apply_filters(query_pagination, conditions)
 
         # Pagination and offset setup
         offset = 0 if (pagination.page < 1) else (pagination.page - 1) * pagination.size
@@ -529,7 +556,7 @@ class ComplianceReportRepository:
             },
         )
         query = sort_builder.apply_sorting(
-            query, pagination.sort_orders, default_field="update_date"
+            query, query_pagination.sort_orders, default_field="update_date"
         )
 
         query_result, total_count = await paginate_with_window_count(

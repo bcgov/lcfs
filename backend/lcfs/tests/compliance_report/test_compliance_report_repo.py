@@ -20,9 +20,11 @@ from lcfs.db.models.comment.InternalComment import InternalComment
 from lcfs.db.models.document.Document import Document
 from lcfs.db.models.user import UserProfile
 from lcfs.web.api.base import (
+    FilterModel,
     PaginationRequestSchema,
     SortOrder,
 )
+from lcfs.web.api.compliance_report.repo import _pagination_for_report_viewer
 from lcfs.db.models.compliance.ComplianceReportStatus import ComplianceReportStatusEnum
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.compliance_report.schema import ComplianceReportBaseSchema
@@ -53,6 +55,32 @@ async def test_history_repository_appends_repeated_status_events():
     assert second.is_return is True
     assert db.add.call_count == 2
     assert db.flush.await_count == 2
+
+
+def test_supplier_report_pagination_drops_hidden_analyst_filters_and_sorts():
+    pagination = PaginationRequestSchema(
+        page=1,
+        size=10,
+        sort_orders=[
+            SortOrder(field="assignedAnalyst", direction="asc"),
+            SortOrder(field="updateDate", direction="desc"),
+        ],
+        filters=[
+            FilterModel(field="assignedAnalystFirstName", filter="Alex"),
+            FilterModel(field="assignedAnalyst", filter="AZ"),
+            FilterModel(field="reportStatus", filter="Submitted"),
+        ],
+    )
+
+    supplier_pagination = _pagination_for_report_viewer(pagination, is_supplier=True)
+    government_pagination = _pagination_for_report_viewer(
+        pagination, is_supplier=False
+    )
+
+    assert [item.field for item in supplier_pagination.filters] == ["report_status"]
+    assert [item.field for item in supplier_pagination.sort_orders] == ["update_date"]
+    assert len(pagination.filters) == 3
+    assert government_pagination is pagination
 
 
 @pytest.fixture
