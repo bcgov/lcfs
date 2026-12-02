@@ -117,6 +117,8 @@ export const SignAndSubmitStep = ({
     email: consultantEmail
   })
   const saveRevisionRef = useRef(0)
+  const autoSaveQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const queuedValuesRef = useRef<ConsultantValues | null>(null)
 
   const ciApplicationId = ciApplication?.ciApplicationId
 
@@ -152,33 +154,66 @@ export const SignAndSubmitStep = ({
         prev.company === next.company &&
         prev.email === next.email
       ) {
+        if (
+          !queuedValuesRef.current ||
+          (queuedValuesRef.current.consent === next.consent &&
+            queuedValuesRef.current.name === next.name &&
+            queuedValuesRef.current.company === next.company &&
+            queuedValuesRef.current.email === next.email)
+        ) {
+          return
+        }
+      }
+      if (
+        queuedValuesRef.current &&
+        queuedValuesRef.current.consent === next.consent &&
+        queuedValuesRef.current.name === next.name &&
+        queuedValuesRef.current.company === next.company &&
+        queuedValuesRef.current.email === next.email
+      ) {
         return
       }
       const revision = ++saveRevisionRef.current
-      let result: unknown
-      try {
-        result = onAutoSave({
-          consultantConsent: next.consent,
-          consultantName: next.consent ? next.name.trim() || null : null,
-          consultantCompany: next.consent ? next.company.trim() || null : null,
-          consultantEmail: next.consent ? next.email.trim() || null : null
-        })
-      } catch {
-        return
+      queuedValuesRef.current = next
+      const payload: CIApplicationStep4SavePayload = {
+        consultantConsent: next.consent,
+        consultantName: next.consent ? next.name.trim() || null : null,
+        consultantCompany: next.consent ? next.company.trim() || null : null,
+        consultantEmail: next.consent ? next.email.trim() || null : null
       }
 
-      if (result && typeof (result as { then?: unknown }).then === 'function') {
-        void Promise.resolve(result).then(
-          () => {
-            if (revision === saveRevisionRef.current) {
-              savedRef.current = next
-            }
-          },
-          () => undefined
-        )
-      } else if (revision === saveRevisionRef.current) {
-        savedRef.current = next
+      const succeed = () => {
+        if (queuedValuesRef.current === next) {
+          queuedValuesRef.current = null
+        }
+        if (revision === saveRevisionRef.current) {
+          savedRef.current = next
+        }
       }
+      const fail = () => {
+        if (queuedValuesRef.current === next) {
+          queuedValuesRef.current = null
+        }
+      }
+
+      autoSaveQueueRef.current = autoSaveQueueRef.current
+        .catch(() => undefined)
+        .then(() => {
+          let result: unknown
+          try {
+            result = onAutoSave(payload)
+          } catch {
+            fail()
+            return
+          }
+          if (
+            result &&
+            typeof (result as { then?: unknown }).then === 'function'
+          ) {
+            return Promise.resolve(result).then(succeed, fail)
+          }
+          succeed()
+        })
     },
     [readOnly, ciApplicationId, onAutoSave]
   )

@@ -544,6 +544,88 @@ describe('SignAndSubmitStep', () => {
       })
     })
 
+    test('sends withdrawal after a prior deferred save settles', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      let resolvePriorSave!: () => void
+      let priorSaveSettled = false
+      let persistedPayload: {
+        consultantConsent: boolean
+        consultantName: string | null
+        consultantCompany: string | null
+        consultantEmail: string | null
+      } | null = null
+      const priorSave = new Promise<void>((resolve) => {
+        resolvePriorSave = () => {
+          resolve()
+        }
+      })
+      const onAutoSave = vi.fn(
+        (payload: {
+          consultantConsent: boolean
+          consultantName: string | null
+          consultantCompany: string | null
+          consultantEmail: string | null
+        }) => {
+          if (payload.consultantConsent) {
+            return priorSave.then(() => {
+              priorSaveSettled = true
+              persistedPayload = payload
+            })
+          }
+          expect(priorSaveSettled).toBe(true)
+          return Promise.resolve().then(() => {
+            persistedPayload = payload
+          })
+        }
+      )
+
+      render(
+        <SignAndSubmitStep
+          {...baseProps}
+          ciApplication={{ ciApplicationId: 10 }}
+          onAutoSave={onAutoSave}
+        />,
+        [query, theme, localization, router]
+      )
+
+      openConsultantBlock()
+      const name = screen.getByTestId('ci-step4-consultant-name')
+      fireEvent.change(name, { target: { value: 'Sam Anderson' } })
+      fireEvent.blur(name)
+
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByTestId('ci-step4-consultant-consent'))
+
+      expect(onAutoSave).toHaveBeenCalledTimes(1)
+
+      resolvePriorSave()
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(2))
+      await waitFor(() =>
+        expect(persistedPayload).toMatchObject({
+          consultantConsent: false,
+          consultantName: null,
+          consultantCompany: null,
+          consultantEmail: null
+        })
+      )
+
+      expect(onAutoSave.mock.calls[0][0]).toMatchObject({
+        consultantConsent: true,
+        consultantName: 'Sam Anderson'
+      })
+      expect(onAutoSave.mock.calls[1][0]).toMatchObject({
+        consultantConsent: false,
+        consultantName: null,
+        consultantCompany: null,
+        consultantEmail: null
+      })
+    })
+
     test('re-enabling consent does not resurrect withdrawn values', ({
       render,
       query,
