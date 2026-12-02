@@ -52,7 +52,7 @@ const InitiativeAgreementsBase = () => {
 
   const { hasAnyRole } = useCurrentUser()
   const isProponent =
-    hasAnyRole?.(roles.ia_proponent) &&
+    hasAnyRole?.(roles.ia_proponent, roles.ia_signer) &&
     !hasAnyRole?.(roles.ia_analyst, roles.ia_manager, roles.director)
   const columnDefs = useMemo(
     () =>
@@ -148,7 +148,13 @@ const InitiativeAgreementsBase = () => {
 
 export const InitiativeAgreements = withRole(
   InitiativeAgreementsBase,
-  [roles.ia_proponent, roles.ia_analyst, roles.ia_manager, roles.director],
+  [
+    roles.ia_proponent,
+    roles.ia_signer,
+    roles.ia_analyst,
+    roles.ia_manager,
+    roles.director
+  ],
   ROUTES.DASHBOARD
 )
 InitiativeAgreements.displayName = 'InitiativeAgreements'

@@ -1,5 +1,11 @@
 import { useEffect } from 'react'
-import { Outlet, useLocation, useMatches, useNavigate } from 'react-router-dom'
+import {
+  Navigate,
+  Outlet,
+  useLocation,
+  useMatches,
+  useNavigate
+} from 'react-router-dom'
 import { ROUTES } from '@/routes/routes'
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/constants/config'
 import Container from '@mui/material/Container'
@@ -17,6 +23,7 @@ import { useLoadingStore } from '@/stores/useLoadingStore'
 import Loading from '@/components/Loading'
 import { useAuthorization } from '@/contexts/AuthorizationContext'
 import { useAuth } from '@/hooks/useAuth'
+import { canAccessApplicationRoute } from '@/routes/routeAccess'
 
 type RouteTitleResolver = (args: {
   params: Record<string, string | undefined>
@@ -38,7 +45,7 @@ export const MainLayout = () => {
   const navigate = useNavigate()
   const { forbidden } = useAuthorization()
   const { t } = useTranslation()
-  const { data: currentUser } = useCurrentUser()
+  const { data: currentUser, isLoading: currentUserLoading } = useCurrentUser()
   const isGovernmentRole =
     currentUser?.roles?.some(
       (role: { name?: string | null }) => role.name === t('gov')
@@ -78,6 +85,11 @@ export const MainLayout = () => {
       ? ROUTES.PUBLIC_DASHBOARD
       : ROUTES.AUTH.LOGIN
 
+  const routeAccessPending = currentUserLoading || !currentUser
+  const routeIsAuthorized =
+    !routeAccessPending &&
+    canAccessApplicationRoute(location.pathname, currentUser)
+
   return (
     <RequireAuth redirectTo={unauthRedirect}>
       <BCBox display="flex" flexDirection="column" minHeight="100vh">
@@ -85,6 +97,9 @@ export const MainLayout = () => {
           {pageTitle}
         </BCTypography>
         <Navbar />
+        {!routeAccessPending && !routeIsAuthorized ? (
+          <Navigate to={ROUTES.AUTH.UNAUTHORIZED} replace />
+        ) : null}
         <Container
           maxWidth="lg"
           sx={{
@@ -108,7 +123,11 @@ export const MainLayout = () => {
                 minHeight: 'auto'
               }}
             >
+            {routeAccessPending ? (
+              <Loading />
+            ) : routeIsAuthorized ? (
               <Outlet />
+            ) : null}
             </BCBox>
             <BCBox px={0} size={12}>
               <DisclaimerBanner

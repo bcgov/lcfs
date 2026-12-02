@@ -48,6 +48,7 @@ IA_MODULE_ROLES = [
     RoleEnum.IA_MANAGER,
     RoleEnum.DIRECTOR,
     RoleEnum.IA_PROPONENT,
+    RoleEnum.IA_SIGNER,
 ]
 
 # The designated-action grid and analyst tools are the IDIR story (#4896);

@@ -16,7 +16,7 @@ from lcfs.web.api.organizations.schema import (
 async def test_export_success(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     url = fastapi_app.url_path_for("export_organizations")
     response = await client.get(url)
 
@@ -39,7 +39,7 @@ async def test_export_unauthorized_access(
 async def test_get_organization_by_id_idir_user(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     url = fastapi_app.url_path_for("get_organization", organization_id=1)
     response = await client.get(url)
 
@@ -50,7 +50,7 @@ async def test_get_organization_by_id_idir_user(
 async def test_get_organization_not_found(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     url = fastapi_app.url_path_for("get_organization", organization_id=100)
     response = await client.get(url)
 
@@ -73,7 +73,7 @@ async def test_create_organization_success(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
     # Set mock user role for organization creation
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     payload = {
         "name": "Test Organization",
         "operatingName": "Test Operating name",
@@ -118,7 +118,7 @@ async def test_create_organization_with_different_types(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
     """Test creating organizations with different organization types"""
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     test_cases = [
         {"type_id": 1, "expected_type": "fuel_supplier", "expected_bceid": True},
@@ -184,7 +184,7 @@ async def test_create_organization_invalid_type(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
     """Test creating organization with invalid organization type ID"""
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     payload = {
         "name": "Test Invalid Type Org",
         "operatingName": "Test Invalid Type Op",
@@ -227,7 +227,7 @@ async def test_update_organization_success(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
     # Set mock user role for organization update.
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     payload = {
         "name": "Test Organization",
         "operatingName": "Test Operating name",
@@ -282,7 +282,7 @@ async def test_update_organization_failure(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
     # Set mock user role for organization update
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     payload = {
         "name": "Test Organizationa",
         "operatingName": "Test Operating name",
@@ -320,7 +320,7 @@ async def test_update_organization_failure(
 async def test_get_organizations_list(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     url = fastapi_app.url_path_for("get_organizations")
     response = await client.post(
         url, json={"page": 1, "size": 5, "sortOrders": [], "filters": []}
@@ -338,7 +338,7 @@ async def test_get_organizations_list(
 async def test_get_organization_statuses_list(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     url = fastapi_app.url_path_for("get_organization_statuses")
     response = await client.get(url)
     assert response.status_code == status.HTTP_200_OK
@@ -348,7 +348,7 @@ async def test_get_organization_statuses_list(
 async def test_get_organization_types_list(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     url = fastapi_app.url_path_for("get_organization_types")
     response = await client.get(url)
     assert response.status_code == status.HTTP_200_OK
@@ -379,7 +379,7 @@ async def test_get_organization_types_list(
 async def test_get_organization_names(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     url = fastapi_app.url_path_for("get_organization_names")
 
     # Test without any filters
@@ -408,7 +408,7 @@ async def test_get_organization_names(
 async def test_get_externally_registered_organizations(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.LCJFIP_APPLICANT])
     url = fastapi_app.url_path_for("get_externally_registered_organizations")
     response = await client.get(url)
     assert response.status_code == status.HTTP_200_OK
@@ -423,7 +423,7 @@ async def test_get_externally_registered_organizations(
 async def test_get_balances(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     organization_id = 1  # Assuming this organization exists
     url = fastapi_app.url_path_for("get_balances", organization_id=organization_id)
     response = await client.get(url)
@@ -527,7 +527,7 @@ async def test_search_organizations_by_name(
     set_mock_user,
 ) -> None:
     """Test organization search endpoint filters by fuel_supplier type only."""
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     # Test searching for existing organization
     url = fastapi_app.url_path_for("search_organizations")

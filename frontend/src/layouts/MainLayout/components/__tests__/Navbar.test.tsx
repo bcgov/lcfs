@@ -65,6 +65,8 @@ describe('Navbar', () => {
   }
 
   test.beforeEach(() => {
+    mockUser.isGovernmentUser = true
+    mockUser.roles = [{ name: roles.analyst }, { name: roles.administrator }]
     mockedUseCurrentUser.mockReturnValue({
       data: mockUser,
       hasRoles: (role: string) =>
@@ -109,19 +111,35 @@ describe('Navbar', () => {
     expect(screen.getByText('Administration')).toBeInTheDocument() // Admin role allows this
   })
 
-  test('displays the correct navigation menu items for non-government users', ({
+  test('limits base BCeID users to Dashboard and Organization', ({
     render,
     query,
     theme,
     router
   }) => {
     mockUser.isGovernmentUser = false
+    mockUser.roles = [{ name: roles.supplier }]
     render(<Navbar />, [query, theme, router])
 
     expect(screen.getByText('Dashboard')).toBeInTheDocument()
-    expect(screen.queryByText('Organizations')).not.toBeInTheDocument() // Should not be present
-    expect(screen.getByText('Transactions')).toBeInTheDocument()
+    expect(screen.queryByText('Organizations')).not.toBeInTheDocument()
+    expect(screen.queryByText('Transactions')).not.toBeInTheDocument()
+    expect(screen.queryByText('ComplianceReporting')).not.toBeInTheDocument()
+    expect(screen.queryByText('FuelCodes')).not.toBeInTheDocument()
     expect(screen.getByText('Organization')).toBeInTheDocument()
+  })
+
+  test('shows Administration to BCeID users with Manage Users', ({
+    render,
+    query,
+    theme,
+    router
+  }) => {
+    mockUser.isGovernmentUser = false
+    mockUser.roles = [{ name: roles.supplier }, { name: roles.manage_users }]
+    render(<Navbar />, [query, theme, router])
+    expect(screen.getByText('Administration')).toBeInTheDocument()
+    expect(screen.queryByText('Transactions')).not.toBeInTheDocument()
   })
 
   test('displays compliance reporting for non-government users with compliance reporting role', ({

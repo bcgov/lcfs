@@ -46,6 +46,7 @@ from .services import OrganizationService
 from .validation import OrganizationValidation
 from lcfs.web.api.transfer.services import TransferServices
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.role_domains import TRANSACTION_ACCESS_ROLES
 
 
 logger = structlog.get_logger(__name__)
@@ -175,7 +176,7 @@ async def update_user(
     response_model=TransactionListSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler([RoleEnum.SUPPLIER])
+@view_handler(list(TRANSACTION_ACCESS_ROLES))
 async def get_transactions_paginated_for_org(
     request: Request,
     pagination: PaginationRequestSchema = Body(..., embed=False),
@@ -202,7 +203,7 @@ async def get_transactions_paginated_for_org(
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(extended_statement_timeout)],
 )
-@view_handler([RoleEnum.SUPPLIER])
+@view_handler(list(TRANSACTION_ACCESS_ROLES))
 async def export_transactions_for_org(
     request: Request,
     format: str = Query(default="xlsx", description="File export format"),
@@ -221,7 +222,7 @@ async def export_transactions_for_org(
     response_model=TransferSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler([RoleEnum.SUPPLIER])
+@view_handler([RoleEnum.TRANSFER])
 async def create_transfer(
     request: Request,
     organization_id: int,
@@ -245,7 +246,7 @@ async def create_transfer(
     response_model=TransferSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler([RoleEnum.SUPPLIER])
+@view_handler([RoleEnum.TRANSFER])
 async def update_transfer(
     request: Request,
     organization_id: int,

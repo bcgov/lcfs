@@ -19,6 +19,7 @@ from lcfs.web.exception.exceptions import (
     ValidationErrorException,
 )
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.web.core.application_access import has_application_access
 from lcfs.web.core.rate_limit import (
     RATE_LIMIT_EXEMPT,
     RateLimit,
@@ -144,6 +145,11 @@ def view_handler(required_roles: List[Union[RoleEnum, Literal["*"]]]):
             # requires a signed-in user profile
             if not isinstance(user, UserProfile):
                 raise HTTPException(status_code=401, detail="User not authenticated")
+
+            if not has_application_access(request.url.path, user.role_names):
+                raise HTTPException(
+                    status_code=403, detail="Insufficient permissions"
+                )
 
             # check if the endpoint can be accessed
             if "*" in required_roles:

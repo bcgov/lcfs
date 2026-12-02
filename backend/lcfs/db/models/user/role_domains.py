@@ -4,6 +4,59 @@ from typing import Any
 from lcfs.db.models.user.Role import RoleEnum
 
 
+# Application-area roles used to keep the tab surface and API boundaries in
+# sync. Government is intentionally excluded: every IDIR user has that base
+# role, including IA-only users.
+IDIR_GENERAL_ACCESS_ROLES: tuple[RoleEnum, ...] = (
+    RoleEnum.DIRECTOR,
+    RoleEnum.ANALYST,
+    RoleEnum.COMPLIANCE_MANAGER,
+    RoleEnum.ADMINISTRATOR,
+    RoleEnum.SYSTEM_ADMIN,
+)
+
+TRANSACTION_ACCESS_ROLES: tuple[RoleEnum, ...] = IDIR_GENERAL_ACCESS_ROLES + (
+    RoleEnum.TRANSFER,
+    RoleEnum.COMPLIANCE_REPORTING,
+    RoleEnum.IA_PROPONENT,
+    RoleEnum.IA_SIGNER,
+)
+
+FUEL_CODE_ACCESS_ROLES: tuple[RoleEnum, ...] = IDIR_GENERAL_ACCESS_ROLES + (
+    RoleEnum.COMPLIANCE_REPORTING,
+    RoleEnum.CI_APPLICANT,
+    RoleEnum.IA_PROPONENT,
+    RoleEnum.IA_SIGNER,
+    RoleEnum.LCJFIP_APPLICANT,
+    RoleEnum.LCJFIP_ADMINISTRATOR,
+)
+
+CI_APPLICATION_ACCESS_ROLES: tuple[RoleEnum, ...] = IDIR_GENERAL_ACCESS_ROLES + (
+    RoleEnum.CI_APPLICANT,
+)
+
+COMPLIANCE_REPORT_ACCESS_ROLES: tuple[RoleEnum, ...] = (
+    IDIR_GENERAL_ACCESS_ROLES
+    + (RoleEnum.COMPLIANCE_REPORTING,)
+)
+
+INITIATIVE_AGREEMENT_ACCESS_ROLES: tuple[RoleEnum, ...] = (
+    RoleEnum.DIRECTOR,
+    RoleEnum.IA_ANALYST,
+    RoleEnum.IA_MANAGER,
+    RoleEnum.IA_PROPONENT,
+    RoleEnum.IA_SIGNER,
+)
+
+LCJFIP_ACCESS_ROLES: tuple[RoleEnum, ...] = (
+    RoleEnum.DIRECTOR,
+    RoleEnum.IA_ANALYST,
+    RoleEnum.IA_MANAGER,
+    RoleEnum.LCJFIP_APPLICANT,
+    RoleEnum.LCJFIP_ADMINISTRATOR,
+)
+
+
 GOVERNMENT_ROLE_SET: set[RoleEnum] = {
     RoleEnum.GOVERNMENT,
     RoleEnum.ADMINISTRATOR,
