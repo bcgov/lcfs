@@ -73,6 +73,29 @@ const mockHandleScheduleSave = vi.hoisted(() =>
   vi.fn<typeof handleScheduleSave>()
 )
 
+let mockGridNodes: IRowNode<FinalSupplyEquipmentRow>[] = []
+const mockSetNodesSelected = vi.fn(
+  ({
+    nodes,
+    newValue
+  }: {
+    nodes: IRowNode<FinalSupplyEquipmentRow>[]
+    newValue: boolean
+  }) => {
+    nodes.forEach((node) => node.setSelected?.(newValue))
+  }
+)
+const mockGridApi = {
+  forEachNode: vi.fn(
+    (callback: (node: IRowNode<FinalSupplyEquipmentRow>) => void) =>
+      mockGridNodes.forEach(callback)
+  ),
+  getSelectedNodes: vi.fn(() =>
+    mockGridNodes.filter((node) => node.isSelected())
+  ),
+  setNodesSelected: mockSetNodesSelected
+} as unknown as GridApi<FinalSupplyEquipmentRow>
+
 // The component uses useApiService directly for the download; mock it
 // so the Keycloak dependency is never touched during rendering.
 vi.mock('@/services/useApiService', () => ({
@@ -100,6 +123,11 @@ vi.mock('./_schema', () => ({
 const mockBCGrid = vi.fn(
   (props: BCGridEditorPaginatedProps<FinalSupplyEquipmentRow>) => {
     const { onGridReady } = props
+    if (props.gridRef) {
+      ;(props.gridRef as unknown as { current: unknown }).current = {
+        api: mockGridApi
+      }
+    }
     if (onGridReady) {
       setTimeout(
         () =>
@@ -161,6 +189,8 @@ describe('FinalSupplyEquipmentReporting', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mockGridNodes = []
+    mockSetNodesSelected.mockClear()
 
     // Mock useSiteNames
     vi.mocked(useSiteNames).mockReturnValue({
@@ -302,6 +332,323 @@ describe('FinalSupplyEquipmentReporting', () => {
 
       // Use text content instead of testid
       expect(screen.getByText('Grid Editor')).toBeInTheDocument()
+    })
+  })
+
+  it('preserves page 1 equipment selection when navigating to page 2 and back', async () => {
+    let listData: FSEReportingListResponse = {
+      finalSupplyEquipments: [
+        {
+          chargingEquipmentId: 11,
+          complianceReportId: 123,
+          isActive: true
+        } as FinalSupplyEquipmentRow
+      ],
+      pagination: { total: 2, page: 1, size: 1 }
+    }
+
+    vi.mocked(useGetFSEReportingList).mockImplementation(
+      () =>
+        ({
+          data: listData,
+          isLoading: false,
+          isError: false,
+          refetch: vi.fn()
+        }) as unknown as ReturnType<typeof useGetFSEReportingList>
+    )
+
+    const createNode = (row: FinalSupplyEquipmentRow) => {
+      let selected = false
+      const node = {
+        data: row,
+        rowIndex: 0,
+        isSelected: () => selected,
+        setSelected: (value: boolean) => {
+          selected = value
+        },
+        updateData: (updatedData: FinalSupplyEquipmentRow) => {
+          node.data = updatedData
+        }
+      } as unknown as IRowNode<FinalSupplyEquipmentRow>
+      return node
+    }
+
+    const page1Node = createNode(
+      listData.finalSupplyEquipments?.[0] as FinalSupplyEquipmentRow
+    )
+    mockGridNodes = [page1Node]
+
+    const { rerender } = render(<FinalSupplyEquipmentReporting />, {
+      fixtureOptions
+    })
+
+    await waitFor(() => {
+      expect(page1Node.isSelected()).toBe(true)
+    })
+
+    listData = {
+      finalSupplyEquipments: [
+        {
+          chargingEquipmentId: 12,
+          complianceReportId: null,
+          isActive: true
+        } as FinalSupplyEquipmentRow
+      ],
+      pagination: { total: 2, page: 2, size: 1 }
+    }
+    const page2Node = createNode(
+      listData.finalSupplyEquipments?.[0] as FinalSupplyEquipmentRow
+    )
+    mockGridNodes = [page2Node]
+
+    await act(async () => {
+      const gridCall =
+        mockBCGrid.mock.calls[mockBCGrid.mock.calls.length - 1]?.[0]
+      gridCall?.onPaginationChange?.({
+        ...gridCall.paginationOptions,
+        page: 2
+      })
+    })
+    rerender(<FinalSupplyEquipmentReporting />)
+
+    await waitFor(() => {
+      expect(page2Node.isSelected()).toBe(false)
+    })
+
+    listData = {
+      finalSupplyEquipments: [
+        {
+          chargingEquipmentId: 11,
+          complianceReportId: 123,
+          isActive: true
+        } as FinalSupplyEquipmentRow
+      ],
+      pagination: { total: 2, page: 1, size: 1 }
+    }
+    mockGridNodes = [page1Node]
+
+    await act(async () => {
+      const gridCall =
+        mockBCGrid.mock.calls[mockBCGrid.mock.calls.length - 1]?.[0]
+      gridCall?.onPaginationChange?.({
+        ...gridCall.paginationOptions,
+        page: 1
+      })
+    })
+    rerender(<FinalSupplyEquipmentReporting />)
+
+    await waitFor(() => {
+      expect(page1Node.isSelected()).toBe(true)
+    })
+  })
+
+  it('deselects a visible inactive row after authoritative refresh', async () => {
+    let listData: FSEReportingListResponse = {
+      finalSupplyEquipments: [
+        {
+          chargingEquipmentId: 21,
+          complianceReportId: 123,
+          isActive: true
+        } as FinalSupplyEquipmentRow
+      ],
+      pagination: { total: 1, page: 1, size: 10 }
+    }
+
+    vi.mocked(useGetFSEReportingList).mockImplementation(
+      () =>
+        ({
+          data: listData,
+          isLoading: false,
+          isError: false,
+          refetch: vi.fn()
+        }) as unknown as ReturnType<typeof useGetFSEReportingList>
+    )
+
+    let selected = false
+    const staleNode = {
+      data: listData.finalSupplyEquipments?.[0],
+      rowIndex: 0,
+      isSelected: () => selected,
+      setSelected: (value: boolean) => {
+        selected = value
+      },
+      updateData: (updatedData: FinalSupplyEquipmentRow) => {
+        staleNode.data = updatedData
+      }
+    } as unknown as IRowNode<FinalSupplyEquipmentRow>
+    mockGridNodes = [staleNode]
+
+    const { rerender } = render(<FinalSupplyEquipmentReporting />, {
+      fixtureOptions
+    })
+
+    await waitFor(() => {
+      expect(staleNode.isSelected()).toBe(true)
+    })
+
+    listData = {
+      finalSupplyEquipments: [
+        {
+          chargingEquipmentId: 21,
+          complianceReportId: 123,
+          isActive: false
+        } as FinalSupplyEquipmentRow
+      ],
+      pagination: { total: 1, page: 1, size: 10 }
+    }
+    staleNode.data = listData.finalSupplyEquipments?.[0]
+
+    rerender(<FinalSupplyEquipmentReporting />)
+
+    await waitFor(() => {
+      expect(staleNode.isSelected()).toBe(false)
+      expect(mockSetNodesSelected).toHaveBeenCalledWith({
+        nodes: [staleNode],
+        newValue: false
+      })
+    })
+  })
+
+  it('preserves a page 1 selection after navigating and creating a page 2 row', async () => {
+    let listData: FSEReportingListResponse = {
+      finalSupplyEquipments: [
+        {
+          chargingEquipmentId: 1,
+          complianceReportId: null,
+          isActive: true
+        } as FinalSupplyEquipmentRow
+      ],
+      pagination: { total: 2, page: 1, size: 1 }
+    }
+
+    vi.mocked(useGetFSEReportingList).mockImplementation(
+      () =>
+        ({
+          data: listData,
+          isLoading: false,
+          isError: false,
+          refetch: vi.fn()
+        }) as unknown as ReturnType<typeof useGetFSEReportingList>
+    )
+    vi.mocked(useSaveFSEReporting).mockReturnValue({
+      mutateAsync: vi.fn().mockResolvedValue({
+        data: { data: [{ chargingEquipmentComplianceId: 101 }] }
+      })
+    } as unknown as ReturnType<typeof useSaveFSEReporting>)
+
+    const createNode = (row: FinalSupplyEquipmentRow) => {
+      let selected = false
+      const node = {
+        data: row,
+        rowIndex: 0,
+        isSelected: () => selected,
+        setSelected: (value: boolean) => {
+          selected = value
+        },
+        updateData: (updatedData: FinalSupplyEquipmentRow) => {
+          node.data = updatedData
+        }
+      } as unknown as IRowNode<FinalSupplyEquipmentRow>
+      return node
+    }
+
+    const page1Node = createNode({
+      chargingEquipmentId: 1,
+      complianceReportId: null,
+      isActive: true
+    } as FinalSupplyEquipmentRow)
+    mockGridNodes = [page1Node]
+
+    const { rerender } = render(<FinalSupplyEquipmentReporting />, {
+      fixtureOptions
+    })
+
+    await waitFor(() => {
+      expect(mockBCGrid).toHaveBeenCalled()
+    })
+
+    page1Node.setSelected?.(true)
+    const gridCalls = mockBCGrid.mock.calls
+    const gridCall = gridCalls[gridCalls.length - 1]?.[0]
+    await act(async () => {
+      gridCall?.gridOptions?.onSelectionChanged?.({} as never)
+    })
+
+    await waitFor(() => {
+      expect(page1Node.data?.chargingEquipmentComplianceId).toBe(101)
+    })
+
+    listData = {
+      finalSupplyEquipments: [
+        {
+          chargingEquipmentId: 2,
+          complianceReportId: null,
+          isActive: true
+        } as FinalSupplyEquipmentRow
+      ],
+      pagination: { total: 2, page: 2, size: 1 }
+    }
+    const page2Node = createNode({
+      chargingEquipmentId: 2,
+      complianceReportId: null,
+      isActive: true
+    } as FinalSupplyEquipmentRow)
+
+    await act(async () => {
+      gridCall?.onPaginationChange?.({
+        ...gridCall.paginationOptions,
+        page: 2
+      })
+    })
+
+    mockGridNodes = [page2Node]
+    page2Node.setSelected?.(true)
+    rerender(<FinalSupplyEquipmentReporting />)
+
+    await waitFor(() => {
+      const latestGridCall =
+        mockBCGrid.mock.calls[mockBCGrid.mock.calls.length - 1]?.[0]
+      expect(latestGridCall?.paginationOptions?.page).toBe(2)
+    })
+
+    await act(async () => {
+      const latestGridCall =
+        mockBCGrid.mock.calls[mockBCGrid.mock.calls.length - 1]?.[0]
+      latestGridCall?.gridOptions?.onSelectionChanged?.({} as never)
+    })
+
+    await waitFor(() => {
+      expect(page2Node.data?.chargingEquipmentComplianceId).toBe(101)
+    })
+
+    listData = {
+      finalSupplyEquipments: [
+        {
+          chargingEquipmentId: 1,
+          complianceReportId: 123,
+          complianceReportGroupUuid: 'group-uuid',
+          isActive: true,
+          chargingEquipmentComplianceId: 101
+        } as FinalSupplyEquipmentRow
+      ],
+      pagination: { total: 2, page: 1, size: 1 }
+    }
+    mockGridNodes = [page1Node]
+
+    await act(async () => {
+      const latestGridCall =
+        mockBCGrid.mock.calls[mockBCGrid.mock.calls.length - 1]?.[0]
+      latestGridCall?.onPaginationChange?.({
+        ...latestGridCall.paginationOptions,
+        page: 1
+      })
+    })
+
+    await waitFor(() => {
+      expect(mockSetNodesSelected).toHaveBeenCalledWith({
+        nodes: [page1Node],
+        newValue: true
+      })
     })
   })
 
