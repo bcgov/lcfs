@@ -1,7 +1,7 @@
-import pytest
 from datetime import datetime, timezone
-from unittest.mock import MagicMock, AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from sqlalchemy import select
 
 from lcfs.db.models.compliance import (
@@ -12,18 +12,13 @@ from lcfs.db.models.compliance import (
     ComplianceReportSummary,
     FuelSupply,
 )
-from lcfs.db.models.user import UserProfile
 from lcfs.db.models.compliance.ComplianceReport import ReportingFrequency
-from lcfs.db.models.fuel import (
-    FuelType,
-    FuelCategory,
-    ExpectedUseType,
-)
+from lcfs.db.models.fuel import ExpectedUseType, FuelCategory, FuelType
 from lcfs.db.models.initiative_agreement import InitiativeAgreement
+from lcfs.db.models.transaction.Transaction import Transaction, TransactionActionEnum
 from lcfs.db.models.transfer import Transfer, TransferHistory
-from lcfs.web.api.compliance_report.schema import (
-    ComplianceReportSummarySchema,
-)
+from lcfs.db.models.user import UserProfile
+from lcfs.web.api.compliance_report.schema import ComplianceReportSummarySchema
 from lcfs.web.exception.exceptions import DatabaseException
 
 
@@ -316,6 +311,21 @@ async def transfers(dbsession, organizations):
 
 @pytest.fixture
 async def initiative_agreements(dbsession, organizations):
+    transactions = [
+        Transaction(
+            compliance_units=1,
+            organization_id=organizations[0].organization_id,
+            transaction_action=TransactionActionEnum.Adjustment,
+        ),
+        Transaction(
+            compliance_units=1,
+            organization_id=organizations[0].organization_id,
+            transaction_action=TransactionActionEnum.Adjustment,
+        ),
+    ]
+    dbsession.add_all(transactions)
+    await dbsession.flush()
+
     initiative_agreements = [
         InitiativeAgreement(
             initiative_agreement_id=996,
@@ -323,6 +333,7 @@ async def initiative_agreements(dbsession, organizations):
             transaction_effective_date=date,
             to_organization_id=organizations[0].organization_id,
             current_status_id=3,
+            transaction_id=transactions[0].transaction_id,
         ),
         InitiativeAgreement(
             initiative_agreement_id=997,
@@ -330,6 +341,7 @@ async def initiative_agreements(dbsession, organizations):
             transaction_effective_date=date,
             to_organization_id=organizations[0].organization_id,
             current_status_id=3,
+            transaction_id=transactions[1].transaction_id,
         ),
         InitiativeAgreement(
             initiative_agreement_id=998,
@@ -784,6 +796,7 @@ async def test_penalty_override_update_existing_summary(
 ):
     """Test updating penalty override fields on existing summary"""
     from datetime import datetime, timezone
+
     from lcfs.web.api.compliance_report.schema import ComplianceReportSummarySchema
 
     penalty_date = datetime(2024, 6, 15, 14, 45, 0, tzinfo=timezone.utc)
@@ -874,8 +887,8 @@ async def test_lines_7_and_9_mutual_exclusivity_both_nonzero_gasoline(
 ):
     """Test that validation fails when both Line 7 and Line 9 have non-zero gasoline values"""
     from lcfs.web.api.compliance_report.schema import (
-        ComplianceReportSummarySchema,
         ComplianceReportSummaryRowSchema,
+        ComplianceReportSummarySchema,
     )
     from lcfs.web.exception.exceptions import ServiceException
 
@@ -916,8 +929,8 @@ async def test_lines_7_and_9_mutual_exclusivity_both_nonzero_diesel(
 ):
     """Test that validation fails when both Line 7 and Line 9 have non-zero diesel values"""
     from lcfs.web.api.compliance_report.schema import (
-        ComplianceReportSummarySchema,
         ComplianceReportSummaryRowSchema,
+        ComplianceReportSummarySchema,
     )
     from lcfs.web.exception.exceptions import ServiceException
 
@@ -958,8 +971,8 @@ async def test_lines_7_and_9_mutual_exclusivity_line_7_only(
 ):
     """Test that validation passes when only Line 7 has non-zero values"""
     from lcfs.web.api.compliance_report.schema import (
-        ComplianceReportSummarySchema,
         ComplianceReportSummaryRowSchema,
+        ComplianceReportSummarySchema,
     )
 
     summary_schema = ComplianceReportSummarySchema(
@@ -1000,8 +1013,8 @@ async def test_lines_7_and_9_mutual_exclusivity_line_9_only(
 ):
     """Test that validation passes when only Line 9 has non-zero values"""
     from lcfs.web.api.compliance_report.schema import (
-        ComplianceReportSummarySchema,
         ComplianceReportSummaryRowSchema,
+        ComplianceReportSummarySchema,
     )
 
     summary_schema = ComplianceReportSummarySchema(
@@ -1042,8 +1055,8 @@ async def test_lines_7_and_9_mutual_exclusivity_both_zero(
 ):
     """Test that validation passes when both Line 7 and Line 9 have zero values"""
     from lcfs.web.api.compliance_report.schema import (
-        ComplianceReportSummarySchema,
         ComplianceReportSummaryRowSchema,
+        ComplianceReportSummarySchema,
     )
 
     summary_schema = ComplianceReportSummarySchema(
@@ -1082,8 +1095,8 @@ async def test_lines_7_and_9_mutual_exclusivity_mixed_columns(
 ):
     """Test that validation allows different fuel types to have values in different lines"""
     from lcfs.web.api.compliance_report.schema import (
-        ComplianceReportSummarySchema,
         ComplianceReportSummaryRowSchema,
+        ComplianceReportSummarySchema,
     )
 
     summary_schema = ComplianceReportSummarySchema(
