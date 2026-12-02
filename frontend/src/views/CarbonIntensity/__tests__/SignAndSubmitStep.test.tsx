@@ -510,6 +510,101 @@ describe('SignAndSubmitStep', () => {
       expect(onAutoSave).toHaveBeenCalledTimes(1)
     })
 
+    test('records an earlier successful save when the latest save rejects', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      let resolveMiddle!: () => void
+      const middleSave = new Promise<void>((resolve) => {
+        resolveMiddle = resolve
+      })
+      const onAutoSave = vi
+        .fn()
+        .mockImplementationOnce(() => middleSave)
+        .mockRejectedValueOnce(new Error('final save failed'))
+
+      render(
+        <SignAndSubmitStep
+          {...baseProps}
+          ciApplication={{
+            ciApplicationId: 10,
+            consultantName: 'Old'
+          }}
+          onAutoSave={onAutoSave}
+        />,
+        [query, theme, localization, router]
+      )
+
+      const name = screen.getByTestId('ci-step4-consultant-name')
+      fireEvent.change(name, { target: { value: 'Middle' } })
+      fireEvent.blur(name)
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(1))
+
+      fireEvent.change(name, { target: { value: 'Final' } })
+      fireEvent.blur(name)
+      resolveMiddle()
+
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(2))
+      await Promise.resolve()
+
+      fireEvent.change(name, { target: { value: 'Old' } })
+      fireEvent.blur(name)
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(3))
+      expect(onAutoSave.mock.calls[2][0].consultantName).toBe('Old')
+    })
+
+    test('resets pending save dedupe when switching applications', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      let resolvePriorSave!: () => void
+      const priorSave = new Promise<void>((resolve) => {
+        resolvePriorSave = resolve
+      })
+      const onAutoSave = vi
+        .fn()
+        .mockImplementationOnce(() => priorSave)
+        .mockResolvedValueOnce(undefined)
+
+      const { rerender } = render(
+        <SignAndSubmitStep
+          {...baseProps}
+          ciApplication={{ ciApplicationId: 10 }}
+          onAutoSave={onAutoSave}
+        />,
+        [query, theme, localization, router]
+      )
+
+      openConsultantBlock()
+      const name = screen.getByTestId('ci-step4-consultant-name')
+      fireEvent.change(name, { target: { value: 'Sam Anderson' } })
+      fireEvent.blur(name)
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(1))
+
+      rerender(
+        <SignAndSubmitStep
+          {...baseProps}
+          ciApplication={{ ciApplicationId: 20 }}
+          onAutoSave={onAutoSave}
+        />
+      )
+
+      openConsultantBlock()
+      const newName = screen.getByTestId('ci-step4-consultant-name')
+      fireEvent.change(newName, { target: { value: 'Sam Anderson' } })
+      fireEvent.blur(newName)
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(2))
+      expect(onAutoSave.mock.calls[1][0].consultantName).toBe('Sam Anderson')
+
+      resolvePriorSave()
+    })
+
     test('clears stored details when consent is withdrawn', async ({
       render,
       query,

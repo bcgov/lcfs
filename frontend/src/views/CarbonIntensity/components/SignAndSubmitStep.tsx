@@ -116,9 +116,9 @@ export const SignAndSubmitStep = ({
     company: consultantCompany,
     email: consultantEmail
   })
-  const saveRevisionRef = useRef(0)
   const autoSaveQueueRef = useRef<Promise<void>>(Promise.resolve())
   const queuedValuesRef = useRef<ConsultantValues | null>(null)
+  const saveScopeRef = useRef<object>({})
 
   const ciApplicationId = ciApplication?.ciApplicationId
 
@@ -137,6 +137,9 @@ export const SignAndSubmitStep = ({
     setConsultantEmail(email)
     setConsultantConsent(consent)
     savedRef.current = { consent, name, company, email }
+    queuedValuesRef.current = null
+    autoSaveQueueRef.current = Promise.resolve()
+    saveScopeRef.current = {}
     // oxlint-disable-next-line react/exhaustive-deps
   }, [ciApplicationId])
 
@@ -173,7 +176,7 @@ export const SignAndSubmitStep = ({
       ) {
         return
       }
-      const revision = ++saveRevisionRef.current
+      const saveScope = saveScopeRef.current
       queuedValuesRef.current = next
       const payload: CIApplicationStep4SavePayload = {
         consultantConsent: next.consent,
@@ -183,14 +186,14 @@ export const SignAndSubmitStep = ({
       }
 
       const succeed = () => {
+        if (saveScopeRef.current !== saveScope) return
         if (queuedValuesRef.current === next) {
           queuedValuesRef.current = null
         }
-        if (revision === saveRevisionRef.current) {
-          savedRef.current = next
-        }
+        savedRef.current = next
       }
       const fail = () => {
+        if (saveScopeRef.current !== saveScope) return
         if (queuedValuesRef.current === next) {
           queuedValuesRef.current = null
         }
