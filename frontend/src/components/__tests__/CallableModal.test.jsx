@@ -205,12 +205,7 @@ describe('BCAlert — dismissible', () => {
     const firstOnDismiss = vi.fn()
     const latestOnDismiss = vi.fn()
     const { rerender } = render(
-      <BCAlert
-        severity="info"
-        dismissible
-        onDismiss={firstOnDismiss}
-        noFade
-      >
+      <BCAlert severity="info" dismissible onDismiss={firstOnDismiss} noFade>
         Dismissible alert
       </BCAlert>,
       [theme]

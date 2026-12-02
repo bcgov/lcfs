@@ -77,9 +77,7 @@ describe('AgreementDate Component', () => {
       )
       expect(screen.getByText('Agreement date (required)')).toBeInTheDocument()
       expect(
-        screen.getByText(
-          transferTranslations.agrDateDescText
-        )
+        screen.getByText(transferTranslations.agrDateDescText)
       ).toBeInTheDocument()
     })
 
