@@ -323,23 +323,53 @@ export const useUpdateCIApplicationStep4 = (
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (payload: CIApplicationStep4SavePayload) => {
+  const originatingCiApplicationId = ciApplicationId
+  const mutation = useMutation({
+    mutationFn: async ({
+      ciApplicationId: mutationCiApplicationId,
+      payload
+    }: {
+      ciApplicationId: number | string | undefined | null
+      payload: CIApplicationStep4SavePayload
+    }) => {
       return (
         await client.put(
           apiRoutes.updateCIApplicationStep4.replace(
             ':ciApplicationId',
-            String(ciApplicationId ?? '')
+            String(mutationCiApplicationId ?? '')
           ),
           payload
         )
       ).data
     },
-    onSuccess: (data) => {
+    onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['ci-applications'] })
-      queryClient.setQueryData(QUERY_KEYS.detail(ciApplicationId), data)
+      queryClient.setQueryData(
+        QUERY_KEYS.detail(variables.ciApplicationId),
+        data
+      )
     }
   })
+
+  return {
+    ...mutation,
+    mutate: (
+      payload: CIApplicationStep4SavePayload,
+      options?: Parameters<typeof mutation.mutate>[1]
+    ) =>
+      mutation.mutate(
+        { ciApplicationId: originatingCiApplicationId, payload },
+        options
+      ),
+    mutateAsync: (
+      payload: CIApplicationStep4SavePayload,
+      options?: Parameters<typeof mutation.mutateAsync>[1]
+    ) =>
+      mutation.mutateAsync(
+        { ciApplicationId: originatingCiApplicationId, payload },
+        options
+      )
+  }
 }
 
 export const useSubmitCIApplication = (

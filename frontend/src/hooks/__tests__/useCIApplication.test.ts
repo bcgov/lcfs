@@ -1,4 +1,4 @@
-import { waitFor } from '@testing-library/react'
+import { act, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { useApiService } from '@/services/useApiService'
 import { test } from '@/tests/utils/fixtures'
@@ -14,7 +14,8 @@ import {
   useRequestCIApplicationPathwayChanges,
   useSubmitCIApplication,
   useUpdateCIApplicationRiskAssessment,
-  useUpdateCIApplicationStep1
+  useUpdateCIApplicationStep1,
+  useUpdateCIApplicationStep4
 } from '../useCIApplication'
 
 vi.mock('@/services/useApiService')
@@ -266,6 +267,80 @@ describe('useCIApplication hooks', () => {
       expect(mockSetQueryData).toHaveBeenCalledWith(
         ['ci-application', '12'],
         updated
+      )
+    })
+  })
+
+  describe('useUpdateCIApplicationStep4', () => {
+    test('keeps a pending autosave under its originating application after rerender', async ({
+      renderHook,
+      query
+    }) => {
+      const applicationA = 101
+      const applicationB = 202
+      const applicationBData = {
+        ciApplicationId: applicationB,
+        consultantName: 'B original'
+      }
+      const applicationAResponse = {
+        ciApplicationId: applicationA,
+        consultantName: 'A autosaved'
+      }
+      const cache = new Map<string, unknown>([
+        [
+          JSON.stringify(['ci-application', String(applicationB)]),
+          applicationBData
+        ]
+      ])
+      mockSetQueryData.mockImplementation((key, value) => {
+        cache.set(JSON.stringify(key), value)
+      })
+
+      let resolveApplicationA:
+        | ((value: { data: typeof applicationAResponse }) => void)
+        | undefined
+      mockPut.mockImplementation(
+        () =>
+          new Promise<{ data: typeof applicationAResponse }>((resolve) => {
+            resolveApplicationA = resolve
+          })
+      )
+
+      const payload = {
+        consultantConsent: true,
+        consultantName: 'A autosaved',
+        consultantCompany: 'A company',
+        consultantEmail: 'a@example.com'
+      }
+      let applicationId = applicationA
+      const { result, rerender } = renderHook(
+        () => useUpdateCIApplicationStep4(applicationId),
+        [query]
+      )
+
+      const pendingSave = result.current.mutateAsync(payload)
+      await waitFor(() => expect(mockPut).toHaveBeenCalled())
+
+      applicationId = applicationB
+      rerender()
+      await act(async () => {
+        resolveApplicationA?.({ data: applicationAResponse })
+        await pendingSave
+      })
+
+      expect(mockPut).toHaveBeenCalledWith(
+        '/ci-applications/101/step4',
+        payload
+      )
+      expect(cache.get(JSON.stringify(['ci-application', '101']))).toEqual(
+        applicationAResponse
+      )
+      expect(cache.get(JSON.stringify(['ci-application', '202']))).toBe(
+        applicationBData
+      )
+      expect(mockSetQueryData).not.toHaveBeenCalledWith(
+        ['ci-application', '202'],
+        applicationAResponse
       )
     })
   })
