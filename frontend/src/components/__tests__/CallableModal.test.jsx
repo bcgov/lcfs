@@ -162,6 +162,70 @@ describe('BCAlert — dismissible', () => {
       vi.useRealTimers()
     }
   })
+
+  test('does not restart the timeout when onDismiss changes', ({
+    render,
+    theme
+  }) => {
+    vi.useFakeTimers()
+    const firstOnDismiss = vi.fn()
+    const latestOnDismiss = vi.fn()
+
+    try {
+      const { rerender } = render(
+        <BCAlert severity="info" delay={1000} onDismiss={firstOnDismiss}>
+          Timed alert
+        </BCAlert>,
+        [theme]
+      )
+
+      act(() => {
+        vi.advanceTimersByTime(600)
+      })
+      rerender(
+        <BCAlert severity="info" delay={1000} onDismiss={latestOnDismiss}>
+          Updated alert
+        </BCAlert>
+      )
+      act(() => {
+        vi.advanceTimersByTime(400)
+      })
+
+      expect(firstOnDismiss).not.toHaveBeenCalled()
+      expect(latestOnDismiss).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('uses the latest onDismiss when manually dismissed', ({
+    render,
+    theme
+  }) => {
+    const firstOnDismiss = vi.fn()
+    const latestOnDismiss = vi.fn()
+    const { rerender } = render(
+      <BCAlert
+        severity="info"
+        dismissible
+        onDismiss={firstOnDismiss}
+        noFade
+      >
+        Dismissible alert
+      </BCAlert>,
+      [theme]
+    )
+
+    rerender(
+      <BCAlert severity="info" dismissible onDismiss={latestOnDismiss} noFade>
+        Updated alert
+      </BCAlert>
+    )
+    fireEvent.click(screen.getByTestId('icon-close'))
+
+    expect(firstOnDismiss).not.toHaveBeenCalled()
+    expect(latestOnDismiss).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('BCAlert — imperative triggerAlert ref', () => {
