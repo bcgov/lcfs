@@ -79,6 +79,7 @@ export interface InitiativeAgreementProfile {
   projectLocation?: string | null
   title?: string | null
   projectDescription?: string | null
+  packageEditable?: boolean
 }
 
 export interface DesignatedActionProfile {
@@ -103,6 +104,8 @@ export interface DesignatedActionProfile {
   } | null
   availableActions: string[]
   siblingActionIds?: number[]
+  packageEditable?: boolean
+  agreementLifecycleStatus?: string
 }
 
 export interface InitiativeAgreementRestoreTarget {

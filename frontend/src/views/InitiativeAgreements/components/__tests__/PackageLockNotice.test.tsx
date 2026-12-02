@@ -6,7 +6,8 @@ import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, options) => (options?.status ? `${key} (${options.status})` : key)
+    t: (key: string, options?: { status?: string }) =>
+      options?.status ? `${key} (${options.status})` : key
   })
 }))
 

@@ -14,7 +14,7 @@ const MESSAGE =
   'information. No further edits can be made other than by using the ' +
   'Change order process.'
 
-let mockRoles = [{ name: roles.director }]
+let mockRoles: Array<{ name: string }> = [{ name: roles.director }]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ data: { roles: mockRoles } })
 }))

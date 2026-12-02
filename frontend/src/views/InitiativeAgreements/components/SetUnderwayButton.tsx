@@ -9,12 +9,23 @@ import { Role } from '@/components/Role'
 import { roles } from '@/constants/roles'
 import { INITIATIVE_AGREEMENT_LIFECYCLE_STATUSES } from '@/constants/statuses'
 import { useSetAgreementUnderway } from '@/hooks/useInitiativeAgreements'
+import type { InitiativeAgreementProfile } from '@/hooks/useInitiativeAgreements'
+
+interface SetUnderwayButtonProps {
+  agreement: InitiativeAgreementProfile
+  onSuccess?: (updated: InitiativeAgreementProfile) => void
+  onError?: (error: unknown) => void
+}
 
 // A Director releases a completed draft package to its organization (#5553).
 // The API enforces the role, the Draft status and the organization too; this
 // only decides whether to offer the action. An agreement with no
 // organization has nobody to release it to, so it is not offered then.
-export const SetUnderwayButton = ({ agreement, onSuccess, onError }) => {
+export const SetUnderwayButton = ({
+  agreement,
+  onSuccess,
+  onError
+}: SetUnderwayButtonProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [open, setOpen] = useState(false)
   const { mutateAsync } = useSetAgreementUnderway(

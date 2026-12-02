@@ -52,8 +52,8 @@ describe('lcjfipRoutes', () => {
     expect(FEATURE_FLAGS.LCJFIP).toBe('lcjfip')
     const [route] = lcjfipRoutes
     expect(route.path).toBe('/jet-fuel/lcjfip')
-    expect(route.handle.title).toBe('LCJFIP application')
-    expect(route.handle.crumb()).toBe('LCJFIP application')
+    expect(route.handle?.title).toBe('LCJFIP application')
+    expect(route.handle?.crumb?.()).toBe('LCJFIP application')
   })
 
   test('serves the application form, titled for the breadcrumb (#5532)', () => {
@@ -63,13 +63,13 @@ describe('lcjfipRoutes', () => {
       '/jet-fuel/lcjfip/applications/:applicationId'
     ])
     for (const applicationRoute of applicationRoutes) {
-      expect(applicationRoute.handle.title).toBe('LCJFIP application')
+      expect(applicationRoute.handle?.title).toBe('LCJFIP application')
     }
   })
 
   test('renders both form routes with one component, so opening a new draft keeps the form', () => {
     const [newApplication, application] = lcjfipRoutes.slice(1)
-    expect(newApplication.element.type).toBe(application.element.type)
+    expect(newApplication.element).toBe(application.element)
   })
 
   test('renders the page when the flag is on', async ({
@@ -80,7 +80,10 @@ describe('lcjfipRoutes', () => {
   }) => {
     CONFIG.feature_flags.lcjfip = true
     vi.mocked(useLCJFIPApplications).mockReturnValue({
-      data: { applications: [], pagination: {} },
+      data: {
+        applications: [],
+        pagination: { total: 0, page: 1, size: 10, totalPages: 0 }
+      },
       isLoading: false,
       isError: false
     })
