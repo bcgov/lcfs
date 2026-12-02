@@ -137,6 +137,31 @@ describe('BCAlert — dismissible', () => {
     // The Fade mock hides the content when `in` is false
     expect(screen.queryByText('Click to dismiss')).not.toBeInTheDocument()
   })
+
+  test('calls onDismiss when the alert timeout starts fading it out', ({
+    render,
+    theme
+  }) => {
+    vi.useFakeTimers()
+    const onDismiss = vi.fn()
+
+    try {
+      render(
+        <BCAlert severity="info" delay={1000} onDismiss={onDismiss}>
+          Timed alert
+        </BCAlert>,
+        [theme]
+      )
+
+      act(() => {
+        vi.advanceTimersByTime(1000)
+      })
+
+      expect(onDismiss).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('BCAlert — imperative triggerAlert ref', () => {

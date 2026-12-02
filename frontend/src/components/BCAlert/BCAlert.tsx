@@ -84,9 +84,10 @@ export const BCAlert = forwardRef(
       if (noFade || severity === 'error' || severity === 'pending') return
       const timer = setTimeout(() => {
         setAlertStatus('fadeOut')
+        onDismiss?.()
       }, delay)
       return () => clearTimeout(timer)
-    }, [triggerCount, delay, severity, noFade])
+    }, [triggerCount, delay, severity, noFade, onDismiss])
 
     useImperativeHandle(
       ref,
