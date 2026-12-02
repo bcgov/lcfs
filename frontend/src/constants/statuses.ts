@@ -116,6 +116,12 @@ export const INITIATIVE_AGREEMENT_LIFECYCLE_STATUSES = {
   TERMINATED: 'Terminated'
 } as const
 
+// Matches the backend package lifecycle rule for adding designated actions.
+export const INITIATIVE_AGREEMENT_OPEN_TO_NEW_ACTIONS: readonly string[] = [
+  INITIATIVE_AGREEMENT_LIFECYCLE_STATUSES.DRAFT,
+  INITIATIVE_AGREEMENT_LIFECYCLE_STATUSES.CHANGE_ORDER_DRAFT
+]
+
 export const TRANSACTION_TYPES = {
   TRANSFER: 'Transfer',
   INITIATIVE_AGREEMENT: 'InitiativeAgreement',

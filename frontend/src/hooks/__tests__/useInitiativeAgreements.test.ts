@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { useApiService } from '@/services/useApiService'
 import axios from 'axios'
 import {
+  type InitiativeAgreementProfile,
   useGetInitiativeAgreement,
   useGetInitiativeAgreements,
   useInitiativeAgreementStatuses,
@@ -77,7 +78,13 @@ describe('useInitiativeAgreements hooks', () => {
     renderHook,
     query
   }) => {
-    const data = { initiativeAgreementId: 5, designatedActions: [] }
+    const data: InitiativeAgreementProfile = {
+      initiativeAgreementId: 5,
+      packageEditable: false,
+      changeOrder: null,
+      changeOrderState: null,
+      changeOrderActions: []
+    }
     mockGet.mockResolvedValue({ data })
 
     const { result } = renderHook(() => useGetInitiativeAgreement(5), [query])

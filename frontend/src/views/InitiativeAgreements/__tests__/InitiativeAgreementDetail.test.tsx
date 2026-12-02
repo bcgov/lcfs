@@ -1,6 +1,6 @@
 import 'react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { roles, type RoleName } from '@/constants/roles'
 import Comments from '@/components/Comments'
@@ -456,7 +456,7 @@ describe('InitiativeAgreementDetail', () => {
     ['an IA analyst on a draft', roles.ia_analyst, 'Draft'],
     ['an IA manager on a draft', roles.ia_manager, 'Draft'],
     ['a director once underway', roles.director, 'Underway']
-  ])(
+  ] as Array<[string, RoleName, string]>)(
     'does not offer Set to Underway to %s',
     ([, role, status], { render, app }) => {
       mockRoles = [{ name: role }]
@@ -742,6 +742,18 @@ describe('InitiativeAgreementDetail in a change order (#5555)', () => {
       'data-state',
       'edited'
     )
+  })
+
+  test('allows adding actions in an editable change order', ({ render, app }) => {
+    mockRoles = [{ name: roles.ia_analyst }]
+    mockAgreement.mockReturnValue({
+      data: inChangeOrder,
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+    render(<InitiativeAgreementDetail />, app)
+    expect(screen.getByTestId('add-designated-action')).toBeInTheDocument()
   })
 
   test('lets the Director edit the details only inside a change order', ({

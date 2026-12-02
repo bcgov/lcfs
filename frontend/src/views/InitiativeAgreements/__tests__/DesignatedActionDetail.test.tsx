@@ -1,4 +1,5 @@
 import 'react'
+import type { DesignatedActionProfile } from '@/hooks/useInitiativeAgreements'
 import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import type { ComponentProps } from 'react'
@@ -514,7 +515,7 @@ describe('DesignatedActionDetail in a change order (#5555)', () => {
     mockDocuments.mockReturnValue({ data: [], refetch: vi.fn() })
   })
 
-  const show = (profile) =>
+  const show = (profile: DesignatedActionProfile) =>
     mockProfile.mockReturnValue({
       data: profile,
       isLoading: false,

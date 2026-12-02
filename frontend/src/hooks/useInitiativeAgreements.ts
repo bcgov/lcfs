@@ -44,8 +44,27 @@ export interface DesignatedActionsQueryResponse extends Record<
   }
 }
 
-export interface InitiativeAgreementProfile {
+export interface InitiativeAgreementChangeOrder {
+  initiativeAgreementChangeOrderId: number
   initiativeAgreementId: number
+  changeOrderNumber: number
+  status: string
+  origin: string
+  startedByDisplayName?: string | null
+  createDate?: string | null
+  acceptedDate?: string | null
+  acceptedAt?: string | null
+  acceptedByDisplayName?: string | null
+  discardedAt?: string | null
+  discardedByDisplayName?: string | null
+}
+
+export interface InitiativeAgreementProfile {
+  changeOrder?: InitiativeAgreementChangeOrder | null
+  changeOrderActions?: string[]
+  initiativeAgreementId: number
+  packageEditable?: boolean
+  changeOrderState?: string | null
   iaCode?: string | null
   lifecycleStatus?: { status?: string | null } | null
   organization?: {
@@ -63,10 +82,14 @@ export interface InitiativeAgreementProfile {
 }
 
 export interface DesignatedActionProfile {
+  changeOrderNumber?: number | null
+  agreementLifecycleStatus?: string | null
   designatedActionId: number
   initiativeAgreementId: number
   actionNumber: number
   name: string
+  packageEditable?: boolean
+  changeOrderState?: string | null
   iaCode?: string | null
   creditAllocation?: number | null
   recommendedCredits?: number | null
