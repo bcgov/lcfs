@@ -5,47 +5,100 @@ import {
   useComplianceReportWithCache,
   useGetChangeLog
 } from '@/hooks/useComplianceReports'
-import { defaultInitialPagination } from '@/constants/schedules'
+import {
+  defaultInitialPagination,
+  type PaginationOptions,
+  type PaginationFilter,
+  type PaginationSortOrder
+} from '@/constants/schedules'
 import colors from '@/themes/base/colors'
 import Box from '@mui/material/Box'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { changelogColDefs, changelogCommonColDefs } from './_schema'
 import { useParams } from 'react-router-dom'
-import { useOtherUsesOptions } from '@/hooks/useOtherUses'
+import type { GetRowIdParams, GridOptions } from 'ag-grid-community'
+import type {
+  BCGridRow,
+  BCPaginationOptions
+} from '@/components/BCDataGrid/types'
 
-export const OtherUsesChangelog = () => {
-  const { t } = useTranslation(['common', 'otherUses', 'report'])
-  const { complianceReportId, compliancePeriod } = useParams()
-  const { data: optionsData, isLoading: optionsLoading } = useOtherUsesOptions({
-    compliancePeriod
-  })
-  const { data: currentReport, isLoading: currentReportLoading } =
-    useComplianceReportWithCache(complianceReportId)
+interface AllocationAgreement extends BCGridRow {
+  allocationAgreementId: number | string
+  actionType?: string
+}
 
+interface AllocationAgreementVersion {
+  version: number
+  nickname: string
+  allocationAgreements: AllocationAgreement[]
+}
+
+interface ChangelogFilter extends PaginationFilter {
+  field: string
+  type: string
+  filter?: string
+}
+
+interface ChangelogSortOrder extends PaginationSortOrder {
+  field: string
+  direction: string
+}
+
+interface ChangelogPagination extends Omit<
+  PaginationOptions,
+  'filters' | 'sortOrders'
+> {
+  filters: ChangelogFilter[]
+  sortOrders: ChangelogSortOrder[]
+  [key: string]: unknown
+}
+
+const compareValues = (leftValue: unknown, rightValue: unknown): number => {
+  // Keep the JavaScript relational comparison and its coercion semantics.
+  const left = leftValue as string | number
+  const right = rightValue as string | number
+  if (left > right) return 1
+  if (left < right) return -1
+  return 0
+}
+
+interface AllocationAgreementChangelogProps {
+  isEarlyIssuance?: boolean
+}
+
+export const AllocationAgreementChangelog = ({
+  isEarlyIssuance = false
+}: AllocationAgreementChangelogProps) => {
+  const { t } = useTranslation(['common', 'allocationAgreement', 'report'])
   // State for pagination - one per changelog item
-  const [paginationStates, setPaginationStates] = useState({})
+  const [paginationStates, setPaginationStates] = useState<
+    Record<number, ChangelogPagination>
+  >({})
+
+  const { complianceReportId } = useParams()
+  const { data: currentReport, isLoading: currentReportLoading } =
+    useComplianceReportWithCache(complianceReportId!)
 
   const { data: changelogData, isLoading: changelogDataLoading } =
-    useGetChangeLog({
+    useGetChangeLog<AllocationAgreementVersion[]>({
       complianceReportGroupUuid:
-        currentReport?.report.complianceReportGroupUuid,
-      dataType: 'other-uses'
+        currentReport?.report?.complianceReportGroupUuid,
+      dataType: 'allocation-agreements'
     })
 
-  const getRowId = (params) => {
-    return params.data.otherUsesId.toString()
+  const getRowId = (params: GetRowIdParams<BCGridRow>) => {
+    return (params.data!.allocationAgreementId as string | number).toString()
   }
 
   const currentOrOriginalColumnDefs = useMemo(
-    () =>
-      changelogCommonColDefs(false, parseInt(compliancePeriod), optionsData),
-    [compliancePeriod, optionsData]
+    () => changelogCommonColDefs(false, isEarlyIssuance),
+    [isEarlyIssuance]
   )
 
   const changedColumnDefs = useMemo(
-    () => changelogColDefs(true, parseInt(compliancePeriod), optionsData),
-    [compliancePeriod, optionsData]
+    () => changelogColDefs(true, isEarlyIssuance),
+    [isEarlyIssuance]
   )
 
   const defaultColDef = useMemo(
@@ -57,8 +110,8 @@ export const OtherUsesChangelog = () => {
     []
   )
 
-  const gridOptions = (highlight = true) => ({
-    overlayNoRowsTemplate: t('otherUses:noOtherUsesFound'),
+  const gridOptions = (highlight = true): GridOptions<BCGridRow> => ({
+    overlayNoRowsTemplate: t('allocationAgreement:noAllocationAgreementsFound'),
     autoSizeStrategy: {
       type: 'fitCellContents',
       defaultMinWidth: 50,
@@ -68,12 +121,12 @@ export const OtherUsesChangelog = () => {
     ensureDomOrder: true,
     getRowStyle: (params) => {
       if (!highlight) return
-      if (params.data.actionType === 'DELETE') {
+      if (params.data?.actionType === 'DELETE') {
         return {
           backgroundColor: colors.alerts.error.background
         }
       }
-      if (params.data.actionType === 'CREATE') {
+      if (params.data?.actionType === 'CREATE') {
         return {
           backgroundColor: colors.alerts.success.background
         }
@@ -82,22 +135,28 @@ export const OtherUsesChangelog = () => {
   })
 
   // Client-side pagination function
-  const getPaginatedData = (otherUses, index, isCurrentOrOriginalVersion) => {
-    const shouldPaginate = isCurrentOrOriginalVersion || otherUses.length >= 10
+  const getPaginatedData = (
+    allocationAgreements: AllocationAgreement[],
+    index: number,
+    isCurrentOrOriginalVersion: boolean
+  ) => {
+    const shouldPaginate =
+      isCurrentOrOriginalVersion || allocationAgreements.length >= 10
 
     if (!shouldPaginate) {
       // No pagination for versions that don't meet criteria
-      return { data: { items: otherUses } }
+      return { data: { items: allocationAgreements } }
     }
 
-    const paginationOptions =
-      paginationStates[index] || defaultInitialPagination
-    let filteredData = [...otherUses]
+    const paginationOptions = (paginationStates[index] ||
+      defaultInitialPagination) as ChangelogPagination
+    let filteredData = [...allocationAgreements]
 
     // Apply filters if any
     if (paginationOptions.filters && paginationOptions.filters.length > 0) {
       paginationOptions.filters.forEach((filter) => {
-        if (filter.type === 'contains' && filter.filter) {
+        const filterText = filter.filter
+        if (filter.type === 'contains' && filterText) {
           filteredData = filteredData.filter((item) => {
             const fieldValue = item[filter.field]
             return (
@@ -105,7 +164,7 @@ export const OtherUsesChangelog = () => {
               fieldValue
                 .toString()
                 .toLowerCase()
-                .includes(filter.filter.toLowerCase())
+                .includes(filterText.toLowerCase())
             )
           })
         }
@@ -119,13 +178,7 @@ export const OtherUsesChangelog = () => {
     ) {
       paginationOptions.sortOrders.forEach((sort) => {
         filteredData.sort((a, b) => {
-          const aVal = a[sort.field]
-          const bVal = b[sort.field]
-
-          let comparison = 0
-          if (aVal > bVal) comparison = 1
-          if (aVal < bVal) comparison = -1
-
+          const comparison = compareValues(a[sort.field], b[sort.field])
           return sort.direction === 'desc' ? -comparison : comparison
         })
       })
@@ -151,17 +204,18 @@ export const OtherUsesChangelog = () => {
     }
   }
 
-  const handlePaginationChange = (index) => (newPagination) => {
-    setPaginationStates((prev) => ({
-      ...prev,
-      [index]: {
-        ...(prev[index] || defaultInitialPagination),
-        ...newPagination
-      }
-    }))
-  }
+  const handlePaginationChange =
+    (index: number) => (newPagination: BCPaginationOptions) => {
+      setPaginationStates((prev) => ({
+        ...prev,
+        [index]: {
+          ...(prev[index] || defaultInitialPagination),
+          ...newPagination
+        } as ChangelogPagination
+      }))
+    }
 
-  if (changelogDataLoading || currentReportLoading || optionsLoading) {
+  if (changelogDataLoading || currentReportLoading) {
     return <Loading />
   }
 
@@ -169,11 +223,11 @@ export const OtherUsesChangelog = () => {
     <Box>
       {changelogData?.map((item, i) => {
         const isCurrentOrOriginalVersion = i === 0 || item.version === 0
-        const shouldPaginate = item.otherUses.length >= 10
-        const paginationOptions =
-          paginationStates[i] || defaultInitialPagination
+        const shouldPaginate = item.allocationAgreements.length >= 10
+        const paginationOptions = (paginationStates[i] ||
+          defaultInitialPagination) as ChangelogPagination
         const queryData = getPaginatedData(
-          item.otherUses,
+          item.allocationAgreements,
           i,
           isCurrentOrOriginalVersion
         )
@@ -186,7 +240,7 @@ export const OtherUsesChangelog = () => {
             <Box>
               <BCGridViewer
                 key={i}
-                gridKey={`other-uses-changelog-${i}`}
+                gridKey={`allocation-agreements-changelog-${i}`}
                 columnDefs={
                   isCurrentOrOriginalVersion
                     ? currentOrOriginalColumnDefs
