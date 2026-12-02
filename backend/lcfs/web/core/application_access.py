@@ -48,7 +48,7 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
     if path.startswith("/organizations/"):
         # Organization scoped reports and transactions use distinct roles.
         if "/penalties/logs" in path:
-            return (RoleEnum.GOVERNMENT, RoleEnum.SUPPLIER)
+            return (RoleEnum.GOVERNMENT,)
         if path.startswith("/organizations/") and "/comments" in path:
             return (RoleEnum.GOVERNMENT, RoleEnum.SUPPLIER)
         if path.startswith("/organizations/") and "/reports" in path:
