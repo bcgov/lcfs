@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react'
+import { useQuery } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, vi } from 'vite-plus/test'
 
@@ -6,6 +7,7 @@ import { CONFIG, FEATURE_FLAGS } from '@/constants/config'
 import { roles } from '@/constants/roles'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useLCJFIPApplications } from '@/hooks/useLCJFIP'
+import type { LCJFIPApplicationsPage } from '@/hooks/useLCJFIP'
 import ROUTES from '@/routes/routes'
 import { test } from '@/tests/utils/fixtures'
 import type { TestRender } from '@/tests/utils/fixtures'
@@ -24,10 +26,12 @@ const initialFlag = CONFIG.feature_flags.lcjfip
 const renderRoute = (
   render: TestRender,
   {
+    query,
     router,
     theme,
     i18n
   }: {
+    query: ProviderValue
     router: RouterProviderValue
     theme: ProviderValue
     i18n: ProviderValue
@@ -39,7 +43,7 @@ const renderRoute = (
       <Route path={route.path} element={route.element} />
       <Route path={ROUTES.DASHBOARD} element={<div data-test="dashboard" />} />
     </Routes>,
-    [router.with({ initialEntries: [ROUTES.LCJFIP.MAIN] }), theme, i18n]
+    [query, router.with({ initialEntries: [ROUTES.LCJFIP.MAIN] }), theme, i18n]
   )
 }
 
@@ -74,38 +78,85 @@ describe('lcjfipRoutes', () => {
 
   test('renders the page when the flag is on', async ({
     render,
+    query,
     router,
     theme,
     i18n
   }) => {
     CONFIG.feature_flags.lcjfip = true
-    vi.mocked(useLCJFIPApplications).mockReturnValue({
-      data: {
-        applications: [],
-        pagination: { total: 0, page: 1, size: 10, totalPages: 0 }
-      },
-      isLoading: false,
-      isError: false
+    const page: LCJFIPApplicationsPage = {
+      applications: [],
+      pagination: { total: 0, page: 1, size: 10, totalPages: 0 }
+    }
+    vi.mocked(useLCJFIPApplications).mockImplementation(() =>
+      useQuery({
+        queryKey: ['lcjfip-routes-page'],
+        queryFn: async () => page,
+        initialData: page
+      })
+    )
+    const userData = {
+      isGovernmentUser: true,
+      roles: [{ name: roles.director }]
+    }
+    vi.mocked(useCurrentUser).mockImplementation(() => {
+      const query = useQuery({
+        queryKey: ['lcjfip-routes-current-user'],
+        queryFn: async () => userData,
+        initialData: userData
+      })
+      return {
+        ...query,
+        hasRoles: (...names: string[]) =>
+          names.every((name) =>
+            userData.roles.some((role) => role.name === name)
+          ),
+        hasAnyRole: (...names: string[]) =>
+          names.some((name) =>
+            userData.roles.some((role) => role.name === name)
+          ),
+        sameOrganization: () => false,
+        fullName: () => ''
+      }
     })
-    vi.mocked(useCurrentUser).mockReturnValue({
-      data: { isGovernmentUser: true, roles: [{ name: roles.director }] }
-    } as never)
-    renderRoute(render, { router, theme, i18n })
+    renderRoute(render, { query, router, theme, i18n })
 
     expect(await screen.findByText(PAGE_TITLE)).toBeInTheDocument()
   })
 
   test('sends everyone to the dashboard when the flag is off', async ({
     render,
+    query,
     router,
     theme,
     i18n
   }) => {
     CONFIG.feature_flags.lcjfip = false
-    vi.mocked(useCurrentUser).mockReturnValue({
-      data: { isGovernmentUser: true, roles: [{ name: roles.director }] }
-    } as never)
-    renderRoute(render, { router, theme, i18n })
+    const userData = {
+      isGovernmentUser: true,
+      roles: [{ name: roles.director }]
+    }
+    vi.mocked(useCurrentUser).mockImplementation(() => {
+      const query = useQuery({
+        queryKey: ['lcjfip-routes-current-user'],
+        queryFn: async () => userData,
+        initialData: userData
+      })
+      return {
+        ...query,
+        hasRoles: (...names: string[]) =>
+          names.every((name) =>
+            userData.roles.some((role) => role.name === name)
+          ),
+        hasAnyRole: (...names: string[]) =>
+          names.some((name) =>
+            userData.roles.some((role) => role.name === name)
+          ),
+        sameOrganization: () => false,
+        fullName: () => ''
+      }
+    })
+    renderRoute(render, { query, router, theme, i18n })
 
     expect(await screen.findByTestId('dashboard')).toBeInTheDocument()
     expect(screen.queryByText(PAGE_TITLE)).not.toBeInTheDocument()

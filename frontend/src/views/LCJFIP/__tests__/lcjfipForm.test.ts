@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test'
+import { createInstance } from 'i18next'
+import type { LCJFIPApplication, LCJFIPIncentiveRate } from '@/hooks/useLCJFIP'
+import type { LCJFIPFormValues, PurchaseRowValues } from '../lcjfipForm'
+import * as Yup from 'yup'
 import {
   buildSchema,
   defaultFormValues,
@@ -12,43 +16,55 @@ import {
   totalEstimatedVolume
 } from '../lcjfipForm'
 
-const RATES = [
+const RATES: LCJFIPIncentiveRate[] = [
   {
     incentiveType: 'Cash',
     ciLowerBound: 10,
     ciUpperBound: null,
-    maxRatePerLitre: 0.75
+    maxRatePerLitre: 0.75,
+    description: null
   },
   {
     incentiveType: 'Cash',
     ciLowerBound: null,
     ciUpperBound: 10,
-    maxRatePerLitre: 1.125
+    maxRatePerLitre: 1.125,
+    description: null
   },
   {
     incentiveType: 'Credit',
     ciLowerBound: 10,
     ciUpperBound: null,
-    maxRatePerLitre: 0.005
+    maxRatePerLitre: 0.005,
+    description: null
   },
   {
     incentiveType: 'Credit',
     ciLowerBound: null,
     ciUpperBound: 10,
-    maxRatePerLitre: 0.0075
+    maxRatePerLitre: 0.0075,
+    description: null
   }
 ]
 
 // Messages come back as their keys, so assertions name the rule that fired.
-const schema = buildSchema((key) => key)
+const testI18n = createInstance()
+void testI18n.init({
+  initImmediate: false,
+  lng: 'en',
+  resources: { en: { translation: {} } },
+  nsSeparator: false,
+  keySeparator: false
+})
+const schema = buildSchema(testI18n.getFixedT('en'))
 const TRANSFER_OPTION = 3
-const context = (submit) => ({
+const context = (submit: boolean) => ({
   submit,
   supplierOptionIds: [TRANSFER_OPTION],
   maxPremiumRange: 0.25
 })
 
-const validationErrors = async (values, submit) => {
+const validationErrors = async (values: LCJFIPFormValues, submit: boolean) => {
   try {
     await schema.validate(values, {
       abortEarly: false,
@@ -56,11 +72,12 @@ const validationErrors = async (values, submit) => {
     })
     return {}
   } catch (error) {
+    if (!(error instanceof Yup.ValidationError)) throw error
     return Object.fromEntries(error.inner.map((e) => [e.path, e.message]))
   }
 }
 
-const completeRow = (overrides = {}) => ({
+const completeRow = (overrides: Partial<PurchaseRowValues> = {}) => ({
   ...emptyPurchaseRow(),
   estimatedVolume: 600000,
   anticipatedDeliveryDate: '2027-03-31',
@@ -72,7 +89,7 @@ const completeRow = (overrides = {}) => ({
   ...overrides
 })
 
-const completeForm = (overrides = {}) => ({
+const completeForm = (overrides: Partial<LCJFIPFormValues> = {}) => ({
   ...defaultFormValues(),
   incentiveOptionId: 1,
   requestedIncentiveVolume: 600000,
@@ -105,7 +122,7 @@ describe('LCJFIP calculations', () => {
     ['Credit', 25, 0.005]
   ])(
     'gives the %s rate for CI %s (upper bound inclusive)',
-    (type, ci, rate) => {
+    (type: string, ci: number, rate: number) => {
       expect(selectMaxRate(RATES, type, ci)).toBe(rate)
     }
   )
@@ -126,7 +143,7 @@ describe('LCJFIP calculations', () => {
   })
 
   it('formats cash in CAD and credits as credits', () => {
-    const credits = (amount) => `${amount} credits`
+    const credits = (amount: string) => `${amount} credits`
     expect(formatIncentiveAmount(1125000, 'Cash', credits)).toBe(
       '$1,125,000 CAD'
     )
@@ -144,9 +161,12 @@ describe('LCJFIP calculations', () => {
     [1.5, 1.76, 'range'],
     [1.8, 1.6, 'order'],
     [1.5, null, null]
-  ])('checks a premium range of %s to %s', (from, to, problem) => {
-    expect(pricePremiumProblem(from, to, 0.25)).toBe(problem)
-  })
+  ])(
+    'checks a premium range of %s to %s',
+    (from: number | null, to: number | null, problem: string | null) => {
+      expect(pricePremiumProblem(from, to, 0.25)).toBe(problem)
+    }
+  )
 })
 
 describe('LCJFIP form mapping', () => {
@@ -167,13 +187,27 @@ describe('LCJFIP form mapping', () => {
   })
 
   it('restores a saved application, showing a linked supplier by name', () => {
-    const values = formValuesFromApplication({
+    const savedApplication: LCJFIPApplication = {
+      lcjfipApplicationId: 7,
+      applicationNumber: 'LCJFIP-7',
+      status: 'Draft',
+      organization: null,
+      contact: null,
       carTypeIds: [2],
       certificateTypeId: null,
       incentiveOptionId: 3,
+      incentiveType: 'Credit',
       estimatedCarbonIntensity: 8.5,
-      fuelCode: { fuelCodeId: 5, fuelCode: 'C101.0', carbonIntensity: 8.5 },
+      fuelCode: {
+        fuelCodeId: 5,
+        fuelCode: 'C101.0',
+        carbonIntensity: 8.5,
+        company: null
+      },
       requestedIncentiveVolume: 100,
+      totalEstimatedVolume: null,
+      maxIncentiveRatePerLitre: null,
+      estimatedIncentiveAmount: null,
       fuelSupplierOrganization: {
         organizationId: 9,
         name: 'Registered supplier'
@@ -182,8 +216,14 @@ describe('LCJFIP form mapping', () => {
       fuelSupplierContactFirstName: null,
       fuelSupplierContactLastName: null,
       fuelSupplierContactEmail: null,
-      purchaseDetails: [{ ...completeRow(), lcjfipPurchaseDetailId: 11 }]
-    })
+      applicationPeriod: null,
+      signedBy: null,
+      signedDate: null,
+      purchaseDetails: [{ ...completeRow(), lcjfipPurchaseDetailId: 11 }],
+      createDate: null,
+      updateDate: null
+    }
+    const values = formValuesFromApplication(savedApplication)
     expect(values.carTypeId).toBe(2)
     expect(values.certificateTypeId).toBe('')
     expect(values.fuelCodeId).toBe(5)

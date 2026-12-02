@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
+import type { ColDef } from 'ag-grid-community'
+import type { TFunction } from 'i18next'
+import { createInstance } from 'i18next'
+import type { LCJFIPApplicationListItem } from '@/hooks/useLCJFIP'
 
 import {
   defaultSortModel,
@@ -14,13 +18,51 @@ vi.mock('@/constants/config', () => ({
   isFeatureEnabled: vi.fn(() => false)
 }))
 
-const t = (key, values) =>
-  values?.amount !== undefined ? `${values.amount} credits` : key
+const i18n = createInstance()
+void i18n.init({
+  initImmediate: false,
+  lng: 'en',
+  nsSeparator: false,
+  keySeparator: false,
+  resources: {
+    en: {
+      translation: { 'lcjfip:incentive.credits': '{{amount}} credits' }
+    }
+  }
+})
+const t: TFunction = i18n.getFixedT('en')
 
-const column = (field, isGovernment = true) =>
-  lcjfipApplicationColDefs(t, { isGovernment }).find(
-    (colDef) => colDef.field === field
+const column = (field: string, isGovernment = true): ColDef => {
+  const colDef = lcjfipApplicationColDefs(t, { isGovernment }).find(
+    (candidate) => candidate.field === field
   )
+  if (!colDef) throw new Error(`Missing LCJFIP column: ${field}`)
+  return colDef
+}
+
+const formatValue = (
+  field: string,
+  params: { value: number | null; data: LCJFIPApplicationListItem }
+) => {
+  const formatter = column(field).valueFormatter
+  if (typeof formatter !== 'function') {
+    throw new Error(`LCJFIP column ${field} has no value formatter`)
+  }
+  return Reflect.apply(formatter, undefined, [params])
+}
+
+const row = (incentiveType: LCJFIPApplicationListItem['incentiveType']) => ({
+  lcjfipApplicationId: 1,
+  applicationNumber: 'LCJFIP-001',
+  status: 'Draft',
+  organizationName: null,
+  contactName: null,
+  submittedDate: null,
+  incentiveType,
+  incentiveAwardDate: null,
+  authorizedDisbursement: null,
+  updateDate: null
+})
 
 describe('lcjfipApplicationColDefs', () => {
   it('lists the story’s columns in order, with Contact from the mock-up', () => {
@@ -81,7 +123,7 @@ describe('lcjfipApplicationColDefs', () => {
       'incentiveAwardDate',
       'authorizedDisbursement'
     ]) {
-      expect(column(field).valueFormatter({ value: null, data: {} })).toBe(
+      expect(formatValue(field, { value: null, data: row(null) })).toBe(
         EMPTY_CELL
       )
       expect(column(field).cellStyle).toEqual({ textAlign: 'center' })
@@ -90,13 +132,18 @@ describe('lcjfipApplicationColDefs', () => {
   })
 
   it('shows the disbursement in the unit of the preferred option', () => {
-    const format = column('authorizedDisbursement').valueFormatter
-    expect(format({ value: 625000, data: { incentiveType: 'Cash' } })).toBe(
-      '$625,000.00'
-    )
-    expect(format({ value: 5000, data: { incentiveType: 'Credit' } })).toBe(
-      '5,000 credits'
-    )
+    expect(
+      formatValue('authorizedDisbursement', {
+        value: 625000,
+        data: row('Cash')
+      })
+    ).toBe('$625,000.00')
+    expect(
+      formatValue('authorizedDisbursement', {
+        value: 5000,
+        data: row('Credit')
+      })
+    ).toBe('5,000 credits')
   })
 
   it('has no default sort; the server lists recent changes first', () => {
@@ -118,7 +165,7 @@ describe('formatPacificDate', () => {
 })
 
 describe('formatDisbursement', () => {
-  const credits = (amount) => `${amount} credits`
+  const credits = (amount: string) => `${amount} credits`
   it('is empty until a disbursement is authorized', () => {
     expect(formatDisbursement(null, 'Cash', credits)).toBe('')
     expect(formatDisbursement(undefined, 'Credit', credits)).toBe('')

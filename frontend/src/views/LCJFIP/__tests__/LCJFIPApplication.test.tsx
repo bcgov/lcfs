@@ -1,22 +1,32 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse } from 'msw'
+import { useQuery } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, vi } from 'vite-plus/test'
 import axe from 'axe-core'
 
 import { roles } from '@/constants/roles'
+import { CONFIG } from '@/constants/config'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
+import type {
+  LCJFIPApplication as LCJFIPApplicationData,
+  LCJFIPReferenceData,
+  LCJFIPPurchaseDetail
+} from '@/hooks/useLCJFIP'
+import type { TestFixtures } from '@/tests/utils/fixtures'
+import type { RequestResolver } from '@/tests/utils/server'
 import ROUTES from '@/routes/routes'
 import { test } from '@/tests/utils/fixtures'
 import { LCJFIPApplication } from '../LCJFIPApplication'
 import { OPERATOR_LIST_URL } from '../components/ApplicantSection'
 import { formValuesFromApplication } from '../lcjfipForm'
+import type { LCJFIPFormValues, PurchaseRowValues } from '../lcjfipForm'
 
 // A new application's form starts empty; a test can start it filled in.
-const newForm = vi.hoisted(() => ({ values: null }))
+const newForm = vi.hoisted(() => ({ values: null as LCJFIPFormValues | null }))
 vi.mock('../lcjfipForm', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof import('../lcjfipForm')>()
   return {
     ...actual,
     defaultFormValues: () => newForm.values ?? actual.defaultFormValues()
@@ -37,7 +47,15 @@ vi.mock('@/contexts/AuthorizationContext', () => ({
 }))
 // The comment thread has its own tests; here it only needs the right entity.
 vi.mock('@/components/Comments', () => ({
-  default: ({ entityType, entityId, commentMode }) => (
+  default: ({
+    entityType,
+    entityId,
+    commentMode
+  }: {
+    entityType: string
+    entityId: string | number
+    commentMode: string
+  }) => (
     <div
       data-test="comment-thread"
       data-entity-type={entityType}
@@ -51,8 +69,9 @@ const PROGRAM_EMAIL = 'strategicinvestment.lcfs@gov.bc.ca'
 const CASH = 'Cash incentive'
 const CREDIT = 'LCFS credit option'
 const TRANSFER = 'LCFS credit option - Fuel supplier incentive transfer'
+const INITIAL_API_BASE = CONFIG.API_BASE
 
-const REFERENCE_DATA = {
+const REFERENCE_DATA: LCJFIPReferenceData = {
   carTypes: [
     { id: 1, name: 'CAR 701 - Foreign air operations' },
     { id: 4, name: 'CAR 705 - Airline operations' }
@@ -113,7 +132,10 @@ const REFERENCE_DATA = {
   maxPricePremiumRange: 0.25
 }
 
-const purchaseRow = (id, overrides = {}) => ({
+const purchaseRow = (
+  id: number,
+  overrides: Partial<Omit<PurchaseRowValues, 'lcjfipPurchaseDetailId'>> = {}
+): LCJFIPPurchaseDetail & { lcjfipPurchaseDetailId: number } => ({
   lcjfipPurchaseDetailId: id,
   estimatedVolume: 500000,
   anticipatedDeliveryDate: '2027-03-31',
@@ -125,7 +147,9 @@ const purchaseRow = (id, overrides = {}) => ({
   ...overrides
 })
 
-const draftApplication = (overrides = {}) => ({
+const draftApplication = (
+  overrides: Partial<LCJFIPApplicationData> = {}
+): LCJFIPApplicationData => ({
   lcjfipApplicationId: 7,
   applicationNumber: 'LCJFIP-7',
   status: 'Draft',
@@ -179,29 +203,52 @@ const submittedApplication = () =>
 
 const mockApplicant = () => {
   const userRoles = [{ name: roles.lcjfip_applicant }]
-  vi.mocked(useCurrentUser).mockReturnValue({
-    data: {
-      isGovernmentUser: false,
-      roles: userRoles,
-      firstName: 'Jane',
-      lastName: 'Doe',
-      title: 'Supplier - Jet fuel',
-      email: 'jane@example.com',
-      phone: '555-0100',
-      organization: { organizationId: 1, name: 'Test Airline' }
-    },
-    hasRoles: (role) => userRoles.some((r) => r.name === role),
-    hasAnyRole: (...names) =>
-      names.some((name) => userRoles.some((r) => r.name === name))
+  const data = {
+    isGovernmentUser: false,
+    roles: userRoles,
+    firstName: 'Jane',
+    lastName: 'Doe',
+    title: 'Supplier - Jet fuel',
+    email: 'jane@example.com',
+    phone: '555-0100',
+    organization: { organizationId: 1, name: 'Test Airline' }
+  }
+  vi.mocked(useCurrentUser).mockImplementation(() => {
+    const query = useQuery({
+      queryKey: ['lcjfip-test-current-user'],
+      queryFn: async () => data,
+      initialData: data
+    })
+    return {
+      ...query,
+      hasRoles: (...roleNames: string[]) =>
+        roleNames.every((role) => userRoles.some((r) => r.name === role)),
+      hasAnyRole: (...names: string[]) =>
+        names.some((name) => userRoles.some((r) => r.name === name)),
+      sameOrganization: (orgId: unknown) =>
+        data.organization.organizationId === orgId,
+      fullName: () => `${data.firstName} ${data.lastName}`
+    }
   })
 }
 
 /** Serves the LCJFIP endpoints and records what the page sends. */
 const mockApi = (
-  server,
-  { application = draftApplication(), ...handlers } = {}
+  server: TestFixtures['server'],
+  {
+    application = draftApplication(),
+    submit
+  }: { application?: LCJFIPApplicationData; submit?: RequestResolver } = {}
 ) => {
-  const calls = { saves: [], creates: [], submits: [], deletes: 0 }
+  // The unit-test MSW server listens on this origin; Docker's frontend dev
+  // environment otherwise points VITE_API_BASE_URL at the host-published port.
+  CONFIG.API_BASE = 'http://localhost:8000/api'
+  const calls: {
+    saves: unknown[]
+    creates: unknown[]
+    submits: unknown[]
+    deletes: number
+  } = { saves: [], creates: [], submits: [], deletes: 0 }
   server.httpOverwrite('get', '/lcjfip/reference-data', () =>
     HttpResponse.json(REFERENCE_DATA)
   )
@@ -236,7 +283,7 @@ const mockApi = (
   server.httpOverwrite(
     'post',
     '/lcjfip/applications/7/submit',
-    handlers.submit ??
+    submit ??
       (async ({ request }) => {
         calls.submits.push(await request.json())
         return HttpResponse.json(submittedApplication())
@@ -249,7 +296,15 @@ const mockApi = (
   return calls
 }
 
-const renderAt = (url, { render, query, theme, localization, router, i18n }) =>
+type FormFixtures = Pick<
+  TestFixtures,
+  'render' | 'query' | 'theme' | 'localization' | 'router' | 'i18n' | 'server'
+>
+
+const renderAt = (
+  url: string,
+  { render, query, theme, localization, router, i18n }: FormFixtures
+) =>
   render(
     <Routes>
       <Route
@@ -263,7 +318,10 @@ const renderAt = (url, { render, query, theme, localization, router, i18n }) =>
     [query, theme, localization, router.with({ initialEntries: [url] }), i18n]
   )
 
-const openDraft = async (fixtures, options) => {
+const openDraft = async (
+  fixtures: FormFixtures,
+  options?: Parameters<typeof mockApi>[1]
+) => {
   mockApplicant()
   const calls = mockApi(fixtures.server, options)
   const view = renderAt('/jet-fuel/lcjfip/applications/7', fixtures)
@@ -271,7 +329,9 @@ const openDraft = async (fixtures, options) => {
   return { calls, view, user: userEvent.setup() }
 }
 
-const checkAllDeclarations = async (user) => {
+const checkAllDeclarations = async (
+  user: ReturnType<typeof userEvent.setup>
+) => {
   for (const checkbox of within(
     screen.getByRole('group', { name: 'Declarations' })
   ).getAllByRole('checkbox')) {
@@ -282,6 +342,7 @@ const checkAllDeclarations = async (user) => {
 describe('LCJFIP application form', () => {
   afterEach(() => {
     newForm.values = null
+    CONFIG.API_BASE = INITIAL_API_BASE
   })
 
   test('shows the applicant, the steps and the program links', async ({
@@ -460,7 +521,7 @@ describe('LCJFIP application form', () => {
 
     // A draft has reached the first step, which shows a check mark.
     const progress = screen.getByTestId('lcjfip-progress')
-    const step = (name) =>
+    const step = (name: string) =>
       within(progress).getByText(name).closest('.MuiStep-root')
     expect(step('Application information')).toHaveClass('Mui-completed')
     expect(step('Sign & submit')).not.toHaveClass('Mui-completed')
@@ -556,14 +617,13 @@ describe('LCJFIP application form', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(calls.saves).toHaveLength(1))
-    const body = calls.saves[0]
-    expect(body.carTypeIds).toEqual([4])
-    expect(body.incentiveOptionId).toBe(1)
-    expect(
-      body.purchaseDetails.map((row) => row.lcjfipPurchaseDetailId)
-    ).toEqual([11])
-    expect(body).not.toHaveProperty('declarations')
-    expect(body).not.toHaveProperty('estimatedIncentiveAmount')
+    expect(calls.saves[0]).toMatchObject({
+      carTypeIds: [4],
+      incentiveOptionId: 1,
+      purchaseDetails: [{ lcjfipPurchaseDetailId: 11 }]
+    })
+    expect(calls.saves[0]).not.toHaveProperty('declarations')
+    expect(calls.saves[0]).not.toHaveProperty('estimatedIncentiveAmount')
   })
 
   test('saves an incomplete draft', async ({
