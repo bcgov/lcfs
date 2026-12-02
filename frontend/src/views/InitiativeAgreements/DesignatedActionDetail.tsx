@@ -385,10 +385,11 @@ const DesignatedActionDetailBase = () => {
             <Stack spacing={0.5}>
               <LabelValue
                 label={t('initiativeAgreement:actionDetail.creditsToBeIssued')}
-                value={t('initiativeAgreement:actionDetail.upTo').replace(
-                  '{{count}}',
-                  (action.creditAllocation ?? 0).toLocaleString()
-                )}
+                value={t('initiativeAgreement:actionDetail.upTo', {
+                  replace: {
+                    count: (action.creditAllocation ?? 0).toLocaleString()
+                  }
+                })}
               />
               {canEditCredits ? (
                 <BCBox

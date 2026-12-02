@@ -11,9 +11,26 @@ import { DesignatedActionDetail } from '../DesignatedActionDetail'
 import { useInitiativeAgreementPageStore } from '@/stores/useInitiativeAgreementPageStore'
 import { test } from '@/tests/utils/fixtures'
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key })
-}))
+vi.mock('react-i18next', async () => {
+  const { createInstance } = await import('i18next')
+  const { default: initiativeAgreement } =
+    await import('@/assets/locales/en/initiativeAgreement.json')
+  const i18n = createInstance()
+  await i18n.init({
+    lng: 'en',
+    resources: { en: { initiativeAgreement } },
+    interpolation: { escapeValue: false },
+    initImmediate: false
+  })
+  return {
+    useTranslation: () => ({
+      t: (key: string, options?: import('i18next').TOptions) =>
+        key === 'initiativeAgreement:actionDetail.upTo'
+          ? i18n.t(key, options)
+          : key
+    })
+  }
+})
 
 vi.mock('@react-keycloak/web', () => ({
   useKeycloak: () => ({
@@ -198,11 +215,24 @@ describe('DesignatedActionDetail', () => {
     expect(screen.getByTestId('action-status-chip')).toHaveTextContent(
       'Underway'
     )
-    expect(
-      screen.getByText('initiativeAgreement:actionDetail.upTo')
-    ).toBeInTheDocument()
+    expect(screen.getByText('Up to 1,850')).toBeInTheDocument()
     expect(screen.getByText('DA1-IA5')).toBeInTheDocument()
   })
+
+  for (const creditAllocation of [null, undefined, 0]) {
+    test(`renders zero allocated credits for ${creditAllocation}`, ({
+      render,
+      app
+    }) => {
+      mockProfile.mockReturnValue({
+        data: { ...action, creditAllocation },
+        isLoading: false,
+        isError: false
+      })
+      render(<DesignatedActionDetail />, app)
+      expect(screen.getByText('Up to 0')).toBeInTheDocument()
+    })
+  }
 
   test('completes stepper milestones up to the current status', ({
     render,
