@@ -1,6 +1,6 @@
-from typing import Optional, List
 from datetime import datetime
 from enum import Enum
+from typing import List, Optional
 
 from lcfs.web.api.base import BaseSchema, PaginationResponseSchema
 
@@ -17,7 +17,7 @@ class AuditLogSchema(BaseSchema):
     audit_log_id: int
     table_name: str
     operation: AuditLogOperationEnum
-    row_id: int
+    row_id: int | str
     old_values: Optional[dict] = None
     new_values: Optional[dict] = None
     delta: Optional[dict] = None
@@ -35,7 +35,7 @@ class AuditLogListItemSchema(BaseSchema):
     audit_log_id: int
     table_name: str
     operation: AuditLogOperationEnum
-    row_id: int
+    row_id: int | str
     changed_fields: Optional[str] = None
     create_date: Optional[datetime] = None
     create_user: Optional[str] = None
