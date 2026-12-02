@@ -2282,10 +2282,8 @@ export const PublicMarketData = () => {
                 <BCBox
                   sx={{
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
                     gap: 2,
-                    flexWrap: 'wrap',
+                    flexDirection: 'column',
                     mb: 1.5
                   }}
                 >
@@ -2295,6 +2293,13 @@ export const PublicMarketData = () => {
                   >
                     {tbl.title}
                   </BCTypography>
+                  {tbl.key !== 'monthly' && (
+                    <BCTypography
+                      variant="subtitle2"
+                    >
+                      {t('publicDashboard.marketData.tables.allTransfersNote')}
+                    </BCTypography>
+                  )}
                 </BCBox>
                 <MarketReportTable
                   reportKey={tbl.key}
