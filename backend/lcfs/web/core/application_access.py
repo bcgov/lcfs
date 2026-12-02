@@ -33,6 +33,8 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         "/organizations/credit-market-listings",
     }:
         return None
+    if path == "/charging-sites/intended-users":
+        return (RoleEnum.GOVERNMENT, RoleEnum.SUPPLIER)
     if path == "/organizations/registered/external":
         return TRANSACTION_ACCESS_ROLES + LCJFIP_ACCESS_ROLES
     if path == "/organizations/search":
@@ -46,9 +48,9 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
     if path.startswith("/organizations/"):
         # Organization scoped reports and transactions use distinct roles.
         if "/penalties/logs" in path:
-            return IDIR_GENERAL_ACCESS_ROLES + (RoleEnum.GOVERNMENT,)
+            return (RoleEnum.GOVERNMENT, RoleEnum.SUPPLIER)
         if path.startswith("/organizations/") and "/comments" in path:
-            return (RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT) + IDIR_GENERAL_ACCESS_ROLES
+            return (RoleEnum.GOVERNMENT, RoleEnum.SUPPLIER)
         if path.startswith("/organizations/") and "/reports" in path:
             return COMPLIANCE_REPORT_ACCESS_ROLES
         if path.startswith("/organizations/") and "/transactions" in path:
