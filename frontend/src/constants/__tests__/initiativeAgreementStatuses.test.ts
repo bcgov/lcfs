@@ -10,6 +10,8 @@ describe('initiative agreement action creation', () => {
     ['Terminated', false],
     ['Unknown', false]
   ] as const)('allows %s: %s', (status, allowed) => {
-    expect(INITIATIVE_AGREEMENT_OPEN_TO_NEW_ACTIONS.includes(status)).toBe(allowed)
+    expect(INITIATIVE_AGREEMENT_OPEN_TO_NEW_ACTIONS.includes(status)).toBe(
+      allowed
+    )
   })
 })

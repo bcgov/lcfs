@@ -47,16 +47,28 @@ interface ChangeOrderHistoryRequirement {
   changed?: Record<string, { from?: unknown; to?: unknown }>
 }
 
+interface HistoryChange {
+  from?: string | number | boolean | null
+  to?: string | number | boolean | null
+}
+
 interface HistorySnapshot {
+  change_order_number?: number
+  accepted_date?: string
+  action?: 'CREATE' | 'UPDATE' | 'DELETE' | null
+  requirements?: Array<{
+    evidence_requirement_id: number
+    requirement_number: number
+    title?: string | null
+    action: 'CREATE' | 'UPDATE' | 'DELETE'
+    changed?: Record<string, HistoryChange>
+  }>
   to_analyst?: string | null
   from_analyst?: string | null
   recommended_credits?: number | string
   requirement_number?: number
   requirement_title?: string
-  changed?: Record<
-    string,
-    { from?: string | number | null; to?: string | number | null }
-  >
+  changed?: Record<string, HistoryChange>
   evidence_requirements?: HistoryRequirement[]
   comment?: string | null
   change_order_number?: number
@@ -266,10 +278,11 @@ const detailLines = (entry: HistoryEntryData, t: TFunction) => {
 }
 
 const formatChangedValue = (
-  value: string | number | null | undefined,
+  value: string | number | boolean | null | undefined,
   richText: boolean
 ): string | number => {
   if (value == null) return '—'
+  if (typeof value === 'boolean') return String(value)
   if (!richText || typeof value === 'number') return value
   return evidencePlainText(value)
 }

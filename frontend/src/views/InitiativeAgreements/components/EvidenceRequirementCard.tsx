@@ -35,7 +35,6 @@ export interface EvidenceRequirement {
   reviewNotes: string | null
   analystReview: string | null
   changeOrderState?: string | null
-  [field: string]: string | number | null | undefined
 }
 
 interface EvidenceRequirementCardProps {

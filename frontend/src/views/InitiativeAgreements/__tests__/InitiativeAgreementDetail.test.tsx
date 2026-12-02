@@ -744,7 +744,10 @@ describe('InitiativeAgreementDetail in a change order (#5555)', () => {
     )
   })
 
-  test('allows adding actions in an editable change order', ({ render, app }) => {
+  test('allows adding actions in an editable change order', ({
+    render,
+    app
+  }) => {
     mockRoles = [{ name: roles.ia_analyst }]
     mockAgreement.mockReturnValue({
       data: inChangeOrder,

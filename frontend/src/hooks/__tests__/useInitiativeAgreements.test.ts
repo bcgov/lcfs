@@ -205,7 +205,7 @@ describe('useInitiativeAgreements hooks', () => {
       { acceptedDate: '2025-11-03' }
     )
     for (const key of keys) {
-      expect(query.client.getQueryState(key).isInvalidated).toBe(true)
+      expect(query.client.getQueryState(key)?.isInvalidated).toBe(true)
     }
   })
 

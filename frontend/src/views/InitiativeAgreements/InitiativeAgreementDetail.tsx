@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
+import type { AlertColor } from '@mui/material/Alert'
+import type { AxiosError } from 'axios'
 import type { ReactNode } from 'react'
 import Divider from '@mui/material/Divider'
 import Paper from '@mui/material/Paper'
@@ -172,7 +174,7 @@ const InitiativeAgreementDetailBase = () => {
   const packageEditable = agreement.packageEditable === true
   // IDIR only: the API leaves an organization the accepted package (#5555).
   const inChangeOrder = Boolean(agreement.changeOrder)
-  const notify = (severity, message) =>
+  const notify = (severity: AlertColor, message: string) =>
     alertRef.current?.triggerAlert({ severity, message })
 
   return (
@@ -517,7 +519,7 @@ const InitiativeAgreementDetailBase = () => {
             })
           })
         }
-        onError={(err) =>
+        onError={(err: AxiosError<{ detail?: string }>) =>
           alertRef.current?.triggerAlert({
             severity: 'error',
             message:
