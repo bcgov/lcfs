@@ -110,6 +110,8 @@ export type CIApplicationStatus =
 export const INITIATIVE_AGREEMENT_LIFECYCLE_STATUSES = {
   DRAFT: 'Draft',
   UNDERWAY: 'Underway',
+  // Changes to an underway agreement are being prepared (#5555).
+  CHANGE_ORDER_DRAFT: 'Change order draft',
   COMPLETED: 'Completed',
   TERMINATED: 'Terminated'
 } as const

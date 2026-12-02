@@ -45,6 +45,9 @@ import {
 import { EditDesignatedAction } from './components/EditDesignatedAction'
 import { DesignatedActionHistoryPanel } from './components/DesignatedActionHistoryPanel'
 import { PackageLockNotice } from './components/PackageLockNotice'
+import { ChangeOrderStateChip } from './components/ChangeOrderStateChip'
+import { RemoveDesignatedAction } from './components/RemoveDesignatedAction'
+import { VersionHistoryButton } from './components/RecordVersions'
 
 // The shared document machinery keys on this string for designated actions.
 const PARENT_TYPE = 'designatedAction'
@@ -195,6 +198,13 @@ const DesignatedActionDetailBase = () => {
   // action's details, its evidence requirements and its documents. The
   // review on this page carries on.
   const packageEditable = action.packageEditable === true
+  // The open change order's number while the agreement is in a change
+  // order draft (#5555); edits made here wait for the Director, who may
+  // make them too.
+  const inChangeOrder = action.changeOrderNumber != null
+  const canEditWording =
+    packageEditable &&
+    (canRecommend || (inChangeOrder && Boolean(hasRoles?.(roles.director))))
   const displayOrder = action.currentStatus?.displayOrder ?? 0
   const actionLabel = `DA${action.actionNumber}-IA${action.initiativeAgreementId}`
   const siblings = action.siblingActionIds || []
@@ -252,6 +262,19 @@ const DesignatedActionDetailBase = () => {
       {!packageEditable && (
         <PackageLockNotice status={action.agreementLifecycleStatus} />
       )}
+      {inChangeOrder && (
+        <BCAlert
+          severity="warning"
+          dismissible={false}
+          noFade
+          data-test="action-change-order-banner"
+          sx={{ mb: 3 }}
+        >
+          {t('initiativeAgreement:changeOrder.actionBanner', {
+            number: action.changeOrderNumber
+          })}
+        </BCAlert>
+      )}
 
       {/* Centred on the page, per the design review (#5118). */}
       <Stepper
@@ -272,7 +295,14 @@ const DesignatedActionDetailBase = () => {
         data-test="designated-action-card"
         headerAction={
           packageEditable && (
-            <EditDesignatedAction action={action} onChanged={refreshAction} />
+            <BCBox sx={{ display: 'flex', gap: 1 }}>
+              <RemoveDesignatedAction action={action} />
+              <EditDesignatedAction
+                action={action}
+                inChangeOrder={inChangeOrder}
+                onChanged={refreshAction}
+              />
+            </BCBox>
           )
         }
         content={
@@ -309,6 +339,11 @@ const DesignatedActionDetailBase = () => {
                     {action.currentStatus.status}
                   </BCBox>
                 )}
+                <ChangeOrderStateChip state={action.changeOrderState} />
+                <VersionHistoryButton
+                  recordType="designated-action"
+                  recordId={action.designatedActionId}
+                />
               </BCBox>
               <BCBox sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <BCButton
@@ -470,7 +505,8 @@ const DesignatedActionDetailBase = () => {
                 // only; directors see the review without controls that
                 // would be refused.
                 canEdit={canRecommend}
-                canEditWording={packageEditable}
+                canEditWording={canEditWording}
+                inChangeOrder={inChangeOrder}
                 missingInformationReadOnly={!canRecommend}
                 renderRequestAction={renderRequestAction}
               />

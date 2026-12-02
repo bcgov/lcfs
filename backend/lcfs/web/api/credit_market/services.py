@@ -128,6 +128,7 @@ class CreditMarketServices:
     @service_handler
     async def get_public_report(self) -> PublicMarketReportSchema:
         """Aggregate-only market report across month/quarter/year granularity."""
+        current_month = await self.repo.get_report_current_month()
         monthly_rows = await self.repo.get_report_periods("month")
         quarterly_rows = await self.repo.get_report_periods("quarter")
         annual_rows = await self.repo.get_report_periods("year")
@@ -212,6 +213,7 @@ class CreditMarketServices:
         )
 
         return PublicMarketReportSchema(
+            current_month=current_month,
             monthly=to_periods(monthly_rows, "month"),
             a1_monthly=to_periods(a1_monthly_rows, "month"),
             agreement_monthly=to_periods(agreement_monthly_rows, "month"),

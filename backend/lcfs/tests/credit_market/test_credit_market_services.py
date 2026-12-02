@@ -18,6 +18,7 @@ def mock_repo():
     repo.get_report_periods = AsyncMock(return_value=[])
     repo.get_report_a1_periods = AsyncMock(return_value=[])
     repo.get_report_agreement_months = AsyncMock(return_value=[])
+    repo.get_report_current_month = AsyncMock(return_value="2026-12")
     repo.get_report_all_time = AsyncMock(
         return_value=SimpleNamespace(transfers=0, volume=0, transfer_value=0, wavg=None)
     )
@@ -250,6 +251,8 @@ async def test_public_report_includes_agreement_month_aggregates(service, mock_r
 
     report = await service.get_public_report()
 
+    assert report.current_month == "2026-12"
+    assert report.model_dump(by_alias=True)["currentMonth"] == "2026-12"
     assert report.agreement_monthly[0].period == "2026-10"
     assert report.agreement_monthly[0].transfers == 2
     assert report.agreement_monthly[0].volume == 400

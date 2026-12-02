@@ -286,8 +286,15 @@ async def test_lifecycle_statuses_endpoint(
 
     assert response.status_code == status.HTTP_200_OK
     statuses = [row["status"] for row in response.json()]
-    # Government prepares drafts, so its filter offers them (#5553).
-    assert statuses == ["Draft", "Underway", "Completed", "Terminated"]
+    # Government prepares drafts, so its filter offers them (#5553), and it
+    # sees a change order draft by name (#5555).
+    assert statuses == [
+        "Draft",
+        "Underway",
+        "Change order draft",
+        "Completed",
+        "Terminated",
+    ]
 
 
 @pytest.mark.anyio

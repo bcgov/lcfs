@@ -135,7 +135,7 @@ vi.mock('@/views/FuelSupplies/FuelSupplySummary', () => ({
   FuelSupplySummary: () => <div>Fuel Supply Summary</div>
 }))
 
-vi.mock('@/views/FuelSupplies/FuelSupplyChangelog.jsx', () => ({
+vi.mock('@/views/FuelSupplies/FuelSupplyChangelog', () => ({
   FuelSupplyChangelog: () => <div>Fuel Supply Changelog</div>
 }))
 
@@ -160,7 +160,7 @@ vi.mock('@/views/NotionalTransfers/NotionalTransferSummary', () => ({
   NotionalTransferSummary: () => <div>Notional Transfer Summary</div>
 }))
 
-vi.mock('@/views/NotionalTransfers/NotionalTransferChangelog.jsx', () => ({
+vi.mock('@/views/NotionalTransfers/NotionalTransferChangelog.tsx', () => ({
   NotionalTransferChangelog: () => <div>Notional Transfer Changelog</div>
 }))
 
