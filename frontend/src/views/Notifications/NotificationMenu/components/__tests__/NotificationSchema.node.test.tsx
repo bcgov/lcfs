@@ -12,6 +12,17 @@ vi.mock('@/components/BCDataGrid/columns', () => ({
 
 describe('Notification Schema', () => {
   describe('routesMapping', () => {
+    it('returns organization routes when the current user is undefined', () => {
+      const mapping = routesMapping(undefined)
+
+      expect(mapping.AdminAdjustment).toBe(
+        ROUTES.TRANSACTIONS.ADMIN_ADJUSTMENT.ORG_VIEW
+      )
+      expect(mapping.InitiativeAgreement).toBe(
+        ROUTES.TRANSACTIONS.INITIATIVE_AGREEMENT.ORG_VIEW
+      )
+    })
+
     it('returns correct routes for government users', () => {
       const currentUser = {
         isGovernmentUser: true,
