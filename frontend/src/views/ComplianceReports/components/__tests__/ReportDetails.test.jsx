@@ -135,7 +135,7 @@ vi.mock('@/views/FuelSupplies/FuelSupplySummary', () => ({
   FuelSupplySummary: () => <div>Fuel Supply Summary</div>
 }))
 
-vi.mock('@/views/FuelSupplies/FuelSupplyChangelog.jsx', () => ({
+vi.mock('@/views/FuelSupplies/FuelSupplyChangelog', () => ({
   FuelSupplyChangelog: () => <div>Fuel Supply Changelog</div>
 }))
 
@@ -147,20 +147,15 @@ vi.mock('@/views/AllocationAgreements/AllocationAgreementSummary', () => ({
   AllocationAgreementSummary: () => <div>Allocation Agreement Summary</div>
 }))
 
-vi.mock(
-  '@/views/AllocationAgreements/AllocationAgreementChangelog.jsx',
-  () => ({
-    AllocationAgreementChangelog: () => (
-      <div>Allocation Agreement Changelog</div>
-    )
-  })
-)
+vi.mock('@/views/AllocationAgreements/AllocationAgreementChangelog', () => ({
+  AllocationAgreementChangelog: () => <div>Allocation Agreement Changelog</div>
+}))
 
 vi.mock('@/views/NotionalTransfers/NotionalTransferSummary', () => ({
   NotionalTransferSummary: () => <div>Notional Transfer Summary</div>
 }))
 
-vi.mock('@/views/NotionalTransfers/NotionalTransferChangelog.jsx', () => ({
+vi.mock('@/views/NotionalTransfers/NotionalTransferChangelog.tsx', () => ({
   NotionalTransferChangelog: () => <div>Notional Transfer Changelog</div>
 }))
 
@@ -168,7 +163,7 @@ vi.mock('@/views/OtherUses/OtherUsesSummary', () => ({
   OtherUsesSummary: () => <div>Other Uses Summary</div>
 }))
 
-vi.mock('@/views/OtherUses/OtherUsesChangelog.jsx', () => ({
+vi.mock('@/views/OtherUses/OtherUsesChangelog', () => ({
   OtherUsesChangelog: () => <div>Other Uses Changelog</div>
 }))
 
@@ -176,7 +171,7 @@ vi.mock('@/views/FuelExports/FuelExportSummary', () => ({
   FuelExportSummary: () => <div>Fuel Export Summary</div>
 }))
 
-vi.mock('@/views/FuelExports/FuelExportChangelog.jsx', () => ({
+vi.mock('@/views/FuelExports/FuelExportChangelog.tsx', () => ({
   FuelExportChangelog: () => <div>Fuel Export Changelog</div>
 }))
 
