@@ -75,9 +75,7 @@ const createUserResolver = (
   return async (values, context, options) => {
     const { errors } = await resolve(values, context, {
       ...options,
-      names: options.names?.filter(
-        (name) => name !== 'userProfileID'
-      )
+      names: options.names?.filter((name) => name !== 'userProfileID')
     })
     return Object.keys(errors).length
       ? { values: {}, errors }
