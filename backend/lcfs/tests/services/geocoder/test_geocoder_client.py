@@ -248,6 +248,7 @@ class TestBCGeocoderService:
             assert len(results) == 3
             assert all(result.success for result in results)
             assert mock_forward.call_count == 3
+            assert all(call.args[1] is False for call in mock_forward.call_args_list)
 
     @pytest.mark.anyio
     async def test_check_bc_boundary_with_geocoding(self, geocoder_service):
