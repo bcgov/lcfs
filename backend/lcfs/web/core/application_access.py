@@ -45,8 +45,10 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         return (RoleEnum.SUPPLIER,) + IDIR_GENERAL_ACCESS_ROLES
     if path.startswith("/organizations/"):
         # Organization scoped reports and transactions use distinct roles.
+        if "/penalties/logs" in path:
+            return IDIR_GENERAL_ACCESS_ROLES + (RoleEnum.GOVERNMENT,)
         if path.startswith("/organizations/") and "/comments" in path:
-            return (RoleEnum.SUPPLIER,) + IDIR_GENERAL_ACCESS_ROLES
+            return (RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT) + IDIR_GENERAL_ACCESS_ROLES
         if path.startswith("/organizations/") and "/reports" in path:
             return COMPLIANCE_REPORT_ACCESS_ROLES
         if path.startswith("/organizations/") and "/transactions" in path:
@@ -103,9 +105,7 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         return FUEL_CODE_ACCESS_ROLES
     if path == "/ci-applications" or path.startswith("/ci-applications/"):
         return CI_APPLICATION_ACCESS_ROLES
-    if path == "/initiative-agreements" or path.startswith(
-        "/initiative-agreements/"
-    ):
+    if path == "/initiative-agreements" or path.startswith("/initiative-agreements/"):
         return INITIATIVE_AGREEMENT_ACCESS_ROLES
     if path == "/lcjfip" or path.startswith("/lcjfip/"):
         return LCJFIP_ACCESS_ROLES
