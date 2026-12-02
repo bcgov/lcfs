@@ -30,12 +30,28 @@ async def test_report_all_time_excludes_category_d_and_zero_dollar_transfers():
 
 
 @pytest.mark.anyio
+async def test_report_current_month_uses_database_timestamp():
+    db = AsyncMock()
+    db.execute.return_value = MagicMock(scalar_one=MagicMock(return_value="2026-12"))
+    repo = CreditMarketRepository(db=db)
+
+    assert await repo.get_report_current_month() == "2026-12"
+    statement = db.execute.await_args.args[0]
+    query = str(
+        statement.compile(
+            dialect=postgresql.dialect(),
+            compile_kwargs={"literal_binds": True},
+        )
+    )
+    assert "to_char(CURRENT_TIMESTAMP, 'YYYY-MM')" in query
+
+
+@pytest.mark.anyio
 async def test_agreement_months_include_only_current_category_a_transfers():
     connection = sqlite3.connect(":memory:")
     connection.create_function("date_trunc", 2, lambda _, value: value[:7] + "-01")
     current_time = ["2026-11-15 12:00:00"]
-    connection.create_function("now", 0, lambda: current_time[0])
-    connection.create_function("timezone", 2, lambda _, value: value)
+    connection.create_function("current_timestamp", 0, lambda: current_time[0])
     connection.executescript("""
         CREATE TABLE transfer_status (transfer_status_id INTEGER, status TEXT);
         CREATE TABLE transfer_category (transfer_category_id INTEGER, category TEXT);
@@ -93,6 +109,8 @@ async def test_agreement_months_include_only_current_category_a_transfers():
         assert float(after[0][4]) == 175
         assert after[0][5:7] == (100, 200)
 
+        current_time[0] = "2026-11-30 23:59:59"
+        assert len(await repo.get_report_agreement_months()) == 1
         current_time[0] = "2026-12-01 00:00:00"
         next_month = await repo.get_report_agreement_months()
         assert len(next_month) == 2
