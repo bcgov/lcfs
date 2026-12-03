@@ -65,12 +65,14 @@ type TransferRawInput = Omit<
   | 'pricePerUnit'
   | 'toOrganizationId'
   | 'fromOrganizationId'
+  | 'recommendation'
 > & {
   agreementDate: string
-  quantity: number | null
+  quantity: number | null | undefined
   pricePerUnit: number | null | undefined
-  toOrganizationId: number | string | null
-  fromOrganizationId: number | string
+  toOrganizationId: number | string | null | undefined
+  fromOrganizationId: number | string | null | undefined
+  recommendation: string | null | undefined
 }
 
 // yupResolver passes raw values to Yup, which validates and transforms them;
@@ -155,19 +157,15 @@ export const AddEditViewTransfer = () => {
       // Populate the form with fetched transfer data
       methods.reset((prevValues) => ({
         ...prevValues, // Preserve previous values
-        fromOrganizationId:
-          transferData.fromOrganization?.organizationId ??
-          prevValues.fromOrganizationId,
-        toOrganizationId:
-          transferData.toOrganization?.organizationId ??
-          prevValues.toOrganizationId,
-        quantity: transferData.quantity ?? prevValues.quantity,
-        pricePerUnit: transferData.pricePerUnit ?? prevValues.pricePerUnit,
+        fromOrganizationId: transferData.fromOrganization!.organizationId,
+        toOrganizationId: transferData.toOrganization!.organizationId,
+        quantity: transferData.quantity,
+        pricePerUnit: transferData.pricePerUnit,
         agreementDate: transferData.agreementDate
           ? dateFormatter(transferData.agreementDate)
           : new Date().toISOString().split('T')[0],
         recommendation:
-          prevValues.recommendation ?? transferData.recommendation ?? null,
+          prevValues.recommendation ?? transferData.recommendation,
         signingAuthorityDeclaration:
           prevValues.signingAuthorityDeclaration ?? false,
         fromOrgComment:
