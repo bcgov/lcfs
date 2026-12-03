@@ -48,6 +48,10 @@ vi.mock('../components/CompanyOverviewComments', () => ({
 }))
 
 vi.mock('@/hooks/useOrganization', () => ({
+  useUpdateOrganizationEarlyIssuance: () => ({ mutateAsync: vi.fn() }),
+  useUpdateOrganizationRepresentativeAgreement: () => ({
+    mutateAsync: vi.fn()
+  }),
   useOrganization: vi.fn(() => ({ data: baseOrg, isLoading: false })),
   useOrganizationBalance: () => ({
     data: { totalBalance: 200, reservedBalance: 25 }
@@ -322,7 +326,7 @@ describe('OrganizationDetailsCard Comprehensive Tests', () => {
     expect(
       screen.getByText(/Early issuance reporting enabled/)
     ).toBeInTheDocument()
-    expect(screen.getByText('Yes')).toBeInTheDocument() // Early issuance should be Yes
+    expect(screen.getByTestId('early-issuance-value')).toHaveTextContent('Yes')
   })
 
   it('shows early issuance for non-government user only when true', () => {
@@ -343,10 +347,10 @@ describe('OrganizationDetailsCard Comprehensive Tests', () => {
     expect(
       screen.getByText(/Early issuance reporting enabled/)
     ).toBeInTheDocument()
-    expect(screen.getByText('Yes')).toBeInTheDocument() // Early issuance should be Yes
+    expect(screen.getByTestId('early-issuance-value')).toHaveTextContent('Yes')
   })
 
-  it('does not show early issuance for non-government user when false', () => {
+  it('shows early issuance as No for non-government user when false', () => {
     CurrentUserHook.useCurrentUser.mockImplementation(() =>
       makeUserHook(nonGovUser)
     )
@@ -362,8 +366,9 @@ describe('OrganizationDetailsCard Comprehensive Tests', () => {
       </Wrapper>
     )
     expect(
-      screen.queryByText(/Early issuance reporting enabled/)
-    ).not.toBeInTheDocument()
+      screen.getByText(/Early issuance reporting enabled/)
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('early-issuance-value')).toHaveTextContent('No')
   })
 
   // User-specific Message Tests
