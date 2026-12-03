@@ -142,7 +142,11 @@ vi.mock('@/hooks/useCreditMarket', () => ({
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, string>) => {
-      if (key === 'publicDashboard.marketData.snapshot.allDetails' && values) {
+      if (
+        (key === 'publicDashboard.marketData.snapshot.allDetails' ||
+          key === 'publicDashboard.marketData.titleWithMonth') &&
+        values
+      ) {
         return `${key}: ${values.month}`
       }
       return values ? Object.values(values).join(' ') : key
@@ -181,7 +185,7 @@ describe('PublicMarketData', () => {
   test('renders the title and KPI cards', ({ render, theme }) => {
     render(<PublicMarketData />, [theme])
     expect(
-      screen.getByText('publicDashboard.marketData.title')
+      screen.getByText('publicDashboard.marketData.titleWithMonth: May 2026')
     ).toBeInTheDocument()
     expect(screen.getByTestId('kpi-transfers')).toBeInTheDocument()
     expect(screen.getByTestId('kpi-volume')).toBeInTheDocument()
@@ -829,6 +833,11 @@ describe('PublicMarketData', () => {
       )
       expect(chart?.xAxis?.data?.[0]).toBe('Jan 2025')
       expect(chart?.xAxis?.data?.[11]).toBe('Dec 2025')
+      expect(
+        screen.getByText(
+          'publicDashboard.marketData.titleWithMonth: December 2025'
+        )
+      ).toBeInTheDocument()
       const agreementTable = screen
         .getByTestId('agreement-month-report')
         .querySelector('[data-pdf-table="agreementMonthly"]')

@@ -1,14 +1,14 @@
 """Allow repeated status events in compliance report history.
 
 Revision ID: b61e4928c113
-Revises: 8b3e6a1c5d90
+Revises: d4e8b21a6c93
 """
 
 from alembic import op
 import sqlalchemy as sa
 
 revision = "b61e4928c113"
-down_revision = "fce153b2e467"
+down_revision = "d4e8b21a6c93"
 branch_labels = None
 depends_on = None
 

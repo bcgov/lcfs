@@ -443,7 +443,7 @@ export const useImportNotionalTransfers = (
   complianceReportId: number | string | undefined | null,
   options: ExtMutationOptions<
     unknown,
-    { file: File; isOverwrite: boolean }
+    { file: File; isOverwrite?: boolean }
   > = {}
 ) => {
   const client = useApiService()
@@ -462,7 +462,7 @@ export const useImportNotionalTransfers = (
       isOverwrite
     }: {
       file: File
-      isOverwrite: boolean
+      isOverwrite?: boolean
     }) => {
       if (!complianceReportId) {
         throw new Error('Compliance report ID is required')
@@ -476,7 +476,7 @@ export const useImportNotionalTransfers = (
       const formData = new FormData()
       formData.append('file', file)
       formData.append('filename', file.name)
-      formData.append('overwrite', isOverwrite as unknown as string)
+      formData.append('overwrite', String(isOverwrite ?? false))
 
       return await client.post(path, formData, {
         headers: {

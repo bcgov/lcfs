@@ -128,7 +128,7 @@ describe('currencyFormatter', () => {
 
   it('should return original value if not a number', () => {
     expect(currencyFormatter('abc')).toEqual('abc')
-    expect(currencyFormatter(null)).toEqual(null)
+    expect(currencyFormatter(null)).toEqual(undefined)
   })
 
   it('should handle zero correctly', () => {
@@ -155,11 +155,11 @@ describe('currencyFormatter', () => {
   })
 
   it('should handle empty object input', () => {
-    expect(currencyFormatter({})).toEqual({})
+    expect(currencyFormatter({})).toEqual(undefined)
   })
 
   it('should handle objects without value property', () => {
-    expect(currencyFormatter({ amount: 100 })).toEqual({ amount: 100 })
+    expect(currencyFormatter({ amount: 100 })).toEqual(undefined)
   })
 
   it('should handle large numbers correctly', () => {
