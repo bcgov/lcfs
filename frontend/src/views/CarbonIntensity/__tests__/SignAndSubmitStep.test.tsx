@@ -605,6 +605,51 @@ describe('SignAndSubmitStep', () => {
       resolvePriorSave()
     })
 
+    test('serializes saves when switching A to B and back to A', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      let resolveFirst!: () => void
+      let persisted = ''
+      const first = new Promise<void>((resolve) => {
+        resolveFirst = resolve
+      })
+      const onAutoSave = vi.fn((payload: { consultantName: string | null }) => {
+        if (payload.consultantName === 'First') {
+          return first.then(() => {
+            persisted = 'First'
+          })
+        }
+        persisted = payload.consultantName ?? ''
+        return Promise.resolve()
+      })
+      const app = (id: number) => (
+        <SignAndSubmitStep
+          {...baseProps}
+          ciApplication={{ ciApplicationId: id, consultantName: 'Old' }}
+          onAutoSave={onAutoSave}
+        />
+      )
+      const { rerender } = render(app(10), [query, theme, localization, router])
+      const name = screen.getByTestId('ci-step4-consultant-name')
+      fireEvent.change(name, { target: { value: 'First' } })
+      fireEvent.blur(name)
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(1))
+      rerender(app(20))
+      rerender(app(10))
+      const returnedName = screen.getByTestId('ci-step4-consultant-name')
+      fireEvent.change(returnedName, { target: { value: 'Final' } })
+      fireEvent.blur(returnedName)
+      await Promise.resolve()
+      expect(onAutoSave).toHaveBeenCalledTimes(1)
+      resolveFirst()
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(persisted).toBe('Final'))
+    })
+
     test('clears stored details when consent is withdrawn', async ({
       render,
       query,

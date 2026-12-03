@@ -116,9 +116,11 @@ export const SignAndSubmitStep = ({
     company: consultantCompany,
     email: consultantEmail
   })
-  const autoSaveQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const autoSaveQueuesRef = useRef(new Map<number, Promise<void>>())
   const queuedValuesRef = useRef<ConsultantValues | null>(null)
+  const queuedByApplicationRef = useRef(new Map<number, ConsultantValues>())
   const saveScopeRef = useRef<object>({})
+  const currentApplicationIdRef = useRef(ciApplication?.ciApplicationId)
 
   const ciApplicationId = ciApplication?.ciApplicationId
 
@@ -126,6 +128,7 @@ export const SignAndSubmitStep = ({
   // the object: an auto-save response is a new object, and re-seeding on that
   // would overwrite whichever field the applicant is currently typing in.
   useEffect(() => {
+    currentApplicationIdRef.current = ciApplicationId
     const name = ciApplication?.consultantName || ''
     const company = ciApplication?.consultantCompany || ''
     const email = ciApplication?.consultantEmail || ''
@@ -137,8 +140,9 @@ export const SignAndSubmitStep = ({
     setConsultantEmail(email)
     setConsultantConsent(consent)
     savedRef.current = { consent, name, company, email }
-    queuedValuesRef.current = null
-    autoSaveQueueRef.current = Promise.resolve()
+    queuedValuesRef.current = ciApplicationId
+      ? (queuedByApplicationRef.current.get(ciApplicationId) ?? null)
+      : null
     saveScopeRef.current = {}
     // oxlint-disable-next-line react/exhaustive-deps
   }, [ciApplicationId])
@@ -178,6 +182,7 @@ export const SignAndSubmitStep = ({
       }
       const saveScope = saveScopeRef.current
       queuedValuesRef.current = next
+      queuedByApplicationRef.current.set(ciApplicationId, next)
       const payload: CIApplicationStep4SavePayload = {
         consultantConsent: next.consent,
         consultantName: next.consent ? next.name.trim() || null : null,
@@ -185,7 +190,19 @@ export const SignAndSubmitStep = ({
         consultantEmail: next.consent ? next.email.trim() || null : null
       }
 
+      const clearQueued = () => {
+        if (
+          currentApplicationIdRef.current === ciApplicationId &&
+          queuedValuesRef.current === next
+        ) {
+          queuedValuesRef.current = null
+        }
+        if (queuedByApplicationRef.current.get(ciApplicationId) === next) {
+          queuedByApplicationRef.current.delete(ciApplicationId)
+        }
+      }
       const succeed = () => {
+        clearQueued()
         if (saveScopeRef.current !== saveScope) return
         if (queuedValuesRef.current === next) {
           queuedValuesRef.current = null
@@ -193,13 +210,15 @@ export const SignAndSubmitStep = ({
         savedRef.current = next
       }
       const fail = () => {
+        clearQueued()
         if (saveScopeRef.current !== saveScope) return
         if (queuedValuesRef.current === next) {
           queuedValuesRef.current = null
         }
       }
 
-      autoSaveQueueRef.current = autoSaveQueueRef.current
+      const queues = autoSaveQueuesRef.current
+      const queue = (queues.get(ciApplicationId) ?? Promise.resolve())
         .catch(() => undefined)
         .then(() => {
           let result: unknown
@@ -217,6 +236,11 @@ export const SignAndSubmitStep = ({
           }
           succeed()
         })
+      queues.set(ciApplicationId, queue)
+      void queue.then(() => {
+        if (queues.get(ciApplicationId) === queue)
+          queues.delete(ciApplicationId)
+      })
     },
     [readOnly, ciApplicationId, onAutoSave]
   )
