@@ -289,13 +289,11 @@ const CommentForm = ({
     onVisibilityChange?.('Internal')
   }, [removedMentionsSnapshot, onCommentChange, onVisibilityChange])
 
-  const handleEditorChange = (
-    content: string,
-    _delta: unknown,
-    source: string,
-    editor: Parameters<typeof mentionEditor.handleEditorChange>[0] & {
-      getHTML: () => string
-    }
+  const handleEditorChange: NonNullable<ReactQuill['props']['onChange']> = (
+    content,
+    _delta,
+    source,
+    editor
   ) => {
     // A manual edit makes the "Undo" snapshot stale.
     if (source === 'user') {

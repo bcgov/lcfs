@@ -67,7 +67,10 @@ test('React Router resolves to a release patched for the high severity advisory'
 test('axios follow redirects resolve to the patched advisory release', () => {
   const followRedirects = lock.packages['node_modules/follow-redirects']
 
-  assert.ok(followRedirects, 'Expected node_modules/follow-redirects in lockfile')
+  assert.ok(
+    followRedirects,
+    'Expected node_modules/follow-redirects in lockfile'
+  )
   assert.ok(
     isAtLeast(followRedirects.version, '1.16.2'),
     `Expected follow-redirects >= 1.16.2, received ${followRedirects.version}`
