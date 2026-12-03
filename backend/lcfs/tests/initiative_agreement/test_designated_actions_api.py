@@ -323,11 +323,65 @@ async def test_manager_assignment_writes_the_change_log(
         EVENT_ANALYST_REASSIGNED,
         EVENT_ANALYST_UNASSIGNED,
     ]
-    assert events[1].snapshot == {
-        "from_analyst_id": first.user_profile_id,
-        "to_analyst_id": second.user_profile_id,
-    }
+    assert events[1].snapshot["from_analyst_id"] == first.user_profile_id
+    assert events[1].snapshot["to_analyst_id"] == second.user_profile_id
+    assert events[1].snapshot["from_analyst_username"] == first.keycloak_username
+    assert events[1].snapshot["to_analyst_username"] == second.keycloak_username
     assert events[0].designated_action_group_uuid == action.group_uuid
+
+
+@pytest.mark.anyio
+async def test_history_preserves_usernames_and_resolves_legacy_entries(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
+):
+    org_id, _ = await _two_org_ids(dbsession)
+    agreement = await _seed_agreement(dbsession, org_id, "IA-26USERHIST")
+    action = await _seed_action(dbsession, agreement, 1, "Commission station")
+    actor = await _seed_ia_analyst(dbsession, "historyactor", "Alex", "Example")
+    analyst = await _seed_ia_analyst(dbsession, "historyanalyst", "Alex", "Example")
+    set_mock_user(
+        fastapi_app,
+        IDIR_IA_MANAGER,
+        {
+            "user_profile_id": actor.user_profile_id,
+            "keycloak_username": actor.keycloak_username,
+            "first_name": actor.first_name,
+            "last_name": actor.last_name,
+        },
+    )
+    dbsession.add(
+        DesignatedActionHistory(
+            designated_action_id=action.designated_action_id,
+            designated_action_group_uuid=action.group_uuid,
+            event=EVENT_ANALYST_ASSIGNED,
+            user_profile_id=actor.user_profile_id,
+            snapshot={"to_analyst_id": analyst.user_profile_id},
+        )
+    )
+    await dbsession.flush()
+    assign_url = fastapi_app.url_path_for(
+        "assign_designated_action_analyst",
+        designated_action_id=action.designated_action_id,
+    )
+    response = await client.put(
+        assign_url, json={"assignedAnalystId": analyst.user_profile_id}
+    )
+    assert response.status_code == status.HTTP_200_OK
+    actor.keycloak_username = "historyactor-renamed"
+    analyst.keycloak_username = "historyanalyst-renamed"
+    await dbsession.flush()
+
+    history_url = fastapi_app.url_path_for(
+        "get_designated_action_history",
+        designated_action_id=action.designated_action_id,
+    )
+    response = await client.get(history_url)
+    assert response.status_code == status.HTTP_200_OK
+    new, legacy = response.json()
+    assert new["actorUsername"] == "historyactor"
+    assert new["snapshot"]["to_analyst_username"] == "historyanalyst"
+    assert legacy["actorUsername"] == "historyactor-renamed"
+    assert legacy["snapshot"]["to_analyst_username"] == "historyanalyst-renamed"
 
 
 @pytest.mark.anyio
@@ -644,8 +698,9 @@ async def test_action_documents_list_and_are_org_gated(
 
 
 # ---------------------------------------------------------------------------
-# Creating designated actions, which is possible while the agreement is a
-# draft or underway. Agreements government enters start as a Draft (#5553).
+# Creating designated actions, which is possible while the agreement's
+# package is open to edits (#5554): while government prepares it as a Draft
+# (#5553). test_package_edit_lock.py covers the lock.
 # ---------------------------------------------------------------------------
 
 
@@ -657,13 +712,19 @@ def _create_action_url(fastapi_app, agreement):
 
 
 async def _open_agreement(dbsession, code):
-    """An agreement as an analyst creates it: Underway."""
+    """An agreement as government creates it: a Draft, its package still
+    open to edits (#5553, #5554)."""
     org_id, _ = await _two_org_ids(dbsession)
-    return await _seed_agreement(dbsession, org_id, code)
+    return await _seed_agreement(
+        dbsession,
+        org_id,
+        code,
+        lifecycle_status_id=await _lifecycle_status_id(dbsession, "Draft"),
+    )
 
 
 @pytest.mark.anyio
-async def test_an_analyst_adds_an_action_to_an_underway_agreement(
+async def test_an_analyst_adds_an_action(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
     agreement = await _open_agreement(dbsession, "IA-26NEW1")
@@ -722,8 +783,9 @@ async def test_actions_cannot_be_added_once_the_agreement_is_closed(
         _create_action_url(fastapi_app, agreement), json={"name": "Too late"}
     )
 
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert "draft or underway" in response.json()["detail"].lower()
+    # The package is read-only once the agreement is closed (#5554).
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert lifecycle in response.json()["detail"]
 
 
 @pytest.mark.anyio
@@ -851,6 +913,7 @@ async def _action_history(dbsession, action):
 
 
 @pytest.mark.anyio
+@pytest.mark.usefixtures("underway_packages_editable")
 async def test_an_analyst_corrects_an_action_and_it_is_recorded(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
@@ -877,10 +940,11 @@ async def test_an_analyst_corrects_an_action_and_it_is_recorded(
 
 
 @pytest.mark.anyio
-async def test_an_action_can_be_corrected_after_the_agreement_is_underway(
+async def test_an_action_cannot_be_corrected_once_the_agreement_is_underway(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
-    """A wrong figure should be fixable rather than worked around."""
+    """Once Underway the agreement's package is read-only (#5554): a wrong
+    figure is corrected through a change order, not edited in place."""
     org_id, _ = await _two_org_ids(dbsession)
     agreement = await _seed_agreement(dbsession, org_id, "IA-26EDT2")
     action = await _seed_action(dbsession, agreement, 1, "Commission station")
@@ -892,11 +956,14 @@ async def test_an_action_can_be_corrected_after_the_agreement_is_underway(
         _edit_url(fastapi_app, action), json={"name": "Corrected while underway"}
     )
 
-    assert response.status_code == status.HTTP_200_OK
-    assert response.json()["name"] == "Corrected while underway"
+    assert response.status_code == status.HTTP_409_CONFLICT
+    await dbsession.refresh(action)
+    assert action.name == "Commission station"
+    assert await _action_history(dbsession, action) == []
 
 
 @pytest.mark.anyio
+@pytest.mark.usefixtures("underway_packages_editable")
 async def test_editing_nothing_records_nothing(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
@@ -915,6 +982,7 @@ async def test_editing_nothing_records_nothing(
 
 
 @pytest.mark.anyio
+@pytest.mark.usefixtures("underway_packages_editable")
 async def test_the_completion_date_can_be_set_and_cleared(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
@@ -935,6 +1003,7 @@ async def test_the_completion_date_can_be_set_and_cleared(
 
 
 @pytest.mark.anyio
+@pytest.mark.usefixtures("underway_packages_editable")
 async def test_an_edit_cannot_blank_the_name_or_go_negative(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
@@ -953,6 +1022,7 @@ async def test_an_edit_cannot_blank_the_name_or_go_negative(
 
 
 @pytest.mark.anyio
+@pytest.mark.usefixtures("underway_packages_editable")
 async def test_a_manager_may_also_correct_an_action(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):

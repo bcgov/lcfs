@@ -115,30 +115,79 @@ const evidenceCounts = (requirements) => {
   }
 }
 
+const participant = (name, username) =>
+  name && username ? `${name} (${username})` : name || username
+
 // The lines an entry's detail is made of, in the order they read.
 const detailLines = (entry, t) => {
   const snapshot = entry.snapshot || {}
   const lines = []
+  const fromAnalyst = participant(
+    snapshot.from_analyst,
+    snapshot.from_analyst_username
+  )
+  const toAnalyst = participant(
+    snapshot.to_analyst,
+    snapshot.to_analyst_username
+  )
 
-  if (entry.event === 'ANALYST_ASSIGNED' && snapshot.to_analyst) {
-    lines.push(
-      t('initiativeAgreement:history.assignedTo', { name: snapshot.to_analyst })
-    )
+  if (entry.event === 'ANALYST_ASSIGNED' && toAnalyst) {
+    lines.push(t('initiativeAgreement:history.assignedTo', { name: toAnalyst }))
   }
   if (entry.event === 'ANALYST_REASSIGNED') {
     lines.push(
       t('initiativeAgreement:history.reassigned', {
-        from: snapshot.from_analyst || t('initiativeAgreement:history.nobody'),
-        to: snapshot.to_analyst || t('initiativeAgreement:history.nobody')
+        from: fromAnalyst || t('initiativeAgreement:history.nobody'),
+        to: toAnalyst || t('initiativeAgreement:history.nobody')
       })
     )
   }
-  if (entry.event === 'ANALYST_UNASSIGNED' && snapshot.from_analyst) {
+  if (entry.event === 'ANALYST_UNASSIGNED' && fromAnalyst) {
     lines.push(
       t('initiativeAgreement:history.unassignedFrom', {
-        name: snapshot.from_analyst
+        name: fromAnalyst
       })
     )
+  }
+  if (entry.event === 'CHANGE_ORDER' && snapshot.change_order_number) {
+    // What an accepted change order did to the action (#5555).
+    lines.push(
+      t('initiativeAgreement:history.changeOrderAccepted', {
+        number: snapshot.change_order_number,
+        date: snapshot.accepted_date
+      })
+    )
+    if (snapshot.action === 'CREATE') {
+      lines.push(t('initiativeAgreement:history.changeOrderAdded'))
+    }
+    if (snapshot.action === 'DELETE') {
+      lines.push(t('initiativeAgreement:history.changeOrderRemoved'))
+    }
+    for (const requirement of snapshot.requirements || []) {
+      lines.push(
+        t('initiativeAgreement:history.changeOrderRequirement', {
+          number: requirement.requirement_number,
+          title: evidencePlainText(requirement.title || ''),
+          action: t(
+            `initiativeAgreement:history.changeOrderActions.${requirement.action}`
+          )
+        })
+      )
+      for (const [field, change] of Object.entries(requirement.changed || {})) {
+        lines.push(
+          t('initiativeAgreement:history.changed', {
+            field: t(`initiativeAgreement:history.fields.${field}`, {
+              defaultValue: field
+            }),
+            from:
+              change.from == null
+                ? '—'
+                : evidencePlainText(String(change.from)),
+            to: change.to == null ? '—' : evidencePlainText(String(change.to))
+          })
+        )
+      }
+    }
   }
   if (snapshot.recommended_credits !== undefined) {
     lines.push(
@@ -324,7 +373,10 @@ const HistoryEntry = ({ entry }) => {
             color="text.secondary"
             sx={{ m: 0, mt: 0.5 }}
           >
-            {[formatHistoryTime(entry.createDate), entry.displayName]
+            {[
+              formatHistoryTime(entry.createDate),
+              participant(entry.displayName, entry.actorUsername)
+            ]
               .filter(Boolean)
               .join(' · ')}
           </BCTypography>
