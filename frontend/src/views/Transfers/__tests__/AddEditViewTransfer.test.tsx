@@ -361,6 +361,31 @@ describe('AddEditViewTransfer', () => {
     expect(screen.getByText('transfer:newTransfer')).toBeInTheDocument()
   })
 
+  it.each(['add', 'edit', 'view'])(
+    'handles loading errors in $mode mode',
+    (mode) => {
+      setMockReturnValue<typeof useMatches>(vi.mocked(useMatches), [
+        { handle: { mode } }
+      ])
+      setMockReturnValue<typeof useParams>(vi.mocked(useParams), {
+        transferId: '123'
+      })
+      setMockReturnValue<typeof useTransfer>(vi.mocked(useTransfer), {
+        data: null,
+        isLoading: false,
+        isFetched: false,
+        isLoadingError: true
+      })
+
+      renderComponent()
+
+      expect(
+        screen.getByText('transfer:actionMsgs.errorRetrieval')
+      ).toBeInTheDocument()
+      expect(screen.queryByTestId('transfer-view')).not.toBeInTheDocument()
+    }
+  )
+
   it('renders view mode with transfer data', () => {
     setMockReturnValue<typeof useParams>(vi.mocked(useParams), {
       transferId: '123'

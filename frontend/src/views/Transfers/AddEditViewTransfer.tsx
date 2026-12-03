@@ -358,10 +358,7 @@ export const AddEditViewTransfer = () => {
   if (isUpdatingTransfer)
     return <Loading message={t('transfer:processingText')} />
 
-  if (
-    (isLoadingError && mode !== 'add') ||
-    queryState?.status === 'error'
-  ) {
+  if (isLoadingError || queryState?.status === 'error') {
     return (
       <BCAlert
         data-test="alert-box"
