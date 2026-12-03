@@ -19,29 +19,6 @@ export interface CompliancePeriod {
   effectiveDate?: string | null
 }
 
-export const overdueCompliancePeriods = (
-  periods: CompliancePeriod[],
-  now: Date = new Date()
-): CompliancePeriod[] => {
-  const dateParts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Vancouver',
-    year: 'numeric',
-    month: 'numeric'
-  }).formatToParts(now)
-  const year = Number(dateParts.find((part) => part.type === 'year')?.value)
-  const month = Number(dateParts.find((part) => part.type === 'month')?.value)
-  const latestYear = year - (month <= 3 ? 2 : 1)
-
-  return periods.filter((period) => {
-    const description = period.description?.trim()
-    if (!description) return false
-    const yearText = /^[+-]?\d+$/.test(description)
-      ? description
-      : description.replace(/\D/g, '')
-    return yearText !== '' && Number(yearText) <= latestYear
-  })
-}
-
 export interface MissingReportOrganization extends Record<string, unknown> {
   organizationId: number
   organizationCode: string
@@ -129,7 +106,8 @@ const STATIC_DATA_STALE_TIME = 60 * 60 * 1000 // 1 hour (for periods, statuses)
 const DOCUMENT_STALE_TIME = 10 * 60 * 1000 // 10 minutes (documents change less frequently)
 
 export const useCompliancePeriod = (
-  options: QueryOptions<CompliancePeriod[] | { data: CompliancePeriod[] }> = {}
+  options: QueryOptions<CompliancePeriod[] | { data: CompliancePeriod[] }> = {},
+  overdueForMissingReports = false
 ) => {
   const client = useApiService()
 
@@ -141,9 +119,15 @@ export const useCompliancePeriod = (
   } = options
 
   return useQuery<CompliancePeriod[] | { data: CompliancePeriod[] }>({
-    queryKey: ['compliance-periods'],
+    queryKey: overdueForMissingReports
+      ? ['compliance-periods', 'overdue-for-missing-reports']
+      : ['compliance-periods'],
     queryFn: async () => {
-      const response = await client.get(apiRoutes.getCompliancePeriods)
+      const response = overdueForMissingReports
+        ? await client.get(apiRoutes.getCompliancePeriods, {
+            params: { overdue_for_missing_reports: true }
+          })
+        : await client.get(apiRoutes.getCompliancePeriods)
       return response.data
     },
     enabled,

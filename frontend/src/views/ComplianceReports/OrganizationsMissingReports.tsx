@@ -25,7 +25,6 @@ import type {
   BCPaginationOptions
 } from '@/components/BCDataGrid/types'
 import {
-  overdueCompliancePeriods,
   useCompliancePeriod,
   useGetOrganizationsMissingReports,
   type CompliancePeriod
@@ -99,16 +98,16 @@ export const OrganizationsMissingReports = () => {
   const debouncedName = useDebounce(organizationName, 300)
   const [pagination, setPagination] = useState(initialPagination)
   const gridRef = useRef<BCGridRef['current']>(null)
-  const periodsQuery = useCompliancePeriod()
+  const periodsQuery = useCompliancePeriod({}, true)
   const resultsQuery = useGetOrganizationsMissingReports(
     selectedPeriodId,
     debouncedName,
     pagination
   )
   const periodData = periodsQuery.data
-  const periods = overdueCompliancePeriods(
-    Array.isArray(periodData) ? periodData : (periodData?.data ?? [])
-  )
+  const periods = Array.isArray(periodData)
+    ? periodData
+    : (periodData?.data ?? [])
   const columnDefs = useMemo<ColDef<BCGridRow>[]>(
     () => [
       {

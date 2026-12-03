@@ -188,6 +188,13 @@ async def test_get_all_compliance_periods_filters_disabled_years(
     assert len(result) == 1
     assert result[0].description == "2024"
 
+    mock_repo.get_organizations_missing_report.return_value = ([], 0)
+    with patch("lcfs.web.api.compliance_report.services.datetime") as clock:
+        clock.now.return_value = datetime(2027, 4, 1)
+        missing = await compliance_report_service.get_organizations_missing_report(2)
+    assert [period.description for period in missing.periods] == ["2024", "2025"]
+    assert missing.selected_period.description == "2025"
+
 
 @pytest.mark.anyio
 async def test_get_all_compliance_periods_unexpected_error(

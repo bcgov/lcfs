@@ -14,6 +14,7 @@ from lcfs.web.api.compliance_report.schema import (
     ComplianceReportYearNavigationItemSchema,
     ComplianceReportYearNavigationSchema,
     ChainedComplianceReportSchema,
+    MissingReportOrganizationsSchema,
 )
 from lcfs.web.api.email.repo import CHESEmailRepository
 from lcfs.web.exception.exceptions import DataNotFoundException, ServiceException
@@ -93,6 +94,31 @@ async def test_get_compliance_periods_success(
 
         assert response.json() == expected_response
         mock_get_all_compliance_periods.assert_called_once()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("role", "expected_status"),
+    [(RoleEnum.SUPPLIER, 403), (RoleEnum.GOVERNMENT, 200)],
+)
+async def test_get_compliance_periods_for_missing_reports(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, role, expected_status
+):
+    with patch(
+        "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_organizations_missing_report",
+        return_value=MissingReportOrganizationsSchema(
+            periods=[{"compliance_period_id": 1, "description": "2018"}]
+        ),
+    ) as get_missing_reports:
+        url = fastapi_app.url_path_for("get_compliance_periods")
+        set_mock_user(fastapi_app, [role])
+        response = await client.get(url, params={"overdue_for_missing_reports": True})
+        assert response.status_code == expected_status
+        if expected_status == 200:
+            assert [period["description"] for period in response.json()] == ["2018"]
+            get_missing_reports.assert_awaited_once_with()
+        else:
+            get_missing_reports.assert_not_awaited()
 
 
 @pytest.mark.anyio
