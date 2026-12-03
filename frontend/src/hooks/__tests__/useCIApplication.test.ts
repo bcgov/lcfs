@@ -1,6 +1,7 @@
 import { act, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { useApiService } from '@/services/useApiService'
+import type { CIApplicationStep4SavePayload } from '@/views/CarbonIntensity/ciApplication.types'
 import { test } from '@/tests/utils/fixtures'
 import {
   useAssignCIApplicationAnalyst,
@@ -272,6 +273,56 @@ describe('useCIApplication hooks', () => {
   })
 
   describe('useUpdateCIApplicationStep4', () => {
+    test('passes payload variables to per-call callbacks', async ({
+      renderHook,
+      query
+    }) => {
+      const payload = {
+        consultantConsent: true,
+        consultantName: 'Sam',
+        consultantCompany: 'Company',
+        consultantEmail: 'sam@example.com'
+      }
+      const response = { ciApplicationId: 101 }
+      const error = new Error('save failed')
+      const onSuccess = vi.fn()
+      const onError = vi.fn()
+      const onSettled = vi.fn()
+      const { result } = renderHook(
+        () => useUpdateCIApplicationStep4(101),
+        [query]
+      )
+      mockPut
+        .mockResolvedValueOnce({ data: response })
+        .mockRejectedValueOnce(error)
+
+      await act(async () => {
+        await result.current.mutateAsync(payload, {
+          onSuccess: (data, variables) => {
+            const typedPayload: CIApplicationStep4SavePayload = variables
+            onSuccess(data, typedPayload)
+          },
+          onSettled: (data, failure, variables) =>
+            onSettled(data, failure, variables)
+        })
+      })
+      expect(onSuccess).toHaveBeenCalledWith(response, payload)
+      expect(onSettled).toHaveBeenCalledWith(response, null, payload)
+
+      act(() => {
+        result.current.mutate(payload, {
+          onError: (failure, variables) => {
+            const typedPayload: CIApplicationStep4SavePayload = variables
+            onError(failure, typedPayload)
+          },
+          onSettled: (data, failure, variables) =>
+            onSettled(data, failure, variables)
+        })
+      })
+      await waitFor(() => expect(onError).toHaveBeenCalledWith(error, payload))
+      expect(onSettled).toHaveBeenLastCalledWith(undefined, error, payload)
+    })
+
     test('keeps a pending autosave under its originating application after rerender', async ({
       renderHook,
       query

@@ -810,18 +810,19 @@ describe('SignAndSubmitStep', () => {
       })
     })
 
-    test('re-enabling consent does not resurrect withdrawn values', ({
+    test('re-enabling consent retains entered values after withdrawal', async ({
       render,
       query,
       theme,
       localization,
       router
     }) => {
+      const onAutoSave = vi.fn()
       render(
         <SignAndSubmitStep
           {...baseProps}
           ciApplication={{ ciApplicationId: 10 }}
-          onAutoSave={vi.fn()}
+          onAutoSave={onAutoSave}
         />,
         [query, theme, localization, router]
       )
@@ -839,15 +840,31 @@ describe('SignAndSubmitStep', () => {
         target: { value: 'sam.anderson@afc.ar' }
       })
 
+      fireEvent.blur(screen.getByTestId('ci-step4-consultant-email'))
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(1))
       fireEvent.click(consent)
       expect(
         screen.queryByTestId('ci-step4-consultant-name')
       ).not.toBeInTheDocument()
 
+      await waitFor(() =>
+        expect(onAutoSave).toHaveBeenCalledWith({
+          consultantConsent: false,
+          consultantName: null,
+          consultantCompany: null,
+          consultantEmail: null
+        })
+      )
       fireEvent.click(consent)
-      expect(screen.getByTestId('ci-step4-consultant-name')).toHaveValue('')
-      expect(screen.getByTestId('ci-step4-consultant-company')).toHaveValue('')
-      expect(screen.getByTestId('ci-step4-consultant-email')).toHaveValue('')
+      expect(screen.getByTestId('ci-step4-consultant-name')).toHaveValue(
+        'Sam Anderson'
+      )
+      expect(screen.getByTestId('ci-step4-consultant-company')).toHaveValue(
+        'Anderson Fuel Consultants'
+      )
+      expect(screen.getByTestId('ci-step4-consultant-email')).toHaveValue(
+        'sam.anderson@afc.ar'
+      )
     })
 
     test('restores saved consultant details when a draft is reopened', ({

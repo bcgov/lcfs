@@ -5,7 +5,8 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
-  type QueryClient
+  type QueryClient,
+  type MutateOptions
 } from '@tanstack/react-query'
 import type { PaginationParams, QueryOptions } from './types'
 import type {
@@ -351,23 +352,48 @@ export const useUpdateCIApplicationStep4 = (
     }
   })
 
+  type PublicOptions = MutateOptions<
+    Parameters<
+      NonNullable<
+        NonNullable<Parameters<typeof mutation.mutate>[1]>['onSuccess']
+      >
+    >[0],
+    Error,
+    CIApplicationStep4SavePayload,
+    unknown
+  >
+  const adaptOptions = (options?: PublicOptions) =>
+    options &&
+    ({
+      ...options,
+      onSuccess:
+        options.onSuccess &&
+        ((data, variables, result, context) =>
+          options.onSuccess?.(data, variables.payload, result, context)),
+      onError:
+        options.onError &&
+        ((error, variables, result, context) =>
+          options.onError?.(error, variables.payload, result, context)),
+      onSettled:
+        options.onSettled &&
+        ((data, error, variables, result, context) =>
+          options.onSettled?.(data, error, variables.payload, result, context))
+    } satisfies Parameters<typeof mutation.mutate>[1])
+
   return {
     ...mutation,
-    mutate: (
-      payload: CIApplicationStep4SavePayload,
-      options?: Parameters<typeof mutation.mutate>[1]
-    ) =>
+    mutate: (payload: CIApplicationStep4SavePayload, options?: PublicOptions) =>
       mutation.mutate(
         { ciApplicationId: originatingCiApplicationId, payload },
-        options
+        adaptOptions(options)
       ),
     mutateAsync: (
       payload: CIApplicationStep4SavePayload,
-      options?: Parameters<typeof mutation.mutateAsync>[1]
+      options?: PublicOptions
     ) =>
       mutation.mutateAsync(
         { ciApplicationId: originatingCiApplicationId, payload },
-        options
+        adaptOptions(options)
       )
   }
 }

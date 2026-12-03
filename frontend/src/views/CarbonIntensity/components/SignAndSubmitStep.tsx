@@ -271,13 +271,8 @@ export const SignAndSubmitStep = ({
   const handleConsentChange = useCallback(
     (checked: boolean) => {
       setConsultantConsent(checked)
-      // Withdrawing consent clears the stored values immediately, matching
-      // what submission already does server-side. Ticking the box has nothing
-      // to persist yet, so it waits for the first field blur.
+      // Clear persisted details while retaining local entries if consent is restored.
       if (!checked) {
-        setConsultantName('')
-        setConsultantCompany('')
-        setConsultantEmail('')
         autoSave({ consent: false, name: '', company: '', email: '' })
       }
     },
