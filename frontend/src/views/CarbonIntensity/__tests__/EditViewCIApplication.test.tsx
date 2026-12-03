@@ -9,7 +9,13 @@ import {
   expect,
   vi
 } from 'vite-plus/test'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor
+} from '@testing-library/react'
 
 import { roles } from '@/constants/roles'
 import { ROUTES } from '@/routes/routes'
@@ -160,38 +166,48 @@ vi.mock('@/views/CarbonIntensity/components/DocumentsModellingStep', () => ({
   DOC_CATEGORY_SUPPORTING: 'supporting'
 }))
 
-vi.mock('@/views/CarbonIntensity/components/SignAndSubmitStep', () => ({
-  SignAndSubmitStep: ({
-    hasSigningAuthority,
-    onAutoSave
-  }: {
-    hasSigningAuthority?: boolean
-    onAutoSave?: (payload: unknown) => unknown | Promise<unknown>
-  }) => (
-    <div
-      data-test="step4-stub"
-      data-has-signing-authority={String(hasSigningAuthority)}
-    >
-      {onAutoSave && (
-        <button
-          data-test="step4-auto-save-trigger"
-          onClick={() =>
-            void Promise.resolve(
-              onAutoSave({
-                consultantConsent: true,
-                consultantName: 'Sam Anderson',
-                consultantCompany: 'Anderson Fuel Consultants',
-                consultantEmail: 'sam.anderson@afc.ar'
-              })
-            ).catch(() => undefined)
-          }
-        >
-          save consultant
-        </button>
-      )}
-    </div>
-  )
-}))
+let renderRealStep4 = false
+vi.mock(
+  '@/views/CarbonIntensity/components/SignAndSubmitStep',
+  async (importOriginal) => {
+    const { SignAndSubmitStep } =
+      await importOriginal<
+        typeof import('@/views/CarbonIntensity/components/SignAndSubmitStep')
+      >()
+    return {
+      SignAndSubmitStep: (
+        props: React.ComponentProps<typeof SignAndSubmitStep>
+      ) => {
+        if (renderRealStep4) return <SignAndSubmitStep {...props} />
+        const { hasSigningAuthority, onAutoSave } = props
+        return (
+          <div
+            data-test="step4-stub"
+            data-has-signing-authority={String(hasSigningAuthority)}
+          >
+            {onAutoSave && (
+              <button
+                data-test="step4-auto-save-trigger"
+                onClick={() =>
+                  void Promise.resolve(
+                    onAutoSave({
+                      consultantConsent: true,
+                      consultantName: 'Sam Anderson',
+                      consultantCompany: 'Anderson Fuel Consultants',
+                      consultantEmail: 'sam.anderson@afc.ar'
+                    })
+                  ).catch(() => undefined)
+                }
+              >
+                save consultant
+              </button>
+            )}
+          </div>
+        )
+      }
+    }
+  }
+)
 
 vi.mock('@/views/CarbonIntensity/components/GovernmentDecisionStep', () => ({
   GovernmentDecisionStep: () => <div data-test="step5-stub" />
@@ -316,6 +332,7 @@ describe('EditViewCIApplication', () => {
         }
       }
     }
+    renderRealStep4 = false
     mockParams = {}
     mockGetCIApplication = { data: undefined, isLoading: false }
     // The wrapper uses BrowserRouter, so `?step=N` written by a prior test's
@@ -466,6 +483,103 @@ describe('EditViewCIApplication', () => {
 
     fireEvent.click(trigger)
     await waitFor(() => expect(mockUpdateStep4).toHaveBeenCalledTimes(2))
+  })
+
+  test('preserves withdrawn consultant details and save order across an uncached application load', async ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    renderRealStep4 = true
+    mockParams = { ciApplicationId: '10' }
+    const applicationA = {
+      ciApplicationId: 10,
+      organization: { name: 'Acme Corp' },
+      status: { status: 'Draft' }
+    }
+    mockGetCIApplication = { data: applicationA, isLoading: false }
+    window.history.pushState({}, '', '/?step=4')
+
+    let resolveFirstSave!: (value: CIApplication) => void
+    mockUpdateStep4.mockReturnValueOnce(
+      new Promise<CIApplication>((resolve) => {
+        resolveFirstSave = resolve
+      })
+    )
+
+    const { rerender } = render(<EditViewCIApplication />, [
+      query,
+      theme,
+      localization,
+      router
+    ])
+
+    const consent = 'ci-step4-consultant-consent'
+    const name = 'ci-step4-consultant-name'
+    const company = 'ci-step4-consultant-company'
+    const email = 'ci-step4-consultant-email'
+    fireEvent.click(await screen.findByTestId(consent))
+    fireEvent.change(screen.getByTestId(name), {
+      target: { value: 'Sam Anderson' }
+    })
+    fireEvent.blur(screen.getByTestId(name))
+    await waitFor(() => expect(mockUpdateStep4).toHaveBeenCalledTimes(1))
+
+    fireEvent.change(screen.getByTestId(company), {
+      target: { value: 'Acme Consulting' }
+    })
+    fireEvent.change(screen.getByTestId(email), {
+      target: { value: 'sam@example.com' }
+    })
+    fireEvent.click(screen.getByTestId(consent))
+    expect(screen.queryByTestId(name)).toBeNull()
+
+    mockParams = { ciApplicationId: '20' }
+    mockGetCIApplication = { data: undefined, isLoading: true }
+    rerender(<EditViewCIApplication />)
+    expect(screen.queryByTestId(consent)).toBeNull()
+
+    mockParams = { ciApplicationId: '10' }
+    mockGetCIApplication = { data: applicationA, isLoading: false }
+    rerender(<EditViewCIApplication />)
+    expect(await screen.findByTestId(consent)).not.toBeChecked()
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(consent))
+    })
+    expect(screen.getByTestId(name)).toHaveValue('Sam Anderson')
+    expect(screen.getByTestId(company)).toHaveValue('Acme Consulting')
+    expect(screen.getByTestId(email)).toHaveValue('sam@example.com')
+    expect(mockUpdateStep4).toHaveBeenCalledTimes(1)
+
+    await act(async () => resolveFirstSave(applicationA))
+    expect(mockUpdateStep4.mock.calls).toEqual([
+      [
+        {
+          consultantConsent: true,
+          consultantName: 'Sam Anderson',
+          consultantCompany: null,
+          consultantEmail: null
+        }
+      ],
+      [
+        {
+          consultantConsent: false,
+          consultantName: null,
+          consultantCompany: null,
+          consultantEmail: null
+        }
+      ],
+      [
+        {
+          consultantConsent: true,
+          consultantName: 'Sam Anderson',
+          consultantCompany: 'Acme Consulting',
+          consultantEmail: 'sam@example.com'
+        }
+      ]
+    ])
   })
 
   test('shows the effective date notice in Step 1 for BCeID applicants', async ({
