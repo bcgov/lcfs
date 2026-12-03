@@ -25,33 +25,7 @@ interface OrganizationOption {
   name?: string | null
 }
 interface TransferGraphicData {
-  fromOrganization?: { name?: string }
-}
-
-function isOrganizationList(value: unknown): value is OrganizationOption[] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (org: unknown) =>
-        typeof org === 'object' &&
-        org !== null &&
-        'organizationId' in org &&
-        (typeof org.organizationId === 'number' ||
-          typeof org.organizationId === 'string')
-    )
-  )
-}
-
-function isTransferGraphicData(value: unknown): value is TransferGraphicData {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'fromOrganization' in value &&
-    typeof value.fromOrganization === 'object' &&
-    value.fromOrganization !== null &&
-    'name' in value.fromOrganization &&
-    typeof value.fromOrganization.name === 'string'
-  )
+  fromOrganization: { name?: string | number }
 }
 
 export const TransferGraphic = () => {
@@ -64,21 +38,17 @@ export const TransferGraphic = () => {
   const { data: transferResult } = useTransfer(transferId, {
     enabled: !!transferId
   })
-  const orgData = isOrganizationList(orgResult) ? orgResult : []
-  const transferData = isTransferGraphicData(transferResult)
-    ? transferResult
-    : undefined
+  const orgData = (orgResult as OrganizationOption[] | null | undefined) || []
+  const transferData = transferResult as TransferGraphicData | null | undefined
 
   const quantity = parseInt(String(watch('quantity')), 10)
   const creditsFrom = transferId
-    ? transferData?.fromOrganization?.name
+    ? transferData?.fromOrganization.name
     : currentUser?.organization?.name
   const creditsTo =
     orgData.find(
       (org) =>
-        (typeof org.organizationId === 'number'
-          ? org.organizationId
-          : parseInt(org.organizationId)) === Number(watch('toOrganizationId'))
+        parseInt(String(org.organizationId)) === watch('toOrganizationId')
     )?.name || ''
 
   const pricePerUnit = parseFloat(String(watch('pricePerUnit')))
