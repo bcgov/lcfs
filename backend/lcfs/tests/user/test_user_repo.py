@@ -60,6 +60,30 @@ async def test_create_login_history(dbsession, user_repo):
     assert added_object.external_username == user.keycloak_username
     assert added_object.keycloak_user_id == user.keycloak_user_id
     assert added_object.is_login_successful is True
+    assert added_object.bceid_business_guid is None
+    assert added_object.bceid_business_name is None
+
+
+@pytest.mark.anyio
+async def test_create_login_history_records_bceid_business_claims(
+    dbsession, user_repo
+):
+    user = UserProfile(
+        email="bceiduser@example.com",
+        keycloak_username="bceiduser",
+        keycloak_user_id="fedcba9876543210fedcba9876543210@bceidbusiness",
+    )
+    dbsession.add = Mock()
+
+    await user_repo.create_login_history(
+        user,
+        bceid_business_guid="0123456789ABCDEF0123456789ABCDEF",
+        bceid_business_name="Test Business Ltd.",
+    )
+
+    added_object = dbsession.add.call_args[0][0]
+    assert added_object.bceid_business_guid == "0123456789ABCDEF0123456789ABCDEF"
+    assert added_object.bceid_business_name == "Test Business Ltd."
 
 
 @pytest.mark.anyio
