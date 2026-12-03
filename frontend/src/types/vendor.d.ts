@@ -75,3 +75,35 @@ declare module 'chroma-js' {
 
   export default function chroma(color: string): ChromaColor
 }
+
+declare module 'mammoth/mammoth.browser' {
+  interface MammothHtmlResult {
+    value: string
+  }
+
+  const mammoth: {
+    convertToHtml(input: {
+      arrayBuffer: ArrayBuffer
+    }): Promise<MammothHtmlResult>
+  }
+
+  export default mammoth
+}
+
+declare module 'swagger-ui-react' {
+  import type { ComponentType } from 'react'
+
+  export interface SwaggerUIRequest {
+    headers: Record<string, string>
+    [key: string]: unknown
+  }
+
+  export interface SwaggerUIProps {
+    url?: string
+    spec?: string
+    requestInterceptor?: (request: SwaggerUIRequest) => SwaggerUIRequest
+  }
+
+  const SwaggerUI: ComponentType<SwaggerUIProps>
+  export default SwaggerUI
+}
