@@ -137,6 +137,10 @@ describe('ReportsMenu - FSE / charging-sites tab visibility', () => {
       'tabs.allocationAgreements',
       'tabs.chargingSites'
     ])
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab).not.toHaveClass('MuiTab-wrapped')
+      expect(getComputedStyle(tab).whiteSpace).toBe('nowrap')
+    }
   })
 
   test('blocks direct navigation to missing reports for BCeID users', ({

@@ -154,7 +154,7 @@ export const OrganizationsMissingReports = () => {
       <Typography variant="body2" sx={{ mb: 2 }}>
         {t('missingReportOrganizations.description')}
       </Typography>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2 }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, pt: 3, mb: 2 }}>
         {periods.length > 0 && (
           <FormControl sx={{ minWidth: 200 }}>
             <InputLabel htmlFor="missing-reports-period">

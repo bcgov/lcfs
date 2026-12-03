@@ -109,6 +109,9 @@ describe('OrganizationsMissingReports', () => {
     const select = await screen.findByLabelText(
       'missingReportOrganizations.selectPeriod'
     )
+    expect(select.closest('.MuiFormControl-root')?.parentElement).toHaveStyle({
+      paddingTop: '24px'
+    })
     expect(screen.queryByTestId('results-grid')).not.toBeInTheDocument()
     fireEvent.change(select, { target: { value: '2' } })
     const link = await screen.findByRole('link', { name: 'Example Fuel Co' })

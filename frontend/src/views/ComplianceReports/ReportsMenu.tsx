@@ -200,9 +200,13 @@ export function ReportsMenu() {
           <Tabs
             sx={{
               background: 'rgb(0, 0, 0, 0.08)',
-              width: { xs: '100%', md: '60%' }
+              width: 'fit-content',
+              maxWidth: '100%',
+              '& .MuiTabs-flexContainer': { flexWrap: 'nowrap' }
             }}
             orientation={tabsOrientation}
+            variant="scrollable"
+            scrollButtons="auto"
             value={tabIndex}
             aria-label="Tabs for selection of administration options"
             onChange={handleSetTabValue}
@@ -211,7 +215,7 @@ export function ReportsMenu() {
               <Tab
                 key={tab.key}
                 label={tab.label}
-                wrapped={tab.key === 'complianceReports'}
+                sx={{ flex: '0 0 auto', whiteSpace: 'nowrap', px: 2 }}
                 {...a11yProps(index)}
               />
             ))}
