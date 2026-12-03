@@ -1,10 +1,43 @@
 import 'react'
+import type { DndContextProps } from '@dnd-kit/core'
 import { fireEvent, screen } from '@testing-library/react'
 
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 
 import { DocumentTree } from '../DocumentTree'
 import { test } from '@/tests/utils/fixtures'
+
+vi.mock('@dnd-kit/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@dnd-kit/core')>()
+  return {
+    ...actual,
+    DndContext: ({
+      children,
+      onDragEnd,
+      ...props
+    }: Omit<DndContextProps, 'onDragEnd'> & {
+      onDragEnd: (event: {
+        active: { id: string }
+        over: { id: string }
+      }) => void
+    }) => (
+      <actual.DndContext {...props}>
+        {children}
+        <button
+          type="button"
+          onClick={() =>
+            onDragEnd({
+              active: { id: 'folder-14' },
+              over: { id: 'folder-13' }
+            })
+          }
+        >
+          Simulate folder drop
+        </button>
+      </actual.DndContext>
+    )
+  }
+})
 
 vi.mock('@/components/Documents/DocumentPreviewDialog', () => ({
   default: ({
@@ -414,6 +447,63 @@ describe('DocumentTree', () => {
       { folderId: 13, moveToRoot: true },
       expect.anything()
     )
+  })
+
+  test('undo restores a dragged folder to its original parent', ({
+    render,
+    app
+  }) => {
+    const emptyFolder = tree.folders[0].children[0]
+    mockTree.mockReturnValue({
+      data: {
+        ...tree,
+        folders: [
+          tree.folders[0],
+          {
+            ...emptyFolder,
+            folderId: 15,
+            name: 'Original parent',
+            parentFolderId: null,
+            children: [
+              {
+                ...emptyFolder,
+                folderId: 14,
+                name: 'Dragged folder',
+                parentFolderId: 15
+              }
+            ]
+          }
+        ]
+      },
+      isLoading: false
+    })
+    mockUpdate.mockImplementationOnce(
+      (_payload: unknown, { onSuccess }: { onSuccess: () => void }) =>
+        onSuccess()
+    )
+    render(
+      <DocumentTree
+        parentType="designatedAction"
+        parentID="9"
+        allowSubfolders
+      />,
+      app
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Simulate folder drop' })
+    )
+    expect(mockUpdate).toHaveBeenNthCalledWith(
+      1,
+      { folderId: 14, parentFolderId: 13 },
+      expect.anything()
+    )
+
+    fireEvent.click(screen.getByTestId('undo-move-button'))
+    expect(mockUpdate).toHaveBeenNthCalledWith(2, {
+      folderId: 14,
+      parentFolderId: 15
+    })
   })
 
   test('only offers deletion for empty folders', ({ render, app }) => {
