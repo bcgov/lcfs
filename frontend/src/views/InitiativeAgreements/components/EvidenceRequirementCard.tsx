@@ -35,7 +35,7 @@ export interface EvidenceRequirement {
   reviewNotes: string | null
   analystReview: string | null
   changeOrderState?: string | null
-  [field: string]: string | number | null
+  [field: string]: string | number | null | undefined
 }
 
 interface EvidenceRequirementCardProps {
@@ -357,10 +357,14 @@ export const EvidenceRequirementCard = ({
             }}
           >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <ChangeOrderStateChip state={requirement.changeOrderState} />
+              <ChangeOrderStateChip
+                state={requirement.changeOrderState}
+                sx={{}}
+              />
               <VersionHistoryButton
                 recordType="evidence-requirement"
                 recordId={requirement.evidenceRequirementId}
+                sx={{}}
               />
             </Box>
             {canEditWording && !removing && (

@@ -40,6 +40,13 @@ interface HistoryRequirement {
   analyst_review?: string | null
 }
 
+interface ChangeOrderHistoryRequirement {
+  requirement_number: number
+  title: string
+  action: 'CREATE' | 'UPDATE' | 'DELETE'
+  changed?: Record<string, { from?: unknown; to?: unknown }>
+}
+
 interface HistorySnapshot {
   to_analyst?: string | null
   from_analyst?: string | null
@@ -52,6 +59,10 @@ interface HistorySnapshot {
   >
   evidence_requirements?: HistoryRequirement[]
   comment?: string | null
+  change_order_number?: number
+  accepted_date?: string
+  action?: 'CREATE' | 'UPDATE' | 'DELETE'
+  requirements?: ChangeOrderHistoryRequirement[]
 }
 
 interface HistoryEntryData {
