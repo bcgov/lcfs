@@ -84,6 +84,29 @@ async def test_create_login_history_records_bceid_business_claims(
     added_object = dbsession.add.call_args[0][0]
     assert added_object.bceid_business_guid == "0123456789ABCDEF0123456789ABCDEF"
     assert added_object.bceid_business_name == "Test Business Ltd."
+    assert added_object.login_error_message is None
+
+
+@pytest.mark.anyio
+async def test_create_login_history_records_the_business_check_note(
+    dbsession, user_repo
+):
+    user = UserProfile(
+        email="bceiduser@example.com",
+        keycloak_username="bceiduser",
+        keycloak_user_id="fedcba9876543210fedcba9876543210@bceidbusiness",
+    )
+    dbsession.add = Mock()
+
+    await user_repo.create_login_history(
+        user, login_note="BCeID business check: allowed in report mode."
+    )
+
+    added_object = dbsession.add.call_args[0][0]
+    assert added_object.is_login_successful is True
+    assert added_object.login_error_message == (
+        "BCeID business check: allowed in report mode."
+    )
 
 
 @pytest.mark.anyio

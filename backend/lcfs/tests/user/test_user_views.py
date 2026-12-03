@@ -596,6 +596,7 @@ async def test_track_logged_in_success(client: AsyncClient, fastapi_app, set_moc
     assert mock_track_user_login.call_args.kwargs == {
         "bceid_business_guid": None,
         "bceid_business_name": None,
+        "login_note": None,
     }
 
 
@@ -621,6 +622,7 @@ async def test_track_logged_in_records_bceid_business_claims(
         _RequestStateMiddleware,
         bceid_business_guid="0123456789ABCDEF0123456789ABCDEF",
         bceid_business_name="Test Business Ltd.",
+        bceid_business_check="BCeID business check: allowed in report mode.",
     )
 
     with patch(
@@ -632,6 +634,7 @@ async def test_track_logged_in_records_bceid_business_claims(
     assert mock_track_user_login.call_args.kwargs == {
         "bceid_business_guid": "0123456789ABCDEF0123456789ABCDEF",
         "bceid_business_name": "Test Business Ltd.",
+        "login_note": "BCeID business check: allowed in report mode.",
     }
 
 

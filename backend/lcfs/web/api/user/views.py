@@ -112,6 +112,7 @@ async def track_logged_in(
         request.user,
         bceid_business_guid=getattr(request.state, "bceid_business_guid", None),
         bceid_business_name=getattr(request.state, "bceid_business_name", None),
+        login_note=getattr(request.state, "bceid_business_check", None),
     )
     return "Tracked"
 
