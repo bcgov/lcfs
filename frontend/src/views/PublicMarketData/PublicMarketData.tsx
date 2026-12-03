@@ -2294,9 +2294,7 @@ export const PublicMarketData = () => {
                     {tbl.title}
                   </BCTypography>
                   {tbl.key !== 'monthly' && (
-                    <BCTypography
-                      variant="subtitle2"
-                    >
+                    <BCTypography variant="subtitle2">
                       {t('publicDashboard.marketData.tables.allTransfersNote')}
                     </BCTypography>
                   )}
