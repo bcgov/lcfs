@@ -118,6 +118,7 @@ export const SignAndSubmitStep = ({
   })
   const autoSaveQueuesRef = useRef(new Map<number, Promise<void>>())
   const savedByApplicationRef = useRef(new Map<number, ConsultantValues>())
+  const draftsByApplicationRef = useRef(new Map<number, ConsultantValues>())
   const queuedValuesRef = useRef<ConsultantValues | null>(null)
   const queuedByApplicationRef = useRef(new Map<number, ConsultantValues>())
   const saveScopeRef = useRef<object>({})
@@ -125,10 +126,22 @@ export const SignAndSubmitStep = ({
 
   const ciApplicationId = ciApplication?.ciApplicationId
 
+  const previousApplicationIdRef = useRef(ciApplicationId)
+
   // Re-seed when a *different* application loads. Keyed on the id rather than
   // the object: an auto-save response is a new object, and re-seeding on that
   // would overwrite whichever field the applicant is currently typing in.
   useEffect(() => {
+    const previousId = previousApplicationIdRef.current
+    if (previousId && previousId !== ciApplicationId) {
+      draftsByApplicationRef.current.set(previousId, {
+        consent: consultantConsent,
+        name: consultantName,
+        company: consultantCompany,
+        email: consultantEmail
+      })
+    }
+    previousApplicationIdRef.current = ciApplicationId
     currentApplicationIdRef.current = ciApplicationId
     const name = ciApplication?.consultantName || ''
     const company = ciApplication?.consultantCompany || ''
@@ -145,7 +158,11 @@ export const SignAndSubmitStep = ({
     const queued = ciApplicationId
       ? (queuedByApplicationRef.current.get(ciApplicationId) ?? null)
       : null
-    const visible = queued ?? saved
+    const visible =
+      (ciApplicationId &&
+        draftsByApplicationRef.current.get(ciApplicationId)) ||
+      queued ||
+      saved
     setConsultantName(visible.name)
     setConsultantCompany(visible.company)
     setConsultantEmail(visible.email)

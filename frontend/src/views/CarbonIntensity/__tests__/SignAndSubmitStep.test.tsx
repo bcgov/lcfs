@@ -605,6 +605,53 @@ describe('SignAndSubmitStep', () => {
       resolvePriorSave()
     })
 
+    test('restores withdrawn consultant draft after switching applications', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      const onAutoSave = vi.fn().mockResolvedValue(undefined)
+      const app = (id: number) => (
+        <SignAndSubmitStep
+          {...baseProps}
+          ciApplication={{ ciApplicationId: id }}
+          onAutoSave={onAutoSave}
+        />
+      )
+      const { rerender } = render(app(10), [query, theme, localization, router])
+      openConsultantBlock()
+      fireEvent.change(screen.getByTestId('ci-step4-consultant-name'), {
+        target: { value: 'Draft name' }
+      })
+      fireEvent.blur(screen.getByTestId('ci-step4-consultant-name'))
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(1))
+      openConsultantBlock()
+      await waitFor(() =>
+        expect(onAutoSave).toHaveBeenCalledWith(
+          expect.objectContaining({
+            consultantConsent: false,
+            consultantName: null
+          })
+        )
+      )
+      rerender(app(20))
+      rerender(app(10))
+      openConsultantBlock()
+      expect(screen.getByTestId('ci-step4-consultant-name')).toHaveValue(
+        'Draft name'
+      )
+      await waitFor(() =>
+        expect(onAutoSave).toHaveBeenCalledWith(
+          expect.objectContaining({
+            consultantConsent: true,
+            consultantName: 'Draft name'
+          })
+        )
+      )
+    })
+
     test('serializes saves when switching A to B and back to A', async ({
       render,
       query,
