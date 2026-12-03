@@ -382,7 +382,14 @@ describe('AddEditViewTransfer', () => {
     })
 
     renderComponent()
-    expect(screen.getByTestId('stepper')).toBeInTheDocument()
+    const stepper = screen.getByTestId('stepper')
+    expect(stepper).toBeInTheDocument()
+    expect(
+      Array.from(stepper.querySelectorAll('.MuiStepLabel-label')).map(
+        (label) => label.textContent
+      )
+    ).toEqual(['Sent', 'Submitted', 'Recorded'])
+    expect(stepper.querySelector('.MuiStepLabel-label.Mui-active')).toBeNull()
   })
 
   it('renders recommendation component for analysts', () => {
@@ -529,7 +536,16 @@ describe('AddEditViewTransfer', () => {
     })
 
     renderComponent()
-    expect(screen.getByTestId('stepper')).toBeInTheDocument()
+    const stepper = screen.getByTestId('stepper')
+    expect(stepper).toBeInTheDocument()
+    expect(
+      Array.from(stepper.querySelectorAll('.MuiStepLabel-label')).map(
+        (label) => label.textContent
+      )
+    ).toEqual(['Submitted', 'Sent', 'Recommended', 'Recorded'])
+    expect(
+      stepper.querySelector('.MuiStepLabel-label.Mui-active')
+    ).toHaveTextContent('Submitted')
   })
 
   it('renders stepper with transfer history', () => {
@@ -546,7 +562,16 @@ describe('AddEditViewTransfer', () => {
     })
 
     renderComponent()
-    expect(screen.getByTestId('stepper')).toBeInTheDocument()
+    const stepper = screen.getByTestId('stepper')
+    expect(stepper).toBeInTheDocument()
+    expect(
+      Array.from(stepper.querySelectorAll('.MuiStepLabel-label')).map(
+        (label) => label.textContent
+      )
+    ).toEqual(['Sent', 'Submitted', 'Recorded'])
+    expect(
+      stepper.querySelector('.MuiStepLabel-label.Mui-active')
+    ).toHaveTextContent('Sent')
   })
 
   it('handles component initialization', () => {

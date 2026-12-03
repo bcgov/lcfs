@@ -359,7 +359,7 @@ export const AddEditViewTransfer = () => {
     return <Loading message={t('transfer:processingText')} />
 
   if (
-    (isLoadingError && editorMode !== 'add') ||
+    (isLoadingError && mode !== 'add') ||
     queryState?.status === 'error'
   ) {
     return (
