@@ -107,7 +107,7 @@
     "react-leaflet-custom-control": "1.4.0",
     "react-number-format": "^5.4.3",
     "react-quill-new": "3.8.3",
-    "react-router-dom": "^7.18.2",
+    "react-router-dom": "^7.18.7",
     "react-snowfall": "^2.2.0",
     "swagger-ui-react": "^5.34.0",
     "uuid": "^14.0.0",
@@ -154,7 +154,7 @@
     "@rollup/rollup-linux-x64-gnu": "4.6.1"
   },
   "overrides": {
-    "minimatch": "11.0.1",
+    "minimatch": "11.0.10",
     "find-cypress-specs": {
       "minimatch": "5.1.9"
     },
