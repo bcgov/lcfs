@@ -79,7 +79,6 @@ export interface InitiativeAgreementProfile {
   projectLocation?: string | null
   title?: string | null
   projectDescription?: string | null
-  packageEditable?: boolean
 }
 
 export interface DesignatedActionProfile {
@@ -104,8 +103,6 @@ export interface DesignatedActionProfile {
   } | null
   availableActions: string[]
   siblingActionIds?: number[]
-  packageEditable?: boolean
-  agreementLifecycleStatus?: string
 }
 
 export interface InitiativeAgreementRestoreTarget {
@@ -670,6 +667,7 @@ export interface InitiativeAgreementNote {
   initiativeAgreementNoteId: number
   initiativeAgreementId: number
   noteNumber: number
+  changeOrderState?: ChangeOrderState
   noteText: string
   lastEditedBy?: {
     userProfileId: number
@@ -765,6 +763,7 @@ export const useUpdateNote = (initiativeAgreementId: number | string) =>
       }: {
         noteId: number
         noteNumber: number
+        changeOrderState?: ChangeOrderState
         noteText: string
       }) =>
         (

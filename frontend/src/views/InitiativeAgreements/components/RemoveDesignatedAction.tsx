@@ -12,13 +12,21 @@ import { useRemoveDesignatedAction } from '@/hooks/useInitiativeAgreements'
 import { ROUTES, buildPath } from '@/routes/routes'
 import { packageEditorRoles } from './packageEditors'
 
+interface Action {
+  initiativeAgreementId: number | string
+  designatedActionId: number | string
+  changeOrderNumber?: number | null
+  changeOrderState?: string | null
+  transactionId?: number | null
+}
+
 /**
  * Remove a designated action in a change order (#5555). The organization
  * keeps seeing it until the Director accepts the change order. Shown only
  * inside a change order, and not for an action already being removed or
  * one with credits issued, which the API refuses.
  */
-export const RemoveDesignatedAction = ({ action }) => {
+export const RemoveDesignatedAction = ({ action }: { action: Action }) => {
   if (
     action.changeOrderNumber == null ||
     action.changeOrderState === 'removed' ||
@@ -29,7 +37,7 @@ export const RemoveDesignatedAction = ({ action }) => {
   return <RemoveDesignatedActionControl action={action} />
 }
 
-const RemoveDesignatedActionControl = ({ action }) => {
+const RemoveDesignatedActionControl = ({ action }: { action: Action }) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -55,7 +63,8 @@ const RemoveDesignatedActionControl = ({ action }) => {
       },
       onError: (err) => {
         setError(
-          err?.response?.data?.detail ||
+          (err as Error & { response?: { data?: { detail?: string } } })
+            ?.response?.data?.detail ||
             err?.message ||
             t('initiativeAgreement:changeOrder.removeActionFailed')
         )

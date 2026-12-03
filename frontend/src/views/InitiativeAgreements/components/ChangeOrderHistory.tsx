@@ -15,12 +15,17 @@ import { dateFormatter, timezoneFormatter } from '@/utils/formatters'
  * accepted one, its Accepted date beside when and by whom it was recorded.
  * Renders nothing until there is one.
  */
-export const ChangeOrderHistory = ({ initiativeAgreementId }) => {
+export const ChangeOrderHistory = ({
+  initiativeAgreementId
+}: {
+  initiativeAgreementId: number | string
+}) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const { data: changeOrders = [] } = useChangeOrders(initiativeAgreementId)
   if (!changeOrders.length) return null
 
-  const column = (key) => t(`initiativeAgreement:changeOrder.columns.${key}`)
+  const column = (key: string) =>
+    t(`initiativeAgreement:changeOrder.columns.${key}`)
   return (
     <Paper
       variant="outlined"

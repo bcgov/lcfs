@@ -21,8 +21,25 @@ const DATE_FORMAT = 'yyyy-MM-dd'
 // against today in Pacific time, which is where the Director works.
 const todayIso = () => format(new Date(), DATE_FORMAT)
 
-const errorDetail = (err, fallback) =>
-  err?.response?.data?.detail || err?.message || fallback
+const errorDetail = (err: Error, fallback: string) =>
+  (err as Error & { response?: { data?: { detail?: string } } })?.response?.data
+    ?.detail ||
+  err?.message ||
+  fallback
+
+interface Agreement {
+  initiativeAgreementId: number | string
+  changeOrder?: {
+    changeOrderNumber: number
+    startedByDisplayName?: string | null
+    createDate?: string | null
+  } | null
+  changeOrderActions?: string[] | null
+}
+interface PanelProps {
+  agreement: Agreement
+  onNotify?: (severity: 'success', message: string) => void
+}
 
 /**
  * The draft banner while a change order is open (#5555), with Accept
@@ -30,8 +47,7 @@ const errorDetail = (err, fallback) =>
  * actions the caller has (`changeOrderActions`); this renders only those.
  * An organization never gets a change order, so it renders nothing for one.
  */
-/** @param {{ agreement: import('@/hooks/useInitiativeAgreements').InitiativeAgreementProfile, onNotify: (severity: import('@mui/material/Alert').AlertColor, message: string) => void }} props */
-export const ChangeOrderPanel = ({ agreement, onNotify }) => {
+export const ChangeOrderPanel = ({ agreement, onNotify }: PanelProps) => {
   if (!agreement.changeOrder) return null
   return <ChangeOrderControls agreement={agreement} onNotify={onNotify} />
 }
@@ -40,8 +56,7 @@ export const ChangeOrderPanel = ({ agreement, onNotify }) => {
  * "Start change order" for an underway agreement (#5555), with its
  * confirmation. It sits in the read-only notice's action slot (#5554).
  */
-/** @param {{ agreement: import('@/hooks/useInitiativeAgreements').InitiativeAgreementProfile, onNotify: (severity: import('@mui/material/Alert').AlertColor, message: string) => void }} props */
-export const StartChangeOrderButton = ({ agreement, onNotify }) => {
+export const StartChangeOrderButton = ({ agreement, onNotify }: PanelProps) => {
   if (
     agreement.changeOrder ||
     !(agreement.changeOrderActions ?? []).includes('start')
@@ -53,19 +68,25 @@ export const StartChangeOrderButton = ({ agreement, onNotify }) => {
   )
 }
 
-const ChangeOrderControls = ({ agreement, onNotify, inline = false }) => {
+const ChangeOrderControls = ({
+  agreement,
+  onNotify,
+  inline = false
+}: PanelProps & { inline?: boolean }) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const agreementId = agreement.initiativeAgreementId
   const actions = agreement.changeOrderActions ?? []
   const changeOrder = agreement.changeOrder
 
-  const [dialog, setDialog] = useState(null)
+  const [dialog, setDialog] = useState<'start' | 'accept' | 'discard' | null>(
+    null
+  )
   const [acceptedDate, setAcceptedDate] = useState(todayIso)
   const [error, setError] = useState('')
   // BCModal stays busy after its primary action until it closes; a failed
   // action keeps the dialog open, so it is remounted to be usable again.
   const [attempt, setAttempt] = useState(0)
-  const fail = (message) => {
+  const fail = (message: string) => {
     setError(message)
     setAttempt((previous) => previous + 1)
   }
@@ -81,7 +102,7 @@ const ChangeOrderControls = ({ agreement, onNotify, inline = false }) => {
     setDialog(null)
     setError('')
   }
-  const open = (name) => {
+  const open = (name: 'start' | 'accept' | 'discard') => {
     setError('')
     if (name === 'accept') setAcceptedDate(todayIso())
     setDialog(name)
@@ -96,7 +117,9 @@ const ChangeOrderControls = ({ agreement, onNotify, inline = false }) => {
         onNotify?.(
           'success',
           t('initiativeAgreement:changeOrder.started', {
-            number: profile?.changeOrder?.changeOrderNumber
+            number: (
+              profile as { changeOrder?: { changeOrderNumber?: number } }
+            )?.changeOrder?.changeOrderNumber
           })
         )
       },

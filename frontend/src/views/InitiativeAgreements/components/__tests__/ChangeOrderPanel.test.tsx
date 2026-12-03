@@ -10,7 +10,8 @@ import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key)
+    t: (key: string, values?: unknown) =>
+      values ? `${key} ${JSON.stringify(values)}` : key
   })
 }))
 
@@ -31,7 +32,7 @@ const underway = (overrides = {}) => ({
   ...overrides
 })
 
-const inChangeOrder = (actions) =>
+const inChangeOrder = (actions: string[]) =>
   underway({
     lifecycleStatus: { status: 'Change order draft' },
     changeOrder: {
@@ -231,6 +232,11 @@ describe('ChangeOrderStateChip', () => {
   test('renders nothing outside a change order', ({ render, app }) => {
     render(<ChangeOrderStateChip state={null} />, app)
 
+    expect(screen.queryByTestId('change-order-state')).toBeNull()
+  })
+
+  test('ignores an unknown change order state', ({ render, app }) => {
+    render(<ChangeOrderStateChip state="unknown" />, app)
     expect(screen.queryByTestId('change-order-state')).toBeNull()
   })
 })

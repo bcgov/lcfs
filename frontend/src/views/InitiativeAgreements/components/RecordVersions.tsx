@@ -1,4 +1,10 @@
 import { useState } from 'react'
+import type { TFunction } from 'i18next'
+import type { SxProps, Theme } from '@mui/material/styles'
+import type {
+  RecordVersion,
+  VersionedRecordType
+} from '@/hooks/useInitiativeAgreements'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
 import Table from '@mui/material/Table'
@@ -22,7 +28,7 @@ const RICH_TEXT_FIELDS = new Set([
   'projectDescription'
 ])
 
-const display = (field, value) => {
+const display = (field: string, value: unknown) => {
   if (value === null || value === undefined || value === '') return '—'
   if (RICH_TEXT_FIELDS.has(field))
     return evidencePlainText(String(value)) || '—'
@@ -30,7 +36,7 @@ const display = (field, value) => {
   return String(value)
 }
 
-const versionCaption = (version, t) => {
+const versionCaption = (version: RecordVersion, t: TFunction) => {
   if (version.changeOrderNumber == null) {
     return t('initiativeAgreement:changeOrder.original')
   }
@@ -56,7 +62,11 @@ const versionCaption = (version, t) => {
 }
 
 /** Every version of one record side by side, fields down the left (#5555). */
-export const RecordVersionsTable = ({ versions }) => {
+export const RecordVersionsTable = ({
+  versions
+}: {
+  versions: RecordVersion[]
+}) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const fields = Object.keys(versions[0]?.values ?? {})
   return (
@@ -133,7 +143,7 @@ export const RecordVersionsTable = ({ versions }) => {
   )
 }
 
-const RecordVersionsContent = ({ recordType, recordId }) => {
+const RecordVersionsContent = ({ recordType, recordId }: VersionProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const {
     data: versions = [],
@@ -166,14 +176,24 @@ const RecordVersionsContent = ({ recordType, recordId }) => {
  * A "Version history" link that opens a record's versions. IDIR only: the
  * API refuses everyone else.
  */
-export const VersionHistoryButton = ({ recordType, recordId, sx = {} }) => {
+interface VersionProps {
+  recordType: VersionedRecordType
+  recordId: number | string
+  sx?: SxProps<Theme>
+}
+
+export const VersionHistoryButton = ({
+  recordType,
+  recordId,
+  sx = {}
+}: VersionProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [open, setOpen] = useState(false)
   return (
     <>
       <BCTypography
         component="button"
-        type="button"
+        {...{ type: 'button' }}
         variant="body4"
         color="link"
         data-test={`version-history-${recordType}-${recordId}`}
@@ -187,7 +207,7 @@ export const VersionHistoryButton = ({ recordType, recordId, sx = {} }) => {
           cursor: 'pointer',
           textDecoration: 'underline',
           p: 0,
-          ...sx
+          ...(sx as object)
         }}
       >
         {t('initiativeAgreement:changeOrder.versions')}

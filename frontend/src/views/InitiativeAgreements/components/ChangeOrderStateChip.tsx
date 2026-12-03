@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import type { ComponentProps } from 'react'
 import Tooltip from '@mui/material/Tooltip'
 
 import BCBox from '@/components/BCBox'
@@ -13,9 +14,15 @@ const COLOURS = {
  * How a record stands in the open change order (#5555): added, edited or
  * to be removed. Renders nothing outside a change order.
  */
-export const ChangeOrderStateChip = ({ state, sx = {}, ...props }) => {
+export const ChangeOrderStateChip = ({
+  state,
+  sx = {},
+  ...props
+}: Omit<ComponentProps<typeof BCBox>, 'state'> & { state?: string | null }) => {
   const { t } = useTranslation(['initiativeAgreement'])
-  if (!state || !COLOURS[state]) return null
+  if (!state || !Object.prototype.hasOwnProperty.call(COLOURS, state))
+    return null
+  const colour = COLOURS[state as keyof typeof COLOURS]
   return (
     <Tooltip title={t(`initiativeAgreement:changeOrder.stateHint.${state}`)}>
       <BCBox
@@ -30,7 +37,7 @@ export const ChangeOrderStateChip = ({ state, sx = {}, ...props }) => {
           fontSize: '0.75rem',
           fontWeight: 600,
           whiteSpace: 'nowrap',
-          ...COLOURS[state],
+          ...colour,
           ...sx
         }}
         {...props}

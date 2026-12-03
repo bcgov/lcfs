@@ -521,8 +521,7 @@ const InitiativeAgreementDetailBase = () => {
         onError={(err) => {
           const response =
             err && typeof err === 'object' && 'response' in err
-              ? (err as { response?: { data?: { detail?: unknown } } })
-                  .response
+              ? (err as { response?: { data?: { detail?: unknown } } }).response
               : undefined
           const detail = response?.data?.detail
           alertRef.current?.triggerAlert({

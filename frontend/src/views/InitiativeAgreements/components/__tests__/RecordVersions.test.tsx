@@ -4,20 +4,22 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, vi } from 'vite-plus/test'
 
 import { RecordVersionsTable, VersionHistoryButton } from '../RecordVersions'
+import type { RecordVersion } from '@/hooks/useInitiativeAgreements'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key)
+    t: (key: string, values?: unknown) =>
+      values ? `${key} ${JSON.stringify(values)}` : key
   })
 }))
 
 const mockVersions = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
-  useRecordVersions: (...args) => mockVersions(...args)
+  useRecordVersions: (...args: unknown[]) => mockVersions(...args)
 }))
 
-const versions = [
+const versions: RecordVersion[] = [
   {
     version: 0,
     actionType: 'CREATE',

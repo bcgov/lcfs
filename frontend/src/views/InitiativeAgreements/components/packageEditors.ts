@@ -5,7 +5,7 @@ import { roles } from '@/constants/roles'
 // rule, so this only hides controls that would be refused.
 export const PACKAGE_EDITOR_ROLES = [roles.ia_analyst, roles.ia_manager]
 
-export const packageEditorRoles = (inChangeOrder) =>
+export const packageEditorRoles = (inChangeOrder: boolean) =>
   inChangeOrder
     ? [...PACKAGE_EDITOR_ROLES, roles.director]
     : PACKAGE_EDITOR_ROLES
