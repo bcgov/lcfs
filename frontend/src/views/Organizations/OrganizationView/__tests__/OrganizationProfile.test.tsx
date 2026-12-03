@@ -812,7 +812,7 @@ describe('OrganizationProfile Component', () => {
         []
       )
 
-      expect(screen.getByTestId('early-issuance-value')).toHaveTextContent(
+      expect(screen.getByTestId('early-issuance-toggle')).toHaveTextContent(
         'common:no'
       )
     })

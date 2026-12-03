@@ -189,8 +189,8 @@ export const organizationsColDefs = (
   }
 ]
 
-export const getUserColumnDefs = (t: TFunction) => {
-  return usersColumnDefs(t).map((colDef) => {
+export const getUserColumnDefs = (t: TFunction): ColDef[] => {
+  return usersColumnDefs(t).map((colDef: ColDef) => {
     if (colDef.field === 'isActive') {
       return {
         ...colDef,
