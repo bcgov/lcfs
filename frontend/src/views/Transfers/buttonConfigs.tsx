@@ -11,12 +11,8 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import { TransferSummary } from './components/TransferSummary'
 import type { ReactNode } from 'react'
-import type { UseFormReturn } from 'react-hook-form'
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
-import type {
-  AddEditTransferFormData,
-  AddEditTransferFormState
-} from './_schema'
+import type { AddEditTransferFormData } from './_schema'
 
 export interface TransferOrganization {
   organizationId: number | string
@@ -81,7 +77,11 @@ interface ButtonClusterConfigParams {
     organization: TransferOrganization
     isGovernmentUser?: boolean
   }
-  methods: Pick<UseFormReturn<AddEditTransferFormState>, 'getValues'>
+  methods: {
+    getValues: (
+      name: 'toOrganizationId' | 'fromOrganizationId'
+    ) => number | string | null
+  }
   t: (key: string) => string
   setModalData: (data: TransferModalData) => void
   createUpdateTransfer: (input: { data: Record<string, unknown> }) => unknown

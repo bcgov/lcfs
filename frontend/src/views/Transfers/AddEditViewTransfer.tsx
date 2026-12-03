@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
-import type { DefaultValues } from 'react-hook-form'
-import type { Resolver, ResolverOptions } from 'react-hook-form'
+import type { Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import {
   useLocation,
@@ -59,17 +58,26 @@ import type {
   AddEditTransferFormState
 } from './_schema'
 
-const schemaResolver = yupResolver(AddEditTransferSchema)
-const transferResolver: Resolver<
+type TransferRawInput = Omit<
   AddEditTransferFormState,
-  unknown,
-  AddEditTransferFormData
-> = (values, context, options) =>
-  schemaResolver(
-    values,
-    context,
-    options as unknown as ResolverOptions<AddEditTransferFormData>
-  )
+  | 'agreementDate'
+  | 'quantity'
+  | 'pricePerUnit'
+  | 'toOrganizationId'
+  | 'fromOrganizationId'
+> & {
+  agreementDate: string
+  quantity: number | null
+  pricePerUnit: number | null | undefined
+  toOrganizationId: number | string | null
+  fromOrganizationId: number | string
+}
+
+// yupResolver passes raw values to Yup, which validates and transforms them;
+// its declaration only models the validated output as both input and output.
+const schemaResolver = yupResolver(AddEditTransferSchema)
+const transferResolver = schemaResolver as typeof schemaResolver &
+  Resolver<TransferRawInput, unknown, AddEditTransferFormData>
 
 export const AddEditViewTransfer = () => {
   const queryClient = useQueryClient()
@@ -97,11 +105,7 @@ export const AddEditViewTransfer = () => {
   const currentUserOrgId = currentUser?.organization?.organizationId
   const alertRef = useRef<BCAlertHandle | null>(null)
 
-  const methods = useForm<
-    AddEditTransferFormState,
-    unknown,
-    AddEditTransferFormData
-  >({
+  const methods = useForm<TransferRawInput, unknown, AddEditTransferFormData>({
     resolver: transferResolver,
     mode: 'onChange',
     defaultValues: {
@@ -115,7 +119,7 @@ export const AddEditViewTransfer = () => {
       toOrgComment: '',
       govComment: '',
       recommendation: null
-    } as unknown as DefaultValues<AddEditTransferFormData>
+    }
   })
 
   // Fetch the transfer details
@@ -151,15 +155,17 @@ export const AddEditViewTransfer = () => {
       // Populate the form with fetched transfer data
       methods.reset((prevValues) => ({
         ...prevValues, // Preserve previous values
-        fromOrganizationId: (transferData.fromOrganization?.organizationId ??
-          prevValues.fromOrganizationId) as string,
-        toOrganizationId: (transferData.toOrganization?.organizationId ??
-          prevValues.toOrganizationId) as string,
+        fromOrganizationId:
+          transferData.fromOrganization?.organizationId ??
+          prevValues.fromOrganizationId,
+        toOrganizationId:
+          transferData.toOrganization?.organizationId ??
+          prevValues.toOrganizationId,
         quantity: transferData.quantity ?? prevValues.quantity,
         pricePerUnit: transferData.pricePerUnit ?? prevValues.pricePerUnit,
-        agreementDate: (transferData.agreementDate
+        agreementDate: transferData.agreementDate
           ? dateFormatter(transferData.agreementDate)
-          : new Date().toISOString().split('T')[0]) as unknown as Date,
+          : new Date().toISOString().split('T')[0],
         recommendation:
           prevValues.recommendation ?? transferData.recommendation ?? null,
         signingAuthorityDeclaration:
