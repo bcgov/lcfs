@@ -130,10 +130,7 @@ export const createValidationSchema = (
               )
           )
           .max(30, 'Postal / ZIP code is too long.')
-          .nullable(),
-    hasEarlyIssuance: Yup.string().required(
-      'Early issuance setting is required'
-    )
+          .nullable()
   })
 }
 

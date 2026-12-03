@@ -36,7 +36,6 @@ const mockHandleSubmit = vi.fn((fn) => (event) => {
     orgCity: 'Test City',
     orgPostalCodeZipCode: 'V6B3K9',
     orgRegForTransfers: '1',
-    hasEarlyIssuance: 'no',
     orgEDRMSRecord: 'EDRMS-123',
     orgTypeIds: ['1'],
     availableRoles: ['Compliance Reporting']
@@ -480,8 +479,7 @@ describe('AddEditOrgForm Component', () => {
         orgPostalCodeZipCode: orgAddress.postalcodeZipcode,
         orgHeadOfficeStreetAddress: orgAttorneyAddress.streetAddress,
         orgHeadOfficeCity: orgAttorneyAddress.city,
-        orgHeadOfficePostalCodeZipCode: orgAttorneyAddress.postalcodeZipcode,
-        hasEarlyIssuance: 'no'
+        orgHeadOfficePostalCodeZipCode: orgAttorneyAddress.postalcodeZipcode
       })
     })
     render(
@@ -579,8 +577,11 @@ describe('AddEditOrgForm Component', () => {
 
       expect(screen.getByTestId('orgRegForTransfers1')).toBeInTheDocument()
       expect(screen.getByTestId('orgRegForTransfers2')).toBeInTheDocument()
-      expect(screen.getByTestId('hasEarlyIssuanceYes')).toBeInTheDocument()
-      expect(screen.getByTestId('hasEarlyIssuanceNo')).toBeInTheDocument()
+      // Early issuance moved to the organization details card
+      expect(
+        screen.queryByTestId('hasEarlyIssuanceYes')
+      ).not.toBeInTheDocument()
+      expect(screen.queryByTestId('hasEarlyIssuanceNo')).not.toBeInTheDocument()
     })
 
     it('renders action buttons', () => {
@@ -597,6 +598,17 @@ describe('AddEditOrgForm Component', () => {
   })
 
   describe('Form Interactions - User Actions', () => {
+    it('submits without an early issuance setting', async () => {
+      render(
+        <Wrapper>
+          <AddEditOrgForm handleCancelEdit={mockHandleCancelEdit} />
+        </Wrapper>
+      )
+      fireEvent.click(screen.getByTestId('saveOrganization'))
+      await waitFor(() => expect(mockMutate).toHaveBeenCalled())
+      expect(mockMutate.mock.calls[0][0]).not.toHaveProperty('hasEarlyIssuance')
+    })
+
     it('handles form submission correctly', () => {
       render(
         <Wrapper>
