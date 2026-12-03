@@ -179,6 +179,7 @@ async def test_get_organizations_missing_reports_success(
             "compliance_period_id": 2,
             "description": "2025",
         },
+        "pagination": {"page": 1, "size": 10, "total": 1, "total_pages": 1},
         "organizations": [
             {
                 "organization_id": 10,
@@ -196,9 +197,12 @@ async def test_get_organizations_missing_reports_success(
         return_value=result,
     ) as get_missing_reports:
         set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
-        url = fastapi_app.url_path_for("get_organizations_missing_reports")
+        url = fastapi_app.url_path_for("list_organizations_missing_reports")
 
-        response = await client.get(url, params={"selected_period_id": 2})
+        response = await client.post(
+            url, params={"selected_period_id": 2, "organization_name": "Example"},
+            json={"page": 1, "size": 10, "sortOrders": [], "filters": []},
+        )
 
     assert response.status_code == 200
     assert response.json()["selectedPeriod"]["description"] == "2025"
@@ -207,7 +211,8 @@ async def test_get_organizations_missing_reports_success(
         p["description"]
         for p in response.json()["organizations"][0]["submittedPeriods"]
     ] == ["2024", "2026"]
-    get_missing_reports.assert_called_once_with(2)
+    args = get_missing_reports.call_args.args
+    assert args[0] == 2 and args[1].size == 10 and args[2] == "Example"
 
 
 @pytest.mark.anyio
@@ -217,10 +222,14 @@ async def test_get_organizations_missing_reports_forbidden(
     set_mock_user,
 ):
     set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
-    url = fastapi_app.url_path_for("get_organizations_missing_reports")
+    url = fastapi_app.url_path_for("list_organizations_missing_reports")
 
-    response = await client.get(url)
+    response = await client.post(url, params={"selected_period_id": 2}, json={})
 
+    assert response.status_code == 403
+    response = await client.get(
+        fastapi_app.url_path_for("get_organizations_missing_reports")
+    )
     assert response.status_code == 403
 
 

@@ -389,14 +389,15 @@
   },
   "missingReportOrganizations": {
     "title": "Organizations with missing compliance reports",
-    "description": "Select a compliance period to find organizations that submitted in an earlier period but not in the selected period. Review each organization's circumstances before contacting them; this list does not determine legal reporting obligations.",
+    "description": "Select a compliance period whose March 31 reporting deadline has passed to find organizations that submitted in an earlier period but not in the selected period. Review each organization's circumstances before contacting them; this list does not determine legal reporting obligations.",
     "organization": "Organization",
     "organizationCode": "Organization code",
     "selectPeriod": "Compliance period",
+    "filterOrganization": "Organization name",
     "submittedPeriods": "Submitted reporting periods",
     "loading": "Loading organizations...",
     "noResults": "No organizations match the selected compliance period.",
-    "noPeriods": "No active compliance periods are available.",
+    "noPeriods": "No compliance periods with a passed reporting deadline are available.",
     "error": "Unable to load organizations. Please try again.",
     "retry": "Retry"
   }

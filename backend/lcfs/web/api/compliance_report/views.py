@@ -84,10 +84,27 @@ async def get_compliance_reports(
 @view_handler([RoleEnum.GOVERNMENT])
 async def get_organizations_missing_reports(
     request: Request,
-    selected_period_id: int | None = None,
     service: ComplianceReportServices = Depends(),
 ) -> MissingReportOrganizationsSchema:
-    return await service.get_organizations_missing_report(selected_period_id)
+    return await service.get_organizations_missing_report()
+
+
+@router.post(
+    "/organizations-missing-reports",
+    response_model=MissingReportOrganizationsSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler([RoleEnum.GOVERNMENT])
+async def list_organizations_missing_reports(
+    request: Request,
+    selected_period_id: int,
+    pagination: PaginationRequestSchema = Body(...),
+    organization_name: str | None = None,
+    service: ComplianceReportServices = Depends(),
+) -> MissingReportOrganizationsSchema:
+    return await service.get_organizations_missing_report(
+        selected_period_id, pagination, organization_name
+    )
 
 
 @router.get(

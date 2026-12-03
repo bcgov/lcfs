@@ -18,6 +18,7 @@ from lcfs.db.models.compliance.ComplianceReport import (
 from lcfs.db.models.comment import ComplianceReportInternalComment
 from lcfs.db.models.comment.InternalComment import InternalComment
 from lcfs.db.models.document.Document import Document
+from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.user import UserProfile
 from lcfs.web.api.base import (
     FilterModel,
@@ -191,19 +192,19 @@ async def test_get_organizations_missing_report_uses_submitted_history(
     )
     await dbsession.flush()
 
-    missing = await compliance_report_repo.get_organizations_missing_report(
+    pagination = PaginationRequestSchema()
+    missing, total = await compliance_report_repo.get_organizations_missing_report(
         compliance_periods[1].compliance_period_id,
+        pagination,
     )
-    assert [row["organization_id"] for row in missing] == [
-        organizations[0].organization_id,
-        organizations[0].organization_id,
-    ]
-    assert [row["description"] for row in missing] == ["998", "1000"]
+    assert total == 1
+    assert [row["organization_id"] for row in missing] == [organizations[0].organization_id]
+    assert [p["description"] for p in missing[0]["submitted_periods"]] == ["998", "1000"]
 
-    missing_intervening = await compliance_report_repo.get_organizations_missing_report(
-        intervening_period.compliance_period_id
+    missing_intervening, _ = await compliance_report_repo.get_organizations_missing_report(
+        intervening_period.compliance_period_id, pagination
     )
-    assert [row["description"] for row in missing_intervening] == ["998", "1000"]
+    assert [p["description"] for p in missing_intervening[0]["submitted_periods"]] == ["998", "1000"]
 
     current_submission_history = ComplianceReportHistory(
         compliance_report_id=current_draft.compliance_report_id,
@@ -211,20 +212,92 @@ async def test_get_organizations_missing_report_uses_submitted_history(
     )
     dbsession.add(current_submission_history)
     await dbsession.flush()
-    no_missing = await compliance_report_repo.get_organizations_missing_report(
+    no_missing, total = await compliance_report_repo.get_organizations_missing_report(
         compliance_periods[1].compliance_period_id,
+        pagination,
     )
-    assert no_missing == []
+    assert no_missing == [] and total == 0
 
     await dbsession.delete(current_submission_history)
     current_draft.current_status_id = submitted_status.compliance_report_status_id
     await dbsession.flush()
-    no_missing_with_current_submitted_status = (
+    no_missing_with_current_submitted_status, total = (
         await compliance_report_repo.get_organizations_missing_report(
             compliance_periods[1].compliance_period_id,
+            pagination,
         )
     )
-    assert no_missing_with_current_submitted_status == []
+    assert no_missing_with_current_submitted_status == [] and total == 0
+
+
+@pytest.mark.anyio
+async def test_missing_reports_paginate_organizations_before_loading_history(
+    dbsession, compliance_report_repo, compliance_periods, compliance_report_statuses
+):
+    compliance_periods[0].display_order = 1
+    compliance_periods[1].display_order = 2
+    submitted = ComplianceReportStatus(
+        compliance_report_status_id=996, status=ComplianceReportStatusEnum.Submitted
+    )
+    dbsession.add(submitted)
+    for i in range(12):
+        org = Organization(
+            organization_id=1100 + i,
+            organization_code=f"EX{i:02}",
+            name=f"Example {i:02}",
+            total_balance=0,
+            reserved_balance=0,
+            count_transfers_in_progress=0,
+        )
+        dbsession.add(org)
+        dbsession.add(ComplianceReport(
+            compliance_report_id=1100 + i,
+            compliance_period_id=compliance_periods[0].compliance_period_id,
+            organization_id=org.organization_id,
+            reporting_frequency=ReportingFrequency.ANNUAL,
+            current_status_id=submitted.compliance_report_status_id,
+            compliance_report_group_uuid=str(uuid.uuid4()),
+            version=1,
+        ))
+    await dbsession.flush()
+    period_id = compliance_periods[1].compliance_period_id
+    first, total = await compliance_report_repo.get_organizations_missing_report(
+        period_id, PaginationRequestSchema(page=1, size=10)
+    )
+    second, second_total = await compliance_report_repo.get_organizations_missing_report(
+        period_id, PaginationRequestSchema(page=2, size=10)
+    )
+    assert total == second_total == 12
+    assert len(first) == 10 and len(second) == 2
+    assert all(len(org["submitted_periods"]) == 1 for org in first + second)
+    reverse, _ = await compliance_report_repo.get_organizations_missing_report(
+        period_id,
+        PaginationRequestSchema(
+            page=1, size=1, sort_orders=[SortOrder(field="name", direction="desc")]
+        ),
+    )
+    assert reverse[0]["name"] == "Example 11"
+    beyond, beyond_total = await compliance_report_repo.get_organizations_missing_report(
+        period_id, PaginationRequestSchema(page=3, size=10)
+    )
+    assert beyond == [] and beyond_total == 12
+    filtered, filtered_total = await compliance_report_repo.get_organizations_missing_report(
+        period_id,
+        PaginationRequestSchema(
+            page=1, size=10,
+            filters=[
+                FilterModel(
+                    field="organizationCode",
+                    filter=first[1]["organization_code"].lower(),
+                    type="contains",
+                )
+            ],
+            sort_orders=[SortOrder(field="name", direction="desc")],
+        ),
+        "EXAMPLE",
+    )
+    assert filtered_total == 1
+    assert filtered[0]["name"] == "Example 01"
 
 
 @pytest.mark.anyio

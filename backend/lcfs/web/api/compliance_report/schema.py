@@ -421,6 +421,7 @@ class MissingReportOrganizationSchema(BaseSchema):
 class MissingReportOrganizationsSchema(BaseSchema):
     periods: List[CompliancePeriodBaseSchema] = Field(default_factory=list)
     selected_period: Optional[CompliancePeriodBaseSchema] = None
+    pagination: Optional[PaginationResponseSchema] = None
     organizations: List[MissingReportOrganizationSchema] = Field(
         default_factory=list
     )

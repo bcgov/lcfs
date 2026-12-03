@@ -1,4 +1,5 @@
 from datetime import datetime
+from zoneinfo import ZoneInfo
 import copy
 from types import SimpleNamespace
 from lcfs.db.base import ActionTypeEnum
@@ -31,6 +32,7 @@ from lcfs.web.api.compliance_report.schema import (
     CompliancePeriodBaseSchema,
 )
 from lcfs.web.exception.exceptions import ServiceException, DataNotFoundException
+from lcfs.web.api.base import PaginationRequestSchema
 
 from lcfs.db.models.user.Role import Role, RoleEnum
 from lcfs.web.api.compliance_report.services import ComplianceReportServices
@@ -44,42 +46,68 @@ async def test_get_organizations_missing_report_uses_selected_period_and_groups_
     compliance_report_service, mock_repo
 ):
     mock_repo.get_all_compliance_periods.return_value = [
-        {"compliance_period_id": 3, "description": "2026"},
-        {"compliance_period_id": 2, "description": "2025"},
-        {"compliance_period_id": 1, "description": "2024"},
+        {"compliance_period_id": 3, "description": "2022"},
+        {"compliance_period_id": 2, "description": "2021"},
+        {"compliance_period_id": 1, "description": "2020"},
     ]
-    compliance_report_service.repo.get_organizations_missing_report.return_value = [
+    compliance_report_service.repo.get_organizations_missing_report.return_value = ([
         {
             "organization_id": 10,
             "organization_code": "EX10",
             "name": "Example Fuel Co",
-            "compliance_period_id": 1,
-            "description": "2024",
+            "submitted_periods": [
+                {"compliance_period_id": 1, "description": "2020"},
+                {"compliance_period_id": 3, "description": "2022"},
+            ],
         },
-        {
-            "organization_id": 10,
-            "organization_code": "EX10",
-            "name": "Example Fuel Co",
-            "compliance_period_id": 3,
-            "description": "2026",
-        },
-    ]
+    ], 1)
 
     initial = await compliance_report_service.get_organizations_missing_report()
     assert len(initial.periods) == 3
     assert initial.selected_period is None
     compliance_report_service.repo.get_organizations_missing_report.assert_not_awaited()
 
-    result = await compliance_report_service.get_organizations_missing_report(2)
+    pagination = PaginationRequestSchema()
+    result = await compliance_report_service.get_organizations_missing_report(
+        2, pagination, "Example"
+    )
     assert result.selected_period.compliance_period_id == 2
     assert result.organizations[0].organization_id == 10
     assert [p.description for p in result.organizations[0].submitted_periods] == [
-        "2024",
-        "2026",
+        "2020",
+        "2022",
     ]
+    assert result.pagination.total == 1
     compliance_report_service.repo.get_organizations_missing_report.assert_awaited_once_with(
-        2
+        2, pagination, "Example"
     )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("current_date", "expected"),
+    [
+        (datetime(2027, 3, 30, 12), ["2025", "2024"]),
+        (datetime(2027, 3, 31, 23, 59), ["2025", "2024"]),
+        (datetime(2027, 4, 1, 0), ["2026", "2025", "2024"]),
+    ],
+)
+async def test_missing_report_periods_respect_local_deadline(
+    compliance_report_service, mock_repo, current_date, expected
+):
+    mock_repo.get_all_compliance_periods.return_value = [
+        {"compliance_period_id": year, "description": str(year)}
+        for year in (2028, 2027, 2026, 2025, 2024)
+    ]
+    with patch("lcfs.web.api.compliance_report.services.datetime") as clock:
+        clock.now.return_value = current_date
+        result = await compliance_report_service.get_organizations_missing_report()
+        assert [p.description for p in result.periods] == expected
+        clock.now.assert_called_with(ZoneInfo("America/Vancouver"))
+        if current_date.month == 3:
+            with pytest.raises(HTTPException) as exc:
+                await compliance_report_service.get_organizations_missing_report(2026)
+            assert exc.value.status_code == 404
 
 
 @pytest.mark.anyio

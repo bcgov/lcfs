@@ -11,6 +11,7 @@ import type {
 import type { QueryOptions, ExtMutationOptions } from './types'
 import type { AxiosResponse } from 'axios'
 import type { RenewableFuelSummaryRow } from '@/types/schema'
+import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
 
 export interface CompliancePeriod {
   compliancePeriodId: number
@@ -18,16 +19,17 @@ export interface CompliancePeriod {
   effectiveDate?: string | null
 }
 
-export interface MissingReportOrganization {
+export interface MissingReportOrganization extends Record<string, unknown> {
   organizationId: number
   organizationCode: string
   name?: string | null
   submittedPeriods: CompliancePeriod[]
 }
 
-export interface MissingReportOrganizations {
+export interface MissingReportOrganizations extends Record<string, unknown> {
   periods: CompliancePeriod[]
   selectedPeriod: CompliancePeriod | null
+  pagination: BCPaginationOptions | null
   organizations: MissingReportOrganization[]
 }
 
@@ -128,23 +130,50 @@ export const useCompliancePeriod = (
   })
 }
 
+export const useGetMissingReportPeriods = () => {
+  const client = useApiService()
+
+  return useQuery<MissingReportOrganizations>({
+    queryKey: ['organizations-missing-report-periods'],
+    queryFn: async () => {
+      const response = await client.get(
+        apiRoutes.getOrganizationsMissingReports
+      )
+      return response.data
+    },
+    staleTime: 0
+  })
+}
+
 export const useGetOrganizationsMissingReports = (
-  selectedPeriodId?: number,
-  enabled = true
+  selectedPeriodId: number | undefined,
+  organizationName: string,
+  pagination: BCPaginationOptions
 ) => {
   const client = useApiService()
 
   return useQuery<MissingReportOrganizations>({
-    queryKey: ['organizations-missing-reports', selectedPeriodId],
+    queryKey: [
+      'organizations-missing-reports',
+      selectedPeriodId,
+      organizationName,
+      pagination
+    ],
     queryFn: async () => {
-      const response = await client.get(
+      const response = await client.post(
         apiRoutes.getOrganizationsMissingReports,
-        { params: { selected_period_id: selectedPeriodId } }
+        pagination,
+        {
+          params: {
+            selected_period_id: selectedPeriodId,
+            organization_name: organizationName
+          }
+        }
       )
       return response.data
     },
     staleTime: 0,
-    enabled
+    enabled: selectedPeriodId !== undefined
   })
 }
 

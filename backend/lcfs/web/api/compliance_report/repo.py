@@ -2,7 +2,7 @@ import asyncio
 import structlog
 from datetime import datetime, timezone
 from time import perf_counter
-from fastapi import Depends
+from fastapi import Depends, HTTPException
 from sqlalchemy import (
     func,
     select,
@@ -211,8 +211,11 @@ class ComplianceReportRepository:
 
     @repo_handler
     async def get_organizations_missing_report(
-        self, selected_period_id: int
-    ) -> list[dict]:
+        self,
+        selected_period_id: int,
+        pagination: PaginationRequestSchema,
+        organization_name: str | None = None,
+    ) -> tuple[list[dict], int]:
         current_status_submitted = exists(
             select(1)
             .select_from(ComplianceReportStatus)
@@ -263,29 +266,67 @@ class ComplianceReportRepository:
         submitted_selected = select(submitted.c.organization_id).where(
             submitted.c.compliance_period_id == selected_period_id
         )
+        allowed_fields = {"name", "organization_code"}
+        if any(f.field not in allowed_fields for f in pagination.filters) or any(
+            s.field not in allowed_fields for s in pagination.sort_orders
+        ):
+            raise HTTPException(status_code=422, detail="Unsupported grid field")
+        builder = PaginatedQueryBuilder(Organization)
         query = (
             select(
                 Organization.organization_id,
                 Organization.organization_code,
                 Organization.name,
-                submitted.c.compliance_period_id,
-                submitted.c.description,
-            )
-            .join(
-                submitted, submitted.c.organization_id == Organization.organization_id
             )
             .where(
                 Organization.organization_id.in_(previously_submitted),
                 Organization.organization_id.notin_(submitted_selected),
             )
-            .order_by(
-                Organization.name,
-                Organization.organization_id,
-                submitted.c.display_order,
-            )
         )
-        results = await self.db.execute(query)
-        return [dict(row) for row in results.mappings().all()]
+        if organization_name and organization_name.strip():
+            query = query.where(
+                apply_filter_conditions(
+                    Organization.name, organization_name.strip(), "contains", "text"
+                )
+            )
+        query = builder.apply_filters(query, pagination.filters)
+        total = await self.db.scalar(select(func.count()).select_from(query.subquery()))
+        query = builder.apply_sorting(
+            query,
+            pagination.sort_orders,
+            default_field="name",
+            default_direction="asc",
+            secondary_field="organization_id",
+            secondary_direction="asc",
+        )
+        offset, limit = builder.offset_limit(pagination)
+        result = await self.db.execute(query.offset(offset).limit(limit))
+        organizations = [dict(row) for row in result.mappings().all()]
+        if organizations:
+            history = await self.db.execute(
+                select(
+                    submitted.c.organization_id,
+                    submitted.c.compliance_period_id,
+                    submitted.c.description,
+                )
+                .where(
+                    submitted.c.organization_id.in_(
+                        [org["organization_id"] for org in organizations]
+                    )
+                )
+                .order_by(submitted.c.organization_id, submitted.c.display_order)
+            )
+            by_id = {org["organization_id"]: org for org in organizations}
+            for organization in organizations:
+                organization["submitted_periods"] = []
+            for row in history.mappings():
+                by_id[row["organization_id"]]["submitted_periods"].append(
+                    {
+                        "compliance_period_id": row["compliance_period_id"],
+                        "description": row["description"],
+                    }
+                )
+        return organizations, total or 0
 
     @repo_handler
     async def get_compliance_period(self, period: str) -> CompliancePeriod:

@@ -5,33 +5,146 @@ import Chip from '@mui/material/Chip'
 import FormControl from '@mui/material/FormControl'
 import InputLabel from '@mui/material/InputLabel'
 import Link from '@mui/material/Link'
-import Paper from '@mui/material/Paper'
 import Select from '@mui/material/Select'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
-import TableCell from '@mui/material/TableCell'
-import TableContainer from '@mui/material/TableContainer'
-import TableHead from '@mui/material/TableHead'
-import TableRow from '@mui/material/TableRow'
+import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useGetOrganizationsMissingReports } from '@/hooks/useComplianceReports'
+import type {
+  ColDef,
+  GetRowIdParams,
+  ICellRendererParams
+} from 'ag-grid-community'
+import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
+import type {
+  BCGridRef,
+  BCGridRow,
+  BCPaginationOptions
+} from '@/components/BCDataGrid/types'
+import {
+  useGetMissingReportPeriods,
+  useGetOrganizationsMissingReports,
+  type CompliancePeriod
+} from '@/hooks/useComplianceReports'
 import { ROUTES } from '@/routes/routes'
+import { useDebounce } from '@/utils/debounce'
+
+const initialPagination: BCPaginationOptions = {
+  page: 1,
+  size: 10,
+  sortOrders: [{ field: 'name', direction: 'asc' }],
+  filters: []
+}
+const serverTextFilter = {
+  maxNumConditions: 1,
+  filterOptions: [
+    'contains',
+    'notContains',
+    'equals',
+    'notEqual',
+    'startsWith',
+    'endsWith'
+  ],
+  textMatcher: () => true
+}
+
+const submittedPeriodLabels = (periods: CompliancePeriod[]): string[] => {
+  const years = [
+    ...new Set(
+      periods.flatMap((period) =>
+        period.description && /^\d{4}$/.test(period.description)
+          ? [Number(period.description)]
+          : []
+      )
+    )
+  ].sort((a, b) => a - b)
+  const labels: string[] = []
+  for (let i = 0; i < years.length; i++) {
+    const start = years[i]
+    while (i + 1 < years.length && years[i + 1] === years[i] + 1) i++
+    labels.push(start === years[i] ? String(start) : `${start}-${years[i]}`)
+  }
+  return [
+    ...labels,
+    ...periods.flatMap((period) =>
+      period.description && !/^\d{4}$/.test(period.description)
+        ? [period.description]
+        : []
+    )
+  ]
+}
 
 export const OrganizationsMissingReports = () => {
   const { t } = useTranslation(['report'])
   const [selectedPeriodId, setSelectedPeriodId] = useState<number>()
-  const periodsQuery = useGetOrganizationsMissingReports()
+  const [organizationName, setOrganizationName] = useState('')
+  const debouncedName = useDebounce(organizationName, 300)
+  const [pagination, setPagination] = useState(initialPagination)
+  const gridRef = useRef<BCGridRef['current']>(null)
+  const periodsQuery = useGetMissingReportPeriods()
   const resultsQuery = useGetOrganizationsMissingReports(
     selectedPeriodId,
-    selectedPeriodId !== undefined
+    debouncedName,
+    pagination
   )
   const periods = periodsQuery.data?.periods ?? []
-  const organizations = resultsQuery.data?.organizations ?? []
-  const isLoading = periodsQuery.isLoading || resultsQuery.isLoading
-  const isError = periodsQuery.isError || resultsQuery.isError
+  const columnDefs = useMemo<ColDef<BCGridRow>[]>(
+    () => [
+      {
+        field: 'name',
+        headerName: t('missingReportOrganizations.organization'),
+        filter: 'agTextColumnFilter',
+        filterParams: serverTextFilter,
+        comparator: () => 0,
+        sortable: true,
+        minWidth: 250,
+        cellRenderer: ({ data }: ICellRendererParams<BCGridRow>) =>
+          data && typeof data.organizationId === 'number' ? (
+            <Link
+              component={RouterLink}
+              to={ROUTES.ORGANIZATIONS.VIEW.replace(
+                ':orgID',
+                String(data.organizationId)
+              )}
+            >
+              {typeof data.name === 'string'
+                ? data.name
+                : String(data.organizationCode ?? '')}
+            </Link>
+          ) : null
+      },
+      {
+        field: 'organizationCode',
+        headerName: t('missingReportOrganizations.organizationCode'),
+        filter: 'agTextColumnFilter',
+        filterParams: serverTextFilter,
+        comparator: () => 0,
+        sortable: true
+      },
+      {
+        field: 'submittedPeriods',
+        headerName: t('missingReportOrganizations.submittedPeriods'),
+        sortable: false,
+        filter: false,
+        minWidth: 300,
+        autoHeight: true,
+        cellRenderer: ({
+          value
+        }: ICellRendererParams<BCGridRow, CompliancePeriod[]>) => (
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, py: 0.5 }}>
+            {submittedPeriodLabels(value ?? []).map((label) => (
+              <Chip key={label} label={label} size="small" />
+            ))}
+          </Box>
+        )
+      }
+    ],
+    [t]
+  )
+
+  const resetPage = () =>
+    setPagination((previous) => ({ ...previous, page: 1 }))
 
   return (
     <Box>
@@ -41,52 +154,57 @@ export const OrganizationsMissingReports = () => {
       <Typography variant="body2" sx={{ mb: 2 }}>
         {t('missingReportOrganizations.description')}
       </Typography>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2 }}>
+        {periods.length > 0 && (
+          <FormControl sx={{ minWidth: 200 }}>
+            <InputLabel htmlFor="missing-reports-period">
+              {t('missingReportOrganizations.selectPeriod')}
+            </InputLabel>
+            <Select
+              native
+              id="missing-reports-period"
+              value={selectedPeriodId ?? ''}
+              label={t('missingReportOrganizations.selectPeriod')}
+              onChange={(event) => {
+                setSelectedPeriodId(Number(event.target.value))
+                resetPage()
+              }}
+            >
+              <option value="" disabled />
+              {periods.map((period) => (
+                <option
+                  key={period.compliancePeriodId}
+                  value={period.compliancePeriodId}
+                >
+                  {period.description}
+                </option>
+              ))}
+            </Select>
+          </FormControl>
+        )}
+        <TextField
+          label={t('missingReportOrganizations.filterOrganization')}
+          value={organizationName}
+          onChange={(event) => {
+            setOrganizationName(event.target.value)
+            resetPage()
+          }}
+        />
+      </Box>
 
-      {periods.length > 0 && (
-        <FormControl sx={{ minWidth: 200, mb: 2 }}>
-          <InputLabel htmlFor="missing-reports-period">
-            {t('missingReportOrganizations.selectPeriod')}
-          </InputLabel>
-          <Select
-            native
-            id="missing-reports-period"
-            value={selectedPeriodId ?? ''}
-            label={t('missingReportOrganizations.selectPeriod')}
-            onChange={(event) =>
-              setSelectedPeriodId(Number(event.target.value))
-            }
-          >
-            <option value="" disabled />
-            {periods.map((period) => (
-              <option
-                key={period.compliancePeriodId}
-                value={period.compliancePeriodId}
-              >
-                {period.description}
-              </option>
-            ))}
-          </Select>
-        </FormControl>
-      )}
-
-      {isLoading && (
+      {periodsQuery.isLoading && (
         <Typography role="status">
           {t('missingReportOrganizations.loading')}
         </Typography>
       )}
-
-      {isError && (
+      {periodsQuery.isError && (
         <Alert
           severity="error"
           action={
             <Button
               color="inherit"
               size="small"
-              onClick={() =>
-                void (periodsQuery.isError
-                  ? periodsQuery.refetch()
-                  : resultsQuery.refetch())
-              }
+              onClick={() => void periodsQuery.refetch()}
             >
               {t('missingReportOrganizations.retry')}
             </Button>
@@ -95,69 +213,58 @@ export const OrganizationsMissingReports = () => {
           {t('missingReportOrganizations.error')}
         </Alert>
       )}
-
-      {!isLoading && !isError && periods.length === 0 && (
-        <Alert severity="info">
-          {t('missingReportOrganizations.noPeriods')}
+      {!periodsQuery.isLoading &&
+        !periodsQuery.isError &&
+        periods.length === 0 && (
+          <Alert severity="info">
+            {t('missingReportOrganizations.noPeriods')}
+          </Alert>
+        )}
+      {selectedPeriodId !== undefined && resultsQuery.isError && (
+        <Alert
+          severity="error"
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => void resultsQuery.refetch()}
+            >
+              {t('missingReportOrganizations.retry')}
+            </Button>
+          }
+        >
+          {t('missingReportOrganizations.error')}
         </Alert>
       )}
-
-      {!isLoading &&
-        !isError &&
-        selectedPeriodId !== undefined &&
-        resultsQuery.data &&
-        (organizations.length === 0 ? (
-          <Typography role="status">
-            {t('missingReportOrganizations.noResults')}
-          </Typography>
-        ) : (
-          <TableContainer component={Paper}>
-            <Table aria-label={t('missingReportOrganizations.title')}>
-              <TableHead>
-                <TableRow>
-                  <TableCell>
-                    {t('missingReportOrganizations.organization')}
-                  </TableCell>
-                  <TableCell>
-                    {t('missingReportOrganizations.organizationCode')}
-                  </TableCell>
-                  <TableCell>
-                    {t('missingReportOrganizations.submittedPeriods')}
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {organizations.map((organization) => (
-                  <TableRow key={organization.organizationId}>
-                    <TableCell>
-                      <Link
-                        component={RouterLink}
-                        to={ROUTES.ORGANIZATIONS.VIEW.replace(
-                          ':orgID',
-                          String(organization.organizationId)
-                        )}
-                      >
-                        {organization.name ?? organization.organizationCode}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{organization.organizationCode}</TableCell>
-                    <TableCell>
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                        {organization.submittedPeriods.map((period) => (
-                          <Chip
-                            key={period.compliancePeriodId}
-                            label={period.description}
-                            size="small"
-                          />
-                        ))}
-                      </Box>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        ))}
+      {selectedPeriodId !== undefined && (
+        <Box sx={{ display: resultsQuery.isError ? 'none' : 'block' }}>
+          <BCGridViewer
+            gridRef={gridRef}
+            gridKey="organizations-missing-reports-grid"
+            columnDefs={columnDefs}
+            queryData={{
+              data: resultsQuery.data
+                ? {
+                    ...resultsQuery.data,
+                    pagination: resultsQuery.data.pagination ?? undefined
+                  }
+                : undefined,
+              error: resultsQuery.error,
+              isError: resultsQuery.isError,
+              isLoading: resultsQuery.isLoading
+            }}
+            dataKey="organizations"
+            getRowId={(params: GetRowIdParams<BCGridRow>) =>
+              String(params.data.organizationId)
+            }
+            paginationOptions={pagination}
+            onPaginationChange={setPagination}
+            enablePageCaching={false}
+            overlayNoRowsTemplate={t('missingReportOrganizations.noResults')}
+            autoSizeStrategy={{ type: 'fitGridWidth', defaultMinWidth: 50 }}
+          />
+        </Box>
+      )}
     </Box>
   )
 }

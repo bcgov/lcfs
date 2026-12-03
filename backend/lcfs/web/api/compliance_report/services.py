@@ -3,6 +3,7 @@ from collections import defaultdict
 
 import copy
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from lcfs.db.base import ActionTypeEnum
 import structlog
 import uuid
@@ -23,7 +24,12 @@ from lcfs.db.models.compliance.NotionalTransfer import NotionalTransfer
 from lcfs.db.models.compliance.OtherUses import OtherUses
 from lcfs.db.models.user import UserProfile
 from lcfs.db.models.user.Role import RoleEnum
-from lcfs.web.api.base import calculate_total_pages, PaginationResponseSchema
+from lcfs.web.api.base import (
+    calculate_total_pages,
+    PaginationRequestSchema,
+    PaginationResponseSchema,
+    validate_pagination,
+)
 from lcfs.web.api.common.schema import CompliancePeriodBaseSchema
 from lcfs.web.api.compliance_report.dtos import (
     ChangelogFuelSuppliesDTO,
@@ -166,12 +172,19 @@ class ComplianceReportServices:
 
     @service_handler
     async def get_organizations_missing_report(
-        self, selected_period_id: int | None = None
+        self,
+        selected_period_id: int | None = None,
+        pagination: PaginationRequestSchema | None = None,
+        organization_name: str | None = None,
     ) -> MissingReportOrganizationsSchema:
-        periods = [
-            CompliancePeriodBaseSchema.model_validate(period)
-            for period in await self.repo.get_all_compliance_periods()
-        ]
+        today = datetime.now(ZoneInfo("America/Vancouver")).date()
+        latest_year = today.year - (2 if today.month <= 3 else 1)
+        periods = []
+        for item in await self.repo.get_all_compliance_periods():
+            period = CompliancePeriodBaseSchema.model_validate(item)
+            year = self._extract_compliance_year(period.description)
+            if year is not None and year <= latest_year:
+                periods.append(period)
         if selected_period_id is None:
             return MissingReportOrganizationsSchema(periods=periods)
         selected_period = next(
@@ -184,27 +197,23 @@ class ComplianceReportServices:
         )
         if selected_period is None:
             raise HTTPException(status_code=404, detail="Compliance period not found")
-        rows = await self.repo.get_organizations_missing_report(selected_period_id)
-        organizations = {}
-        for row in rows:
-            organization = organizations.setdefault(
-                row["organization_id"],
-                MissingReportOrganizationSchema(
-                    organization_id=row["organization_id"],
-                    organization_code=row["organization_code"],
-                    name=row["name"],
-                ),
-            )
-            organization.submitted_periods.append(
-                CompliancePeriodBaseSchema(
-                    compliance_period_id=row["compliance_period_id"],
-                    description=row["description"],
-                )
-            )
+        pagination = validate_pagination(pagination or PaginationRequestSchema())
+        organizations, total = await self.repo.get_organizations_missing_report(
+            selected_period_id, pagination, organization_name
+        )
         return MissingReportOrganizationsSchema(
             periods=periods,
             selected_period=selected_period,
-            organizations=list(organizations.values()),
+            pagination=PaginationResponseSchema(
+                total=total,
+                page=pagination.page,
+                size=pagination.size,
+                total_pages=calculate_total_pages(total, pagination.size),
+            ),
+            organizations=[
+                MissingReportOrganizationSchema.model_validate(org)
+                for org in organizations
+            ],
         )
 
     @service_handler
