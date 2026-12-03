@@ -151,7 +151,8 @@ describe('ReportsMenu - FSE / charging-sites tab visibility', () => {
     router
   }) => {
     mockUserRoles = ['Compliance Reporting']
-    mockLocation.pathname = '/compliance-reporting/organizations-missing-reports'
+    mockLocation.pathname =
+      '/compliance-reporting/organizations-missing-reports'
     render(<ReportsMenu />, [query, theme, localization, router])
 
     expect(

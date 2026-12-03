@@ -154,9 +154,7 @@ export function ReportsMenu() {
     }
 
     if (
-      location.pathname.startsWith(
-        ROUTES.REPORTS.ORGANIZATIONS_MISSING_REPORTS
-      )
+      location.pathname.startsWith(ROUTES.REPORTS.ORGANIZATIONS_MISSING_REPORTS)
     ) {
       return (
         <Role roles={govRoles}>

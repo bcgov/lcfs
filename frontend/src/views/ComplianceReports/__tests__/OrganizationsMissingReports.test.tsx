@@ -135,7 +135,9 @@ describe('OrganizationsMissingReports', () => {
       'missingReportOrganizations.selectPeriod'
     )
     expect(mockGet).toHaveBeenCalledWith('/reports/compliance-periods')
-    expect(screen.queryByRole('option', { name: '2099' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('option', { name: '2099' })
+    ).not.toBeInTheDocument()
     expect(screen.getByRole('option', { name: '2025' })).toBeInTheDocument()
     expect(select.closest('.MuiFormControl-root')?.parentElement).toHaveStyle({
       paddingTop: '24px'
