@@ -511,7 +511,11 @@ async def test_get_fse_reporting_list_success(
         }
 
         user_details = {"organization_id": 3}
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], user_details)
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+            user_details,
+        )
         url = fastapi_app.url_path_for("get_fse_reporting_list")
         payload = {"page": 1, "size": 10, "filters": [], "sortOrders": []}
         response = await client.post(url, json=payload)
@@ -546,7 +550,9 @@ async def test_get_fse_reporting_list_with_params(
         }
 
         user_details = {"organization_id": 1, "is_government": True}
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT], user_details)
+        set_mock_user(
+            fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST], user_details
+        )
         url = fastapi_app.url_path_for("get_fse_reporting_list")
         params = {"organizationId": 5, "complianceReportId": 10, "mode": "current"}
         payload = {"page": 1, "size": 10, "filters": [], "sortOrders": []}
@@ -571,7 +577,7 @@ async def test_create_fse_reporting_success(
     ) as mock_create:
         mock_create.return_value = {"message": "FSE reporting created successfully"}
 
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
         url = fastapi_app.url_path_for("create_fse_reporting")
         payload = {
             "fseReports": [
@@ -605,7 +611,7 @@ async def test_create_fse_reporting_rejects_body_organization(
     with validated_report(organization_id=1), patch(
         "lcfs.web.api.final_supply_equipment.services.FinalSupplyEquipmentServices.create_fse_reporting_batch"
     ) as mock_create:
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
         url = fastapi_app.url_path_for("create_fse_reporting")
         response = await client.post(
             url,
@@ -631,7 +637,7 @@ async def test_update_fse_reporting_success(
             "kwh_usage": 1500.0,
         }
 
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
         url = fastapi_app.url_path_for("update_fse_reporting", reporting_id=1)
         payload = {
             "chargingEquipmentId": 1,
@@ -664,7 +670,7 @@ async def test_delete_fse_reporting_batch_success(
             "message": "2 FSE reporting records deleted successfully"
         }
 
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
         url = fastapi_app.url_path_for("delete_fse_reporting_batch")
         payload = {
             "reportingIds": [1, 2],
@@ -692,7 +698,7 @@ async def test_update_fse_reporting_active_status_success(
     ) as mock_toggle:
         mock_toggle.return_value = {"updated": 1, "is_active": False}
 
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
         url = fastapi_app.url_path_for("update_fse_reporting_active_status")
         payload = {
             "reportingIds": [1],
@@ -726,7 +732,7 @@ async def test_delete_fse_reporting_resolves_the_record_report(
     ) as mock_get_record, patch(
         f"{services}.delete_fse_reporting", return_value=None
     ) as mock_delete:
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
         url = fastapi_app.url_path_for("delete_fse_reporting", reporting_id=7)
         response = await client.delete(url)
 
@@ -748,7 +754,11 @@ async def test_set_default_dates_fse_reporting_success(
         mock_set_dates.return_value = {"updated": 3}
 
         user_details = {"organization_id": 5}
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], user_details)
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+            user_details,
+        )
         url = fastapi_app.url_path_for("set_default_dates_fse_reporting")
         payload = {
             "equipmentIds": [1, 2, 3],
