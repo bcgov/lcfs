@@ -38,9 +38,10 @@ export const AdjacentItemNavigation = ({
   previousAriaLabel,
   nextAriaLabel,
   testIdPrefix = 'adjacent-item-navigation',
-  previousTestId,
-  nextTestId,
-  currentTestId,
+  // Optional: an empty id falls back to `${testIdPrefix}-…` below.
+  previousTestId = '',
+  nextTestId = '',
+  currentTestId = '',
   currentLabelVariant = 'body4',
   currentLabelSx = {},
   gap = 1,
