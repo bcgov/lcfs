@@ -7,7 +7,7 @@ metadata:
       LCFS backend for every zone (pr-<N>, test, prod). Vault injects only
       credentials; hosts come from parameters so PR zones can point at their
       own database and Redis pods. Migrations and seeding run on startup
-      (backend/lcfs/prestart.sh).
+      (backend/lcfs/prestart.sh); APP_ENVIRONMENT picks the seed set.
 parameters:
   - name: NAME
     description: Application name
@@ -75,6 +75,12 @@ parameters:
     value: "true"
   - name: CREDIT_MARKET_REPORT_ENABLED
     value: "false"
+  - name: APP_ENVIRONMENT
+    description: >-
+      Seed set and environment label. prod seeds nothing; dev loads the full
+      dev/test seed data (organizations, users, reports, transfers). PR zones
+      use dev; test and prod keep prod.
+    value: prod
   - name: BACKEND_HOST
     description: Route host, e.g. lcfs-backend-test.apps.silver.devops.gov.bc.ca
     required: true
@@ -194,7 +200,7 @@ objects:
                 - name: LCFS_KEYCLOAK_AUDIENCE
                   value: low-carbon-fuel-standard-5147
                 - name: APP_ENVIRONMENT
-                  value: prod
+                  value: ${APP_ENVIRONMENT}
                 - name: LCFS_CREDIT_MARKET_REPORT_ENABLED
                   value: ${CREDIT_MARKET_REPORT_ENABLED}
                 - name: LCFS_METABASE_BASE_URL

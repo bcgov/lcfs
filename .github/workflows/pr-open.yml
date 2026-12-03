@@ -102,6 +102,7 @@ jobs:
             -p RABBITMQ_QUEUE="tbd"
             -p WELL_KNOWN_ENDPOINT="https://dev.loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
             -p CHES_ENABLED="false"
+            -p APP_ENVIRONMENT="dev"
             -p BACKEND_HOST="${{ env.BACKEND_HOST }}"
       - name: Deploy frontend
         if: matrix.name == 'frontend'
