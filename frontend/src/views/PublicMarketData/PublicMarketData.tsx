@@ -1598,6 +1598,14 @@ export const PublicMarketData = () => {
     fmtPeriod(month.period)
   )
   const agreementPeriodLabel = agreementPeriodLabels.join(' – ')
+  const reportPeriod = agreementPeriods[agreementPeriods.length - 1]?.period
+  const reportMonthTitle = reportPeriod
+    ? new Intl.DateTimeFormat('en-CA', {
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC'
+      }).format(new Date(`${reportPeriod}-01T00:00:00Z`))
+    : null
   const agreementRows = agreementMonthlyRows.filter((row) =>
     agreementPeriods.some((month) => month.period === row.period)
   )
@@ -1764,7 +1772,11 @@ export const PublicMarketData = () => {
               variant="h1"
               sx={{ fontSize: 32, fontWeight: 700, color: NAVY, mb: 0.75 }}
             >
-              {t('publicDashboard.marketData.title')}
+              {reportMonthTitle
+                ? t('publicDashboard.marketData.titleWithMonth', {
+                    month: reportMonthTitle
+                  })
+                : t('publicDashboard.marketData.title')}
             </BCTypography>
             <BCTypography
               sx={{ fontSize: 18, color: '#000', lineHeight: 1.65 }}
@@ -2270,10 +2282,8 @@ export const PublicMarketData = () => {
                 <BCBox
                   sx={{
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
                     gap: 2,
-                    flexWrap: 'wrap',
+                    flexDirection: 'column',
                     mb: 1.5
                   }}
                 >
@@ -2283,6 +2293,11 @@ export const PublicMarketData = () => {
                   >
                     {tbl.title}
                   </BCTypography>
+                  {tbl.key !== 'monthly' && (
+                    <BCTypography variant="subtitle2">
+                      {t('publicDashboard.marketData.tables.allTransfersNote')}
+                    </BCTypography>
+                  )}
                 </BCBox>
                 <MarketReportTable
                   reportKey={tbl.key}
