@@ -8,10 +8,10 @@ that, so every download is the same file.
 
 Rows are append-only. A re-issue adds a new version and marks the previous one
 superseded, and at most one version per parent and type is current. Triggers
-refuse changes to issued content and to stored files.
+refuse changes to issued content and to stored files. Both tables get the audit trigger.
 
 Revision ID: d9a2b44d8b3a
-Revises: 573dc510e543
+Revises: d4e8b21a6c93
 Create Date: 2026-11-29 10:00:00.000000
 """
 
@@ -20,11 +20,14 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "d9a2b44d8b3a"
-down_revision = "573dc510e543"
+down_revision = "d4e8b21a6c93"
 branch_labels = None
 depends_on = None
 
 STATUSES = ("current", "superseded", "void")
+
+# The tables this migration creates; each gets the audit trigger.
+AUDITED_TABLES = ("generated_document", "generated_document_file")
 
 
 def _audit_columns() -> list[sa.Column]:
@@ -56,6 +59,28 @@ def _audit_columns() -> list[sa.Column]:
             comment="The user who last updated this record in the database.",
         ),
     ]
+
+
+def _add_audit_triggers() -> None:
+    """Audit this migration's tables only. ensure_audit_triggers() would also
+    attach the trigger to every other table that has none, which is not this
+    migration's business (and breaks tables with a text key)."""
+    for table in AUDITED_TABLES:
+        trigger = f"audit_{table}_insert_update_delete"[:63]
+        op.execute(f"""
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM pg_proc
+                    WHERE proname = 'audit_trigger_func'
+                      AND pronamespace = 'public'::regnamespace
+                ) THEN
+                    CREATE TRIGGER {trigger}
+                        AFTER INSERT OR UPDATE OR DELETE ON {table}
+                        FOR EACH ROW EXECUTE FUNCTION audit_trigger_func();
+                END IF;
+            END $$;
+            """)
 
 
 def upgrade() -> None:
@@ -255,7 +280,7 @@ def upgrade() -> None:
         FOR EACH ROW EXECUTE FUNCTION generated_document_file_write_once();
         """)
 
-    op.execute("SELECT ensure_audit_triggers();")
+    _add_audit_triggers()
 
 
 def downgrade() -> None:
