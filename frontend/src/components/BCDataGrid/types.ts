@@ -112,6 +112,7 @@ export interface BCGridEditorProps<
   defaultColDef?: ColDef<TData>
   gridOptions?: GridOptions<TData>
   enablePaste?: boolean
+  enableMinWidthRelaxation?: boolean
   getRowId?: (params: GetRowIdParams<TData>) => string
   gridRef?: BCGridRef
   handlePaste?: (event: ClipboardEvent, context?: unknown) => void
