@@ -799,7 +799,7 @@ async def test_dashboard_counts_cover_only_agreement_kind_rows(
     )
     await dbsession.flush()
 
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
+    set_mock_user(fastapi_app, [RoleEnum.DIRECTOR])
     response = await client.get("/api/dashboard/initiative-agreement-counts")
 
     assert response.status_code == status.HTTP_200_OK
