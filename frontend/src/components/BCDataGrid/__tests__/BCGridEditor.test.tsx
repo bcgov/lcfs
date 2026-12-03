@@ -47,7 +47,9 @@ vi.mock('@/components/BCBox', () => ({
   default: React.forwardRef<HTMLDivElement, React.PropsWithChildren>(
     function MockBox({ children }, ref) {
       return (
-        <div ref={ref} data-test="bc-box">{children}</div>
+        <div ref={ref} data-test="bc-box">
+          {children}
+        </div>
       )
     }
   )

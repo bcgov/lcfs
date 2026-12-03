@@ -568,9 +568,10 @@ describe('BCGridViewer Component', () => {
     it.each([200, 1000])(
       'preserves column minimums when relaxation is disabled at %ipx container width',
       (width) => {
-        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
-          DOMRect.fromRect({ width })
-        )
+        vi.spyOn(
+          HTMLElement.prototype,
+          'getBoundingClientRect'
+        ).mockReturnValue(DOMRect.fromRect({ width }))
         const columnDefs = [
           { field: 'q1Quantity', minWidth: 150 },
           { field: 'totalQuantity', minWidth: 160 },
