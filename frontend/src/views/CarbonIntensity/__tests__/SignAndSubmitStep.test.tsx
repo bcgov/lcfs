@@ -650,6 +650,50 @@ describe('SignAndSubmitStep', () => {
       await waitFor(() => expect(persisted).toBe('Final'))
     })
 
+    test('corrects stale fields after a save succeeds on returning to an application', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      let resolveFirst!: () => void
+      const first = new Promise<void>((resolve) => {
+        resolveFirst = resolve
+      })
+      const onAutoSave = vi
+        .fn()
+        .mockReturnValueOnce(first)
+        .mockResolvedValue(undefined)
+      const app = (id: number) => (
+        <SignAndSubmitStep
+          {...baseProps}
+          ciApplication={{ ciApplicationId: id, consultantName: 'Old' }}
+          onAutoSave={onAutoSave}
+        />
+      )
+      const { rerender } = render(app(10), [query, theme, localization, router])
+      fireEvent.change(screen.getByTestId('ci-step4-consultant-name'), {
+        target: { value: 'First' }
+      })
+      fireEvent.blur(screen.getByTestId('ci-step4-consultant-name'))
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(1))
+      rerender(app(20))
+      rerender(app(10))
+      resolveFirst()
+      await first
+      await waitFor(() =>
+        expect(screen.getByTestId('ci-step4-consultant-name')).toHaveValue(
+          'Old'
+        )
+      )
+      fireEvent.blur(screen.getByTestId('ci-step4-consultant-name'))
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(2))
+      expect(onAutoSave.mock.calls[1][0]).toMatchObject({
+        consultantName: 'Old'
+      })
+    })
+
     test('clears stored details when consent is withdrawn', async ({
       render,
       query,

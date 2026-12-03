@@ -117,6 +117,7 @@ export const SignAndSubmitStep = ({
     email: consultantEmail
   })
   const autoSaveQueuesRef = useRef(new Map<number, Promise<void>>())
+  const savedByApplicationRef = useRef(new Map<number, ConsultantValues>())
   const queuedValuesRef = useRef<ConsultantValues | null>(null)
   const queuedByApplicationRef = useRef(new Map<number, ConsultantValues>())
   const saveScopeRef = useRef<object>({})
@@ -139,7 +140,13 @@ export const SignAndSubmitStep = ({
     setConsultantCompany(company)
     setConsultantEmail(email)
     setConsultantConsent(consent)
-    savedRef.current = { consent, name, company, email }
+    savedRef.current = (ciApplicationId &&
+      savedByApplicationRef.current.get(ciApplicationId)) || {
+      consent,
+      name,
+      company,
+      email
+    }
     queuedValuesRef.current = ciApplicationId
       ? (queuedByApplicationRef.current.get(ciApplicationId) ?? null)
       : null
@@ -203,7 +210,8 @@ export const SignAndSubmitStep = ({
       }
       const succeed = () => {
         clearQueued()
-        if (saveScopeRef.current !== saveScope) return
+        savedByApplicationRef.current.set(ciApplicationId, next)
+        if (currentApplicationIdRef.current !== ciApplicationId) return
         if (queuedValuesRef.current === next) {
           queuedValuesRef.current = null
         }
