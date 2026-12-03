@@ -605,6 +605,83 @@ describe('SignAndSubmitStep', () => {
       resolvePriorSave()
     })
 
+    for (const state of ['clean', 'dirty', 'queued']) {
+      test(`reconciles refreshed consultant values for a ${state} draft`, async ({
+        render,
+        query,
+        theme,
+        localization,
+        router
+      }) => {
+        let resolveSave!: () => void
+        const pending = new Promise<void>((resolve) => {
+          resolveSave = resolve
+        })
+        const onAutoSave = vi.fn(() => pending)
+        const app = (id: number, name: string) => (
+          <SignAndSubmitStep
+            {...baseProps}
+            ciApplication={{ ciApplicationId: id, consultantName: name }}
+            onAutoSave={onAutoSave}
+          />
+        )
+        const { rerender } = render(app(10, 'Old'), [
+          query,
+          theme,
+          localization,
+          router
+        ])
+        if (state !== 'clean') {
+          fireEvent.change(screen.getByTestId('ci-step4-consultant-name'), {
+            target: { value: 'Draft' }
+          })
+          if (state === 'queued')
+            fireEvent.blur(screen.getByTestId('ci-step4-consultant-name'))
+        }
+        rerender(app(20, 'Other'))
+        rerender(app(10, 'Old'))
+        rerender(app(10, 'Updated'))
+        expect(screen.getByTestId('ci-step4-consultant-name')).toHaveValue(
+          state === 'clean' ? 'Updated' : 'Draft'
+        )
+        resolveSave()
+      })
+    }
+
+    test('saves a preserved draft against the refreshed server baseline', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      const onAutoSave = vi.fn().mockResolvedValue(undefined)
+      const app = (name: string) => (
+        <SignAndSubmitStep
+          {...baseProps}
+          ciApplication={{ ciApplicationId: 10, consultantName: name }}
+          onAutoSave={onAutoSave}
+        />
+      )
+      const { rerender } = render(app('Old'), [
+        query,
+        theme,
+        localization,
+        router
+      ])
+      const input = screen.getByTestId('ci-step4-consultant-name')
+      fireEvent.change(input, { target: { value: 'Draft' } })
+      rerender(app('Updated'))
+      expect(input).toHaveValue('Draft')
+      fireEvent.change(input, { target: { value: 'Old' } })
+      fireEvent.blur(input)
+      await waitFor(() =>
+        expect(onAutoSave).toHaveBeenCalledWith(
+          expect.objectContaining({ consultantName: 'Old' })
+        )
+      )
+    })
+
     test('restores withdrawn consultant draft after switching applications', async ({
       render,
       query,

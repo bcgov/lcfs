@@ -29,6 +29,7 @@ type ConsultantValues = {
 type ApplicationAutoSave = {
   draft: ConsultantValues
   saved: ConsultantValues
+  observed: ConsultantValues
   queued?: ConsultantValues
   queue?: Promise<void>
 }
@@ -134,7 +135,7 @@ export const SignAndSubmitStep = ({
     null
   )
 
-  // Seed each app once. Save responses can arrive while the user is editing.
+  // Refresh clean drafts without disturbing edits or pending saves.
   useEffect(() => {
     const fromProps = {
       consent: !!(name || company || email),
@@ -148,12 +149,21 @@ export const SignAndSubmitStep = ({
     }
     let application = applications.get(ciApplicationId)
     if (!application) {
-      application = { draft: fromProps, saved: fromProps }
+      application = { draft: fromProps, saved: fromProps, observed: fromProps }
       applications.set(ciApplicationId, application)
+    } else if (
+      !sameConsultantValues(application.observed, fromProps) &&
+      !application.queue &&
+      !application.queued
+    ) {
+      if (sameConsultantValues(application.draft, application.saved)) {
+        application.draft = fromProps
+      }
+      application.saved = fromProps
     }
+    application.observed = fromProps
     setConsultant(application.draft)
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, [applications, ciApplicationId])
+  }, [applications, ciApplicationId, name, company, email])
 
   const updateConsultant = (changes: Partial<ConsultantValues>) => {
     const next = { ...consultant, ...changes }
