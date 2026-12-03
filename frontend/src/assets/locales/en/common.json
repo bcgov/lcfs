@@ -231,6 +231,7 @@
       }
     },
     "tools": {
+      "creditMarketDataDesc": "Credit transfer activity under the LCFS.",
       "calculatorDesc": "Estimate credits for a fuel and quantity.",
       "calculationDataDesc": "Carbon intensities and energy density factors.",
       "approvedCarbonIntensitiesDesc": "Published fuel code bulletins.",
@@ -241,6 +242,7 @@
       "idir": "Log in with IDIR"
     },
     "links": {
+      "creditMarketData": "Credit market data",
       "calculator": "Compliance unit calculator",
       "calculationData": "Calculation data",
       "approvedCarbonIntensities": "Approved carbon intensities",
