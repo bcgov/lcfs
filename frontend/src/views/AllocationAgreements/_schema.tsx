@@ -1094,6 +1094,7 @@ export const changelogColDefs = (
           },
           {
             field: 'q3Quantity',
+            minWidth: 150,
             headerName: i18n.t(
               'allocationAgreement:allocationAgreementColLabels.q3Quantity'
             ),
