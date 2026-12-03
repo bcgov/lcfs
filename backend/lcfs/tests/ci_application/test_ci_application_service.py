@@ -673,7 +673,12 @@ async def test_list_ci_applications_passes_org_id(service, repo):
     pagination = PaginationRequestSchema(page=1, size=10)
     await service.list_ci_applications(pagination, organization_id=99)
 
-    repo.list_paginated.assert_awaited_once_with(pagination, 99, exclude_draft=False)
+    repo.list_paginated.assert_awaited_once_with(
+        pagination,
+        99,
+        exclude_draft=False,
+        include_internal_fields=False,
+    )
 
 
 @pytest.mark.anyio
@@ -687,7 +692,12 @@ async def test_list_ci_applications_passes_exclude_draft(service, repo):
         pagination, organization_id=None, exclude_draft=True
     )
 
-    repo.list_paginated.assert_awaited_once_with(pagination, None, exclude_draft=True)
+    repo.list_paginated.assert_awaited_once_with(
+        pagination,
+        None,
+        exclude_draft=True,
+        include_internal_fields=False,
+    )
 
 
 # ---------------------------------------------------------------------------
