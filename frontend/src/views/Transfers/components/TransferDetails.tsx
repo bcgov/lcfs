@@ -30,31 +30,6 @@ interface BalanceData {
   reservedBalance: number
 }
 
-function isBalanceData(value: unknown): value is BalanceData {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'totalBalance' in value &&
-    typeof value.totalBalance === 'number' &&
-    'reservedBalance' in value &&
-    typeof value.reservedBalance === 'number'
-  )
-}
-
-function isOrganizationList(value: unknown): value is OrganizationOption[] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (org: unknown) =>
-        typeof org === 'object' &&
-        org !== null &&
-        'organizationId' in org &&
-        (typeof org.organizationId === 'number' ||
-          typeof org.organizationId === 'string')
-    )
-  )
-}
-
 type TransferFieldName = keyof TransferFormValues
 
 export const TransferDetails = () => {
@@ -69,8 +44,8 @@ export const TransferDetails = () => {
   } = useFormContext<TransferFormValues>()
   const { data: currentUser } = useCurrentUser()
   const { data: orgResult } = useRegExtOrgs({})
-  const balanceData = isBalanceData(balanceResult) ? balanceResult : undefined
-  const orgData = isOrganizationList(orgResult) ? orgResult : undefined
+  const balanceData = balanceResult as BalanceData | null | undefined
+  const orgData = orgResult as OrganizationOption[] | null | undefined
 
   const availableBalance = useMemo(() => {
     if (!balanceData) return 0
@@ -83,10 +58,7 @@ export const TransferDetails = () => {
 
   const organizations =
     orgData?.map((org) => ({
-      value:
-        typeof org.organizationId === 'number'
-          ? org.organizationId
-          : parseInt(org.organizationId),
+      value: parseInt(String(org.organizationId)),
       label: org.name || t('common:unknown')
     })) || []
 
@@ -133,8 +105,7 @@ export const TransferDetails = () => {
         {showAdjustmentAlert && (
           <BCAlert
             severity="warning"
-            dismissible
-            onDismiss={() => setShowAdjustmentAlert(false)}
+            onClose={() => setShowAdjustmentAlert(false)}
             sx={{ mb: 2 }}
           >
             {availableBalance === 0
@@ -168,13 +139,18 @@ export const TransferDetails = () => {
                     setShowAdjustmentAlert(true)
                     return false
                   }
-                  setShowAdjustmentAlert(false)
                   return (
                     floatValue === undefined || typeof floatValue === 'number'
                   )
                 }}
                 onValueChange={(values) => {
                   const newValue = values.floatValue || 0
+                  if (newValue > availableBalance) {
+                    onChange(availableBalance)
+                    setShowAdjustmentAlert(true)
+                    return
+                  }
+                  setShowAdjustmentAlert(false)
                   onChange(newValue)
                 }}
                 onBlur={onBlur}
@@ -216,11 +192,6 @@ export const TransferDetails = () => {
                   error={!!errors.toOrganizationId}
                   // helperText={errors.toOrganizationId?.message}
                   displayEmpty
-                  MenuProps={{
-                    sx: {
-                      marginTop: '0 !important'
-                    }
-                  }}
                   sx={{
                     height: '100% !important',
                     '.MuiSelect-select': {
