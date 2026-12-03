@@ -1,8 +1,12 @@
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Chip from '@mui/material/Chip'
+import FormControl from '@mui/material/FormControl'
+import InputLabel from '@mui/material/InputLabel'
 import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
+import Select from '@mui/material/Select'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
@@ -10,6 +14,7 @@ import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
+import { useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useGetOrganizationsMissingReports } from '@/hooks/useComplianceReports'
@@ -17,11 +22,16 @@ import { ROUTES } from '@/routes/routes'
 
 export const OrganizationsMissingReports = () => {
   const { t } = useTranslation(['report'])
-  const { data, isError, isLoading, refetch } =
-    useGetOrganizationsMissingReports()
-  const previousPeriod = data?.previousPeriod
-  const currentPeriod = data?.currentPeriod
-  const organizations = data?.organizations ?? []
+  const [selectedPeriodId, setSelectedPeriodId] = useState<number>()
+  const periodsQuery = useGetOrganizationsMissingReports()
+  const resultsQuery = useGetOrganizationsMissingReports(
+    selectedPeriodId,
+    selectedPeriodId !== undefined
+  )
+  const periods = periodsQuery.data?.periods ?? []
+  const organizations = resultsQuery.data?.organizations ?? []
+  const isLoading = periodsQuery.isLoading || resultsQuery.isLoading
+  const isError = periodsQuery.isError || resultsQuery.isError
 
   return (
     <Box>
@@ -31,6 +41,33 @@ export const OrganizationsMissingReports = () => {
       <Typography variant="body2" sx={{ mb: 2 }}>
         {t('missingReportOrganizations.description')}
       </Typography>
+
+      {periods.length > 0 && (
+        <FormControl sx={{ minWidth: 200, mb: 2 }}>
+          <InputLabel htmlFor="missing-reports-period">
+            {t('missingReportOrganizations.selectPeriod')}
+          </InputLabel>
+          <Select
+            native
+            id="missing-reports-period"
+            value={selectedPeriodId ?? ''}
+            label={t('missingReportOrganizations.selectPeriod')}
+            onChange={(event) =>
+              setSelectedPeriodId(Number(event.target.value))
+            }
+          >
+            <option value="" disabled />
+            {periods.map((period) => (
+              <option
+                key={period.compliancePeriodId}
+                value={period.compliancePeriodId}
+              >
+                {period.description}
+              </option>
+            ))}
+          </Select>
+        </FormControl>
+      )}
 
       {isLoading && (
         <Typography role="status">
@@ -42,7 +79,15 @@ export const OrganizationsMissingReports = () => {
         <Alert
           severity="error"
           action={
-            <Button color="inherit" size="small" onClick={() => void refetch()}>
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() =>
+                void (periodsQuery.isError
+                  ? periodsQuery.refetch()
+                  : resultsQuery.refetch())
+              }
+            >
               {t('missingReportOrganizations.retry')}
             </Button>
           }
@@ -51,7 +96,7 @@ export const OrganizationsMissingReports = () => {
         </Alert>
       )}
 
-      {!isLoading && !isError && (!previousPeriod || !currentPeriod) && (
+      {!isLoading && !isError && periods.length === 0 && (
         <Alert severity="info">
           {t('missingReportOrganizations.noPeriods')}
         </Alert>
@@ -59,8 +104,8 @@ export const OrganizationsMissingReports = () => {
 
       {!isLoading &&
         !isError &&
-        previousPeriod &&
-        currentPeriod &&
+        selectedPeriodId !== undefined &&
+        resultsQuery.data &&
         (organizations.length === 0 ? (
           <Typography role="status">
             {t('missingReportOrganizations.noResults')}
@@ -77,10 +122,7 @@ export const OrganizationsMissingReports = () => {
                     {t('missingReportOrganizations.organizationCode')}
                   </TableCell>
                   <TableCell>
-                    {t('missingReportOrganizations.previousPeriod')}
-                  </TableCell>
-                  <TableCell>
-                    {t('missingReportOrganizations.currentPeriod')}
+                    {t('missingReportOrganizations.submittedPeriods')}
                   </TableCell>
                 </TableRow>
               </TableHead>
@@ -99,8 +141,17 @@ export const OrganizationsMissingReports = () => {
                       </Link>
                     </TableCell>
                     <TableCell>{organization.organizationCode}</TableCell>
-                    <TableCell>{previousPeriod.description}</TableCell>
-                    <TableCell>{currentPeriod.description}</TableCell>
+                    <TableCell>
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                        {organization.submittedPeriods.map((period) => (
+                          <Chip
+                            key={period.compliancePeriodId}
+                            label={period.description}
+                            size="small"
+                          />
+                        ))}
+                      </Box>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

@@ -211,54 +211,78 @@ class ComplianceReportRepository:
 
     @repo_handler
     async def get_organizations_missing_report(
-        self, previous_period_id: int, current_period_id: int
+        self, selected_period_id: int
     ) -> list[dict]:
-        def submitted_organizations_for_period(period_id: int):
-            current_status_submitted = exists(
-                select(1)
-                .select_from(ComplianceReportStatus)
-                .where(
-                    ComplianceReportStatus.compliance_report_status_id
-                    == ComplianceReport.current_status_id,
-                    ComplianceReportStatus.status
-                    == ComplianceReportStatusEnum.Submitted,
-                )
+        current_status_submitted = exists(
+            select(1)
+            .select_from(ComplianceReportStatus)
+            .where(
+                ComplianceReportStatus.compliance_report_status_id
+                == ComplianceReport.current_status_id,
+                ComplianceReportStatus.status == ComplianceReportStatusEnum.Submitted,
             )
-            submitted_history = exists(
-                select(1)
-                .select_from(ComplianceReportHistory)
-                .join(
-                    ComplianceReportStatus,
-                    ComplianceReportStatus.compliance_report_status_id
-                    == ComplianceReportHistory.status_id,
-                )
-                .where(
-                    ComplianceReportHistory.compliance_report_id
-                    == ComplianceReport.compliance_report_id,
-                    ComplianceReportStatus.status
-                    == ComplianceReportStatusEnum.Submitted,
-                )
-            )
-            return select(ComplianceReport.organization_id).where(
-                ComplianceReport.compliance_period_id == period_id,
-                or_(current_status_submitted, submitted_history),
-            )
-
-        submitted_previous_period = submitted_organizations_for_period(
-            previous_period_id
         )
-        submitted_current_period = submitted_organizations_for_period(current_period_id)
+        submitted_history = exists(
+            select(1)
+            .select_from(ComplianceReportHistory)
+            .join(
+                ComplianceReportStatus,
+                ComplianceReportStatus.compliance_report_status_id
+                == ComplianceReportHistory.status_id,
+            )
+            .where(
+                ComplianceReportHistory.compliance_report_id
+                == ComplianceReport.compliance_report_id,
+                ComplianceReportStatus.status == ComplianceReportStatusEnum.Submitted,
+            )
+        )
+        submitted = (
+            select(
+                ComplianceReport.organization_id,
+                CompliancePeriod.compliance_period_id,
+                CompliancePeriod.description,
+                CompliancePeriod.display_order,
+            )
+            .join(
+                CompliancePeriod,
+                ComplianceReport.compliance_period_id
+                == CompliancePeriod.compliance_period_id,
+            )
+            .where(or_(current_status_submitted, submitted_history))
+            .distinct()
+            .cte("submitted_periods")
+        )
+        selected_order = (
+            select(CompliancePeriod.display_order)
+            .where(CompliancePeriod.compliance_period_id == selected_period_id)
+            .scalar_subquery()
+        )
+        previously_submitted = select(submitted.c.organization_id).where(
+            submitted.c.display_order < selected_order
+        )
+        submitted_selected = select(submitted.c.organization_id).where(
+            submitted.c.compliance_period_id == selected_period_id
+        )
         query = (
             select(
                 Organization.organization_id,
                 Organization.organization_code,
                 Organization.name,
+                submitted.c.compliance_period_id,
+                submitted.c.description,
+            )
+            .join(
+                submitted, submitted.c.organization_id == Organization.organization_id
             )
             .where(
-                Organization.organization_id.in_(submitted_previous_period),
-                Organization.organization_id.notin_(submitted_current_period),
+                Organization.organization_id.in_(previously_submitted),
+                Organization.organization_id.notin_(submitted_selected),
             )
-            .order_by(Organization.name, Organization.organization_id)
+            .order_by(
+                Organization.name,
+                Organization.organization_id,
+                submitted.c.display_order,
+            )
         )
         results = await self.db.execute(query)
         return [dict(row) for row in results.mappings().all()]

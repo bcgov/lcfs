@@ -40,7 +40,7 @@ from lcfs.tests.compliance_report.conftest import mock_summary_repo
 
 
 @pytest.mark.anyio
-async def test_get_organizations_missing_report_uses_previous_and_current_periods(
+async def test_get_organizations_missing_report_uses_selected_period_and_groups_history(
     compliance_report_service, mock_repo
 ):
     mock_repo.get_all_compliance_periods.return_value = [
@@ -53,17 +53,44 @@ async def test_get_organizations_missing_report_uses_previous_and_current_period
             "organization_id": 10,
             "organization_code": "EX10",
             "name": "Example Fuel Co",
-        }
+            "compliance_period_id": 1,
+            "description": "2024",
+        },
+        {
+            "organization_id": 10,
+            "organization_code": "EX10",
+            "name": "Example Fuel Co",
+            "compliance_period_id": 3,
+            "description": "2026",
+        },
     ]
 
-    result = await compliance_report_service.get_organizations_missing_report()
+    initial = await compliance_report_service.get_organizations_missing_report()
+    assert len(initial.periods) == 3
+    assert initial.selected_period is None
+    compliance_report_service.repo.get_organizations_missing_report.assert_not_awaited()
 
-    assert result.current_period.compliance_period_id == 3
-    assert result.previous_period.compliance_period_id == 2
+    result = await compliance_report_service.get_organizations_missing_report(2)
+    assert result.selected_period.compliance_period_id == 2
     assert result.organizations[0].organization_id == 10
+    assert [p.description for p in result.organizations[0].submitted_periods] == [
+        "2024",
+        "2026",
+    ]
     compliance_report_service.repo.get_organizations_missing_report.assert_awaited_once_with(
-        2, 3
+        2
     )
+
+
+@pytest.mark.anyio
+async def test_get_organizations_missing_report_rejects_unknown_period(
+    compliance_report_service, mock_repo
+):
+    mock_repo.get_all_compliance_periods.return_value = []
+    with pytest.raises(HTTPException) as exc:
+        await compliance_report_service.get_organizations_missing_report(123)
+    assert exc.value.status_code == 404
+    mock_repo.get_organizations_missing_report.assert_not_awaited()
 
 
 # get_all_compliance_periods

@@ -415,11 +415,12 @@ class MissingReportOrganizationSchema(BaseSchema):
     organization_id: int
     organization_code: str
     name: Optional[str] = None
+    submitted_periods: List[CompliancePeriodBaseSchema] = Field(default_factory=list)
 
 
 class MissingReportOrganizationsSchema(BaseSchema):
-    previous_period: Optional[CompliancePeriodBaseSchema] = None
-    current_period: Optional[CompliancePeriodBaseSchema] = None
+    periods: List[CompliancePeriodBaseSchema] = Field(default_factory=list)
+    selected_period: Optional[CompliancePeriodBaseSchema] = None
     organizations: List[MissingReportOrganizationSchema] = Field(
         default_factory=list
     )

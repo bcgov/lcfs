@@ -22,11 +22,12 @@ export interface MissingReportOrganization {
   organizationId: number
   organizationCode: string
   name?: string | null
+  submittedPeriods: CompliancePeriod[]
 }
 
 export interface MissingReportOrganizations {
-  previousPeriod: CompliancePeriod | null
-  currentPeriod: CompliancePeriod | null
+  periods: CompliancePeriod[]
+  selectedPeriod: CompliancePeriod | null
   organizations: MissingReportOrganization[]
 }
 
@@ -127,18 +128,23 @@ export const useCompliancePeriod = (
   })
 }
 
-export const useGetOrganizationsMissingReports = () => {
+export const useGetOrganizationsMissingReports = (
+  selectedPeriodId?: number,
+  enabled = true
+) => {
   const client = useApiService()
 
   return useQuery<MissingReportOrganizations>({
-    queryKey: ['organizations-missing-reports'],
+    queryKey: ['organizations-missing-reports', selectedPeriodId],
     queryFn: async () => {
       const response = await client.get(
-        apiRoutes.getOrganizationsMissingReports
+        apiRoutes.getOrganizationsMissingReports,
+        { params: { selected_period_id: selectedPeriodId } }
       )
       return response.data
     },
-    staleTime: 0
+    staleTime: 0,
+    enabled
   })
 }
 

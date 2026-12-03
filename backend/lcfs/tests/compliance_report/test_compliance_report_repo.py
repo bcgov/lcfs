@@ -122,6 +122,14 @@ async def test_get_organizations_missing_report_uses_submitted_history(
         compliance_report_status_id=996,
         status=ComplianceReportStatusEnum.Submitted,
     )
+    compliance_periods[0].display_order = 1
+    compliance_periods[1].display_order = 3
+    intervening_period = CompliancePeriod(
+        compliance_period_id=997, description="997", display_order=2
+    )
+    future_period = CompliancePeriod(
+        compliance_period_id=996, description="1000", display_order=4
+    )
     previous_report = compliance_reports[0]
     previous_supplemental = ComplianceReport(
         compliance_report_id=993,
@@ -129,7 +137,7 @@ async def test_get_organizations_missing_report_uses_submitted_history(
         organization_id=organizations[0].organization_id,
         nickname="draft supplemental",
         reporting_frequency=ReportingFrequency.ANNUAL,
-        current_status_id=compliance_report_statuses[1].compliance_report_status_id,
+        current_status_id=submitted_status.compliance_report_status_id,
         compliance_report_group_uuid=previous_report.compliance_report_group_uuid,
         version=2,
     )
@@ -143,7 +151,37 @@ async def test_get_organizations_missing_report_uses_submitted_history(
         compliance_report_group_uuid=str(uuid.uuid4()),
         version=1,
     )
-    dbsession.add_all([submitted_status, previous_supplemental, current_draft])
+    future_report = ComplianceReport(
+        compliance_report_id=991,
+        compliance_period_id=future_period.compliance_period_id,
+        organization_id=organizations[0].organization_id,
+        nickname="future submitted",
+        reporting_frequency=ReportingFrequency.ANNUAL,
+        current_status_id=submitted_status.compliance_report_status_id,
+        compliance_report_group_uuid=str(uuid.uuid4()),
+        version=1,
+    )
+    future_only_report = ComplianceReport(
+        compliance_report_id=990,
+        compliance_period_id=future_period.compliance_period_id,
+        organization_id=organizations[1].organization_id,
+        nickname="future only",
+        reporting_frequency=ReportingFrequency.ANNUAL,
+        current_status_id=submitted_status.compliance_report_status_id,
+        compliance_report_group_uuid=str(uuid.uuid4()),
+        version=1,
+    )
+    dbsession.add_all(
+        [
+            submitted_status,
+            intervening_period,
+            future_period,
+            previous_supplemental,
+            current_draft,
+            future_report,
+            future_only_report,
+        ]
+    )
     await dbsession.flush()
     dbsession.add(
         ComplianceReportHistory(
@@ -154,12 +192,18 @@ async def test_get_organizations_missing_report_uses_submitted_history(
     await dbsession.flush()
 
     missing = await compliance_report_repo.get_organizations_missing_report(
-        compliance_periods[0].compliance_period_id,
         compliance_periods[1].compliance_period_id,
     )
     assert [row["organization_id"] for row in missing] == [
-        organizations[0].organization_id
+        organizations[0].organization_id,
+        organizations[0].organization_id,
     ]
+    assert [row["description"] for row in missing] == ["998", "1000"]
+
+    missing_intervening = await compliance_report_repo.get_organizations_missing_report(
+        intervening_period.compliance_period_id
+    )
+    assert [row["description"] for row in missing_intervening] == ["998", "1000"]
 
     current_submission_history = ComplianceReportHistory(
         compliance_report_id=current_draft.compliance_report_id,
@@ -168,7 +212,6 @@ async def test_get_organizations_missing_report_uses_submitted_history(
     dbsession.add(current_submission_history)
     await dbsession.flush()
     no_missing = await compliance_report_repo.get_organizations_missing_report(
-        compliance_periods[0].compliance_period_id,
         compliance_periods[1].compliance_period_id,
     )
     assert no_missing == []
@@ -178,7 +221,6 @@ async def test_get_organizations_missing_report_uses_submitted_history(
     await dbsession.flush()
     no_missing_with_current_submitted_status = (
         await compliance_report_repo.get_organizations_missing_report(
-            compliance_periods[0].compliance_period_id,
             compliance_periods[1].compliance_period_id,
         )
     )

@@ -166,27 +166,45 @@ class ComplianceReportServices:
 
     @service_handler
     async def get_organizations_missing_report(
-        self,
+        self, selected_period_id: int | None = None
     ) -> MissingReportOrganizationsSchema:
-        periods = await self.repo.get_all_compliance_periods()
-        if len(periods) < 2:
-            return MissingReportOrganizationsSchema()
-
-        current_period, previous_period = [
+        periods = [
             CompliancePeriodBaseSchema.model_validate(period)
-            for period in periods[:2]
+            for period in await self.repo.get_all_compliance_periods()
         ]
-        organizations = await self.repo.get_organizations_missing_report(
-            previous_period.compliance_period_id,
-            current_period.compliance_period_id,
+        if selected_period_id is None:
+            return MissingReportOrganizationsSchema(periods=periods)
+        selected_period = next(
+            (
+                period
+                for period in periods
+                if period.compliance_period_id == selected_period_id
+            ),
+            None,
         )
+        if selected_period is None:
+            raise HTTPException(status_code=404, detail="Compliance period not found")
+        rows = await self.repo.get_organizations_missing_report(selected_period_id)
+        organizations = {}
+        for row in rows:
+            organization = organizations.setdefault(
+                row["organization_id"],
+                MissingReportOrganizationSchema(
+                    organization_id=row["organization_id"],
+                    organization_code=row["organization_code"],
+                    name=row["name"],
+                ),
+            )
+            organization.submitted_periods.append(
+                CompliancePeriodBaseSchema(
+                    compliance_period_id=row["compliance_period_id"],
+                    description=row["description"],
+                )
+            )
         return MissingReportOrganizationsSchema(
-            previous_period=previous_period,
-            current_period=current_period,
-            organizations=[
-                MissingReportOrganizationSchema.model_validate(organization)
-                for organization in organizations
-            ],
+            periods=periods,
+            selected_period=selected_period,
+            organizations=list(organizations.values()),
         )
 
     @service_handler

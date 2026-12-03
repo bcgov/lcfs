@@ -84,9 +84,10 @@ async def get_compliance_reports(
 @view_handler([RoleEnum.GOVERNMENT])
 async def get_organizations_missing_reports(
     request: Request,
+    selected_period_id: int | None = None,
     service: ComplianceReportServices = Depends(),
 ) -> MissingReportOrganizationsSchema:
-    return await service.get_organizations_missing_report()
+    return await service.get_organizations_missing_report(selected_period_id)
 
 
 @router.get(
