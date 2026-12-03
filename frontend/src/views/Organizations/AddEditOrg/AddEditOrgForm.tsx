@@ -673,7 +673,7 @@ export const AddEditOrgForm = ({
                           />
                         }
                         label={
-                          <BCTypography variant="subtitle3">
+                          <BCTypography variant="subtitle2">
                             {t('org:sameAsLegalNameLabel')}
                           </BCTypography>
                         }
