@@ -382,6 +382,7 @@ export const useUpdateCIApplicationStep4 = (
 
   return {
     ...mutation,
+    variables: mutation.variables?.payload,
     mutate: (payload: CIApplicationStep4SavePayload, options?: PublicOptions) =>
       mutation.mutate(
         { ciApplicationId: originatingCiApplicationId, payload },

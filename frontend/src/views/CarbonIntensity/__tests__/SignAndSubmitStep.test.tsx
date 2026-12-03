@@ -650,7 +650,7 @@ describe('SignAndSubmitStep', () => {
       await waitFor(() => expect(persisted).toBe('Final'))
     })
 
-    test('corrects stale fields after a save succeeds on returning to an application', async ({
+    test('restores successful values when returning with stale props', async ({
       render,
       query,
       theme,
@@ -678,20 +678,16 @@ describe('SignAndSubmitStep', () => {
       })
       fireEvent.blur(screen.getByTestId('ci-step4-consultant-name'))
       await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(1))
-      rerender(app(20))
-      rerender(app(10))
       resolveFirst()
       await first
-      await waitFor(() =>
-        expect(screen.getByTestId('ci-step4-consultant-name')).toHaveValue(
-          'Old'
-        )
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(1))
+      rerender(app(20))
+      rerender(app(10))
+      expect(screen.getByTestId('ci-step4-consultant-name')).toHaveValue(
+        'First'
       )
       fireEvent.blur(screen.getByTestId('ci-step4-consultant-name'))
-      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(2))
-      expect(onAutoSave.mock.calls[1][0]).toMatchObject({
-        consultantName: 'Old'
-      })
+      expect(onAutoSave).toHaveBeenCalledTimes(1)
     })
 
     test('clears stored details when consent is withdrawn', async ({
@@ -856,6 +852,13 @@ describe('SignAndSubmitStep', () => {
         })
       )
       fireEvent.click(consent)
+      await waitFor(() => expect(onAutoSave).toHaveBeenCalledTimes(3))
+      expect(onAutoSave).toHaveBeenLastCalledWith({
+        consultantConsent: true,
+        consultantName: 'Sam Anderson',
+        consultantCompany: 'Anderson Fuel Consultants',
+        consultantEmail: 'sam.anderson@afc.ar'
+      })
       expect(screen.getByTestId('ci-step4-consultant-name')).toHaveValue(
         'Sam Anderson'
       )

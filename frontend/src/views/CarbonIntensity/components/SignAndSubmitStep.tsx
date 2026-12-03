@@ -133,23 +133,25 @@ export const SignAndSubmitStep = ({
     const name = ciApplication?.consultantName || ''
     const company = ciApplication?.consultantCompany || ''
     const email = ciApplication?.consultantEmail || ''
-    // Derive consent from stored values, otherwise reopening a draft renders
-    // the box unticked and hides the applicant's own saved details.
-    const consent = !!(name || company || email)
-    setConsultantName(name)
-    setConsultantCompany(company)
-    setConsultantEmail(email)
-    setConsultantConsent(consent)
-    savedRef.current = (ciApplicationId &&
-      savedByApplicationRef.current.get(ciApplicationId)) || {
-      consent,
+    const fromProps = {
+      consent: !!(name || company || email),
       name,
       company,
       email
     }
-    queuedValuesRef.current = ciApplicationId
+    const saved =
+      (ciApplicationId && savedByApplicationRef.current.get(ciApplicationId)) ||
+      fromProps
+    const queued = ciApplicationId
       ? (queuedByApplicationRef.current.get(ciApplicationId) ?? null)
       : null
+    const visible = queued ?? saved
+    setConsultantName(visible.name)
+    setConsultantCompany(visible.company)
+    setConsultantEmail(visible.email)
+    setConsultantConsent(visible.consent)
+    savedRef.current = saved
+    queuedValuesRef.current = queued
     saveScopeRef.current = {}
     // oxlint-disable-next-line react/exhaustive-deps
   }, [ciApplicationId])
@@ -274,9 +276,16 @@ export const SignAndSubmitStep = ({
       // Clear persisted details while retaining local entries if consent is restored.
       if (!checked) {
         autoSave({ consent: false, name: '', company: '', email: '' })
+      } else if (consultantName || consultantCompany || consultantEmail) {
+        autoSave({
+          consent: true,
+          name: consultantName,
+          company: consultantCompany,
+          email: consultantEmail
+        })
       }
     },
-    [autoSave]
+    [autoSave, consultantName, consultantCompany, consultantEmail]
   )
 
   const signingAuthority = useMemo(() => {

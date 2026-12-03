@@ -306,6 +306,10 @@ describe('useCIApplication hooks', () => {
             onSettled(data, failure, variables)
         })
       })
+      await waitFor(() => expect(result.current.variables).toEqual(payload))
+      const publicVariables: CIApplicationStep4SavePayload | undefined =
+        result.current.variables
+      expect(publicVariables).toEqual(payload)
       expect(onSuccess).toHaveBeenCalledWith(response, payload)
       expect(onSettled).toHaveBeenCalledWith(response, null, payload)
 
