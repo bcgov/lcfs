@@ -168,7 +168,11 @@ export const OrganizationProfile = ({
 
       {/* Full-width settings rows */}
       <BCBox display="flex" flexDirection="column" gap={1.5}>
-        <SettingRow label={t('org:regTrnLabel')}>
+        <SettingRow
+          label={t('org:regTrnLabel')}
+          labelId="registration-transfer-label"
+          controlHeight={undefined}
+        >
           <BCTypography variant="body4">
             {orgData?.orgStatus?.status === ORGANIZATION_STATUSES.REGISTERED
               ? t('org:registeredTransferYes')
