@@ -88,9 +88,10 @@
       "requirements": "Program requirements"
     },
     "marketData": {
-      "title": "Credit market data",
+      "title": "Credit Market Report",
+      "titleWithMonth": "Credit Market Report {{month}}",
       "subtitle": "Credit transfer activity under the Low Carbon Fuel Standard. Prices are volume-weighted averages across all reported transfers.",
-      "disclaimer": "Credit market data are presented in aggregated and anonymized form; individual transactions are not disclosed. Data are updated monthly, with annual and quarterly statistics reflecting data reported through the end of the previous month. Published data may be updated to reflect additional information or corrections.",
+      "disclaimer": "Credit market data are presented in aggregated and anonymized form. Data are updated monthly, with annual and quarterly statistics reflecting data reported through the end of the previous month. Published data may be updated to reflect additional information or corrections.",
       "downloadExcel": "Download Excel",
       "downloadAllExcel": "Download all Excel",
       "downloadCsv": "Download CSV",
@@ -117,7 +118,7 @@
         "agreementMonthly": "Recorded transfers by agreement month",
         "twoMonthAgreementDetails": "Summary of transfers agreed to in the last two months",
         "agreementMonths": "Agreement months",
-        "agreementNote": "The table represents the average price of Category A credit transfers (including A1) by the month the two parties agreed on the selling price. Data for earlier months may change as future transfers are recorded or recategorized."
+        "agreementNote": "The graph and table represent the average price of credit transfers by the month the two parties agreed on the selling price. Data for earlier months may change as future transfers are recorded."
       },
       "classifications": {
         "summary": "Transfer category definitions",
@@ -158,7 +159,7 @@
         "transferValue": "Sum of Transfer Value ($)"
       },
       "chartTitle": "Price and volume over time",
-      "chartSubtitle": "Weighted average, minimum and maximum price per credit, and credits traded",
+      "chartSubtitle": "Weighted average, minimum and maximum price per credit, and credits traded to date.",
       "trendCharts": {
         "monthlyAverageTitle": "Price and volume by agreement month",
         "weightedAverage": "Weighted average",
@@ -179,6 +180,7 @@
         "monthly": "Monthly market report",
         "agreementMonthly": "Monthly market report by agreement date",
         "agreementWindowNote": "Showing the last 12 completed agreement months.",
+        "allTransfersNote": "Includes data up to and including the month of the current report.",
         "agreementMonth": "Agreement month",
         "recordedMonth": "Recorded month",
         "quarterly": "Quarterly market report",
