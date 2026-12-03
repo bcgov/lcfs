@@ -64,6 +64,9 @@ export const organizationsColDefs = (t) => [
     cellClass: 'vertical-middle',
     filter: true,
     sortable: true,
+    filterParams: {
+      textMatcher: () => true
+    },
     floatingFilterComponent: BCSelectFloatingFilter,
     floatingFilterComponentParams: {
       valueKey: 'orgType',

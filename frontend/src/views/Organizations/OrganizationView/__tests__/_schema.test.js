@@ -112,6 +112,16 @@ describe('ViewOrganization Schema', () => {
       expect(orgTypeCol.filterValueGetter(mockParams)).toBe('fuel_supplier')
     })
 
+    it('does not re-filter server-filtered rows locally by primary type only (#5612)', () => {
+      const orgTypeCol = colDefs.find((col) => col.colId === 'orgType')
+      expect(
+        orgTypeCol.filterParams.textMatcher({
+          value: 'fuel_supplier',
+          filterText: 'initiative_agreement_holder'
+        })
+      ).toBe(true)
+    })
+
     it('defines the early issuance column correctly', () => {
       const earlyIssuanceCol = colDefs.find(
         (col) => col.colId === 'hasEarlyIssuance'
