@@ -26,7 +26,10 @@ import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
 import { ClearFiltersButton } from '@/components/ClearFiltersButton'
 import { useOrganizationFuelSupply } from '@/hooks/useFuelSupply'
 import type { OrganizationFuelSupplyData } from '@/hooks/useFuelSupply'
-import type { EChartsOption } from 'echarts'
+import type {
+  EChartsOption,
+  TooltipComponentFormatterCallbackParams
+} from 'echarts'
 import type {
   BCPaginationOptions,
   BCGridRef
@@ -1096,13 +1099,11 @@ export const SupplyHistory = ({
       tooltip: {
         trigger: 'axis',
         appendToBody: true,
-        formatter: (params) => {
+        formatter: (params: TooltipComponentFormatterCallbackParams) => {
           const items = Array.isArray(params) ? params : [params]
           const first = items[0]
-          if (!first || typeof first !== 'object') {
-            return ''
-          }
-          const year = String(first.name ?? '')
+          if (!first) return ''
+          const year = String(first.axisValueLabel ?? first.axisValue)
           const rows = items
             .map((param) => {
               if (!param || typeof param !== 'object') return ''

@@ -105,9 +105,9 @@ vi.mock('../AddEditOrgForm', () => ({
 
 describe('AddEditOrg', () => {
   type TranslationFunction = ReturnType<typeof useTranslation>['t']
-  const mockT = vi.fn(
-    (key: string) => `translated-${key}`
-  ) as unknown as TranslationFunction
+  const mockT = vi.fn<TranslationFunction>(
+    (key) => `translated-${String(key)}`
+  )
   const mockNavigate: ReturnType<typeof useNavigate> = (
     _destination: To | number,
     _options?: NavigateOptions
