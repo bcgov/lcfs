@@ -1103,7 +1103,9 @@ export const SupplyHistory = ({
           const items = Array.isArray(params) ? params : [params]
           const first = items[0]
           if (!first) return ''
-          const year = String(first.axisValueLabel ?? first.axisValue)
+          const axisValueLabel: unknown = Reflect.get(first, 'axisValueLabel')
+          const axisValue: unknown = Reflect.get(first, 'axisValue')
+          const year = String(axisValueLabel ?? axisValue)
           const rows = items
             .map((param) => {
               if (!param || typeof param !== 'object') return ''
