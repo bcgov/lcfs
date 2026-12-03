@@ -19,6 +19,8 @@ from lcfs.db.models.comment import ComplianceReportInternalComment
 from lcfs.db.models.comment.InternalComment import InternalComment
 from lcfs.db.models.document.Document import Document
 from lcfs.db.models.organization.Organization import Organization
+from lcfs.db.models.organization.OrganizationType import OrganizationType
+from lcfs.db.models.organization.OrganizationTypeAssociation import OrganizationTypeAssociation
 from lcfs.db.models.user import UserProfile
 from lcfs.web.api.base import (
     FilterModel,
@@ -239,7 +241,15 @@ async def test_missing_reports_paginate_organizations_before_loading_history(
     submitted = ComplianceReportStatus(
         compliance_report_status_id=996, status=ComplianceReportStatusEnum.Submitted
     )
-    dbsession.add(submitted)
+    type_a = OrganizationType(
+        organization_type_id=996, org_type="test_supplier",
+        description="A supplier", display_order=1, is_bceid_user=True,
+    )
+    type_b = OrganizationType(
+        organization_type_id=997, org_type="test_aggregator",
+        description="B aggregator", display_order=2, is_bceid_user=True,
+    )
+    dbsession.add_all([submitted, type_a, type_b])
     for i in range(12):
         org = Organization(
             organization_id=1100 + i,
@@ -248,8 +258,18 @@ async def test_missing_reports_paginate_organizations_before_loading_history(
             total_balance=0,
             reserved_balance=0,
             count_transfers_in_progress=0,
+            organization_type_id=997 if i == 11 else 996,
         )
         dbsession.add(org)
+        await dbsession.flush()
+        dbsession.add(OrganizationTypeAssociation(
+            organization_id=org.organization_id,
+            organization_type_id=org.organization_type_id,
+        ))
+        if i == 1:
+            dbsession.add(OrganizationTypeAssociation(
+                organization_id=org.organization_id, organization_type_id=997
+            ))
         dbsession.add(ComplianceReport(
             compliance_report_id=1100 + i,
             compliance_period_id=compliance_periods[0].compliance_period_id,
@@ -270,6 +290,10 @@ async def test_missing_reports_paginate_organizations_before_loading_history(
     assert total == second_total == 12
     assert len(first) == 10 and len(second) == 2
     assert all(len(org["submitted_periods"]) == 1 for org in first + second)
+    assert first[1]["org_type"]["org_type"] == "test_supplier"
+    assert [t["org_type"] for t in first[1]["org_types"]] == [
+        "test_supplier", "test_aggregator"
+    ]
     reverse, _ = await compliance_report_repo.get_organizations_missing_report(
         period_id,
         PaginationRequestSchema(
@@ -298,6 +322,16 @@ async def test_missing_reports_paginate_organizations_before_loading_history(
     )
     assert filtered_total == 1
     assert filtered[0]["name"] == "Example 01"
+    type_filtered, type_total = await compliance_report_repo.get_organizations_missing_report(
+        period_id,
+        PaginationRequestSchema(
+            page=1, size=10,
+            filters=[FilterModel(field="orgType", filter="test_aggregator", type="equals")],
+            sort_orders=[SortOrder(field="orgType", direction="desc")],
+        ),
+    )
+    assert type_total == 2
+    assert [org["name"] for org in type_filtered] == ["Example 11", "Example 01"]
 
 
 @pytest.mark.anyio

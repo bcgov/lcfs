@@ -1,9 +1,10 @@
-import { describe, expect, vi, beforeEach } from 'vite-plus/test'
+import { describe, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import { test } from '@/tests/utils/fixtures'
 import { OrganizationsMissingReports } from '../OrganizationsMissingReports'
 import type { BCGridViewerProps } from '@/components/BCDataGrid/types'
+import { OrgTypeRenderer } from '@/utils/grid/cellRenderers'
 
 const { mockGet, mockPost, mockGrid } = vi.hoisted(() => ({
   mockGet: vi.fn(),
@@ -26,9 +27,17 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
     const periodsRenderer = props.columnDefs?.find(
       (col) => col.field === 'submittedPeriods'
     )?.cellRenderer
+    const typeCol = props.columnDefs?.find((col) => col.field === 'orgType')
     return (
       <div data-testid="results-grid">
         {row && createElement(nameRenderer, { data: row })}
+        {row &&
+          createElement(typeCol?.cellRenderer, {
+            ...typeCol?.cellRendererParams,
+            data: row,
+            node: { id: String(row.organizationId) },
+            colDef: {}
+          })}
         {row && createElement(periodsRenderer, { value: row.submittedPeriods })}
         <button
           onClick={() =>
@@ -38,10 +47,10 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
               sortOrders: [{ field: 'name', direction: 'desc' }],
               filters: [
                 {
-                  field: 'organizationCode',
+                  field: 'orgType',
                   filterType: 'text',
-                  type: 'contains',
-                  filter: 'EX'
+                  type: 'equals',
+                  filter: 'aggregator'
                 }
               ]
             })
@@ -56,6 +65,14 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
 
 describe('OrganizationsMissingReports', () => {
   beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    )
     mockGet.mockReset()
     mockPost.mockReset()
     mockGrid.mockReset()
@@ -76,6 +93,11 @@ describe('OrganizationsMissingReports', () => {
                     organizationId: 10,
                     organizationCode: 'EX10',
                     name: 'Example Fuel Co',
+                    orgType: { orgType: 'fuel_supplier' },
+                    orgTypes: [
+                      { orgType: 'fuel_supplier' },
+                      { orgType: 'aggregator' }
+                    ],
                     submittedPeriods: [
                       { compliancePeriodId: 1, description: '2017' },
                       { compliancePeriodId: 2, description: '2018' },
@@ -92,6 +114,7 @@ describe('OrganizationsMissingReports', () => {
       })
     )
   })
+  afterEach(() => vi.unstubAllGlobals())
 
   test('sends selection, name, grid pagination, sorting and filters to the server', async ({
     render,
@@ -116,6 +139,19 @@ describe('OrganizationsMissingReports', () => {
     fireEvent.change(select, { target: { value: '2' } })
     const link = await screen.findByRole('link', { name: 'Example Fuel Co' })
     expect(link).toHaveAttribute('href', '/organizations/10')
+    expect(await screen.findByText('Supplier')).toBeInTheDocument()
+    expect(screen.getByText('+1')).toBeInTheDocument()
+    expect(screen.getByText('Supplier').closest('a')).toHaveAttribute(
+      'href',
+      '/organizations/10'
+    )
+    const gridProps = mockGrid.mock.lastCall?.[0] as BCGridViewerProps
+    expect(
+      gridProps.columnDefs?.find((col) => col.field === 'orgType')?.cellRenderer
+    ).toBe(OrgTypeRenderer)
+    expect(
+      gridProps.columnDefs?.some((col) => col.field === 'organizationCode')
+    ).toBe(false)
     for (const label of ['2017-2019', '2021', '2023-2024', '2026']) {
       expect(
         screen.getByText(label).closest('.MuiChip-root')
@@ -135,10 +171,10 @@ describe('OrganizationsMissingReports', () => {
           sortOrders: [{ field: 'name', direction: 'desc' }],
           filters: [
             {
-              field: 'organizationCode',
+              field: 'orgType',
               filterType: 'text',
-              type: 'contains',
-              filter: 'EX'
+              type: 'equals',
+              filter: 'aggregator'
             }
           ]
         }),

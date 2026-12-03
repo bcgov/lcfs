@@ -14,7 +14,7 @@ import {
 } from '@/utils/organizationTypes'
 import { usersColumnDefs } from '@/views/Admin/AdminMenu/components/_schema'
 
-const useOrganizationTypeFilterOptions = () => {
+export const useOrganizationTypeFilterOptions = () => {
   const result = useOrganizationTypes()
   const labeledData = result.data?.map((type) => ({
     ...type,

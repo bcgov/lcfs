@@ -14,9 +14,11 @@ import { useTranslation } from 'react-i18next'
 import type {
   ColDef,
   GetRowIdParams,
-  ICellRendererParams
+  ICellRendererParams,
+  ValueGetterParams
 } from 'ag-grid-community'
 import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
+import { BCSelectFloatingFilter } from '@/components/BCDataGrid/components/Filters/BCSelectFloatingFilter'
 import type {
   BCGridRef,
   BCGridRow,
@@ -29,6 +31,12 @@ import {
 } from '@/hooks/useComplianceReports'
 import { ROUTES } from '@/routes/routes'
 import { useDebounce } from '@/utils/debounce'
+import { OrgTypeRenderer } from '@/utils/grid/cellRenderers'
+import {
+  getOrgTypeDisplayLabel,
+  getOrgTypesDisplayLabel
+} from '@/utils/organizationTypes'
+import { useOrganizationTypeFilterOptions } from '@/views/Organizations/OrganizationView/_schema'
 
 const initialPagination: BCPaginationOptions = {
   page: 1,
@@ -48,6 +56,14 @@ const serverTextFilter = {
   ],
   textMatcher: () => true
 }
+
+const isOrganizationType = (
+  value: unknown
+): value is { orgType: string; description?: string | null } =>
+  typeof value === 'object' &&
+  value !== null &&
+  'orgType' in value &&
+  typeof value.orgType === 'string'
 
 const submittedPeriodLabels = (periods: CompliancePeriod[]): string[] => {
   const years = [
@@ -115,10 +131,40 @@ export const OrganizationsMissingReports = () => {
           ) : null
       },
       {
-        field: 'organizationCode',
-        headerName: t('missingReportOrganizations.organizationCode'),
+        field: 'orgType',
+        headerName: t('missingReportOrganizations.organizationType'),
+        minWidth: 220,
+        valueGetter: ({ data }: ValueGetterParams<BCGridRow>) => {
+          const types = Array.isArray(data?.orgTypes)
+            ? data.orgTypes.filter(isOrganizationType)
+            : []
+          return types.length
+            ? getOrgTypesDisplayLabel(types)
+            : getOrgTypeDisplayLabel(
+                isOrganizationType(data?.orgType) ? data.orgType : null
+              )
+        },
+        filterValueGetter: ({ data }: ValueGetterParams<BCGridRow>) =>
+          isOrganizationType(data?.orgType) ? data.orgType.orgType : '',
+        cellRenderer: OrgTypeRenderer,
+        cellRendererParams: {
+          isAbsolute: true,
+          url: ({ data }: { data: BCGridRow }) =>
+            ROUTES.ORGANIZATIONS.VIEW.replace(
+              ':orgID',
+              String(data.organizationId)
+            )
+        },
+        cellClass: 'vertical-middle',
         filter: 'agTextColumnFilter',
-        filterParams: serverTextFilter,
+        filterParams: { maxNumConditions: 1, textMatcher: () => true },
+        floatingFilterComponent: BCSelectFloatingFilter,
+        floatingFilterComponentParams: {
+          valueKey: 'orgType',
+          labelKey: 'shortLabel',
+          optionsQuery: useOrganizationTypeFilterOptions
+        },
+        suppressFloatingFilterButton: true,
         comparator: () => 0,
         sortable: true
       },
@@ -240,7 +286,7 @@ export const OrganizationsMissingReports = () => {
         <Box sx={{ display: resultsQuery.isError ? 'none' : 'block' }}>
           <BCGridViewer
             gridRef={gridRef}
-            gridKey="organizations-missing-reports-grid"
+            gridKey="organizations-missing-reports-types-grid"
             columnDefs={columnDefs}
             queryData={{
               data: resultsQuery.data

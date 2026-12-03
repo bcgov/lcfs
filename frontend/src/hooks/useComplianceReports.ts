@@ -23,6 +23,8 @@ export interface MissingReportOrganization extends Record<string, unknown> {
   organizationId: number
   organizationCode: string
   name?: string | null
+  orgType?: { orgType: string; description?: string | null } | null
+  orgTypes: { orgType: string; description?: string | null }[]
   submittedPeriods: CompliancePeriod[]
 }
 

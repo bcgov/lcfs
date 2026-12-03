@@ -185,6 +185,18 @@ async def test_get_organizations_missing_reports_success(
                 "organization_id": 10,
                 "organization_code": "EX10",
                 "name": "Example Fuel Co",
+                "org_type": {
+                    "organization_type_id": 1,
+                    "org_type": "fuel_supplier",
+                    "description": "Supplier",
+                    "is_bceid_user": True,
+                },
+                "org_types": [{
+                    "organization_type_id": 1,
+                    "org_type": "fuel_supplier",
+                    "description": "Supplier",
+                    "is_bceid_user": True,
+                }],
                 "submitted_periods": [
                     {"compliance_period_id": 1, "description": "2024"},
                     {"compliance_period_id": 3, "description": "2026"},
@@ -207,6 +219,7 @@ async def test_get_organizations_missing_reports_success(
     assert response.status_code == 200
     assert response.json()["selectedPeriod"]["description"] == "2025"
     assert response.json()["organizations"][0]["organizationCode"] == "EX10"
+    assert response.json()["organizations"][0]["orgTypes"][0]["orgType"] == "fuel_supplier"
     assert [
         p["description"]
         for p in response.json()["organizations"][0]["submittedPeriods"]

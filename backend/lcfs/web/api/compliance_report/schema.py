@@ -8,6 +8,7 @@ from lcfs.db.models.compliance.ComplianceReportStatus import ComplianceReportSta
 from lcfs.web.api.base import BaseSchema, FilterModel, SortOrder
 from lcfs.web.api.base import PaginationResponseSchema
 from lcfs.web.api.common.schema import CompliancePeriodBaseSchema
+from lcfs.web.api.organizations.schema import OrganizationTypeSchema
 from lcfs.web.api.compliance_report.constants import FORMATS
 from lcfs.web.api.fuel_code.schema import EndUseTypeSchema, EndUserTypeSchema
 
@@ -415,6 +416,8 @@ class MissingReportOrganizationSchema(BaseSchema):
     organization_id: int
     organization_code: str
     name: Optional[str] = None
+    org_type: Optional[OrganizationTypeSchema] = None
+    org_types: List[OrganizationTypeSchema] = Field(default_factory=list)
     submitted_periods: List[CompliancePeriodBaseSchema] = Field(default_factory=list)
 
 

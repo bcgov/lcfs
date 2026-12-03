@@ -391,7 +391,7 @@
     "title": "Organizations with missing compliance reports",
     "description": "Select a compliance period whose March 31 reporting deadline has passed to find organizations that submitted in an earlier period but not in the selected period. Review each organization's circumstances before contacting them; this list does not determine legal reporting obligations.",
     "organization": "Organization",
-    "organizationCode": "Organization code",
+    "organizationType": "Organization type",
     "selectPeriod": "Compliance period",
     "filterOrganization": "Organization name",
     "submittedPeriods": "Submitted reporting periods",
