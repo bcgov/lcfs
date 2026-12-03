@@ -168,6 +168,59 @@ async def test_get_compliance_reports_forbidden(
 
 
 @pytest.mark.anyio
+async def test_get_organizations_missing_reports_success(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+):
+    result = {
+        "previous_period": {
+            "compliance_period_id": 1,
+            "description": "2024",
+        },
+        "current_period": {
+            "compliance_period_id": 2,
+            "description": "2025",
+        },
+        "organizations": [
+            {
+                "organization_id": 10,
+                "organization_code": "EX10",
+                "name": "Example Fuel Co",
+            }
+        ],
+    }
+    with patch(
+        "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_organizations_missing_report",
+        return_value=result,
+    ) as get_missing_reports:
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        url = fastapi_app.url_path_for("get_organizations_missing_reports")
+
+        response = await client.get(url)
+
+    assert response.status_code == 200
+    assert response.json()["previousPeriod"]["description"] == "2024"
+    assert response.json()["currentPeriod"]["description"] == "2025"
+    assert response.json()["organizations"][0]["organizationCode"] == "EX10"
+    get_missing_reports.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_get_organizations_missing_reports_forbidden(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+):
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    url = fastapi_app.url_path_for("get_organizations_missing_reports")
+
+    response = await client.get(url)
+
+    assert response.status_code == 403
+
+
+@pytest.mark.anyio
 async def test_get_compliance_reports_invalid_payload(
     client: AsyncClient,
     fastapi_app: FastAPI,

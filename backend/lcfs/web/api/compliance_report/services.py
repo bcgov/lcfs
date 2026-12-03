@@ -43,6 +43,8 @@ from lcfs.web.api.compliance_report.schema import (
     ComplianceReportViewSchema,
     ComplianceReportYearNavigationItemSchema,
     ComplianceReportYearNavigationSchema,
+    MissingReportOrganizationsSchema,
+    MissingReportOrganizationSchema,
     ChainedComplianceReportSchema,
 )
 from lcfs.web.api.compliance_report.workflow import (
@@ -161,6 +163,31 @@ class ComplianceReportServices:
             CompliancePeriodBaseSchema.model_validate(period)
             for period in visible_periods
         ]
+
+    @service_handler
+    async def get_organizations_missing_report(
+        self,
+    ) -> MissingReportOrganizationsSchema:
+        periods = await self.repo.get_all_compliance_periods()
+        if len(periods) < 2:
+            return MissingReportOrganizationsSchema()
+
+        current_period, previous_period = [
+            CompliancePeriodBaseSchema.model_validate(period)
+            for period in periods[:2]
+        ]
+        organizations = await self.repo.get_organizations_missing_report(
+            previous_period.compliance_period_id,
+            current_period.compliance_period_id,
+        )
+        return MissingReportOrganizationsSchema(
+            previous_period=previous_period,
+            current_period=current_period,
+            organizations=[
+                MissingReportOrganizationSchema.model_validate(organization)
+                for organization in organizations
+            ],
+        )
 
     @service_handler
     async def get_schedule_overview(

@@ -18,6 +18,18 @@ export interface CompliancePeriod {
   effectiveDate?: string | null
 }
 
+export interface MissingReportOrganization {
+  organizationId: number
+  organizationCode: string
+  name?: string | null
+}
+
+export interface MissingReportOrganizations {
+  previousPeriod: CompliancePeriod | null
+  currentPeriod: CompliancePeriod | null
+  organizations: MissingReportOrganization[]
+}
+
 export interface AvailableAnalyst {
   userProfileId: number
   firstName: string
@@ -112,6 +124,21 @@ export const useCompliancePeriod = (
     retry: 3,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
     ...restOptions
+  })
+}
+
+export const useGetOrganizationsMissingReports = () => {
+  const client = useApiService()
+
+  return useQuery<MissingReportOrganizations>({
+    queryKey: ['organizations-missing-reports'],
+    queryFn: async () => {
+      const response = await client.get(
+        apiRoutes.getOrganizationsMissingReports
+      )
+      return response.data
+    },
+    staleTime: 0
   })
 }
 

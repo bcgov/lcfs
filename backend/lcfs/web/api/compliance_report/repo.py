@@ -25,6 +25,7 @@ from typing import List, Optional, TypedDict, Type, Sequence
 from lcfs.db.base import ActionTypeEnum
 from lcfs.db.dependencies import get_async_db_session
 from lcfs.db.models import CompliancePeriod
+from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.comment import ComplianceReportInternalComment
 from lcfs.db.models.comment.InternalComment import InternalComment
 from lcfs.db.models.compliance import (
@@ -207,6 +208,60 @@ class ComplianceReportRepository:
             )
 
         return periods
+
+    @repo_handler
+    async def get_organizations_missing_report(
+        self, previous_period_id: int, current_period_id: int
+    ) -> list[dict]:
+        def submitted_organizations_for_period(period_id: int):
+            current_status_submitted = exists(
+                select(1)
+                .select_from(ComplianceReportStatus)
+                .where(
+                    ComplianceReportStatus.compliance_report_status_id
+                    == ComplianceReport.current_status_id,
+                    ComplianceReportStatus.status
+                    == ComplianceReportStatusEnum.Submitted,
+                )
+            )
+            submitted_history = exists(
+                select(1)
+                .select_from(ComplianceReportHistory)
+                .join(
+                    ComplianceReportStatus,
+                    ComplianceReportStatus.compliance_report_status_id
+                    == ComplianceReportHistory.status_id,
+                )
+                .where(
+                    ComplianceReportHistory.compliance_report_id
+                    == ComplianceReport.compliance_report_id,
+                    ComplianceReportStatus.status
+                    == ComplianceReportStatusEnum.Submitted,
+                )
+            )
+            return select(ComplianceReport.organization_id).where(
+                ComplianceReport.compliance_period_id == period_id,
+                or_(current_status_submitted, submitted_history),
+            )
+
+        submitted_previous_period = submitted_organizations_for_period(
+            previous_period_id
+        )
+        submitted_current_period = submitted_organizations_for_period(current_period_id)
+        query = (
+            select(
+                Organization.organization_id,
+                Organization.organization_code,
+                Organization.name,
+            )
+            .where(
+                Organization.organization_id.in_(submitted_previous_period),
+                Organization.organization_id.notin_(submitted_current_period),
+            )
+            .order_by(Organization.name, Organization.organization_id)
+        )
+        results = await self.db.execute(query)
+        return [dict(row) for row in results.mappings().all()]
 
     @repo_handler
     async def get_compliance_period(self, period: str) -> CompliancePeriod:

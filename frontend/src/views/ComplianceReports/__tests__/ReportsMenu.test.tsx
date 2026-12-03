@@ -120,7 +120,7 @@ describe('ReportsMenu - FSE / charging-sites tab visibility', () => {
     expect(screen.getByText('tabs.chargingSites')).toBeInTheDocument()
   })
 
-  test('shows the allocation agreements tab between compliance reporting and charging sites for IDIR users', ({
+  test('shows the IDIR-only reporting tabs before charging sites', ({
     render,
     query,
     theme,
@@ -131,11 +131,29 @@ describe('ReportsMenu - FSE / charging-sites tab visibility', () => {
     render(<ReportsMenu />, [query, theme, localization, router])
 
     const tabLabels = screen.getAllByRole('tab').map((tab) => tab.textContent)
-    expect(tabLabels.slice(0, 3)).toEqual([
+    expect(tabLabels.slice(0, 4)).toEqual([
       'tabs.complianceReporting',
+      'tabs.organizationsMissingReports',
       'tabs.allocationAgreements',
       'tabs.chargingSites'
     ])
+  })
+
+  test('blocks direct navigation to missing reports for BCeID users', ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    mockUserRoles = ['Compliance Reporting']
+    mockLocation.pathname = '/compliance-reporting/organizations-missing-reports'
+    render(<ReportsMenu />, [query, theme, localization, router])
+
+    expect(
+      screen.queryByText('tabs.organizationsMissingReports')
+    ).not.toBeInTheDocument()
+    expect(screen.queryByTestId('outlet')).not.toBeInTheDocument()
   })
 
   test('hides the allocation agreements tab from BCeID users', ({

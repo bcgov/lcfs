@@ -411,6 +411,20 @@ class ComplianceReportListSchema(BaseSchema):
     reports: List[ComplianceReportViewSchema]
 
 
+class MissingReportOrganizationSchema(BaseSchema):
+    organization_id: int
+    organization_code: str
+    name: Optional[str] = None
+
+
+class MissingReportOrganizationsSchema(BaseSchema):
+    previous_period: Optional[CompliancePeriodBaseSchema] = None
+    current_period: Optional[CompliancePeriodBaseSchema] = None
+    organizations: List[MissingReportOrganizationSchema] = Field(
+        default_factory=list
+    )
+
+
 class ComplianceReportSummaryRowSchema(BaseSchema):
     line: Optional[Union[int, str]] = None
     description: Optional[str] = ""

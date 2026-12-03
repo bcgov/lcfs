@@ -77,6 +77,11 @@ export function ReportsMenu() {
 
     if (isIDIR) {
       baseTabs.push({
+        key: 'organizationsMissingReports',
+        label: t('tabs.organizationsMissingReports'),
+        path: ROUTES.REPORTS.ORGANIZATIONS_MISSING_REPORTS
+      })
+      baseTabs.push({
         key: 'allocationAgreements',
         label: t('tabs.allocationAgreements'),
         path: ROUTES.REPORTS.ALLOCATION_AGREEMENTS_INDEX
@@ -140,6 +145,18 @@ export function ReportsMenu() {
   const renderContent = () => {
     if (
       location.pathname.startsWith(ROUTES.REPORTS.ALLOCATION_AGREEMENTS_INDEX)
+    ) {
+      return (
+        <Role roles={govRoles}>
+          <Outlet />
+        </Role>
+      )
+    }
+
+    if (
+      location.pathname.startsWith(
+        ROUTES.REPORTS.ORGANIZATIONS_MISSING_REPORTS
+      )
     ) {
       return (
         <Role roles={govRoles}>

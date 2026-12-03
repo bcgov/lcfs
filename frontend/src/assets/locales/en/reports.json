@@ -378,6 +378,7 @@
   },
   "tabs": {
     "complianceReporting": "Compliance reporting",
+    "organizationsMissingReports": "Missing compliance reports",
     "manageChargingSites": "Manage charging sites",
     "manageFSE": "Manage FSE",
     "fseMap": "FSE map",
@@ -385,5 +386,18 @@
     "allocationAgreements": "Allocation agreements",
     "fseIndex": "FSE index",
     "reportOpenings": "Report openings"
+  },
+  "missingReportOrganizations": {
+    "title": "Organizations with missing compliance reports",
+    "description": "Potential follow-up list based on submitted reports in the previous and current compliance periods. Review each organization's circumstances before contacting them; this list does not determine legal reporting obligations.",
+    "organization": "Organization",
+    "organizationCode": "Organization code",
+    "previousPeriod": "Reported in",
+    "currentPeriod": "No submitted report in",
+    "loading": "Loading organizations...",
+    "noResults": "No organizations match these reporting periods.",
+    "noPeriods": "There are not enough active compliance periods to compare.",
+    "error": "Unable to load organizations. Please try again.",
+    "retry": "Retry"
   }
 }

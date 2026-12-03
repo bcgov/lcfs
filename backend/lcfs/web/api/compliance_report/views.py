@@ -24,6 +24,7 @@ from lcfs.web.api.compliance_report.schema import (
     ComplianceReportPenaltyStatusUpdateSchema,
     AssignAnalystSchema,
     AssignedAnalystSchema,
+    MissingReportOrganizationsSchema,
 )
 from lcfs.web.api.compliance_report.services import ComplianceReportServices
 from lcfs.web.api.compliance_report.summary_service import (
@@ -73,6 +74,19 @@ async def get_compliance_reports(
     service: ComplianceReportServices = Depends(),
 ) -> ComplianceReportListSchema:
     return await service.get_compliance_reports_paginated(pagination, request.user)
+
+
+@router.get(
+    "/organizations-missing-reports",
+    response_model=MissingReportOrganizationsSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler([RoleEnum.GOVERNMENT])
+async def get_organizations_missing_reports(
+    request: Request,
+    service: ComplianceReportServices = Depends(),
+) -> MissingReportOrganizationsSchema:
+    return await service.get_organizations_missing_report()
 
 
 @router.get(

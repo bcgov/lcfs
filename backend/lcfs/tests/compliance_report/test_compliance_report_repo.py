@@ -110,6 +110,82 @@ async def test_get_all_compliance_periods(compliance_report_repo, compliance_per
 
 
 @pytest.mark.anyio
+async def test_get_organizations_missing_report_uses_submitted_history(
+    dbsession,
+    compliance_report_repo,
+    compliance_reports,
+    compliance_periods,
+    compliance_report_statuses,
+    organizations,
+):
+    submitted_status = ComplianceReportStatus(
+        compliance_report_status_id=996,
+        status=ComplianceReportStatusEnum.Submitted,
+    )
+    previous_report = compliance_reports[0]
+    previous_supplemental = ComplianceReport(
+        compliance_report_id=993,
+        compliance_period_id=compliance_periods[0].compliance_period_id,
+        organization_id=organizations[0].organization_id,
+        nickname="draft supplemental",
+        reporting_frequency=ReportingFrequency.ANNUAL,
+        current_status_id=compliance_report_statuses[1].compliance_report_status_id,
+        compliance_report_group_uuid=previous_report.compliance_report_group_uuid,
+        version=2,
+    )
+    current_draft = ComplianceReport(
+        compliance_report_id=992,
+        compliance_period_id=compliance_periods[1].compliance_period_id,
+        organization_id=organizations[0].organization_id,
+        nickname="current draft",
+        reporting_frequency=ReportingFrequency.ANNUAL,
+        current_status_id=compliance_report_statuses[1].compliance_report_status_id,
+        compliance_report_group_uuid=str(uuid.uuid4()),
+        version=1,
+    )
+    dbsession.add_all([submitted_status, previous_supplemental, current_draft])
+    await dbsession.flush()
+    dbsession.add(
+        ComplianceReportHistory(
+            compliance_report_id=previous_report.compliance_report_id,
+            status_id=submitted_status.compliance_report_status_id,
+        )
+    )
+    await dbsession.flush()
+
+    missing = await compliance_report_repo.get_organizations_missing_report(
+        compliance_periods[0].compliance_period_id,
+        compliance_periods[1].compliance_period_id,
+    )
+    assert [row["organization_id"] for row in missing] == [
+        organizations[0].organization_id
+    ]
+
+    current_submission_history = ComplianceReportHistory(
+        compliance_report_id=current_draft.compliance_report_id,
+        status_id=submitted_status.compliance_report_status_id,
+    )
+    dbsession.add(current_submission_history)
+    await dbsession.flush()
+    no_missing = await compliance_report_repo.get_organizations_missing_report(
+        compliance_periods[0].compliance_period_id,
+        compliance_periods[1].compliance_period_id,
+    )
+    assert no_missing == []
+
+    await dbsession.delete(current_submission_history)
+    current_draft.current_status_id = submitted_status.compliance_report_status_id
+    await dbsession.flush()
+    no_missing_with_current_submitted_status = (
+        await compliance_report_repo.get_organizations_missing_report(
+            compliance_periods[0].compliance_period_id,
+            compliance_periods[1].compliance_period_id,
+        )
+    )
+    assert no_missing_with_current_submitted_status == []
+
+
+@pytest.mark.anyio
 async def test_get_compliance_period_success(
     compliance_report_repo, compliance_periods
 ):
