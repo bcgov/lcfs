@@ -4,7 +4,7 @@ Initiative agreements already carry the same partial unique index
 (uq_initiative_agreement_transaction_id, migration d7e2f4a9b1c6).
 
 Revision ID: 3c7d9e1f2a4b
-Revises: fce153b2e467
+Revises: d4e8b21a6c93
 Create Date: 2026-11-16 10:00:00
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "3c7d9e1f2a4b"
-down_revision = "fce153b2e467"
+down_revision = "d4e8b21a6c93"
 branch_labels = None
 depends_on = None
 
