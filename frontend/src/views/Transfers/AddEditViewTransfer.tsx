@@ -279,31 +279,27 @@ export const AddEditViewTransfer = () => {
     transferData?.transferHistory?.forEach((item) => {
       if (item.transferStatus?.status) statusSet.add(item.transferStatus.status)
     })
-    if (statusSet.size === 0) {
-      setSteps(['Sent', 'Submitted', 'Recorded'])
-    } else {
-      statusSet.delete(TRANSFER_STATUSES.DRAFT)
+    statusSet.delete(TRANSFER_STATUSES.DRAFT)
 
-      if (!statusSet.has(TRANSFER_STATUSES.SENT)) {
-        statusSet.add(TRANSFER_STATUSES.SENT)
-      }
-      if (
-        !statusSet.has(TRANSFER_STATUSES.SUBMITTED) &&
-        !statusSet.has(TRANSFER_STATUSES.DECLINED)
-      ) {
-        statusSet.add(TRANSFER_STATUSES.SUBMITTED)
-      }
-      if (!statusSet.has(TRANSFER_STATUSES.RECOMMENDED) && isGovernmentUser) {
-        statusSet.add(TRANSFER_STATUSES.RECOMMENDED)
-      }
-      if (
-        !statusSet.has(TRANSFER_STATUSES.REFUSED) &&
-        currentStatus !== TRANSFER_STATUSES.RECORDED
-      ) {
-        statusSet.add(TRANSFER_STATUSES.RECORDED)
-      }
-      setSteps(Array.from(statusSet))
+    if (!statusSet.has(TRANSFER_STATUSES.SENT)) {
+      statusSet.add(TRANSFER_STATUSES.SENT)
     }
+    if (
+      !statusSet.has(TRANSFER_STATUSES.SUBMITTED) &&
+      !statusSet.has(TRANSFER_STATUSES.DECLINED)
+    ) {
+      statusSet.add(TRANSFER_STATUSES.SUBMITTED)
+    }
+    if (!statusSet.has(TRANSFER_STATUSES.RECOMMENDED) && isGovernmentUser) {
+      statusSet.add(TRANSFER_STATUSES.RECOMMENDED)
+    }
+    if (
+      !statusSet.has(TRANSFER_STATUSES.REFUSED) &&
+      currentStatus !== TRANSFER_STATUSES.RECORDED
+    ) {
+      statusSet.add(TRANSFER_STATUSES.RECORDED)
+    }
+    setSteps(Array.from(statusSet))
   }, [currentStatus, isGovernmentUser, transferData])
 
   const recommendation = methods.watch('recommendation')
@@ -363,7 +359,7 @@ export const AddEditViewTransfer = () => {
     return <Loading message={t('transfer:processingText')} />
 
   if (
-    (isLoadingError && !Object.is(editorMode, 'add')) ||
+    (isLoadingError && editorMode !== 'add') ||
     queryState?.status === 'error'
   ) {
     return (
