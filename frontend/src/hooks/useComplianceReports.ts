@@ -19,6 +19,29 @@ export interface CompliancePeriod {
   effectiveDate?: string | null
 }
 
+export const overdueCompliancePeriods = (
+  periods: CompliancePeriod[],
+  now: Date = new Date()
+): CompliancePeriod[] => {
+  const dateParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Vancouver',
+    year: 'numeric',
+    month: 'numeric'
+  }).formatToParts(now)
+  const year = Number(dateParts.find((part) => part.type === 'year')?.value)
+  const month = Number(dateParts.find((part) => part.type === 'month')?.value)
+  const latestYear = year - (month <= 3 ? 2 : 1)
+
+  return periods.filter((period) => {
+    const description = period.description?.trim()
+    if (!description) return false
+    const yearText = /^[+-]?\d+$/.test(description)
+      ? description
+      : description.replace(/\D/g, '')
+    return yearText !== '' && Number(yearText) <= latestYear
+  })
+}
+
 export interface MissingReportOrganization extends Record<string, unknown> {
   organizationId: number
   organizationCode: string
@@ -129,21 +152,6 @@ export const useCompliancePeriod = (
     retry: 3,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
     ...restOptions
-  })
-}
-
-export const useGetMissingReportPeriods = () => {
-  const client = useApiService()
-
-  return useQuery<MissingReportOrganizations>({
-    queryKey: ['organizations-missing-report-periods'],
-    queryFn: async () => {
-      const response = await client.get(
-        apiRoutes.getOrganizationsMissingReports
-      )
-      return response.data
-    },
-    staleTime: 0
   })
 }
 

@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import { test } from '@/tests/utils/fixtures'
 import { OrganizationsMissingReports } from '../OrganizationsMissingReports'
+import { overdueCompliancePeriods } from '@/hooks/useComplianceReports'
 import type { BCGridViewerProps } from '@/components/BCDataGrid/types'
 import { OrgTypeRenderer } from '@/utils/grid/cellRenderers'
 
@@ -77,10 +78,11 @@ describe('OrganizationsMissingReports', () => {
     mockPost.mockReset()
     mockGrid.mockReset()
     const periods = [
+      { compliancePeriodId: 99, description: '2099' },
       { compliancePeriodId: 2, description: '2025' },
       { compliancePeriodId: 1, description: '2024' }
     ]
-    mockGet.mockResolvedValue({ data: { periods } })
+    mockGet.mockResolvedValue({ data: periods })
     mockPost.mockImplementation((_url, pagination) =>
       Promise.resolve({
         data: {
@@ -132,6 +134,9 @@ describe('OrganizationsMissingReports', () => {
     const select = await screen.findByLabelText(
       'missingReportOrganizations.selectPeriod'
     )
+    expect(mockGet).toHaveBeenCalledWith('/reports/compliance-periods')
+    expect(screen.queryByRole('option', { name: '2099' })).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: '2025' })).toBeInTheDocument()
     expect(select.closest('.MuiFormControl-root')?.parentElement).toHaveStyle({
       paddingTop: '24px'
     })
@@ -202,5 +207,24 @@ describe('OrganizationsMissingReports', () => {
         { params: { selected_period_id: 1, organization_name: 'Example' } }
       )
     )
+  })
+
+  test('only shows periods past the Vancouver March 31 deadline', () => {
+    const periods = [
+      { compliancePeriodId: 3, description: '2026' },
+      { compliancePeriodId: 2, description: '2025' },
+      { compliancePeriodId: 1, description: '2024 Compliance Period' },
+      { compliancePeriodId: 4, description: 'Unknown' }
+    ]
+    expect(
+      overdueCompliancePeriods(periods, new Date('2027-04-01T06:59:59Z')).map(
+        (period) => period.compliancePeriodId
+      )
+    ).toEqual([2, 1])
+    expect(
+      overdueCompliancePeriods(periods, new Date('2027-04-01T07:00:00Z')).map(
+        (period) => period.compliancePeriodId
+      )
+    ).toEqual([3, 2, 1])
   })
 })
