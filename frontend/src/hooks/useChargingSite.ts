@@ -9,6 +9,11 @@ import type {
   PaginationParams,
   ExtMutationOptions
 } from './types'
+import type {
+  ChargingSiteRecord,
+  ChargingSiteEquipmentResponse,
+  ChargingSiteImportJobSummary
+} from '@/views/ChargingSite/types'
 
 // Default cache configuration
 const DEFAULT_STALE_TIME = 5 * 60 * 1000 // 5 minutes
@@ -46,7 +51,7 @@ export const useGetChargingSiteById = (
   {
     historyMode = false,
     ...options
-  }: { historyMode?: boolean } & QueryOptions<unknown> = {}
+  }: { historyMode?: boolean } & QueryOptions<ChargingSiteRecord> = {}
 ) => {
   const client = useApiService()
   const {
@@ -59,7 +64,7 @@ export const useGetChargingSiteById = (
   return useQuery({
     queryKey: ['chargingSite', siteId, historyMode],
     queryFn: async () => {
-      const response = await client.get(
+      const response = await client.get<ChargingSiteRecord>(
         apiRoutes.getChargingSite.replace(':siteId', String(siteId ?? '')),
         {
           params: historyMode ? { history_mode: true } : undefined
@@ -458,9 +463,13 @@ export const useChargingSiteEquipmentPaginated = (
         filters: paginationOptions?.filters ?? []
       }
 
-      const response = await apiService.post(url, payload, {
-        params: historyMode ? { history_mode: true } : undefined
-      })
+      const response = await apiService.post<ChargingSiteEquipmentResponse>(
+        url,
+        payload,
+        {
+          params: historyMode ? { history_mode: true } : undefined
+        }
+      )
 
       // For these tests, return data as-is
       return response.data
@@ -530,7 +539,7 @@ export const useImportChargingSites = (
 
 export const useGetChargingSitesImportJobStatus = (
   jobId: string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<ChargingSiteImportJobSummary> = {}
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -545,7 +554,7 @@ export const useGetChargingSitesImportJobStatus = (
   return useQuery({
     queryKey: ['chargingSitesImportJobStatus', jobId],
     queryFn: async () => {
-      const response = await client.get(
+      const response = await client.get<ChargingSiteImportJobSummary>(
         apiRoutes.getImportChargingSitesJobStatus.replace(
           ':jobID',
           String(jobId ?? '')

@@ -90,7 +90,9 @@ export const ChargingSitesList = () => {
       }
     }
   }, [navigate, isIDIR])
-  const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
+  const gridRef = useRef<
+    (AgGridReact<BCGridRow> & { clearFilters?: () => void }) | null
+  >(null)
 
   // Enhanced state management with caching
   const [selectedOrg, setSelectedOrg] = useState<{
@@ -300,7 +302,7 @@ export const ChargingSitesList = () => {
     sessionStorage.removeItem('selectedOrganization')
 
     try {
-      gridRef.current?.api?.setFilterModel(null)
+      gridRef.current?.clearFilters?.()
     } catch {
       // no-op
     }
