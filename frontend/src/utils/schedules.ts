@@ -9,7 +9,7 @@ export interface ScheduleRow {
 
 export type ScheduleValidationStatus = 'success' | 'warning' | 'error'
 export type ScheduleSaveResult<Row extends ScheduleRow = ScheduleRow> = Row & {
-  validationStatus?: string
+  validationStatus: ScheduleValidationStatus
   modified?: boolean
 }
 
@@ -85,6 +85,7 @@ interface ScheduleSaveOptions<Row extends ScheduleRow> {
   saveRow: (row: Row) => Promise<ScheduleSaveResponse>
   t: (key: string, options: { defaultValue: string }) => string
   isCurrent?: () => boolean
+  isSuperseded?: () => boolean
 }
 
 const isScheduleFailure = (error: unknown): error is ScheduleFailure =>
@@ -100,13 +101,17 @@ export const handleScheduleSave = async <Row extends ScheduleRow>({
   setWarnings,
   saveRow,
   t,
-  isCurrent = () => true
+  isCurrent = () => true,
+  isSuperseded = () => false
 }: ScheduleSaveOptions<Row>): Promise<ScheduleSaveResult<Row>> => {
   try {
     setErrors({})
     setWarnings({})
 
     const response = await saveRow(updatedData)
+    if (isSuperseded() && params.node) {
+      return { ...params.node.data, validationStatus: 'warning' }
+    }
     const data = response?.data
     const finalData: ScheduleSaveResult<Row> = {
       ...updatedData,
@@ -121,10 +126,30 @@ export const handleScheduleSave = async <Row extends ScheduleRow>({
     return finalData
   } catch (error: unknown) {
     const failure: ScheduleFailure = isScheduleFailure(error) ? error : {}
-    if (failure.response?.status === 422 && !isCurrent() && params.node) {
-      return params.node.data
+    let resultData = updatedData
+    let responseData = failure.response?.data
+    if (isSuperseded() && params.node) {
+      return { ...params.node.data, validationStatus: 'warning' }
     }
-    const responseData = failure.response?.data
+    if (failure.response?.status === 422 && !isCurrent() && params.node) {
+      resultData = params.node.data
+      // Only show field errors that still apply to the edited row.
+      const errors = responseData?.errors?.filter(({ fields }) =>
+        fields.every((field) => {
+          const previous = updatedData[field]
+          const current = resultData[field]
+          return (
+            previous === current ||
+            ((previous === undefined || previous === null || previous === '') &&
+              (current === undefined || current === null || current === ''))
+          )
+        })
+      )
+      if (!errors?.length) {
+        return { ...resultData, validationStatus: 'warning' }
+      }
+      responseData = { errors }
+    }
     const newWarnings = responseData?.warnings
     if (newWarnings && newWarnings.length > 0) {
       setWarnings({
@@ -202,7 +227,7 @@ export const handleScheduleSave = async <Row extends ScheduleRow>({
     }
 
     return {
-      ...updatedData,
+      ...resultData,
       validationStatus: severity
     }
   }

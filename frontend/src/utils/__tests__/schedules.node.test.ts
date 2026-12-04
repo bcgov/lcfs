@@ -180,6 +180,41 @@ describe('handleScheduleSave', () => {
     expect(setWarnings).not.toHaveBeenCalledWith({ temp: ['fuelCategory'] })
     expect(alertRef.current.triggerAlert).not.toHaveBeenCalled()
   })
+
+  it('flags an unchanged missing category without discarding newer edits', async () => {
+    const updated: ScheduleRow = { id: 'temp', q1Quantity: 23 }
+    const node = {
+      data: { ...updated, fuelCategory: null, quantity: 0 }
+    }
+    const result = await handleScheduleSave({
+      labelPrefix: 'labels',
+      idField: 'allocationAgreementId',
+      updatedData: updated,
+      params: { node },
+      alertRef,
+      setErrors,
+      setWarnings,
+      saveRow: vi.fn().mockRejectedValue({
+        code: 'ERR_BAD_REQUEST',
+        response: {
+          status: 422,
+          data: {
+            errors: [{ fields: ['fuelCategory'], message: 'field required' }]
+          }
+        }
+      }),
+      t,
+      isCurrent: () => false
+    })
+
+    expect(result).toMatchObject({
+      quantity: 0,
+      q1Quantity: 23,
+      validationStatus: 'warning'
+    })
+    expect(setWarnings).toHaveBeenCalledWith({ temp: ['fuelCategory'] })
+    expect(alertRef.current.triggerAlert).toHaveBeenCalled()
+  })
 })
 
 describe('handleScheduleDelete', () => {

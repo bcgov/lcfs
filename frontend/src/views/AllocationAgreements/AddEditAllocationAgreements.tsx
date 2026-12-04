@@ -105,6 +105,7 @@ export const AddEditAllocationAgreements = () => {
   const gridRef = useRef<BCGridRef['current']>(null)
   const isPastingRef = useRef(false)
   const rowEditVersions = useRef(new WeakMap<object, number>())
+  const rowSaveVersions = useRef(new WeakMap<object, number>())
   const [errors, setErrors] = useState<GridErrors>({})
   const [warnings, setWarnings] = useState<GridWarnings>({})
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
@@ -476,6 +477,10 @@ export const AddEditAllocationAgreements = () => {
       }
 
       const editVersion = rowEditVersions.current.get(params.node)
+      const saveVersion = (rowSaveVersions.current.get(params.node) || 0) + 1
+      rowSaveVersions.current.set(params.node, saveVersion)
+      const isSuperseded = () =>
+        rowSaveVersions.current.get(params.node) !== saveVersion
       updatedData = await handleScheduleSave({
         alertRef,
         idField: 'allocationAgreementId',
@@ -503,8 +508,11 @@ export const AddEditAllocationAgreements = () => {
         t,
         updatedData,
         isCurrent: () =>
-          rowEditVersions.current.get(params.node) === editVersion
+          rowEditVersions.current.get(params.node) === editVersion,
+        isSuperseded
       })
+
+      if (isSuperseded()) return
 
       updatedData.ciOfFuel = params.node.data!.ciOfFuel
 

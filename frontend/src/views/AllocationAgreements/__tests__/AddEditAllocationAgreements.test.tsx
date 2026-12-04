@@ -1099,7 +1099,7 @@ describe('AddEditAllocationAgreements', () => {
         fuelCategory: 'Diesel',
         q1Quantity: 23
       })
-      expect(node.data.validationStatus).not.toBe('warning')
+      expect(node.data.validationStatus).toBe('warning')
       await act(async () => {
         await mockGridCallbacks.onCellEditingStopped!({
           node,
@@ -1116,6 +1116,176 @@ describe('AddEditAllocationAgreements', () => {
         fuelCategory: 'Diesel',
         validationStatus: 'success'
       })
+    })
+
+    test('flags an unchanged missing category after a later edit cannot be saved', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      const { handleScheduleSave } =
+        await vi.importActual<typeof schedulesUtils>('@/utils/schedules')
+      vi.mocked(schedulesUtils.handleScheduleSave).mockImplementation(
+        handleScheduleSave
+      )
+      let rejectSave!: (reason?: unknown) => void
+      const saveRow = vi.fn(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectSave = reject
+          })
+      )
+      hookMocks.useSaveAllocationAgreement.mockReturnValue({
+        mutateAsync: saveRow
+      })
+      render(<AddEditAllocationAgreements />, [
+        query,
+        theme,
+        localization,
+        router
+      ])
+
+      for (const [field, value] of [
+        ['quantity', 0],
+        ['transactionPartner', 'Test Org']
+      ] as const) {
+        const node = {
+          data: { id: field, q1Quantity: 23, fuelCategory: null } as TestRow,
+          updateData: vi.fn((data: TestRow) => {
+            node.data = data
+          }),
+          setDataValue: vi.fn((key: string, newValue: unknown) => {
+            node.data[key] = newValue
+          })
+        }
+        let firstSave: void | Promise<void>
+        await act(async () => {
+          firstSave = mockGridCallbacks.onCellEditingStopped!({
+            node,
+            colDef: { field: 'q1Quantity' },
+            oldValue: null,
+            newValue: 23
+          })
+        })
+        await act(async () => {
+          node.data[field] = value
+          await mockGridCallbacks.onCellValueChanged!({
+            node,
+            data: node.data,
+            colDef: { field }
+          })
+          await mockGridCallbacks.onCellEditingStopped!({
+            node,
+            colDef: { field },
+            oldValue: null,
+            newValue: value
+          })
+          rejectSave({
+            code: 'ERR_BAD_REQUEST',
+            response: {
+              status: 422,
+              data: {
+                errors: [
+                  { fields: ['fuelCategory'], message: 'field required' }
+                ]
+              }
+            }
+          })
+          await firstSave
+        })
+        expect(node.data).toMatchObject({
+          q1Quantity: 23,
+          fuelCategory: null,
+          validationStatus: 'warning'
+        })
+      }
+      expect(saveRow).toHaveBeenCalledTimes(2)
+    })
+
+    test('does not replace the status or row of a newer in-flight save', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      const { handleScheduleSave } =
+        await vi.importActual<typeof schedulesUtils>('@/utils/schedules')
+      vi.mocked(schedulesUtils.handleScheduleSave).mockImplementation(
+        handleScheduleSave
+      )
+      let rejectFirst!: (reason?: unknown) => void
+      let resolveSecond!: (value: { data: TestRow }) => void
+      const saveRow = vi
+        .fn()
+        .mockImplementationOnce(
+          () => new Promise((_resolve, reject) => (rejectFirst = reject))
+        )
+        .mockImplementationOnce(
+          () => new Promise((resolve) => (resolveSecond = resolve))
+        )
+      hookMocks.useSaveAllocationAgreement.mockReturnValue({
+        mutateAsync: saveRow
+      })
+      render(<AddEditAllocationAgreements />, [
+        query,
+        theme,
+        localization,
+        router
+      ])
+      const node = {
+        data: { id: 'draft', q1Quantity: 23 } as TestRow,
+        updateData: vi.fn((data: TestRow) => {
+          node.data = data
+        }),
+        setDataValue: vi.fn((field: string, value: unknown) => {
+          node.data[field] = value
+        })
+      }
+      let firstSave: void | Promise<void>
+      let secondSave: void | Promise<void>
+      await act(async () => {
+        firstSave = mockGridCallbacks.onCellEditingStopped!({
+          node,
+          colDef: { field: 'q1Quantity' },
+          oldValue: null,
+          newValue: 23
+        })
+        node.data.q2Quantity = 17
+        await mockGridCallbacks.onCellValueChanged!({
+          node,
+          data: node.data,
+          colDef: { field: 'q2Quantity' }
+        })
+        secondSave = mockGridCallbacks.onCellEditingStopped!({
+          node,
+          colDef: { field: 'q2Quantity' },
+          oldValue: null,
+          newValue: 17
+        })
+        rejectFirst({
+          code: 'ERR_BAD_REQUEST',
+          response: {
+            status: 422,
+            data: {
+              errors: [{ fields: ['fuelCategory'], message: 'field required' }]
+            }
+          }
+        })
+        await firstSave
+      })
+      expect(node.data).toMatchObject({
+        q1Quantity: 23,
+        q2Quantity: 17,
+        validationStatus: 'pending'
+      })
+      await act(async () => {
+        resolveSecond({ data: { allocationAgreementId: 71 } })
+        await secondSave
+      })
+      expect(node.data.validationStatus).toBe('success')
     })
 
     test('handles onCellValueChanged for fuelType field', async ({
