@@ -29,7 +29,7 @@ interface ImportJobStatus {
   errors?: string[]
 }
 
-interface ImportJobResult extends ImportJobStatus {
+export interface ImportJobResult extends ImportJobStatus {
   jobId: string | number
 }
 

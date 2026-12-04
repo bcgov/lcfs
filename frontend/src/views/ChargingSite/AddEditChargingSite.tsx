@@ -17,7 +17,10 @@ import { useApiService } from '@/services/useApiService'
 import { apiRoutes } from '@/constants/routes/index'
 import BCButton from '@/components/BCButton/index.jsx'
 import ImportDialog from '@/components/ImportDialog'
-import type { ImportHookOptions } from '@/components/ImportDialog'
+import type {
+  ImportHookOptions,
+  ImportJobResult
+} from '@/components/ImportDialog'
 
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/constants/config'
 import {
@@ -109,7 +112,7 @@ export const AddEditChargingSite = (props: AddEditChargingSiteProps) => {
 
   const alertRef = useRef<ChargingSiteAlertHandle | null>(null)
   const importResultAppliedRef = useRef(false)
-  const lastImportSummaryRef = useRef<ChargingSiteImportJobSummary | null>(null)
+  const lastImportSummaryRef = useRef<ImportJobResult | null>(null)
   const location = useLocation()
   const { siteId } = useParams()
   const { t } = useTranslation(['common', 'chargingSite'])
@@ -356,7 +359,7 @@ export const AddEditChargingSite = (props: AddEditChargingSiteProps) => {
   }
 
   const loadImportedChargingSites = useCallback(
-    async (jobSummary: ChargingSiteImportJobSummary | null = null) => {
+    async (jobSummary: ImportJobResult | null = null) => {
       if (jobSummary) {
         lastImportSummaryRef.current = jobSummary
       } else if (lastImportSummaryRef.current) {
