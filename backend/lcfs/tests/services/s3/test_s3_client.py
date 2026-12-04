@@ -355,7 +355,6 @@ async def test_upload_file_sha256_mismatch_fallback(
     assert mock_file.file.seek.call_count >= 2
 
 
-
 @pytest.mark.anyio
 @patch("os.fstat")
 @patch("uuid.uuid4")
@@ -513,7 +512,7 @@ async def test_facility_upload_rejects_second_document_without_replacement(
 
 @pytest.mark.anyio
 @patch("os.fstat")
-async def test_facility_replacement_stores_new_document_before_removing_old(
+async def test_facility_replacement_moves_old_document_to_bin(
     mock_fstat,
     document_service,
     db_mock,
@@ -528,7 +527,8 @@ async def test_facility_replacement_stores_new_document_before_removing_old(
     query_result = MagicMock()
     query_result.all.return_value = [7]
     db_mock.scalars = AsyncMock(return_value=query_result)
-    document_service.delete_file = AsyncMock(return_value=True)
+    replaced_document = MagicMock(deleted_date=None)
+    db_mock.get.return_value = replaced_document
 
     result = await document_service.upload_file(
         mock_file,
@@ -540,9 +540,11 @@ async def test_facility_replacement_stores_new_document_before_removing_old(
 
     assert isinstance(result, Document)
     s3_client_mock.upload_fileobj.assert_called_once()
-    document_service.delete_file.assert_awaited_once_with(
-        7, 1, "fuel_production_facility"
-    )
+    db_mock.get.assert_awaited_once_with(Document, 7)
+    assert replaced_document.deleted_date is not None
+    assert replaced_document.deleted_by == user_supplier.keycloak_username
+    assert replaced_document.update_user == user_supplier.keycloak_username
+    s3_client_mock.delete_object.assert_not_called()
 
 
 @pytest.mark.anyio

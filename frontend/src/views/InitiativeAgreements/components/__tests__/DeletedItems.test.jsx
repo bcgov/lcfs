@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 
 import axe from 'axe-core'
-import { DeletedItems } from '../DeletedItems'
+import { DeletedItems } from '@/components/Documents/DeletedItems'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({

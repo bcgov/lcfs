@@ -326,6 +326,10 @@ const useBinMutation = (
       queryClient.invalidateQueries({
         queryKey: ['initiative-agreements', 'document-restore-targets']
       })
+      if (parentType === 'internal_comment') {
+        queryClient.invalidateQueries({ queryKey: ['internal-comments'] })
+        queryClient.invalidateQueries({ queryKey: ['organization-comments'] })
+      }
     }
   })
 }

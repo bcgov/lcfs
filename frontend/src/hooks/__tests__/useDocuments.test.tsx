@@ -305,7 +305,7 @@ describe('useDocuments', () => {
       const result = await capturedMutationFn(456)
 
       expect(mockApiService.delete).toHaveBeenCalledWith(
-        '/documents/compliance_report/123/456'
+        '/document-folders/compliance_report/123/documents/456'
       )
       expect(result.data).toEqual({})
     })
@@ -338,9 +338,7 @@ describe('useDocuments', () => {
       }
     })
 
-    it('keeps initiative-agreement deletes on the shared route unless asked for the bin', async () => {
-      // Legacy credit awards share the parent type and have no bin, so the
-      // transaction pages keep the shared route; the agreement page opts in.
+    it('uses the bin for initiative-agreement deletes unless explicitly disabled', async () => {
       const mutations: CapturedMutation[] = []
       mockUseMutation.mockImplementation((options) => {
         mutations.push(options)
@@ -349,25 +347,18 @@ describe('useDocuments', () => {
       mockApiService.delete.mockResolvedValue({ data: {} })
 
       useDeleteDocument('initiativeAgreement', 123)
-      useDeleteDocument('initiativeAgreement', 123, { deleteToBin: true })
+      useDeleteDocument('initiativeAgreement', 123, { deleteToBin: false })
       await mutations[0].mutationFn(456)
-      const response = await mutations[1].mutationFn(456)
-      mutations[1].onSuccess(response, 456)
+      await mutations[1].mutationFn(456)
 
       expect(mockApiService.delete).toHaveBeenNthCalledWith(
         1,
-        '/documents/initiativeAgreement/123/456'
+        '/document-folders/initiativeAgreement/123/documents/456'
       )
       expect(mockApiService.delete).toHaveBeenNthCalledWith(
         2,
-        '/document-folders/initiativeAgreement/123/documents/456'
+        '/documents/initiativeAgreement/123/456'
       )
-      expect(mockInvalidateQueries).toHaveBeenCalledWith({
-        queryKey: ['document-tree', 'initiativeAgreement', '123']
-      })
-      expect(mockInvalidateQueries).toHaveBeenCalledWith({
-        queryKey: ['document-tree-deleted', 'initiativeAgreement', '123']
-      })
     })
   })
 

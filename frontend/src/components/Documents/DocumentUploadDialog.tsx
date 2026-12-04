@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
 import BCTypography from '@/components/BCTypography'
 import DocumentTable from '@/components/Documents/DocumentTable'
+import DeletedItems from '@/components/Documents/DeletedItems'
+import { DOCUMENT_BIN_PARENT_TYPES } from '@/constants/documentTypes'
 
 interface DocumentUploadDialogProps {
   open: boolean
@@ -12,6 +14,7 @@ interface DocumentUploadDialogProps {
   parentID: number | string
   maxFiles?: number
   deleteToBin?: boolean
+  showDeletedItems?: boolean
 }
 
 function DocumentUploadDialog({
@@ -20,7 +23,8 @@ function DocumentUploadDialog({
   parentType,
   parentID,
   maxFiles,
-  deleteToBin
+  deleteToBin,
+  showDeletedItems = true
 }: DocumentUploadDialogProps) {
   const { t } = useTranslation([
     'report',
@@ -101,6 +105,9 @@ function DocumentUploadDialog({
         maxFiles={maxFiles}
         deleteToBin={deleteToBin}
       />
+      {open && showDeletedItems && DOCUMENT_BIN_PARENT_TYPES.has(parentType) && (
+        <DeletedItems parentType={parentType} parentID={parentID} />
+      )}
     </Box>
   )
 

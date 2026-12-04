@@ -33,6 +33,13 @@ vi.mock('@/components/Documents/DocumentScanStatus', () => ({
     ) : null
 }))
 
+vi.mock('@/components/Documents/DeletedItems', () => ({
+  __esModule: true,
+  default: ({ parentType, parentID }) => (
+    <div data-test={`deleted-items-${parentType}-${parentID}`} />
+  )
+}))
+
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
   BCGridViewer: () => <div data-test="grid-stub" />
 }))
@@ -55,6 +62,33 @@ const baseApplication = {
 
 describe('ApplicationSummary', () => {
   afterEach(cleanup)
+
+  test('shows deleted-item bins for application and facility uploads', ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    render(
+      <ApplicationSummary
+        ciApplication={{
+          ...baseApplication,
+          fuelProductionFacilityId: 7,
+          fuelProductionFacility: {
+            fuelProductionFacilityId: 7,
+            documents: []
+          }
+        }}
+      />,
+      [query, theme, localization, router]
+    )
+
+    expect(screen.getByTestId('deleted-items-ci_application-99')).toBeInTheDocument()
+    expect(
+      screen.getByTestId('deleted-items-fuel_production_facility-7')
+    ).toBeInTheDocument()
+  })
 
   test('displays the facility name and contacts separately from organization contacts', ({
     render,

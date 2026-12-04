@@ -9,6 +9,16 @@ import type { ComponentProps } from 'react'
 
 vi.unmock('@/components/BCBox')
 
+vi.mock('@/components/Documents/DeletedItems', () => ({
+  default: ({
+    parentType,
+    parentID
+  }: {
+    parentType: string
+    parentID: number | string
+  }) => <div data-test={`deleted-items-${parentType}-${parentID}`} />
+}))
+
 const mockUserState = vi.hoisted(() => ({
   roles: ['Government'],
   username: 'idir-user'
@@ -872,6 +882,9 @@ describe('penalty log comment management', () => {
     expect(screen.getAllByTestId('comment-upload-dropzone')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     expect(screen.getAllByTestId('comment-upload-dropzone')).toHaveLength(2)
+    expect(
+      screen.getByTestId('deleted-items-internal_comment-42')
+    ).toBeInTheDocument()
   })
 
   test('has no automated WCAG 2.2 A/AA accessibility violations', async ({

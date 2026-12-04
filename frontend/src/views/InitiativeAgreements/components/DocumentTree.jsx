@@ -59,7 +59,7 @@ import {
   useSoftDeleteDocument,
   useUpdateFolder
 } from '@/hooks/useDocumentFolders'
-import { DeletedItems } from './DeletedItems'
+import { DeletedItems } from '@/components/Documents/DeletedItems'
 import { timezoneFormatter } from '@/utils/formatters'
 import {
   ROOT_DROP_ID,

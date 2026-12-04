@@ -76,7 +76,7 @@ vi.mock('../components/AddDesignatedAction', () => ({
     canAdd ? <div data-test="add-designated-action" /> : null
 }))
 
-vi.mock('../components/DeletedItems', () => ({
+vi.mock('@/components/Documents/DeletedItems', () => ({
   DeletedItems: ({ parentID, heading }) => (
     <div data-test="deleted-items-for-action" data-parent-id={parentID}>
       {heading}
@@ -103,11 +103,12 @@ vi.mock('../components/DesignatedActionsGrid', () => ({
 }))
 
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
-  default: ({ open, deleteToBin }) =>
+  default: ({ open, deleteToBin, showDeletedItems }) =>
     open ? (
       <div
         data-test="upload-dialog"
         data-delete-to-bin={String(!!deleteToBin)}
+        data-show-deleted-items={String(showDeletedItems !== false)}
       />
     ) : null
 }))

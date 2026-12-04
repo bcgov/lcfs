@@ -23,9 +23,9 @@ import {
 } from '@/hooks/useDocumentFolders'
 import { timezoneFormatter } from '@/utils/formatters'
 
-// The bin beneath the document tree. Files can be restored, or permanently
+// Shared bin for uploaded documents. Files can be restored, or permanently
 // removed by the user who uploaded and deleted them.
-export const DeletedItems = ({ parentType, parentID, heading }) => {
+export const DeletedItems = ({ parentType, parentID, heading = undefined }) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [expanded, setExpanded] = useState(false)
   const [pendingHardDelete, setPendingHardDelete] = useState(null)
