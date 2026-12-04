@@ -32,8 +32,8 @@ interface MockGridEvent {
 interface MockGridEditorProps {
   onGridReady?: (params: { api: typeof mockGridApi }) => void
   rowData?: TestRow[]
-  onCellValueChanged?: (params: MockGridEvent) => void
-  onCellEditingStopped?: (params: MockGridEvent) => void
+  onCellValueChanged?: (params: MockGridEvent) => void | Promise<void>
+  onCellEditingStopped?: (params: MockGridEvent) => void | Promise<void>
   onAction?: (action: string, params?: MockGridEvent) => void
 }
 
@@ -231,6 +231,10 @@ const mockGridApi = {
   setFocusedCell: vi.fn(),
   startEditingCell: vi.fn()
 }
+let mockGridCallbacks: Pick<
+  MockGridEditorProps,
+  'onCellValueChanged' | 'onCellEditingStopped'
+>
 
 vi.mock('@/components/BCDataGrid/BCGridEditor', () => ({
   BCGridEditor: ({
@@ -240,6 +244,7 @@ vi.mock('@/components/BCDataGrid/BCGridEditor', () => ({
     onCellEditingStopped,
     onAction
   }: MockGridEditorProps) => {
+    mockGridCallbacks = { onCellValueChanged, onCellEditingStopped }
     // Simulate onGridReady being called
     React.useEffect(() => {
       if (onGridReady) {
@@ -995,6 +1000,124 @@ describe('AddEditAllocationAgreements', () => {
   })
 
   describe('Grid Event Handlers - Comprehensive Coverage', () => {
+    test('preserves a Diesel selection made while an earlier quarterly save is pending', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      const { handleScheduleSave } =
+        await vi.importActual<typeof schedulesUtils>('@/utils/schedules')
+      vi.mocked(schedulesUtils.handleScheduleSave).mockImplementation(
+        handleScheduleSave
+      )
+      let rejectSave!: (reason?: unknown) => void
+      const saveRow = vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) => {
+              rejectSave = reject
+            })
+        )
+        .mockResolvedValueOnce({
+          data: {
+            allocationAgreementId: 71,
+            fuelCategory: { fuelCategory: 'Diesel' }
+          }
+        })
+      hookMocks.useSaveAllocationAgreement.mockReturnValue({
+        mutateAsync: saveRow
+      })
+      hookMocks.useAllocationAgreementOptions.mockReturnValue({
+        data: {
+          fuelTypes: [
+            {
+              fuelType: 'Electricity',
+              fuelCategories: [
+                { fuelCategory: 'Gasoline' },
+                { fuelCategory: 'Diesel' }
+              ],
+              provisions: [],
+              fuelCodes: []
+            }
+          ]
+        },
+        isLoading: false,
+        isFetched: true
+      })
+      render(<AddEditAllocationAgreements />, [
+        query,
+        theme,
+        localization,
+        router
+      ])
+      const node = {
+        data: {
+          id: 'draft',
+          fuelType: 'Electricity',
+          fuelCategory: null,
+          q1Quantity: 23
+        } as TestRow,
+        updateData: vi.fn((data: TestRow) => {
+          node.data = data
+        }),
+        setDataValue: vi.fn((field: string, value: unknown) => {
+          node.data[field] = value
+        })
+      }
+      let firstSave: void | Promise<void>
+      await act(async () => {
+        firstSave = mockGridCallbacks.onCellEditingStopped!({
+          node,
+          colDef: { field: 'q1Quantity' },
+          oldValue: null,
+          newValue: 23
+        })
+      })
+      await act(async () => {
+        node.data.fuelCategory = 'Diesel'
+        await mockGridCallbacks.onCellValueChanged!({
+          node,
+          data: node.data,
+          colDef: { field: 'fuelCategory' }
+        })
+        rejectSave({
+          code: 'ERR_BAD_REQUEST',
+          response: {
+            status: 422,
+            data: {
+              errors: [{ fields: ['fuelCategory'], message: 'field required' }]
+            }
+          }
+        })
+        await firstSave
+      })
+
+      expect(node.data).toMatchObject({
+        fuelCategory: 'Diesel',
+        q1Quantity: 23
+      })
+      expect(node.data.validationStatus).not.toBe('warning')
+      await act(async () => {
+        await mockGridCallbacks.onCellEditingStopped!({
+          node,
+          colDef: { field: 'fuelCategory' },
+          oldValue: null,
+          newValue: 'Diesel'
+        })
+      })
+      expect(saveRow).toHaveBeenLastCalledWith(
+        expect.objectContaining({ fuelCategory: 'Diesel', q1Quantity: 23 })
+      )
+      expect(node.data).toMatchObject({
+        allocationAgreementId: 71,
+        fuelCategory: 'Diesel',
+        validationStatus: 'success'
+      })
+    })
+
     test('handles onCellValueChanged for fuelType field', async ({
       render,
       query,

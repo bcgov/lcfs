@@ -7,6 +7,7 @@ import {
   type ScheduleGridNode,
   type ScheduleGridParams,
   type ScheduleRow,
+  type ScheduleSaveResponse,
   type ScheduleSaveParams
 } from '../schedules'
 
@@ -130,6 +131,54 @@ describe('handleScheduleSave', () => {
       message: 'Unable to save row: Fuel category field required',
       severity: 'warning'
     })
+  })
+
+  it('does not replace a corrected category or show an outdated validation error', async () => {
+    const updated: ScheduleRow = {
+      id: 'temp',
+      fuelType: 'Electricity',
+      q1Quantity: 23
+    }
+    const node = { data: updated }
+    let rejectSave!: (reason?: unknown) => void
+    const pendingSave = new Promise<ScheduleSaveResponse>(
+      (_resolve, reject) => {
+        rejectSave = reject
+      }
+    )
+    let current = true
+    const resultPromise = handleScheduleSave({
+      labelPrefix: 'labels',
+      idField: 'allocationAgreementId',
+      updatedData: updated,
+      params: { node },
+      alertRef,
+      setErrors,
+      setWarnings,
+      saveRow: () => pendingSave,
+      t,
+      isCurrent: () => current
+    })
+
+    node.data = { ...updated, fuelCategory: 'Diesel', q2Quantity: 17 }
+    current = false
+    rejectSave({
+      code: 'ERR_BAD_REQUEST',
+      response: {
+        status: 422,
+        data: {
+          errors: [{ fields: ['fuelCategory'], message: 'field required' }]
+        }
+      }
+    })
+
+    expect(await resultPromise).toMatchObject({
+      fuelCategory: 'Diesel',
+      q1Quantity: 23,
+      q2Quantity: 17
+    })
+    expect(setWarnings).not.toHaveBeenCalledWith({ temp: ['fuelCategory'] })
+    expect(alertRef.current.triggerAlert).not.toHaveBeenCalled()
   })
 })
 
