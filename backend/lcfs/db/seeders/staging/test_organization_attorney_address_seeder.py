@@ -19,7 +19,7 @@ async def seed_test_organization_attorney_addresses(session):
     organization_attorney_addresses_to_seed = [
         {
             "organization_attorney_address_id": 1,
-            "name": "LCFS Org 1",
+            "name": "TFS1 Fuel Supplier",
             "street_address": "456 Blanshard St",
             "address_other": "Suite 101",
             "city": "Victoria",
@@ -29,7 +29,7 @@ async def seed_test_organization_attorney_addresses(session):
         },
         {
             "organization_attorney_address_id": 2,
-            "name": "LCFS Org 2",
+            "name": "TFS2 Fuel Supplier",
             "street_address": "781 112th Street",
             "address_other": "Floor 5, Unit B",
             "city": "Delta",
@@ -39,7 +39,7 @@ async def seed_test_organization_attorney_addresses(session):
         },
         {
             "organization_attorney_address_id": 3,
-            "name": "LCFS Org 3",
+            "name": "TFS3 Fuel Supplier",
             "street_address": "345 Radiant Road",
             "address_other": "",
             "city": "Kamloops",
@@ -49,7 +49,7 @@ async def seed_test_organization_attorney_addresses(session):
         },
         {
             "organization_attorney_address_id": 4,
-            "name": "LCFS Org 4",
+            "name": "TFS4 Fuel Supplier",
             "street_address": "678 Hazle Boulevard",
             "address_other": "Unit 3A",
             "city": "Nanaimo",
@@ -89,7 +89,7 @@ async def seed_test_organization_attorney_addresses(session):
         },
         {
             "organization_attorney_address_id": 8,
-            "name": "LCFS Org 8",
+            "name": "TFS8 SIU",
             "street_address": "1011 Eco Drive",
             "address_other": "",
             "city": "Greenfield",
@@ -99,7 +99,7 @@ async def seed_test_organization_attorney_addresses(session):
         },
         {
             "organization_attorney_address_id": 9,
-            "name": "LCFS Org 9",
+            "name": "TFS9 Fuel Producer",
             "street_address": "1122 Fusion Avenue",
             "address_other": "Suite 1213",
             "city": "Astrumtown",
@@ -109,7 +109,7 @@ async def seed_test_organization_attorney_addresses(session):
         },
         {
             "organization_attorney_address_id": 10,
-            "name": "LCFS Org 10",
+            "name": "TFS10 Fuel Producer",
             "street_address": "1314 Power Lane",
             "address_other": "Unit 1415",
             "city": "Turbopolis",

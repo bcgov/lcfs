@@ -18,8 +18,8 @@ async def seed_test_organizations(session):
     organizations_to_seed = [
         {
             "organization_id": 1,
-            "name": "LCFS Org 1",
-            "operating_name": "LCFS Org 1",
+            "name": "TFS1 Fuel Supplier",
+            "operating_name": "TFS1 Fuel Supplier",
             "email": "tfrs@gov.bc.ca",
             "phone": "604-567-8976",
             "edrms_record": "12345",
@@ -30,8 +30,8 @@ async def seed_test_organizations(session):
         },
         {
             "organization_id": 2,
-            "name": "LCFS Org 2",
-            "operating_name": "LCFS Org 2",
+            "name": "TFS2 Fuel Supplier",
+            "operating_name": "TFS2 Fuel Supplier",
             "email": "tfrs@gov.bc.ca",
             "phone": "778-896-1198",
             "edrms_record": "897657",
@@ -42,8 +42,8 @@ async def seed_test_organizations(session):
         },
         {
             "organization_id": 3,
-            "name": "LCFS Org 3",
-            "operating_name": "LCFS Org 3",
+            "name": "TFS3 Fuel Supplier",
+            "operating_name": "TFS3 Fuel Supplier",
             "email": "tfrs@gov.bc.ca",
             "phone": "250-765-9901",
             "edrms_record": "87651",
@@ -54,8 +54,8 @@ async def seed_test_organizations(session):
         },
         {
             "organization_id": 4,
-            "name": "LCFS Org 4",
-            "operating_name": "LCFS Org 4",
+            "name": "TFS4 Fuel Supplier",
+            "operating_name": "TFS4 Fuel Supplier",
             "email": "tfrs@gov.bc.ca",
             "phone": "250-555-1122",
             "edrms_record": "14537",
@@ -66,44 +66,44 @@ async def seed_test_organizations(session):
         },
         {
             "organization_id": 5,
-            "name": "LCFS Org 5",
-            "operating_name": "LCFS Org 5",
+            "name": "TFS5 Fuel Supplier",
+            "operating_name": "TFS5 Fuel Supplier",
             "email": "tfrs@gov.bc.ca",
             "phone": "000-555-1313",
             "edrms_record": "12345",
             "organization_status_id": 2,
-            "organization_type_id": 2,
+            "organization_type_id": 1,
             "organization_address_id": 5,
             "organization_attorney_address_id": 5,
         },
         {
             "organization_id": 6,
-            "name": "LCFS Org 6",
-            "operating_name": "LCFS Org 6",
+            "name": "TFS6 SIU",
+            "operating_name": "TFS6 SIU",
             "email": "tfrs@gov.bc.ca",
             "phone": "000-555-1414",
             "edrms_record": "12345",
             "organization_status_id": 2,
-            "organization_type_id": 2,
+            "organization_type_id": 5,
             "organization_address_id": 6,
             "organization_attorney_address_id": 6,
         },
         {
             "organization_id": 7,
-            "name": "LCFS Org 7",
-            "operating_name": "LCFS Org 7",
+            "name": "TFS7 SIU",
+            "operating_name": "TFS7 SIU",
             "email": "tfrs@gov.bc.ca",
             "phone": "000-555-1515",
             "edrms_record": "12345",
             "organization_status_id": 2,
-            "organization_type_id": 2,
+            "organization_type_id": 7,
             "organization_address_id": 7,
             "organization_attorney_address_id": 7,
         },
         {
             "organization_id": 8,
-            "name": "LCFS Org 8",
-            "operating_name": "LCFS Org 8",
+            "name": "TFS8 SIU",
+            "operating_name": "TFS8 SIU",
             "email": "tfrs@gov.bc.ca",
             "phone": "000-555-1616",
             "edrms_record": "12345",
@@ -114,8 +114,8 @@ async def seed_test_organizations(session):
         },
         {
             "organization_id": 9,
-            "name": "LCFS Org 9",
-            "operating_name": "LCFS Org 9",
+            "name": "TFS9 Fuel Producer",
+            "operating_name": "TFS9 Fuel Producer",
             "email": "tfrs@gov.bc.ca",
             "phone": "000-555-1717",
             "edrms_record": "12345",
@@ -126,13 +126,13 @@ async def seed_test_organizations(session):
         },
         {
             "organization_id": 10,
-            "name": "LCFS Org 10",
-            "operating_name": "LCFS Org 10",
+            "name": "TFS10 Fuel Producer",
+            "operating_name": "TFS10 Fuel Producer",
             "email": "tfrs@gov.bc.ca",
             "phone": "000-555-1818",
             "edrms_record": "12345",
             "organization_status_id": 2,
-            "organization_type_id": 1,
+            "organization_type_id": 3,
             "organization_address_id": 10,
             "organization_attorney_address_id": 10,
         },
@@ -145,10 +145,14 @@ async def seed_test_organizations(session):
                 Organization.organization_id == organization_data["organization_id"]
             )
         )
-        if existing_organization.scalar():
-            logger.info(
-                f"Organization with ID {organization_data['organization_id']} already exists, skipping."
-            )
+        organization = existing_organization.scalar()
+        if organization:
+            # Keep names/types of already-seeded orgs in sync with the seed data.
+            organization.name = organization_data["name"]
+            organization.operating_name = organization_data["operating_name"]
+            organization.organization_type_id = organization_data[
+                "organization_type_id"
+            ]
             continue
 
         # Create and add the new organization
