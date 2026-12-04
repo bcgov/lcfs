@@ -348,10 +348,7 @@ const EQUIPMENT_STATUSES = {
 
 type ButtonActionName = Exclude<keyof ButtonActionFactory, 'context'>
 
-const BUTTON_RULES: Record<
-  string,
-  Record<string, ButtonActionName[]>
-> = {
+const BUTTON_RULES: Record<string, Record<string, ButtonActionName[]>> = {
   // When equipment has mixed statuses or general view
   // TODO: Modify the rules as required based on workflow
   DEFAULT: {

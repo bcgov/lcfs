@@ -463,9 +463,13 @@ export const useChargingSiteEquipmentPaginated = (
         filters: paginationOptions?.filters ?? []
       }
 
-      const response = await apiService.post<ChargingSiteEquipmentResponse>(url, payload, {
-        params: historyMode ? { history_mode: true } : undefined
-      })
+      const response = await apiService.post<ChargingSiteEquipmentResponse>(
+        url,
+        payload,
+        {
+          params: historyMode ? { history_mode: true } : undefined
+        }
+      )
 
       // For these tests, return data as-is
       return response.data
