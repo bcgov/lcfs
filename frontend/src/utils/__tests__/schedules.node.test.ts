@@ -99,6 +99,38 @@ describe('handleScheduleSave', () => {
     expect(setWarnings).toHaveBeenCalled()
     expect(alertRef.current.triggerAlert).toHaveBeenCalled()
   })
+
+  it('keeps quarterly values and highlights a missing fuel category', async () => {
+    const updated = { id: 'temp', q1Quantity: 23 }
+    const result = await handleScheduleSave({
+      labelPrefix: 'labels',
+      idField: 'allocationAgreementId',
+      updatedData: updated,
+      params: { node: { data: updated } },
+      alertRef,
+      setErrors,
+      setWarnings,
+      saveRow: vi.fn().mockRejectedValue({
+        code: 'ERR_BAD_REQUEST',
+        response: {
+          data: {
+            errors: [{ fields: ['fuelCategory'], message: 'field required' }]
+          }
+        }
+      }),
+      t: () => 'Fuel category'
+    })
+
+    expect(result).toMatchObject({
+      q1Quantity: 23,
+      validationStatus: 'warning'
+    })
+    expect(setWarnings).toHaveBeenCalledWith({ temp: ['fuelCategory'] })
+    expect(alertRef.current.triggerAlert).toHaveBeenCalledWith({
+      message: 'Unable to save row: Fuel category field required',
+      severity: 'warning'
+    })
+  })
 })
 
 describe('handleScheduleDelete', () => {
