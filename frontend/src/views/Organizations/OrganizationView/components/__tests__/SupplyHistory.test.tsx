@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -39,8 +39,18 @@ vi.mock('@/hooks/useFuelSupply', () => ({
     mockUseOrganizationFuelSupply(...args)
 }))
 
+type GridViewerProps = {
+  gridRef?: { current: unknown }
+  onClearFilters?: () => void
+}
+const mockGridClearFilters = vi.fn()
+let gridViewerProps: GridViewerProps = {}
+
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
-  BCGridViewer: () => <div data-test="grid" />
+  BCGridViewer: (props: GridViewerProps) => {
+    gridViewerProps = props
+    return <div data-test="grid" />
+  }
 }))
 
 const queryData = {
@@ -96,7 +106,19 @@ describe('SupplyHistory', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     sessionStorage.clear()
+    gridViewerProps = {}
     mockUseOrganizationFuelSupply.mockReturnValue(queryData)
+  })
+
+  it('clears the grid column filters when filters are cleared', () => {
+    renderComponent()
+    const { gridRef, onClearFilters } = gridViewerProps
+    expect(gridRef).toBeDefined()
+    if (gridRef) gridRef.current = { clearFilters: mockGridClearFilters }
+
+    act(() => onClearFilters?.())
+
+    expect(mockGridClearFilters).toHaveBeenCalledTimes(1)
   })
 
   it('shows the fuel category breakdown only when category data exists', () => {
