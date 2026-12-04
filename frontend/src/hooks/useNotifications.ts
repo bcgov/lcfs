@@ -12,6 +12,16 @@ type NotificationRecord = {
   relatedOrganization?: { name?: string }
 }
 
+type NotificationMessagesResponse = {
+  notifications: NotificationRecord[]
+  pagination?: {
+    page?: number
+    size?: number
+    total?: number
+    totalPages?: number
+  }
+}
+
 export const useNotificationsCount = (
   options?: QueryOptions<{ count: number }>
 ) => {
@@ -43,7 +53,7 @@ export const useGetNotificationMessages = (
     sortOrders?: Array<Record<string, unknown>>
     filters?: Array<Record<string, unknown>>
   } = {},
-  options?: QueryOptions<{ notifications: NotificationRecord[] }>
+  options?: QueryOptions<NotificationMessagesResponse>
 ) => {
   const client = useApiService()
   return useQuery({
