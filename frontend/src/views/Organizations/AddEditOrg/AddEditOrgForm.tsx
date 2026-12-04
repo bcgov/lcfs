@@ -22,7 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { createValidationSchema } from './_schema'
+import { createValidationSchema, isSpecialAddressOrganization } from './_schema'
 import type { BCAlert2Handle } from '@/components/BCAlert/BCAlert2'
 
 // Internal Modules
@@ -134,6 +134,7 @@ export const AddEditOrgForm = ({
 
   // State for tracking validation requirements from the selected org types
   const [requiresBCeID, setRequiresBCeID] = useState(true)
+  const [requiresSpecialAddress, setRequiresSpecialAddress] = useState(false)
 
   // useForm hook setup with React Hook Form - validation handled in onSubmit
   const methods = useForm<OrgFormValues>({
@@ -192,16 +193,23 @@ export const AddEditOrgForm = ({
       const newRequiresBCeID =
         selectedTypes.length === 0 ||
         selectedTypes.some((type) => type.isBceidUser)
+      const newRequiresSpecialAddress =
+        isSpecialAddressOrganization(selectedTypes)
       setRequiresBCeID(newRequiresBCeID)
+      setRequiresSpecialAddress(newRequiresSpecialAddress)
 
       // Handle validation when switching organization types
       if (!newRequiresBCeID) {
-        // For non-BCeID types, clear errors for fields that are now optional
+        clearErrors('orgPhoneNumber')
+      }
+      if (!newRequiresBCeID || newRequiresSpecialAddress) {
+        clearErrors(['orgStreetAddress', 'orgCity', 'orgPostalCodeZipCode'])
+      }
+      if (!newRequiresSpecialAddress) {
         clearErrors([
-          'orgPhoneNumber',
-          'orgStreetAddress',
-          'orgCity',
-          'orgPostalCodeZipCode'
+          'orgHeadOfficeStreetAddress',
+          'orgHeadOfficeCity',
+          'orgHeadOfficePostalCodeZipCode'
         ])
       }
     }
@@ -248,6 +256,7 @@ export const AddEditOrgForm = ({
     if (isFetched && data) {
       const shouldSyncNames = data.name === data.operatingName
       const shouldSyncAddress =
+        !!data.orgAddress?.streetAddress &&
         data.orgAddress?.streetAddress ===
           data.orgAttorneyAddress?.streetAddress &&
         data.orgAddress?.addressOther ===
@@ -350,16 +359,24 @@ export const AddEditOrgForm = ({
   }
 
   // Custom validation helper for conditional fields
-  const validateConditionalFields = async (data: OrgFormValues) => {
+  const validateConditionalFields = async (formData: OrgFormValues) => {
     const validationSchema = createValidationSchema(
       (orgTypes || []).filter(
         (type): type is OrganizationTypeData & { organizationTypeId: number } =>
           typeof type.organizationTypeId === 'number'
       ),
-      data.orgTypeIds
+      formData.orgTypeIds,
+      orgID && isFetched
+        ? {
+            orgPhoneNumber: data?.phone,
+            orgPostalCodeZipCode: data?.orgAddress?.postalcodeZipcode,
+            orgHeadOfficePostalCodeZipCode:
+              data?.orgAttorneyAddress?.postalcodeZipcode
+          }
+        : {}
     )
     try {
-      await validationSchema.validate(data, { abortEarly: false })
+      await validationSchema.validate(formData, { abortEarly: false })
       return { isValid: true, errors: {} }
     } catch (validationErrors) {
       const formattedErrors: Partial<Record<keyof OrgFormValues, string>> = {}
@@ -372,7 +389,7 @@ export const AddEditOrgForm = ({
       }
       validationErrors.inner.forEach(
         (error: { path?: string; message: string }) => {
-          if (error.path && error.path in data) {
+          if (error.path && error.path in formData) {
             formattedErrors[error.path as keyof OrgFormValues] = error.message
           }
         }
@@ -880,7 +897,10 @@ export const AddEditOrgForm = ({
               >
                 <InputLabel htmlFor="orgStreetAddress" sx={{ pb: 1 }}>
                   {t('org:streetAddrLabel')}
-                  {requiresBCeID ? '' : ' (optional)'}:
+                  {requiresBCeID && !requiresSpecialAddress
+                    ? ''
+                    : ' (optional)'}
+                  :
                 </InputLabel>
                 <Controller
                   name="orgStreetAddress"
@@ -923,10 +943,13 @@ export const AddEditOrgForm = ({
               <Box mb={2}>
                 <InputLabel htmlFor="orgCity" sx={{ pb: 1 }}>
                   {t('org:cityLabel')}
-                  {requiresBCeID ? '' : ' (optional)'}:
+                  {requiresBCeID && !requiresSpecialAddress
+                    ? ''
+                    : ' (optional)'}
+                  :
                 </InputLabel>
                 <TextField
-                  required={requiresBCeID}
+                  required={requiresBCeID && !requiresSpecialAddress}
                   id="orgCity"
                   data-test="orgCity"
                   variant="outlined"
@@ -967,10 +990,13 @@ export const AddEditOrgForm = ({
               <Box mb={2}>
                 <InputLabel htmlFor="orgPostalCodeZipCode" sx={{ pb: 1 }}>
                   {t('org:poLabel')}
-                  {requiresBCeID ? '' : ' (optional)'}:
+                  {requiresBCeID && !requiresSpecialAddress
+                    ? ''
+                    : ' (optional)'}
+                  :
                 </InputLabel>
                 <TextField
-                  required={requiresBCeID}
+                  required={requiresBCeID && !requiresSpecialAddress}
                   id="orgPostalCodeZipCode"
                   data-test="orgPostalCodeZipCode"
                   variant="outlined"
@@ -1062,10 +1088,11 @@ export const AddEditOrgForm = ({
               </Box>
               <Box mb={2}>
                 <InputLabel htmlFor="orgHeadOfficeStreetAddress" sx={{ pb: 1 }}>
-                  {t('org:streetAddrLabel')}:
+                  {t('org:streetAddrLabel')}
+                  {requiresSpecialAddress ? '' : ' (optional)'}:
                 </InputLabel>
                 <TextField
-                  required
+                  required={requiresSpecialAddress}
                   disabled={sameAsServiceAddress}
                   id="orgHeadOfficeStreetAddress"
                   data-test="orgHeadOfficeStreetAddress"
@@ -1097,10 +1124,11 @@ export const AddEditOrgForm = ({
               </Box>
               <Box mb={2}>
                 <InputLabel htmlFor="orgHeadOfficeCity" sx={{ pb: 1 }}>
-                  {t('org:cityLabel')}:
+                  {t('org:cityLabel')}
+                  {requiresSpecialAddress ? '' : ' (optional)'}:
                 </InputLabel>
                 <TextField
-                  required
+                  required={requiresSpecialAddress}
                   disabled={sameAsServiceAddress}
                   id="orgHeadOfficeCity"
                   data-test="orgHeadOfficeCity"
@@ -1146,10 +1174,11 @@ export const AddEditOrgForm = ({
                   htmlFor="orgHeadOfficePostalCodeZipCode"
                   sx={{ pb: 1 }}
                 >
-                  {t('org:poZipLabel')}:
+                  {t('org:poZipLabel')}
+                  {requiresSpecialAddress ? '' : ' (optional)'}:
                 </InputLabel>
                 <TextField
-                  required
+                  required={requiresSpecialAddress}
                   disabled={sameAsServiceAddress}
                   id="orgHeadOfficePostalCodeZipCode"
                   data-test="orgHeadOfficePostalCodeZipCode"
