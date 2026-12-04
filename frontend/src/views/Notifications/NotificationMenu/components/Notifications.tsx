@@ -84,7 +84,10 @@ export const Notifications = () => {
   })
   const queryData: BCGridQueryData<BCGridRow> = {
     data: notificationQuery.data
-      ? { notifications: notificationQuery.data.notifications }
+      ? {
+          notifications: notificationQuery.data.notifications,
+          pagination: notificationQuery.data.pagination
+        }
       : null,
     error: notificationQuery.error,
     isError: notificationQuery.isError,

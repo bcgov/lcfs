@@ -18,6 +18,7 @@ type GridMockProps = {
   onSelectionChanged?: (params: unknown) => void
   onRowClicked?: (params: unknown) => void
   onCellClicked?: (params: unknown) => void
+  queryData?: { data?: { pagination?: { total?: number } } | null }
 }
 
 const navigateMock = vi.fn()
@@ -46,11 +47,15 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 }))
 
 const refetchMock = vi.fn()
+let notificationMessagesResult: Record<string, unknown> = {
+  refetch: refetchMock
+}
+let lastGridQueryData: GridMockProps['queryData']
 const markAsReadMutateMock = vi.fn()
 const deleteMutateMock = vi.fn()
 
 vi.mock('@/hooks/useNotifications', () => ({
-  useGetNotificationMessages: vi.fn(() => ({ refetch: refetchMock })),
+  useGetNotificationMessages: vi.fn(() => notificationMessagesResult),
   useMarkNotificationAsRead: () => ({ mutate: markAsReadMutateMock }),
   useDeleteNotificationMessages: () => ({ mutate: deleteMutateMock })
 }))
@@ -112,6 +117,7 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => {
   return {
     BCGridViewer: React.forwardRef<unknown, GridMockProps>(
       function NotificationsGridMock(props) {
+        lastGridQueryData = props.queryData
         const {
           gridRef,
           onGridReady,
@@ -189,6 +195,8 @@ vi.mock('@/constants/schedules', () => ({
 describe('Notifications Component', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    notificationMessagesResult = { refetch: refetchMock }
+    lastGridQueryData = undefined
     rowNotification = {
       notificationMessageId: 'test-id',
       message: JSON.stringify({ id: 'test-id', service: 'testService' })
@@ -204,6 +212,21 @@ describe('Notifications Component', () => {
   })
 
   describe('Component Rendering', () => {
+    it('passes the server pagination to the grid', () => {
+      notificationMessagesResult = {
+        refetch: refetchMock,
+        data: {
+          notifications: [],
+          pagination: { page: 1, size: 10, total: 42, totalPages: 5 }
+        },
+        isLoading: false,
+        isError: false,
+        error: null
+      }
+      render(<Notifications />, { wrapper: createWrapper() })
+      expect(lastGridQueryData?.data?.pagination?.total).toBe(42)
+    })
+
     it('renders the grid viewer and action buttons', () => {
       render(<Notifications />, { wrapper: createWrapper() })
       expect(screen.getByTestId('bc-grid-viewer')).toBeInTheDocument()

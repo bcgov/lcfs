@@ -782,6 +782,7 @@ export const AddEditAllocationAgreements = () => {
             gridRef={gridRef}
             alertRef={alertRef}
             columnDefs={columnDefs}
+            enableMinWidthRelaxation={false}
             defaultColDef={defaultColDef}
             handlePaste={handlePaste}
             onGridReady={onGridReady}
