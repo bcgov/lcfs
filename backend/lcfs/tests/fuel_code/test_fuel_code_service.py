@@ -18,6 +18,7 @@ from lcfs.web.api.fuel_code.schema import (
 )
 from lcfs.web.api.fuel_type.schema import FuelTypeQuantityUnitsEnumSchema
 from lcfs.web.api.fuel_code.services import FuelCodeServices
+from lcfs.web.exception.exceptions import DataNotFoundException
 
 
 @pytest.mark.anyio
@@ -449,6 +450,109 @@ async def test_get_fuel_code_success():
     assert result.is_notes_required is False
     repo_mock.get_fuel_code.assert_called_once_with(fuel_code_id)
     repo_mock.is_fuel_code_used.assert_called_once_with(fuel_code_id)
+
+
+def _restricted_fuel_code(status, organization_id):
+    fuel_code = create_mock_fuel_code_model()
+    fuel_code.fuel_code_status.status = status
+    fuel_code.organization_id = organization_id
+    fuel_code.edrms = "EDRMS-SECRET"
+    fuel_code.notes = "internal analyst notes"
+    fuel_code.contact_email = "contact@example.com"
+    return fuel_code
+
+
+def _service_returning(fuel_code):
+    repo_mock = AsyncMock()
+    repo_mock.get_fuel_code.return_value = fuel_code
+    repo_mock.is_fuel_code_used.return_value = False
+    repo_mock.get_open_ci_application_id.return_value = None
+    return FuelCodeServices(repo=repo_mock)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "status",
+    [
+        FuelCodeStatusEnum.Draft,
+        FuelCodeStatusEnum.Recommended,
+        FuelCodeStatusEnum.Deleted,
+    ],
+)
+async def test_get_fuel_code_for_user_hides_unapproved_own_org_code(status):
+    service = _service_returning(_restricted_fuel_code(status, organization_id=7))
+    user = SimpleNamespace(is_government=False, organization_id=7)
+
+    with pytest.raises(DataNotFoundException):
+        await service.get_fuel_code_for_user(1, user)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("fuel_code_org_id", [8, None])
+async def test_get_fuel_code_for_user_hides_other_org_approved_code(fuel_code_org_id):
+    service = _service_returning(
+        _restricted_fuel_code(
+            FuelCodeStatusEnum.Approved, organization_id=fuel_code_org_id
+        )
+    )
+    user = SimpleNamespace(is_government=False, organization_id=7)
+
+    with pytest.raises(DataNotFoundException):
+        await service.get_fuel_code_for_user(1, user)
+
+
+@pytest.mark.anyio
+async def test_get_fuel_code_for_user_hides_code_from_user_without_organization():
+    service = _service_returning(
+        _restricted_fuel_code(FuelCodeStatusEnum.Approved, organization_id=None)
+    )
+    user = SimpleNamespace(is_government=False, organization_id=None)
+
+    with pytest.raises(DataNotFoundException):
+        await service.get_fuel_code_for_user(1, user)
+
+
+@pytest.mark.anyio
+async def test_get_fuel_code_for_user_not_found():
+    service = _service_returning(None)
+    user = SimpleNamespace(is_government=False, organization_id=7)
+
+    with pytest.raises(DataNotFoundException):
+        await service.get_fuel_code_for_user(1, user)
+
+
+@pytest.mark.anyio
+async def test_get_fuel_code_for_user_own_approved_code_omits_internal_fields():
+    service = _service_returning(
+        _restricted_fuel_code(FuelCodeStatusEnum.Approved, organization_id=7)
+    )
+    user = SimpleNamespace(is_government=False, organization_id=7)
+
+    result = await service.get_fuel_code_for_user(1, user)
+
+    assert result.fuel_code_id == 1
+    assert result.company == "XYZ Corp"
+    assert result.edrms == ""
+    assert result.notes is None
+    assert result.is_notes_required is False
+    assert result.legacy_lock_reason is None
+    assert result.open_ci_application_id is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "status",
+    [FuelCodeStatusEnum.Draft, FuelCodeStatusEnum.Approved],
+)
+async def test_get_fuel_code_for_user_government_gets_full_record(status):
+    service = _service_returning(_restricted_fuel_code(status, organization_id=8))
+    user = SimpleNamespace(is_government=True, organization_id=None)
+
+    result = await service.get_fuel_code_for_user(1, user)
+
+    assert result.edrms == "EDRMS-SECRET"
+    assert result.notes == "internal analyst notes"
+    assert result.contact_email == "contact@example.com"
 
 
 @pytest.mark.anyio

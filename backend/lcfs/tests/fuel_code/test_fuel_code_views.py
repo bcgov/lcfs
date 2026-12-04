@@ -549,7 +549,7 @@ async def test_get_fuel_code_success(
     mock_fuel_code_data,
 ):
     with patch(
-        "lcfs.web.api.fuel_code.services.FuelCodeServices.get_fuel_code"
+        "lcfs.web.api.fuel_code.services.FuelCodeServices.get_fuel_code_for_user"
     ) as mock_get_fuel_code:
         set_user_role(RoleEnum.GOVERNMENT)
 
@@ -562,7 +562,45 @@ async def test_get_fuel_code_success(
         assert isinstance(result, dict)
         assert result["fuelCodeId"] == 1
         assert result["company"] == "ABC Corp"
-        mock_get_fuel_code.assert_called_once_with(1)
+        mock_get_fuel_code.assert_called_once()
+        assert mock_get_fuel_code.call_args.args[0] == 1
+
+
+@pytest.mark.anyio
+async def test_get_fuel_code_allowed_for_ci_applicant(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_user_role,
+    mock_fuel_code_data,
+):
+    with patch(
+        "lcfs.web.api.fuel_code.services.FuelCodeServices.get_fuel_code_for_user"
+    ) as mock_get_fuel_code:
+        set_user_role(RoleEnum.CI_APPLICANT)
+        mock_get_fuel_code.return_value = mock_fuel_code_data
+
+        response = await client.get("/api/fuel-codes/1")
+
+        assert response.status_code == status.HTTP_200_OK
+        mock_get_fuel_code.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_get_fuel_code_forbidden_for_supplier_without_ci_applicant(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_user_role,
+):
+    """A signed-in supplier user with no CI applicant role must not read it."""
+    with patch(
+        "lcfs.web.api.fuel_code.services.FuelCodeServices.get_fuel_code_for_user"
+    ) as mock_get_fuel_code:
+        set_user_role(RoleEnum.SUPPLIER)
+
+        response = await client.get("/api/fuel-codes/1")
+
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        mock_get_fuel_code.assert_not_called()
 
 
 @pytest.mark.anyio
@@ -572,7 +610,7 @@ async def test_get_fuel_code_not_found(
     set_user_role,
 ):
     with patch(
-        "lcfs.web.api.fuel_code.services.FuelCodeServices.get_fuel_code"
+        "lcfs.web.api.fuel_code.services.FuelCodeServices.get_fuel_code_for_user"
     ) as mock_get_fuel_code:
         set_user_role(RoleEnum.GOVERNMENT)
 
