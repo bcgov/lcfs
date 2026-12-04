@@ -7,7 +7,6 @@ on:
 env:
   DEV_NAMESPACE: ${{ secrets.OPENSHIFT_NAMESPACE_PLATE }}-dev
   PR_NUMBER: ${{ github.event.pull_request.number }}
-  ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: "true"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -57,9 +56,20 @@ jobs:
           key: oc-cli-${{ runner.os }}
 
       - name: Log in to Openshift
+        env:
+          OPENSHIFT_SERVER: ${{ secrets.OPENSHIFT_SERVER }}
+          OPENSHIFT_TOKEN: ${{ secrets.OPENSHIFT_TOKEN }}
+          OPENSHIFT_CA_CERT: ${{ secrets.OPENSHIFT_CA_CERT }}
+          OPENSHIFT_PROJECT: ${{ env.DEV_NAMESPACE }}
         run: |
-          oc login --server="${{ secrets.OPENSHIFT_SERVER }}" --token="${{ secrets.OPENSHIFT_TOKEN }}" --insecure-skip-tls-verify=true
-          oc project "${{ env.DEV_NAMESPACE }}"
+          : "${OPENSHIFT_SERVER:?OPENSHIFT_SERVER secret is required}"
+          : "${OPENSHIFT_TOKEN:?OPENSHIFT_TOKEN secret is required}"
+          : "${OPENSHIFT_CA_CERT:?OPENSHIFT_CA_CERT secret is required}"
+          umask 077
+          OPENSHIFT_CA_FILE="$(mktemp --tmpdir="$RUNNER_TEMP" openshift-ca.XXXXXX)"
+          printf '%s\n' "$OPENSHIFT_CA_CERT" > "$OPENSHIFT_CA_FILE"
+          oc login --server="$OPENSHIFT_SERVER" --token="$OPENSHIFT_TOKEN" --certificate-authority="$OPENSHIFT_CA_FILE"
+          oc project "$OPENSHIFT_PROJECT"
 
       - name: Teardown the pull request
         run: |
