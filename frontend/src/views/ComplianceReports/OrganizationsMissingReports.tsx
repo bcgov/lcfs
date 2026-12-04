@@ -1,4 +1,5 @@
 import Alert from '@mui/material/Alert'
+import Autocomplete from '@mui/material/Autocomplete'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
@@ -29,8 +30,8 @@ import {
   useGetOrganizationsMissingReports,
   type CompliancePeriod
 } from '@/hooks/useComplianceReports'
+import { useOrganizationNames } from '@/hooks/useOrganizations'
 import { ROUTES } from '@/routes/routes'
-import { useDebounce } from '@/utils/debounce'
 import { OrgTypeRenderer } from '@/utils/grid/cellRenderers'
 import {
   getOrgTypeDisplayLabel,
@@ -55,6 +56,11 @@ const serverTextFilter = {
     'endsWith'
   ],
   textMatcher: () => true
+}
+
+interface OrganizationOption {
+  organizationId: number
+  name: string
 }
 
 const isOrganizationType = (
@@ -94,14 +100,18 @@ const submittedPeriodLabels = (periods: CompliancePeriod[]): string[] => {
 export const OrganizationsMissingReports = () => {
   const { t } = useTranslation(['report'])
   const [selectedPeriodId, setSelectedPeriodId] = useState<number>()
-  const [organizationName, setOrganizationName] = useState('')
-  const debouncedName = useDebounce(organizationName, 300)
+  const [organization, setOrganization] = useState<OrganizationOption | null>(
+    null
+  )
   const [pagination, setPagination] = useState(initialPagination)
   const gridRef = useRef<BCGridRef['current']>(null)
   const periodsQuery = useCompliancePeriod({}, true)
+  const organizationsQuery = useOrganizationNames<OrganizationOption>(null, {
+    orgFilter: 'all'
+  })
   const resultsQuery = useGetOrganizationsMissingReports(
     selectedPeriodId,
-    debouncedName,
+    organization?.organizationId,
     pagination
   )
   const periodData = periodsQuery.data
@@ -231,16 +241,44 @@ export const OrganizationsMissingReports = () => {
             </Select>
           </FormControl>
         )}
-        <TextField
-          label={t('missingReportOrganizations.filterOrganization')}
-          value={organizationName}
-          onChange={(event) => {
-            setOrganizationName(event.target.value)
+        <Autocomplete
+          sx={{ minWidth: 250 }}
+          options={organizationsQuery.data ?? []}
+          value={organization}
+          loading={organizationsQuery.isLoading}
+          getOptionLabel={(option) => option.name ?? ''}
+          isOptionEqualToValue={(option, value) =>
+            option.organizationId === value.organizationId
+          }
+          onChange={(_, option) => {
+            setOrganization(option)
             resetPage()
           }}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              label={t('missingReportOrganizations.filterOrganization')}
+            />
+          )}
         />
       </Box>
 
+      {organizationsQuery.isError && (
+        <Alert
+          severity="error"
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={() => void organizationsQuery.refetch()}
+            >
+              {t('missingReportOrganizations.retry')}
+            </Button>
+          }
+        >
+          {t('missingReportOrganizations.error')}
+        </Alert>
+      )}
       {periodsQuery.isLoading && (
         <Typography role="status">
           {t('missingReportOrganizations.loading')}
@@ -308,6 +346,30 @@ export const OrganizationsMissingReports = () => {
             }
             paginationOptions={pagination}
             onPaginationChange={setPagination}
+            filterToolbarConfig={{
+              additionalPills: organization
+                ? [
+                    {
+                      id: 'organization',
+                      label: t('missingReportOrganizations.organization'),
+                      value: organization.name,
+                      type: 'select',
+                      onRemove: () => {
+                        setOrganization(null)
+                        resetPage()
+                      }
+                    }
+                  ]
+                : []
+            }}
+            onClearFilters={() => {
+              setOrganization(null)
+              setPagination((previous) => ({
+                ...previous,
+                page: 1,
+                filters: []
+              }))
+            }}
             enablePageCaching={false}
             overlayNoRowsTemplate={t('missingReportOrganizations.noResults')}
             autoSizeStrategy={{ type: 'fitGridWidth', defaultMinWidth: 50 }}

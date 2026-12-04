@@ -107,10 +107,11 @@ async def list_organizations_missing_reports(
     selected_period_id: int,
     pagination: PaginationRequestSchema = Body(...),
     organization_name: str | None = None,
+    organization_id: int | None = None,
     service: ComplianceReportServices = Depends(),
 ) -> MissingReportOrganizationsSchema:
     return await service.get_organizations_missing_report(
-        selected_period_id, pagination, organization_name
+        selected_period_id, pagination, organization_name, organization_id
     )
 
 

@@ -141,7 +141,7 @@ export const useCompliancePeriod = (
 
 export const useGetOrganizationsMissingReports = (
   selectedPeriodId: number | undefined,
-  organizationName: string,
+  organizationId: number | undefined,
   pagination: BCPaginationOptions
 ) => {
   const client = useApiService()
@@ -150,7 +150,7 @@ export const useGetOrganizationsMissingReports = (
     queryKey: [
       'organizations-missing-reports',
       selectedPeriodId,
-      organizationName,
+      organizationId,
       pagination
     ],
     queryFn: async () => {
@@ -160,7 +160,7 @@ export const useGetOrganizationsMissingReports = (
         {
           params: {
             selected_period_id: selectedPeriodId,
-            organization_name: organizationName
+            organization_id: organizationId
           }
         }
       )

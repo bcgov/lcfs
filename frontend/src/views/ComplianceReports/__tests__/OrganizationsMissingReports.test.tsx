@@ -58,6 +58,7 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
         >
           Next page
         </button>
+        <button onClick={props.onClearFilters}>Clear filters</button>
       </div>
     )
   }
@@ -81,7 +82,17 @@ describe('OrganizationsMissingReports', () => {
       { compliancePeriodId: 1, description: '2024' },
       { compliancePeriodId: 3, description: '2018' }
     ]
-    mockGet.mockResolvedValue({ data: periods })
+    mockGet.mockImplementation((url) =>
+      Promise.resolve({
+        data:
+          url === '/organizations/names/all'
+            ? [
+                { organizationId: 10, name: 'Example Fuel Co' },
+                { organizationId: 11, name: 'Example Fuel Co North' }
+              ]
+            : periods
+      })
+    )
     mockPost.mockImplementation((_url, pagination) =>
       Promise.resolve({
         data: {
@@ -166,7 +177,7 @@ describe('OrganizationsMissingReports', () => {
     expect(mockPost).toHaveBeenCalledWith(
       '/reports/organizations-missing-reports',
       expect.objectContaining({ page: 1, size: 10 }),
-      { params: { selected_period_id: 2, organization_name: '' } }
+      { params: { selected_period_id: 2, organization_id: undefined } }
     )
     fireEvent.click(screen.getByText('Next page'))
     await waitFor(() =>
@@ -187,26 +198,44 @@ describe('OrganizationsMissingReports', () => {
         expect.anything()
       )
     )
-    fireEvent.change(
-      screen.getByLabelText('missingReportOrganizations.filterOrganization'),
-      {
-        target: { value: 'Example' }
-      }
+    const orgInput = screen.getByLabelText(
+      'missingReportOrganizations.filterOrganization'
+    )
+    fireEvent.change(orgInput, { target: { value: 'Example Fuel Co' } })
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Example Fuel Co' })
     )
     await waitFor(() =>
       expect(mockPost).toHaveBeenCalledWith(
         '/reports/organizations-missing-reports',
         expect.objectContaining({ page: 1, size: 10 }),
-        { params: { selected_period_id: 2, organization_name: 'Example' } }
+        { params: { selected_period_id: 2, organization_id: 10 } }
       )
+    )
+    expect(mockGet).toHaveBeenCalledWith('/organizations/names/all')
+    expect(
+      mockGrid.mock.lastCall?.[0].filterToolbarConfig.additionalPills
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ value: 'Example Fuel Co' })
+      ])
     )
     fireEvent.change(select, { target: { value: '1' } })
     await waitFor(() =>
       expect(mockPost).toHaveBeenCalledWith(
         '/reports/organizations-missing-reports',
         expect.objectContaining({ page: 1, size: 10 }),
-        { params: { selected_period_id: 1, organization_name: 'Example' } }
+        { params: { selected_period_id: 1, organization_id: 10 } }
       )
     )
+    fireEvent.click(screen.getByText('Clear filters'))
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith(
+        '/reports/organizations-missing-reports',
+        expect.objectContaining({ page: 1, filters: [] }),
+        { params: { selected_period_id: 1, organization_id: undefined } }
+      )
+    )
+    expect(orgInput).toHaveValue('')
   })
 })

@@ -176,6 +176,7 @@ class ComplianceReportServices:
         selected_period_id: int | None = None,
         pagination: PaginationRequestSchema | None = None,
         organization_name: str | None = None,
+        organization_id: int | None = None,
     ) -> MissingReportOrganizationsSchema:
         today = datetime.now(ZoneInfo("America/Vancouver")).date()
         latest_year = today.year - (2 if today.month <= 3 else 1)
@@ -199,7 +200,7 @@ class ComplianceReportServices:
             raise HTTPException(status_code=404, detail="Compliance period not found")
         pagination = validate_pagination(pagination or PaginationRequestSchema())
         organizations, total = await self.repo.get_organizations_missing_report(
-            selected_period_id, pagination, organization_name
+            selected_period_id, pagination, organization_name, organization_id
         )
         return MissingReportOrganizationsSchema(
             periods=periods,

@@ -219,6 +219,7 @@ class ComplianceReportRepository:
         selected_period_id: int,
         pagination: PaginationRequestSchema,
         organization_name: str | None = None,
+        organization_id: int | None = None,
     ) -> tuple[list[dict], int]:
         current_status_submitted = exists(
             select(1)
@@ -310,6 +311,8 @@ class ComplianceReportRepository:
                     Organization.name, organization_name.strip(), "contains", "text"
                 )
             )
+        if organization_id is not None:
+            query = query.where(Organization.organization_id == organization_id)
         query = builder.apply_filters(query, pagination.filters)
         total = await self.db.scalar(select(func.count()).select_from(query.subquery()))
         query = builder.apply_sorting(

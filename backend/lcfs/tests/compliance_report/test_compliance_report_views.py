@@ -238,7 +238,7 @@ async def test_get_organizations_missing_reports_success(
         url = fastapi_app.url_path_for("list_organizations_missing_reports")
 
         response = await client.post(
-            url, params={"selected_period_id": 2, "organization_name": "Example"},
+            url, params={"selected_period_id": 2, "organization_name": "Example", "organization_id": 10},
             json={"page": 1, "size": 10, "sortOrders": [], "filters": []},
         )
 
@@ -251,7 +251,7 @@ async def test_get_organizations_missing_reports_success(
         for p in response.json()["organizations"][0]["submittedPeriods"]
     ] == ["2024", "2026"]
     args = get_missing_reports.call_args.args
-    assert args[0] == 2 and args[1].size == 10 and args[2] == "Example"
+    assert args[0] == 2 and args[1].size == 10 and args[2:] == ("Example", 10)
 
 
 @pytest.mark.anyio

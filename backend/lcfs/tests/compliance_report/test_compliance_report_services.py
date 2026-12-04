@@ -69,7 +69,7 @@ async def test_get_organizations_missing_report_uses_selected_period_and_groups_
 
     pagination = PaginationRequestSchema()
     result = await compliance_report_service.get_organizations_missing_report(
-        2, pagination, "Example"
+        2, pagination, "Example", 10
     )
     assert result.selected_period.compliance_period_id == 2
     assert result.organizations[0].organization_id == 10
@@ -79,7 +79,7 @@ async def test_get_organizations_missing_report_uses_selected_period_and_groups_
     ]
     assert result.pagination.total == 1
     compliance_report_service.repo.get_organizations_missing_report.assert_awaited_once_with(
-        2, pagination, "Example"
+        2, pagination, "Example", 10
     )
 
 

@@ -332,6 +332,15 @@ async def test_missing_reports_paginate_organizations_before_loading_history(
     )
     assert type_total == 2
     assert [org["name"] for org in type_filtered] == ["Example 11", "Example 01"]
+    selected, selected_total = await compliance_report_repo.get_organizations_missing_report(
+        period_id, PaginationRequestSchema(page=1, size=10), organization_id=1101
+    )
+    assert selected_total == 1
+    assert [org["organization_id"] for org in selected] == [1101]
+    missing, missing_total = await compliance_report_repo.get_organizations_missing_report(
+        period_id, PaginationRequestSchema(page=1, size=10), organization_id=999999
+    )
+    assert missing == [] and missing_total == 0
 
 
 @pytest.mark.anyio
