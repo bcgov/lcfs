@@ -40,16 +40,7 @@ import type {
 import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
 import type { ScheduleGridParams, ScheduleSaveParams } from '@/utils/schedules'
 import type { BCGridRow } from '@/components/BCDataGrid/types'
-
-interface ImportJobSummary {
-  jobId?: string | number
-  created: number
-  progress: number
-  status: string
-  rejected: number
-  skipped?: number
-  errors: string[]
-}
+import type { ChargingSiteImportJobSummary } from './types'
 
 type ChargingSiteAlertHandle = FloatingAlertHandle & { clearAlert?: () => void }
 
@@ -58,7 +49,7 @@ const useChargingSitesImportStatus = (jobId: string | number | null) => {
     jobId === null ? null : String(jobId)
   )
   return {
-    data: query.data as ImportJobSummary | undefined,
+    data: query.data,
     refetch: async () => {
       await query.refetch()
     }
@@ -118,7 +109,7 @@ export const AddEditChargingSite = (props: AddEditChargingSiteProps) => {
 
   const alertRef = useRef<ChargingSiteAlertHandle | null>(null)
   const importResultAppliedRef = useRef(false)
-  const lastImportSummaryRef = useRef<ImportJobSummary | null>(null)
+  const lastImportSummaryRef = useRef<ChargingSiteImportJobSummary | null>(null)
   const location = useLocation()
   const { siteId } = useParams()
   const { t } = useTranslation(['common', 'chargingSite'])
@@ -365,7 +356,7 @@ export const AddEditChargingSite = (props: AddEditChargingSiteProps) => {
   }
 
   const loadImportedChargingSites = useCallback(
-    async (jobSummary: ImportJobSummary | null = null) => {
+    async (jobSummary: ChargingSiteImportJobSummary | null = null) => {
       if (jobSummary) {
         lastImportSummaryRef.current = jobSummary
       } else if (lastImportSummaryRef.current) {

@@ -24,6 +24,7 @@ import type {
   BCPaginationOptions
 } from '@/components/BCDataGrid/types'
 import type { BCAlert2Handle } from '@/components/BCAlert/BCAlert2'
+import type { ChargingSiteEquipmentResponse } from '../types'
 
 interface ChargingEquipmentRow extends BCGridRow {
   chargingEquipmentId: number
@@ -54,14 +55,6 @@ type EquipmentLabelValue =
   | string
   | number
   | { type?: string; typeName?: string }
-
-interface ChargingEquipmentQueryData {
-  equipments?: ChargingEquipmentRow[]
-  pagination?: Record<string, unknown>
-  status?: { status?: string }
-  chargingSiteStatus?: string
-  organizationId?: number | null
-}
 
 interface ChargingSiteFSEGridProps {
   hasAnyRole?: (...roles: string[]) => boolean
@@ -222,11 +215,8 @@ export const ChargingSiteFSEGrid = ({
     { historyMode }
   )
   const { data: rawEquipmentData, refetch } = equipmentQuery
-  const equipmentData = rawEquipmentData as
-    | ChargingEquipmentQueryData
-    | undefined
-  const viewerQueryData =
-    equipmentQuery as unknown as BCGridQueryData<BCGridRow>
+  const equipmentData: ChargingSiteEquipmentResponse | undefined = rawEquipmentData
+  const viewerQueryData: BCGridQueryData<BCGridRow> = equipmentQuery
 
   const { mutateAsync: bulkUpdateStatus, isPending: isUpdating } =
     useBulkUpdateEquipmentStatus()

@@ -346,7 +346,12 @@ const EQUIPMENT_STATUSES = {
 // BUTTON RULES CONFIGURATION
 // =============================================================================
 
-const BUTTON_RULES = {
+type ButtonActionName = Exclude<keyof ButtonActionFactory, 'context'>
+
+const BUTTON_RULES: Record<
+  string,
+  Record<string, ButtonActionName[]>
+> = {
   // When equipment has mixed statuses or general view
   // TODO: Modify the rules as required based on workflow
   DEFAULT: {
@@ -451,11 +456,7 @@ export const equipmentButtonConfigFn = (
     }
 
     // Create the button
-    const actionFactoryMethods = actionFactory as unknown as Record<
-      string,
-      () => ButtonAction | undefined
-    >
-    const button = actionFactoryMethods[buttonName]?.()
+    const button = actionFactory[buttonName]()
     if (button) {
       buttons.push(button)
     }
