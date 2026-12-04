@@ -1,8 +1,11 @@
 import { CopyRowCellRenderer } from './CopyRowCellRenderer'
+import type { CopyRowParams } from './copyRowText'
 
-export const createCopyRowActionColumn = (
-  t,
-  { copyValueGetters = {}, excludedColumns = [] } = {}
+export const createCopyRowActionColumn = <TData,>(
+  t: (key: string, fallback: string) => string,
+  { copyValueGetters = {}, excludedColumns = [] }: Pick<
+    CopyRowParams<TData>, 'copyValueGetters' | 'excludedColumns'
+  > = {}
 ) => ({
   colId: 'copyRowAction',
   headerName: t('common:action', 'Action'),

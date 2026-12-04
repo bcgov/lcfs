@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type ChangeEvent } from 'react'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
@@ -19,17 +20,21 @@ import { compactRadioProps } from './fieldLayout'
  * value never saves directly: the user must confirm in a modal first. The API
  * enforces the same role restriction independently of this UI.
  */
-export const EarlyIssuanceToggle = ({ orgID, hasEarlyIssuance, canEdit }) => {
+export const EarlyIssuanceToggle = ({ orgID, hasEarlyIssuance, canEdit }: {
+  orgID?: number | string | null
+  hasEarlyIssuance?: boolean | null
+  canEdit: boolean
+}) => {
   const { t } = useTranslation(['common', 'org'])
-  const alertRef = useRef(null)
-  const [pendingValue, setPendingValue] = useState(null)
+  const alertRef = useRef<FloatingAlertHandle>(null)
+  const [pendingValue, setPendingValue] = useState<boolean | null>(null)
   const year = getCurrentEarlyIssuanceYear()
   const currentValue = !!hasEarlyIssuance
 
   const { mutateAsync } = useUpdateOrganizationEarlyIssuance(orgID)
 
   const handleChange = useCallback(
-    (event) => {
+    (event: ChangeEvent<HTMLInputElement>) => {
       const next = event.target.value === 'yes'
       if (next !== currentValue) {
         setPendingValue(next)
@@ -43,7 +48,7 @@ export const EarlyIssuanceToggle = ({ orgID, hasEarlyIssuance, canEdit }) => {
   const handleConfirm = useCallback(async () => {
     const value = pendingValue
     try {
-      await mutateAsync(value)
+      await mutateAsync(value as boolean)
       alertRef.current?.triggerAlert({
         message: t('org:earlyIssuanceUpdateSuccess'),
         severity: 'success'
@@ -51,7 +56,7 @@ export const EarlyIssuanceToggle = ({ orgID, hasEarlyIssuance, canEdit }) => {
     } catch (error) {
       alertRef.current?.triggerAlert({
         message:
-          error?.response?.data?.detail || t('org:earlyIssuanceUpdateError'),
+          (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail || t('org:earlyIssuanceUpdateError'),
         severity: 'error'
       })
     } finally {

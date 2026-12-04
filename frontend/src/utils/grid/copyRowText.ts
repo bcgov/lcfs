@@ -1,7 +1,25 @@
-export const getRowCopyText = (params) => {
+import type { Column, GridApi, IRowNode } from 'ag-grid-community'
+
+export interface CopyRowParams<TData = unknown> {
+  api?: Pick<GridApi<TData>, 'getAllDisplayedColumns' | 'getCellValue'>
+  node?: IRowNode<TData> | null
+  data?: TData
+  copyValueGetters?: Record<string, (params: {
+    data: TData
+    node: IRowNode<TData>
+    column: Column<TData>
+    api: Pick<GridApi<TData>, 'getAllDisplayedColumns' | 'getCellValue'>
+  }) => unknown>
+  excludedColumns?: string[]
+}
+
+export const getRowCopyText = <TData,>(params: CopyRowParams<TData>) => {
   if (!params.api || !params.node) return ''
 
-  return params.api
+  const api = params.api
+  const node = params.node
+
+  return api
     .getAllDisplayedColumns()
     .filter(
       (column) =>
@@ -13,13 +31,13 @@ export const getRowCopyText = (params) => {
       const copyValueGetter = params.copyValueGetters?.[column.getColId()]
       const value = copyValueGetter
         ? copyValueGetter({
-            data: params.data,
-            node: params.node,
+            data: params.data as TData,
+            node,
             column,
-            api: params.api
+            api
           })
-        : params.api.getCellValue({
-            rowNode: params.node,
+        : api.getCellValue({
+            rowNode: node,
             colKey: column,
             useFormatter: true
           })

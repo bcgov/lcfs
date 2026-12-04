@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
+import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Radio from '@mui/material/Radio'
 import RadioGroup from '@mui/material/RadioGroup'
@@ -28,9 +29,14 @@ export const RepresentativeAgreement = ({
   hasRepresentativeAgreement,
   representativeOrganizationName,
   canEdit
+}: {
+  orgID?: number | string | null
+  hasRepresentativeAgreement?: boolean | null
+  representativeOrganizationName?: string | null
+  canEdit: boolean
 }) => {
   const { t } = useTranslation(['common', 'org'])
-  const alertRef = useRef(null)
+  const alertRef = useRef<FloatingAlertHandle>(null)
   const storedHas = !!hasRepresentativeAgreement
   const storedName = representativeOrganizationName || ''
 
@@ -52,7 +58,7 @@ export const RepresentativeAgreement = ({
   const isDirty =
     draftHas !== storedHas || (draftHas && trimmedName !== storedName.trim())
 
-  let nameError = null
+  let nameError: string | null = null
   if (canEdit && draftHas && touched) {
     if (!trimmedName) {
       nameError = t('org:representativeNameRequired')
@@ -61,7 +67,7 @@ export const RepresentativeAgreement = ({
     }
   }
 
-  const handleAgreementChange = useCallback((event) => {
+  const handleAgreementChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const next = event.target.value === 'yes'
     setDraftHas(next)
     setTouched(false)
@@ -97,7 +103,7 @@ export const RepresentativeAgreement = ({
     } catch (error) {
       alertRef.current?.triggerAlert({
         message:
-          error?.response?.data?.detail ||
+          (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
           t('org:representativeAgreementUpdateError'),
         severity: 'error'
       })

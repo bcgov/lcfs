@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import type { BCBoxProps } from '@/components/BCBox'
 import BCBox from '@/components/BCBox'
 import BCTypography from '@/components/BCTypography'
 import { ROW_LABEL_WIDTH } from './fieldLayout'
@@ -13,6 +15,11 @@ export const SettingRow = ({
   children,
   controlHeight,
   ...rest
+}: BCBoxProps & {
+  label: ReactNode
+  labelId?: string
+  children?: ReactNode
+  controlHeight?: number | string
 }) => (
   <BCBox
     display="grid"

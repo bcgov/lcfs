@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { ThemeProvider } from '@mui/material'
 import theme from '@/themes'
 import { RepresentativeAgreement } from '../RepresentativeAgreement'
+import type { ComponentProps } from 'react'
 
 const mockMutateAsync = vi.fn()
 
@@ -13,14 +14,14 @@ vi.mock('@/hooks/useOrganization', () => ({
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 // data-test lands on MUI's root span; assertions need the underlying input
-const radio = (id) => screen.getByTestId(id).querySelector('input')
+const radio = (id: string) => screen.getByTestId(id).querySelector('input')!
 const nameInput = () => screen.getByTestId('representativeOrganizationName')
 
-const renderComponent = (props) =>
+const renderComponent = (props: Omit<ComponentProps<typeof RepresentativeAgreement>, 'orgID'>) =>
   render(
     <ThemeProvider theme={theme}>
       <RepresentativeAgreement

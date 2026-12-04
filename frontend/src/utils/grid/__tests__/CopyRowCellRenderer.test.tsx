@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { CopyRowCellRenderer } from '../CopyRowCellRenderer'
+import type { CopyRowParams } from '../copyRowText'
 import { createCopyRowActionColumn } from '../copyRowActionColumn'
 import { copyToClipboard } from '@/utils/clipboard'
 
@@ -9,7 +10,7 @@ vi.mock('@/utils/clipboard', () => ({
 }))
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (_key, fallback) => fallback })
+  useTranslation: () => ({ t: (_key: string, fallback: string) => fallback })
 }))
 
 describe('CopyRowCellRenderer', () => {
@@ -20,8 +21,8 @@ describe('CopyRowCellRenderer', () => {
   it('copies displayed formatted data values and excludes non-data columns', async () => {
     const node = { id: '123' }
     const getCellValue = vi.fn(
-      ({ colKey }) =>
-        ({ name: 'Alex Smith', role: 'Administrator, Analyst' })[
+      ({ colKey }: { colKey: { getColId: () => string } }) =>
+        ({ name: 'Alex Smith', role: 'Administrator, Analyst' } as Record<string, string>)[
           colKey.getColId()
         ]
     )
@@ -37,12 +38,12 @@ describe('CopyRowCellRenderer', () => {
         ]
       },
       copyValueGetters: {
-        role: ({ data: rowData }) =>
+        role: ({ data: rowData }: { data: { roles: { name: string }[] } }) =>
           rowData.roles
             .map(({ name }) => name)
             .filter((name) => name !== 'Government')
             .join(', '),
-        active: ({ data: rowData }) => (rowData.active ? 'Active' : 'Inactive')
+        active: ({ data: rowData }: { data: { active: boolean } }) => (rowData.active ? 'Active' : 'Inactive')
       },
       excludedColumns: ['internalAction'],
       api: {
@@ -65,7 +66,7 @@ describe('CopyRowCellRenderer', () => {
       }
     }
 
-    render(<CopyRowCellRenderer {...params} />)
+    render(<CopyRowCellRenderer {...(params as unknown as CopyRowParams)} />)
     fireEvent.click(screen.getByRole('button', { name: 'Copy row' }))
 
     await waitFor(() =>
@@ -96,7 +97,7 @@ describe('CopyRowCellRenderer', () => {
       }
     }
 
-    render(<CopyRowCellRenderer {...params} />)
+    render(<CopyRowCellRenderer {...(params as unknown as CopyRowParams)} />)
     fireEvent.click(screen.getByRole('button', { name: 'Copy row' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(

@@ -1,16 +1,16 @@
 import { Alert, IconButton, Snackbar } from '@mui/material'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCopy } from '@fortawesome/free-solid-svg-icons'
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { copyToClipboard } from '@/utils/clipboard'
-import { getRowCopyText } from './copyRowText'
+import { getRowCopyText, type CopyRowParams } from './copyRowText'
 
-export const CopyRowCellRenderer = (params) => {
+export const CopyRowCellRenderer = <TData,>(params: CopyRowParams<TData>) => {
   const { t } = useTranslation('common')
-  const [copyStatus, setCopyStatus] = useState(null)
+  const [copyStatus, setCopyStatus] = useState<{ message: string; severity: 'success' | 'error' } | null>(null)
 
-  const handleCopy = async (event) => {
+  const handleCopy = async (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault()
     event.stopPropagation()
 

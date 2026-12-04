@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { ThemeProvider } from '@mui/material'
 import theme from '@/themes'
 import { EarlyIssuanceToggle } from '../EarlyIssuanceToggle'
+import type { ComponentProps } from 'react'
 
 const mockMutateAsync = vi.fn()
 
@@ -12,14 +13,14 @@ vi.mock('@/hooks/useOrganization', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, opts) => (opts?.year ? `${key} ${opts.year}` : key)
+    t: (key: string, opts?: { year?: number }) => (opts?.year ? `${key} ${opts.year}` : key)
   })
 }))
 
 // data-test lands on MUI's root span; the assertions need the underlying input
-const radio = (id) => screen.getByTestId(id).querySelector('input')
+const radio = (id: string) => screen.getByTestId(id).querySelector('input')
 
-const renderToggle = (props) =>
+const renderToggle = (props: Omit<ComponentProps<typeof EarlyIssuanceToggle>, 'orgID'>) =>
   render(
     <ThemeProvider theme={theme}>
       <EarlyIssuanceToggle orgID={1} hasEarlyIssuance={false} {...props} />
