@@ -216,7 +216,7 @@ class ComplianceReportRepository:
     @repo_handler
     async def get_organizations_missing_report(
         self,
-        selected_period_id: int,
+        selected_period_id: int | None,
         pagination: PaginationRequestSchema,
         organization_name: str | None = None,
         organization_id: int | None = None,
@@ -260,17 +260,6 @@ class ComplianceReportRepository:
             .distinct()
             .cte("submitted_periods")
         )
-        selected_order = (
-            select(CompliancePeriod.display_order)
-            .where(CompliancePeriod.compliance_period_id == selected_period_id)
-            .scalar_subquery()
-        )
-        previously_submitted = select(submitted.c.organization_id).where(
-            submitted.c.display_order < selected_order
-        )
-        submitted_selected = select(submitted.c.organization_id).where(
-            submitted.c.compliance_period_id == selected_period_id
-        )
         allowed_fields = {"name", "organization_code", "org_type"}
         if any(f.field not in allowed_fields for f in pagination.filters) or any(
             s.field not in allowed_fields for s in pagination.sort_orders
@@ -300,11 +289,23 @@ class ComplianceReportRepository:
                 Organization.organization_type_id
                 == OrganizationType.organization_type_id,
             )
-            .where(
+        )
+        if selected_period_id is not None:
+            selected_order = (
+                select(CompliancePeriod.display_order)
+                .where(CompliancePeriod.compliance_period_id == selected_period_id)
+                .scalar_subquery()
+            )
+            previously_submitted = select(submitted.c.organization_id).where(
+                submitted.c.display_order < selected_order
+            )
+            submitted_selected = select(submitted.c.organization_id).where(
+                submitted.c.compliance_period_id == selected_period_id
+            )
+            query = query.where(
                 Organization.organization_id.in_(previously_submitted),
                 Organization.organization_id.notin_(submitted_selected),
             )
-        )
         if organization_name and organization_name.strip():
             query = query.where(
                 apply_filter_conditions(

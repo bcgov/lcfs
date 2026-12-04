@@ -230,6 +230,18 @@ async def test_get_organizations_missing_report_uses_submitted_history(
         )
     )
     assert no_missing_with_current_submitted_status == [] and total == 0
+    history, total = await compliance_report_repo.get_organizations_missing_report(
+        None, pagination, organization_id=organizations[0].organization_id
+    )
+    assert total == 1
+    assert [p["description"] for p in history[0]["submitted_periods"]] == [
+        "998", "999", "1000"
+    ]
+    future_only, total = await compliance_report_repo.get_organizations_missing_report(
+        None, pagination, organization_id=organizations[1].organization_id
+    )
+    assert total == 1
+    assert [p["description"] for p in future_only[0]["submitted_periods"]] == ["1000"]
 
 
 @pytest.mark.anyio

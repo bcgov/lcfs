@@ -81,6 +81,16 @@ async def test_get_organizations_missing_report_uses_selected_period_and_groups_
     compliance_report_service.repo.get_organizations_missing_report.assert_awaited_once_with(
         2, pagination, "Example", 10
     )
+    result = await compliance_report_service.get_organizations_missing_report(
+        None, pagination, organization_id=10
+    )
+    assert result.selected_period is None
+    assert [p.description for p in result.organizations[0].submitted_periods] == [
+        "2020", "2022"
+    ]
+    mock_repo.get_organizations_missing_report.assert_awaited_with(
+        None, pagination, None, 10
+    )
 
 
 @pytest.mark.anyio

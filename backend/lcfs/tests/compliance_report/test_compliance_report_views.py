@@ -255,6 +255,26 @@ async def test_get_organizations_missing_reports_success(
 
 
 @pytest.mark.anyio
+async def test_missing_reports_organization_only(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user
+):
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    url = fastapi_app.url_path_for("list_organizations_missing_reports")
+    pagination = {"page": 1, "size": 10, "sortOrders": [], "filters": []}
+    with patch(
+        "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_organizations_missing_report",
+        return_value={"periods": [], "organizations": []},
+    ) as get_missing_reports:
+        response = await client.post(url, json=pagination)
+        assert response.status_code == 422
+        get_missing_reports.assert_not_awaited()
+        response = await client.post(url, params={"organization_id": 10}, json=pagination)
+        assert response.status_code == 200
+        assert get_missing_reports.call_args.args[0] is None
+        assert get_missing_reports.call_args.args[3] == 10
+
+
+@pytest.mark.anyio
 async def test_get_organizations_missing_reports_forbidden(
     client: AsyncClient,
     fastapi_app: FastAPI,

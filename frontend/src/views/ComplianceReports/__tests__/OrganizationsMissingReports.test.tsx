@@ -128,6 +128,63 @@ describe('OrganizationsMissingReports', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  test('shows submission history for an organization without a period', async ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    render(<OrganizationsMissingReports />, [
+      query,
+      theme,
+      localization,
+      router
+    ])
+    const orgInput = await screen.findByLabelText(
+      'missingReportOrganizations.filterOrganization'
+    )
+    const select = await screen.findByLabelText(
+      'missingReportOrganizations.selectPeriod'
+    )
+    expect(select.closest('.MuiFormControl-root')?.parentElement).toHaveStyle({
+      paddingTop: '24px'
+    })
+    expect(select.closest('.MuiOutlinedInput-root')).toHaveStyle({
+      height: '48px'
+    })
+    expect(orgInput.closest('.MuiOutlinedInput-root')).toHaveStyle({
+      height: '48px'
+    })
+    expect(orgInput.closest('.MuiAutocomplete-root')).toHaveStyle({
+      width: '320px'
+    })
+    fireEvent.change(orgInput, { target: { value: 'Example Fuel Co' } })
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Example Fuel Co' })
+    )
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith(
+        '/reports/organizations-missing-reports',
+        expect.objectContaining({ page: 1 }),
+        { params: { selected_period_id: undefined, organization_id: 10 } }
+      )
+    )
+    expect(
+      await screen.findByRole('link', { name: 'Example Fuel Co' })
+    ).toBeInTheDocument()
+    for (const year of ['2017-2019', '2021', '2023-2024', '2026']) {
+      expect(screen.getByText(year)).toBeInTheDocument()
+    }
+    fireEvent.change(select, { target: { value: '2' } })
+    fireEvent.change(select, { target: { value: '' } })
+    expect(select).toHaveValue('')
+    fireEvent.click(screen.getByText('Clear filters'))
+    await waitFor(() =>
+      expect(screen.queryByTestId('results-grid')).not.toBeInTheDocument()
+    )
+  })
+
   test('sends selection, name, grid pagination, sorting and filters to the server', async ({
     render,
     query,
@@ -149,9 +206,9 @@ describe('OrganizationsMissingReports', () => {
     })
     expect(screen.getByRole('option', { name: '2025' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: '2018' })).toBeInTheDocument()
-    expect(select.closest('.MuiFormControl-root')?.parentElement).toHaveStyle({
-      paddingTop: '24px'
-    })
+    const orgInput = screen.getByLabelText(
+      'missingReportOrganizations.filterOrganization'
+    )
     expect(screen.queryByTestId('results-grid')).not.toBeInTheDocument()
     fireEvent.change(select, { target: { value: '2' } })
     const link = await screen.findByRole('link', { name: 'Example Fuel Co' })
@@ -197,9 +254,6 @@ describe('OrganizationsMissingReports', () => {
         }),
         expect.anything()
       )
-    )
-    const orgInput = screen.getByLabelText(
-      'missingReportOrganizations.filterOrganization'
     )
     fireEvent.change(orgInput, { target: { value: 'Example Fuel Co' } })
     fireEvent.click(

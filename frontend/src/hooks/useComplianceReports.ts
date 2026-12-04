@@ -167,7 +167,7 @@ export const useGetOrganizationsMissingReports = (
       return response.data
     },
     staleTime: 0,
-    enabled: selectedPeriodId !== undefined
+    enabled: selectedPeriodId !== undefined || organizationId !== undefined
   })
 }
 

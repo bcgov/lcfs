@@ -118,6 +118,7 @@ export const OrganizationsMissingReports = () => {
   const periods = Array.isArray(periodData)
     ? periodData
     : (periodData?.data ?? [])
+  const hasSelection = selectedPeriodId !== undefined || organization !== null
   const columnDefs = useMemo<ColDef<BCGridRow>[]>(
     () => [
       {
@@ -213,7 +214,16 @@ export const OrganizationsMissingReports = () => {
       <Typography variant="body2" sx={{ mb: 2 }}>
         {t('missingReportOrganizations.description')}
       </Typography>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, pt: 3, mb: 2 }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 2,
+          pt: 3,
+          mb: 2,
+          '& .MuiOutlinedInput-root': { height: 48 }
+        }}
+      >
         {periods.length > 0 && (
           <FormControl sx={{ minWidth: 200 }}>
             <InputLabel htmlFor="missing-reports-period">
@@ -225,11 +235,17 @@ export const OrganizationsMissingReports = () => {
               value={selectedPeriodId ?? ''}
               label={t('missingReportOrganizations.selectPeriod')}
               onChange={(event) => {
-                setSelectedPeriodId(Number(event.target.value))
+                setSelectedPeriodId(
+                  event.target.value === ''
+                    ? undefined
+                    : Number(event.target.value)
+                )
                 resetPage()
               }}
             >
-              <option value="" disabled />
+              <option value="">
+                {t('missingReportOrganizations.allPeriods')}
+              </option>
               {periods.map((period) => (
                 <option
                   key={period.compliancePeriodId}
@@ -242,7 +258,7 @@ export const OrganizationsMissingReports = () => {
           </FormControl>
         )}
         <Autocomplete
-          sx={{ minWidth: 250 }}
+          sx={{ width: 320, maxWidth: '100%' }}
           options={organizationsQuery.data ?? []}
           value={organization}
           loading={organizationsQuery.isLoading}
@@ -307,7 +323,7 @@ export const OrganizationsMissingReports = () => {
             {t('missingReportOrganizations.noPeriods')}
           </Alert>
         )}
-      {selectedPeriodId !== undefined && resultsQuery.isError && (
+      {hasSelection && resultsQuery.isError && (
         <Alert
           severity="error"
           action={
@@ -323,7 +339,7 @@ export const OrganizationsMissingReports = () => {
           {t('missingReportOrganizations.error')}
         </Alert>
       )}
-      {selectedPeriodId !== undefined && (
+      {hasSelection && (
         <Box sx={{ display: resultsQuery.isError ? 'none' : 'block' }}>
           <BCGridViewer
             gridRef={gridRef}

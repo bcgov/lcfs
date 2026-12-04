@@ -104,12 +104,16 @@ async def get_organizations_missing_reports(
 @view_handler([RoleEnum.GOVERNMENT])
 async def list_organizations_missing_reports(
     request: Request,
-    selected_period_id: int,
     pagination: PaginationRequestSchema = Body(...),
+    selected_period_id: int | None = None,
     organization_name: str | None = None,
     organization_id: int | None = None,
     service: ComplianceReportServices = Depends(),
 ) -> MissingReportOrganizationsSchema:
+    if selected_period_id is None and organization_id is None:
+        raise HTTPException(
+            status_code=422, detail="A compliance period or organization is required"
+        )
     return await service.get_organizations_missing_report(
         selected_period_id, pagination, organization_name, organization_id
     )
