@@ -6,13 +6,13 @@ type NotificationUser = {
 }
 
 export const routesMapping = (
-  currentUser?: NotificationUser
+  currentUser: NotificationUser
 ): Record<string, string> => ({
   Transfer: ROUTES.TRANSFERS.VIEW,
-  AdminAdjustment: currentUser?.isGovernmentUser
+  AdminAdjustment: currentUser.isGovernmentUser
     ? ROUTES.TRANSACTIONS.ADMIN_ADJUSTMENT.VIEW
     : ROUTES.TRANSACTIONS.ADMIN_ADJUSTMENT.ORG_VIEW,
-  InitiativeAgreement: currentUser?.isGovernmentUser
+  InitiativeAgreement: currentUser.isGovernmentUser
     ? ROUTES.TRANSACTIONS.INITIATIVE_AGREEMENT.VIEW
     : ROUTES.TRANSACTIONS.INITIATIVE_AGREEMENT.ORG_VIEW,
   ComplianceReport: ROUTES.REPORTS.VIEW,
