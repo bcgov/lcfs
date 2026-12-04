@@ -266,7 +266,8 @@ class BCGeocoderService:
     async def batch_geocode(
         self,
         addresses: List[str],
-        batch_size: int = 5
+        batch_size: int = 5,
+        use_fallback: bool = False,
     ) -> List[GeocodingResult]:
         """
         Perform batch geocoding of multiple addresses.
@@ -274,6 +275,7 @@ class BCGeocoderService:
         Args:
             addresses: List of address strings to geocode
             batch_size: Number of addresses to process concurrently
+            use_fallback: Whether to fall back to Nominatim
             
         Returns:
             List of GeocodingResult objects
@@ -284,7 +286,7 @@ class BCGeocoderService:
             batch = addresses[i:i + batch_size]
             
             # Process batch concurrently
-            batch_tasks = [self.forward_geocode(addr) for addr in batch]
+            batch_tasks = [self.forward_geocode(addr, use_fallback) for addr in batch]
             batch_results = await asyncio.gather(*batch_tasks, return_exceptions=True)
             
             for result in batch_results:
