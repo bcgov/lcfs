@@ -278,40 +278,35 @@ const SummaryTable = <TRow extends SummaryRow = SummaryRow>({
       const currentRow = data[rowIndex]
       const currentValue = currentRow[columnId]
 
-      // Convert string values to numbers when saving
-      // All editable fields are integers
-      if (
+      const isEditable = Boolean(
         column.editable &&
         column.editableCells &&
         column.editableCells.includes(rowIndex)
-      ) {
-        setData((prevData) => {
-          const newData = [...prevData]
-          const numValue =
-            currentValue === '' || currentValue === 0
-              ? 0
-              : parseFloat(String(currentValue)) || 0
-          // All editable fields are rounded to integers
-          const updatedRow = { ...newData[rowIndex] }
-          Reflect.set(updatedRow, columnId, Math.floor(numValue))
-          newData[rowIndex] = updatedRow
-          return newData
-        })
-      }
+      )
 
-      // Only call API if value actually changed
-      const finalValue =
-        column.editable &&
-        column.editableCells &&
-        column.editableCells.includes(rowIndex)
-          ? currentValue === '' || currentValue === 0
-            ? 0
-            : parseFloat(String(currentValue)) || 0
-          : currentValue
+      // Editable fields are saved as integers. Share this updated array with
+      // local state and the autosave callback so both use the same value.
+      const finalValue = isEditable
+        ? currentValue === '' || currentValue === 0
+          ? 0
+          : Math.floor(parseFloat(String(currentValue)) || 0)
+        : currentValue
+      const updatedData = isEditable
+        ? data.map((row, index) => {
+            if (index !== rowIndex) return row
+            const updatedRow = { ...row }
+            Reflect.set(updatedRow, columnId, finalValue)
+            return updatedRow
+          })
+        : data
+
+      if (isEditable) {
+        setData(updatedData)
+      }
 
       if (onCellEditStopped && finalValue !== originalValue) {
         const cellInfo = { rowIndex, columnId }
-        onCellEditStopped(data, cellInfo)
+        onCellEditStopped(updatedData, cellInfo)
       }
 
       setEditingCell(null)

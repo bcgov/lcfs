@@ -25,9 +25,9 @@ export const userInfoSchema = (userType: string) =>
       .nullable(),
     mobilePhone: Yup.string()
       .matches(PHONE_REGEX, 'Phone number is not valid')
-      .nullable(),
+      .default(''),
     status: Yup.string(),
-    adminRole: Yup.array<Yup.AnyObject, string>(),
+    adminRole: Yup.array().of(Yup.string().required()),
     idirRole: Yup.string().test(
       'director-ia-conflict',
       'Director cannot be combined with IA analyst or IA manager roles.',
@@ -40,7 +40,7 @@ export const userInfoSchema = (userType: string) =>
       }
     ),
     iaRole: Yup.string(),
-    bceidRoles: Yup.array<Yup.AnyObject, string>(),
+    bceidRoles: Yup.array().of(Yup.string().required()),
     readOnly: Yup.string()
   })
 
@@ -135,11 +135,11 @@ export type UserFormValues = {
   userProfileID: string
   firstName: string
   lastName: string
-  jobTitle: string
+  jobTitle?: string
   userName: string
   keycloakEmail: string
   altEmail: string
-  phone: string
+  phone?: string | null
   mobilePhone: string
   status: 'Active' | 'Inactive'
   adminRole: string[]

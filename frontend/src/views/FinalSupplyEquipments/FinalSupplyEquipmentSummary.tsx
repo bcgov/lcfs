@@ -53,8 +53,10 @@ export const FinalSupplyEquipmentSummary = ({
   const { data: fseData } = queryData
 
   const gridQueryData: BCGridQueryData<BCGridRow> = {
-    ...queryData,
-    data: fseData
+    data: fseData,
+    error: queryData.error,
+    isError: queryData.isError,
+    isLoading: queryData.isLoading
   }
 
   const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)

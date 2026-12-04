@@ -86,6 +86,7 @@ const FuelCodesBase = () => {
     { ...paginationOptions },
     {
       enabled: !isArchived && !isCurrent,
+      ...{ cacheTime: 0 },
       staleTime: 0
     }
   )
@@ -120,7 +121,7 @@ const FuelCodesBase = () => {
       cellRenderer: LinkRenderer,
       cellRendererParams: {
         url: (data: ICellRendererParams<BCGridRow>) =>
-          data.data?.fuelCodeId as string | number
+          data.data!.fuelCodeId as string | number
       }
     }),
     []

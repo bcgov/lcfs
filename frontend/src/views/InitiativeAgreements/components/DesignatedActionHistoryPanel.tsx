@@ -41,10 +41,11 @@ interface HistoryRequirement {
 }
 
 interface ChangeOrderHistoryRequirement {
+  evidence_requirement_id?: number
   requirement_number: number
-  title: string
+  title?: string | null
   action: 'CREATE' | 'UPDATE' | 'DELETE'
-  changed?: Record<string, { from?: unknown; to?: unknown }>
+  changed?: Record<string, HistoryChange>
 }
 
 interface HistoryChange {
@@ -53,16 +54,6 @@ interface HistoryChange {
 }
 
 interface HistorySnapshot {
-  change_order_number?: number
-  accepted_date?: string
-  action?: 'CREATE' | 'UPDATE' | 'DELETE' | null
-  requirements?: Array<{
-    evidence_requirement_id: number
-    requirement_number: number
-    title?: string | null
-    action: 'CREATE' | 'UPDATE' | 'DELETE'
-    changed?: Record<string, HistoryChange>
-  }>
   to_analyst?: string | null
   from_analyst?: string | null
   recommended_credits?: number | string
@@ -73,7 +64,7 @@ interface HistorySnapshot {
   comment?: string | null
   change_order_number?: number
   accepted_date?: string
-  action?: 'CREATE' | 'UPDATE' | 'DELETE'
+  action?: 'CREATE' | 'UPDATE' | 'DELETE' | null
   requirements?: ChangeOrderHistoryRequirement[]
 }
 
