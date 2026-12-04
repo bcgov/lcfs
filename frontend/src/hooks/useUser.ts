@@ -202,6 +202,7 @@ export const useUpdateUser = ({
     data: unknown,
     variables: {
       userID: number | string
+      payload: Record<string, unknown>
       meta?: { admin?: boolean; role?: string }
     }
   ) => void
@@ -209,6 +210,7 @@ export const useUpdateUser = ({
     error: Error,
     variables: {
       userID: number | string
+      payload: Record<string, unknown>
       meta?: { admin?: boolean; role?: string }
     }
   ) => void

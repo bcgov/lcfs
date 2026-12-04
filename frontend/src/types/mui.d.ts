@@ -106,6 +106,7 @@ declare module '@mui/material/Typography' {
     body3: true
     body4: true
     body5: true
+    subtitle3: true
     label: true
     caption1: true
     d1: true

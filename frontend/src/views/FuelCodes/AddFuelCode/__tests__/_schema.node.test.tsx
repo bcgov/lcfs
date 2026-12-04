@@ -18,19 +18,6 @@ type FuelCodeTestRow = Record<string, unknown> & {
   coProcessed?: string
 }
 
-type FuelCodeTestOptions = Omit<
-  OptionsData,
-  'fuelTypes' | 'transportModes' | 'fieldOptions'
-> & {
-  fuelTypes: Array<{ fuelTypeId: number; fuelType: string }>
-  transportModes: Array<{ transportMode: string; transportModeId: number }>
-  fieldOptions: NonNullable<OptionsData['fieldOptions']> & {
-    company: string[]
-    contactName: string[]
-    contactEmail: string[]
-  }
-}
-
 type FuelCodeTestColumn = Omit<
   ColDef<FuelCodeTestRow>,
   | 'cellEditorParams'
@@ -145,22 +132,30 @@ vi.mock('@/utils/formatters', () => ({
 }))
 
 describe('fuelCodeColDefs', () => {
-  const mockOptionsData: FuelCodeTestOptions = {
+  const mockOptionsData: OptionsData = {
     fuelCodePrefixes: [
       { fuelCodePrefixId: 1, prefix: 'BCLCF', nextFuelCode: '100.0' },
       { fuelCodePrefixId: 2, prefix: 'PROXY', nextFuelCode: '200.0' },
       { fuelCodePrefixId: 3, prefix: 'C-BCLCF', nextFuelCode: '300.0' },
       { fuelCodePrefixId: 4, prefix: 'C-PROXY', nextFuelCode: '400.0' }
     ],
-    fuelTypes: [{ fuelTypeId: 1, fuelType: 'Diesel' }],
-    transportModes: [{ transportModeId: 1, transportMode: 'Truck' }],
+    fuelTypes: [
+      {
+        fuelTypeId: 1,
+        fuelType: 'Diesel',
+        unit: 'L',
+        defaultCarbonIntensity: 0,
+        fuelCategories: [],
+        fuelCodes: [],
+        provisions: [],
+        eerRatios: []
+      }
+    ],
+    transportModes: [{ transportMode: 'Truck' }],
     fieldOptions: {
       feedstock: ['Corn', 'Soy'],
       feedstockLocation: ['BC', 'AB'],
       feedstockMisc: ['Misc1'],
-      company: ['Company A'],
-      contactName: ['John Doe'],
-      contactEmail: ['john@example.com'],
       formerCompany: ['Old Company']
     },
     facilityNameplateCapacityUnits: ['L/year', 'kg/year']
@@ -170,7 +165,7 @@ describe('fuelCodeColDefs', () => {
 
   beforeEach(() => {
     columnDefs = fuelCodeColDefs(
-      mockOptionsData as unknown as OptionsData,
+      mockOptionsData,
       {},
       true,
       true,
@@ -465,7 +460,7 @@ describe('fuelCodeColDefs', () => {
           ]
         }
         const limitedColumnDefs = fuelCodeColDefs(
-          limitedOptions as unknown as OptionsData,
+          limitedOptions,
           {},
           true,
           true,
