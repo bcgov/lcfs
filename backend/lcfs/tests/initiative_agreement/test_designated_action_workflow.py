@@ -11,6 +11,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
+    EVENT_APPROVED,
     EVENT_CREDITS_ISSUED,
     EVENT_CREDITS_RECOMMENDED,
     EVENT_EVIDENCE_REVIEWED,
@@ -136,6 +137,13 @@ async def test_requesting_information_keeps_the_round_in_the_audit_trail(
         captured[0]["missing_information"]
         == "<p>Please send the <strong>signed permit</strong> for stage two.</p>"
     )
+    assert snapshot["requested_eocs"] == [
+        {
+            "evidence_requirement_id": requirement.evidence_requirement_id,
+            "requirement_number": 1,
+            "title": requirement.title,
+        }
+    ]
 
 
 @pytest.mark.anyio
@@ -169,6 +177,9 @@ async def test_requesting_information_combines_all_requested_eocs(
         "EOC 1 - List of major permits: Send the permit.\n\n"
         "EOC 2 - Risk register: Update the mitigation owners."
     )
+    assert [
+        eoc["requirement_number"] for eoc in entries[0].snapshot["requested_eocs"]
+    ] == [1, 2]
 
 
 @pytest.mark.anyio
@@ -406,7 +417,7 @@ async def test_the_director_approves(
 
     entries = await _history(dbsession, action)
     assert [entry.event for entry in entries] == [
-        EVENT_STATUS_CHANGE,
+        EVENT_APPROVED,
         EVENT_CREDITS_ISSUED,
     ]
     assert "evidence_requirements" in entries[0].snapshot

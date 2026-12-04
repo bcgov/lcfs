@@ -1373,8 +1373,8 @@ class InitiativeAgreementRepository:
         return list(result.scalars().all())
 
     @repo_handler
-    async def get_user_display_names(self, user_profile_ids) -> Dict[int, str]:
-        """Names for a set of users, for rendering stored ids."""
+    async def get_history_users(self, user_profile_ids) -> Dict[int, dict]:
+        """Names and usernames for a set of history participants."""
         ids = [i for i in set(user_profile_ids) if i is not None]
         if not ids:
             return {}
@@ -1383,18 +1383,33 @@ class InitiativeAgreementRepository:
                 UserProfile.user_profile_id,
                 UserProfile.first_name,
                 UserProfile.last_name,
+                UserProfile.keycloak_username,
             ).where(UserProfile.user_profile_id.in_(ids))
         )
-        names = {}
-        for user_profile_id, first_name, last_name in result.all():
+        users = {}
+        for user_profile_id, first_name, last_name, username in result.all():
             full = " ".join(p for p in (first_name, last_name) if p).strip()
-            names[user_profile_id] = full or None
-        return names
+            users[user_profile_id] = {"name": full or None, "username": username}
+        return users
 
     @repo_handler
     async def add_designated_action_history(
         self, history: DesignatedActionHistory
     ) -> DesignatedActionHistory:
+        snapshot = dict(history.snapshot or {})
+        ids = [
+            history.user_profile_id,
+            snapshot.get("from_analyst_id"),
+            snapshot.get("to_analyst_id"),
+        ]
+        users = await self.get_history_users(ids)
+        for key, user_id in zip(
+            ("actor_username", "from_analyst_username", "to_analyst_username"), ids
+        ):
+            username = users.get(user_id, {}).get("username")
+            if username:
+                snapshot[key] = username
+        history.snapshot = snapshot or None
         self.db.add(history)
         await self.db.flush()
         return history

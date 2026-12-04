@@ -513,6 +513,26 @@ export const useDesignatedActionHistory = (
   })
 }
 
+export const useMarkDesignatedActionUnderReview = (
+  designatedActionId: number | string
+) => {
+  const client = useApiService()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () =>
+      (
+        await client.put(
+          actionPath(apiRoutes.designatedActionUnderReview, designatedActionId)
+        )
+      ).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ['designated-action-history', String(designatedActionId)]
+      })
+    }
+  })
+}
+
 /** Add a designated action to a draft or underway agreement (analysts and
  * managers). */
 export const useCreateDesignatedAction = (
