@@ -386,9 +386,7 @@ const DesignatedActionDetailBase = () => {
               <LabelValue
                 label={t('initiativeAgreement:actionDetail.creditsToBeIssued')}
                 value={t('initiativeAgreement:actionDetail.upTo', {
-                  replace: {
-                    count: (action.creditAllocation ?? 0).toLocaleString()
-                  }
+                  count: (action.creditAllocation ?? 0).toLocaleString()
                 })}
               />
               {canEditCredits ? (
