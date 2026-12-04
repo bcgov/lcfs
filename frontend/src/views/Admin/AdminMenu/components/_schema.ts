@@ -154,7 +154,7 @@ export const usersColumnDefs = (t: TFunction): ColDef<AdminUserGridRow>[] => [
   },
   createCopyRowActionColumn(t, {
     copyValueGetters: {
-      role: ({ data }) =>
+      role: ({ data }: { data: AdminUserGridRow }) =>
         data.isActive
           ? data.roles
               .map((role) => role.name)
@@ -163,7 +163,7 @@ export const usersColumnDefs = (t: TFunction): ColDef<AdminUserGridRow>[] => [
               )
               .join(', ')
           : '',
-      isActive: ({ data }) =>
+      isActive: ({ data }: { data: AdminUserGridRow }) =>
         data.isActive
           ? t('admin:userColLabels.active')
           : t('admin:userColLabels.inactive')
