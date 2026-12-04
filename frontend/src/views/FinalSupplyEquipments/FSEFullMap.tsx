@@ -1690,10 +1690,8 @@ const FSEFullMap = ({
 
   // Prepare marker arrays for map rendering
   const equipmentMarkers = locations // Individual equipment markers
-  const siteMarkers = useMemo(
-    () => Object.values(grouped),
-    [grouped]
-  ) // Site markers with grouped equipment
+  // Site markers with grouped equipment
+  const siteMarkers = useMemo(() => Object.values(grouped), [grouped])
 
   // Generate cluster icons with size based on marker count
   const clusterIcon = useCallback(

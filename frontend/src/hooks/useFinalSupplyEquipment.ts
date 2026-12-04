@@ -110,8 +110,8 @@ interface ChargingSitesMapResponse extends Record<string, unknown> {
 
 interface EquipmentPayload extends Record<string, unknown> {
   id?: number | string
-  levelOfEquipment?: string | { name: string }
-  chargingEquipmentComplianceId?: number | string
+  levelOfEquipment?: string | { name?: string } | null
+  chargingEquipmentComplianceId?: number | string | null
 }
 
 interface ImportVariables {

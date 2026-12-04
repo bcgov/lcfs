@@ -54,15 +54,20 @@ import type {
 import type { RowDataTransaction } from 'ag-grid-community'
 import type { FinalSupplyEquipmentRow } from '@/hooks/useFinalSupplyEquipment'
 
-type FSEGridRow = ScheduleRow & FinalSupplyEquipmentRow & {
-  organizationName?: string
-}
+type FSEGridRow = ScheduleRow &
+  FinalSupplyEquipmentRow & {
+    organizationName?: string
+    levelOfEquipment?: string | { name?: string } | null
+  }
 
 const useFinalSupplyEquipmentImportHook = (
   complianceReportId: number | string | null | undefined,
   options: ImportHookOptions
 ) => {
-  const mutation = useImportFinalSupplyEquipment(complianceReportId, options)
+  const mutation = useImportFinalSupplyEquipment(complianceReportId, {
+    onSuccess: options.onSuccess,
+    onError: options.onError
+  })
   return { mutate: mutation.mutate }
 }
 

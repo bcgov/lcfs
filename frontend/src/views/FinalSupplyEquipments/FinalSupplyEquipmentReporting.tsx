@@ -63,7 +63,10 @@ const useFSEReportingImportHook = (
   complianceReportId: number | string | null | undefined,
   options: ImportHookOptions
 ) => {
-  const mutation = useImportFSEReportingUpdate(complianceReportId, options)
+  const mutation = useImportFSEReportingUpdate(complianceReportId, {
+    onSuccess: options.onSuccess,
+    onError: options.onError
+  })
   return { mutate: mutation.mutate }
 }
 
