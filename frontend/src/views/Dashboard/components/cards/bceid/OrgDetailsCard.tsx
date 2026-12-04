@@ -38,17 +38,16 @@ const OrgDetailsCard = () => {
                 {orgData?.name}
               </BCTypography>
               <BCTypography variant="body4" color="primary">
-                {orgData && orgData.orgAddress!.streetAddress}
+                {orgData?.orgAddress?.streetAddress}
               </BCTypography>
               <BCTypography variant="body4" color="primary">
-                {orgData && orgData.orgAddress!.city}{' '}
-                {orgData && orgData.orgAddress!.provinceState}
+                {orgData?.orgAddress?.city} {orgData?.orgAddress?.provinceState}
               </BCTypography>
               <BCTypography variant="body4" color="primary">
-                {orgData && orgData.orgAddress!.country}
+                {orgData?.orgAddress?.country}
               </BCTypography>
               <BCTypography variant="body4" color="primary">
-                {orgData && orgData.orgAddress!.postalcodeZipcode}
+                {orgData?.orgAddress?.postalcodeZipcode}
               </BCTypography>
               <BCTypography mt={2} variant="body4" color="primary">
                 {orgData?.phone}

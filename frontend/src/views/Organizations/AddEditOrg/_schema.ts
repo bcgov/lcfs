@@ -2,14 +2,32 @@ import * as Yup from 'yup'
 
 type OrganizationType = {
   organizationTypeId: number
+  orgType?: string | null
   isBceidUser?: boolean | null
 }
 type OrganizationTypeId = string | number
+type OriginalValues = Record<string, unknown>
+
+const SPECIAL_ADDRESS_TYPE_KEYS = new Set(['fuel_producer', 'lcjfip'])
+
+export const isSpecialAddressOrganization = (
+  selectedOrgTypes: Array<Pick<OrganizationType, 'orgType'>>
+) =>
+  selectedOrgTypes.length > 0 &&
+  selectedOrgTypes.every((type) =>
+    SPECIAL_ADDRESS_TYPE_KEYS.has(type.orgType ?? '')
+  )
+
+const phoneFormat = /^[0-9()+.\-\s]+(?:\s*(?:x|ext\.?|#)\s*[0-9]+)?$/i
+const servicePostalCodeFormat =
+  /^(\d{5}-\d{4}|\d{5}|[A-Z]\d[A-Z]\s?\d[A-Z]\d)$/i
+const headOfficePostalCodeFormat = /^[A-Za-z0-9][A-Za-z0-9\s-]{0,29}$/
 
 // Dynamic schema function based on the selected organization types
 export const createValidationSchema = (
   orgTypes: OrganizationType[] = [],
-  selectedOrgTypeIds: OrganizationTypeId[] = []
+  selectedOrgTypeIds: OrganizationTypeId[] = [],
+  originalValues: OriginalValues = {}
 ) => {
   // Find the selected organization types
   const selectedIds = selectedOrgTypeIds.map((id) => parseInt(String(id), 10))
@@ -21,6 +39,12 @@ export const createValidationSchema = (
   const requiresBCeID =
     selectedOrgTypes.length === 0 ||
     selectedOrgTypes.some((type) => type.isBceidUser) // Default to true for safety
+  const requiresSpecialAddress = isSpecialAddressOrganization(selectedOrgTypes)
+  const matchesOrUnchanged = (
+    value: string | null | undefined,
+    field: string,
+    pattern: RegExp
+  ) => !value || value === originalValues[field] || pattern.test(value)
 
   return Yup.object({
     orgLegalName: Yup.string().required(
@@ -36,18 +60,15 @@ export const createValidationSchema = (
     orgPhoneNumber: requiresBCeID
       ? Yup.string()
           .required('Phone number is required.')
-          .matches(
-            /^[0-9()+-\s]+$/,
-            'Invalid format. Only numbers, spaces, parentheses, plus signs, and hyphens are allowed.'
+          .test('phone-format', 'Invalid phone number format.', (value) =>
+            matchesOrUnchanged(value, 'orgPhoneNumber', phoneFormat)
           )
-          .max(30, 'Phone number is too long.')
+          .max(50, 'Phone number is too long.')
       : Yup.string()
-          .test(
-            'phone-format',
-            'Invalid format. Only numbers, spaces, parentheses, plus signs, and hyphens are allowed.',
-            (value) => !value || /^[0-9()+-\s]*$/.test(value)
+          .test('phone-format', 'Invalid phone number format.', (value) =>
+            matchesOrUnchanged(value, 'orgPhoneNumber', phoneFormat)
           )
-          .max(30, 'Phone number is too long.')
+          .max(50, 'Phone number is too long.')
           .nullable(),
     orgTypeIds: Yup.array()
       .of(Yup.string())
@@ -56,36 +77,75 @@ export const createValidationSchema = (
     orgRegForTransfers: Yup.string().required(
       'Registered for transfers is required.'
     ),
-    orgStreetAddress: requiresBCeID
-      ? Yup.string().required('Street address / PO box is required.')
+    orgStreetAddress:
+      requiresBCeID && !requiresSpecialAddress
+        ? Yup.string().required('Street address / PO box is required.')
+        : Yup.string().nullable(),
+    orgCity:
+      requiresBCeID && !requiresSpecialAddress
+        ? Yup.string().required('City is required.')
+        : Yup.string().nullable(),
+    orgPostalCodeZipCode:
+      requiresBCeID && !requiresSpecialAddress
+        ? Yup.string()
+            .required('Postal / ZIP code is required.')
+            .test(
+              'postal-code-format',
+              'Please enter a valid postal / ZIP code.',
+              (value) =>
+                matchesOrUnchanged(
+                  value,
+                  'orgPostalCodeZipCode',
+                  servicePostalCodeFormat
+                )
+            )
+        : Yup.string()
+            .test(
+              'postal-code-format',
+              'Please enter a valid postal / ZIP code.',
+              (value) =>
+                matchesOrUnchanged(
+                  value,
+                  'orgPostalCodeZipCode',
+                  servicePostalCodeFormat
+                )
+            )
+            .nullable(),
+    orgHeadOfficeStreetAddress: requiresSpecialAddress
+      ? Yup.string().required('Head office street address is required.')
       : Yup.string().nullable(),
-    orgCity: requiresBCeID
-      ? Yup.string().required('City is required.')
+    orgHeadOfficeCity: requiresSpecialAddress
+      ? Yup.string().required('Head office city is required.')
       : Yup.string().nullable(),
-    orgPostalCodeZipCode: requiresBCeID
+    orgHeadOfficeProvince: Yup.string().nullable(),
+    orgHeadOfficeCountry: Yup.string().nullable(),
+    orgHeadOfficePostalCodeZipCode: requiresSpecialAddress
       ? Yup.string()
-          .required('Postal / ZIP code is required.')
-          .matches(
-            /^((\d{5}-\d{4})|(\d{5})|([A-Z]\d[A-Z]\s?\d[A-Z]\d))$/i,
-            'Please enter a valid postal / ZIP code.'
+          .required('Head office postal / ZIP code is required.')
+          .test(
+            'postal-code-format',
+            'Please enter a valid postal / ZIP code.',
+            (value) =>
+              matchesOrUnchanged(
+                value,
+                'orgHeadOfficePostalCodeZipCode',
+                headOfficePostalCodeFormat
+              )
           )
+          .max(30, 'Postal / ZIP code is too long.')
       : Yup.string()
           .test(
             'postal-code-format',
             'Please enter a valid postal / ZIP code.',
             (value) =>
-              !value ||
-              /^((\d{5}-\d{4})|(\d{5})|([A-Z]\d[A-Z]\s?\d[A-Z]\d))$/i.test(
-                value
+              matchesOrUnchanged(
+                value,
+                'orgHeadOfficePostalCodeZipCode',
+                headOfficePostalCodeFormat
               )
           )
-          .nullable(),
-    // Head Office fields are optional for all org types
-    orgHeadOfficeStreetAddress: Yup.string().nullable(),
-    orgHeadOfficeCity: Yup.string().nullable(),
-    orgHeadOfficeProvince: Yup.string().nullable(),
-    orgHeadOfficeCountry: Yup.string().nullable(),
-    orgHeadOfficePostalCodeZipCode: Yup.string().nullable()
+          .max(30, 'Postal / ZIP code is too long.')
+          .nullable()
   })
 }
 
