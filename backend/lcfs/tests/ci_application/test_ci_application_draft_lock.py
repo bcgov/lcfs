@@ -20,6 +20,10 @@ from sqlalchemy import func, select
 
 from lcfs.db.models import Organization
 from lcfs.db.models.ci_application import CIApplication, CIApplicationStatus
+from lcfs.db.models.ci_application.CIApplication import (
+    ci_application_document_association,
+)
+from lcfs.db.models.document import Document
 from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
 from lcfs.db.models.fuel.FuelProductionFacility import FuelProductionFacility
 from lcfs.db.models.user.Role import RoleEnum
@@ -356,7 +360,7 @@ async def test_step3_during_documentation_request_saves_and_closes_it(
 # Document upload, rename and delete
 # ---------------------------------------------------------------------------
 
-DOCUMENT_WRITES = [_upload, _rename, _delete_document]
+DOCUMENT_WRITES = [_upload, _rename]
 
 
 @pytest.fixture
@@ -481,3 +485,58 @@ async def test_government_document_write_after_submission_still_works(
 
     assert response.status_code in (200, 201)
     assert len(documents.calls) == 1
+
+
+@pytest.mark.anyio
+async def test_government_user_can_view_deleted_ci_application_documents(
+    client, fastapi_app, dbsession, seed_application, as_government, documents
+):
+    application_id = await seed_application("Submitted")
+    document = Document(
+        file_key="ci_application/deleted-evidence.pdf",
+        file_name="deleted-evidence.pdf",
+        file_size=1024,
+        mime_type="application/pdf",
+        create_user="mockuser",
+    )
+    dbsession.add(document)
+    await dbsession.flush()
+    await dbsession.execute(
+        ci_application_document_association.insert().values(
+            ci_application_id=application_id,
+            document_id=document.document_id,
+            document_category="supporting",
+        )
+    )
+    as_government()
+
+    delete_url = fastapi_app.url_path_for(
+        "soft_delete_document",
+        parent_type="ci_application",
+        parent_id=application_id,
+        document_id=document.document_id,
+    )
+    deleted = await client.delete(delete_url)
+    assert deleted.status_code == 204
+
+    bin_url = fastapi_app.url_path_for(
+        "get_deleted_documents",
+        parent_type="ci_application",
+        parent_id=application_id,
+    )
+    response = await client.get(bin_url)
+
+    assert response.status_code == 200
+    assert [row["fileName"] for row in response.json()["documents"]] == [
+        "deleted-evidence.pdf"
+    ]
+
+    restore_url = fastapi_app.url_path_for(
+        "restore_document",
+        parent_type="ci_application",
+        parent_id=application_id,
+        document_id=document.document_id,
+    )
+    restored = await client.put(restore_url)
+    assert restored.status_code == 204
+    assert (await client.get(bin_url)).json()["documents"] == []

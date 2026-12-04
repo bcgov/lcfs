@@ -6,7 +6,7 @@ import { roles, type RoleName } from '@/constants/roles'
 import Comments from '@/components/Comments'
 import DocumentUploadDialog from '@/components/Documents/DocumentUploadDialog'
 import { AddDesignatedAction } from '../components/AddDesignatedAction'
-import { DeletedItems } from '../components/DeletedItems'
+import { DeletedItems } from '@/components/Documents/DeletedItems'
 import { NotesAccordion } from '../components/NotesAccordion'
 import { DesignatedActionsGrid } from '../components/DesignatedActionsGrid'
 import { DocumentTree } from '../components/DocumentTree'
@@ -89,7 +89,7 @@ vi.mock('../components/AddDesignatedAction', () => ({
     canAdd ? <div data-test="add-designated-action" /> : null
 }))
 
-vi.mock('../components/DeletedItems', () => ({
+vi.mock('@/components/Documents/DeletedItems', () => ({
   DeletedItems: ({
     parentID,
     heading
@@ -127,12 +127,14 @@ vi.mock('../components/DesignatedActionsGrid', () => ({
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
   default: ({
     open,
-    deleteToBin
+    deleteToBin,
+    showDeletedItems
   }: ComponentProps<typeof DocumentUploadDialog>) =>
     open ? (
       <div
         data-test="upload-dialog"
         data-delete-to-bin={String(!!deleteToBin)}
+        data-show-deleted-items={String(showDeletedItems !== false)}
       />
     ) : null
 }))

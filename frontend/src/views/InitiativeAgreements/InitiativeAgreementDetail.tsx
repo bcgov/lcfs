@@ -38,7 +38,7 @@ import { useInitiativeAgreementPageStore } from '@/stores/useInitiativeAgreement
 import { DesignatedActionsGrid } from './components/DesignatedActionsGrid'
 import { AddDesignatedAction } from './components/AddDesignatedAction'
 import { AgreementEditForm } from './components/AgreementEditForm'
-import { DeletedItems } from './components/DeletedItems'
+import { DeletedItems } from '@/components/Documents/DeletedItems'
 import { NotesAccordion } from './components/NotesAccordion'
 import { DocumentTree } from './components/DocumentTree'
 import { PackageLockNotice } from './components/PackageLockNotice'
@@ -434,6 +434,7 @@ const InitiativeAgreementDetailBase = () => {
           parentType={PARENT_TYPE}
           parentID={initiativeAgreementId}
           deleteToBin
+          showDeletedItems={false}
         />
       )}
 

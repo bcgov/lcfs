@@ -79,7 +79,7 @@ const getErrorDetail = (error: unknown): ReactNode | undefined => {
   return typedError?.response?.data?.detail || typedError?.message
 }
 
-// The bin beneath the document tree. Files can be restored, or permanently
+// Shared bin for uploaded documents. Files can be restored, or permanently
 // removed by the user who uploaded and deleted them.
 export const DeletedItems = ({
   parentType,

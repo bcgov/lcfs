@@ -6,6 +6,7 @@ from fastapi import Depends, HTTPException, Request
 
 from lcfs.db.models.document import DocumentFolder
 from lcfs.web.api.document_folder.constants import (
+    DOCUMENT_BIN_PARENT_TYPES,
     FOLDER_ENABLED_PARENT_TYPES,
     max_folder_depth,
 )
@@ -48,6 +49,14 @@ class DocumentFolderServices:
             raise HTTPException(
                 status_code=400,
                 detail=f"Folders are not enabled for parent type '{parent_type}'.",
+            )
+
+    @staticmethod
+    def ensure_bin_parent_type_enabled(parent_type: str) -> None:
+        if parent_type not in DOCUMENT_BIN_PARENT_TYPES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Deleted-item bins are not enabled for parent type '{parent_type}'.",
             )
 
     @staticmethod

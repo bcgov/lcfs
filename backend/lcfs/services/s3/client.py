@@ -498,7 +498,19 @@ class DocumentService:
             )
             await self.db.execute(stmt)
             if replace_document_id is not None:
-                await self.delete_file(replace_document_id, parent_id, parent_type)
+                replaced_document = await self.db.get(Document, replace_document_id)
+                if (
+                    replaced_document is None
+                    or replaced_document.deleted_date is not None
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="The facility document changed. Refresh and try again.",
+                    )
+                replaced_document.deleted_date = datetime.now(timezone.utc)
+                replaced_document.deleted_by = user.keycloak_username
+                replaced_document.deleted_group_uuid = None
+                replaced_document.update_user = user.keycloak_username
         elif parent_type == "internal_comment":
             internal_comment = await self.db.get(InternalComment, parent_id)
             if not internal_comment:

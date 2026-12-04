@@ -167,10 +167,15 @@ async def test_penalty_thread_persists_documents_and_is_searchable(
         files={"file": ("replacement.pdf", REVISED_EVIDENCE, "application/pdf")},
     )
     assert replacement.status_code == 201, replacement.text
-    removed = await client.delete(
-        f"/api/documents/internal_comment/{ids[0]}/{document_id}"
-    )
-    assert removed.status_code == 200, removed.text
+    document_params = {
+        "parent_type": "internal_comment",
+        "parent_id": ids[0],
+        "document_id": document_id,
+    }
+    remove_url = fastapi_app.url_path_for("soft_delete_document", **document_params)
+    removed = await client.delete(remove_url)
+    assert removed.status_code == 204, removed.text
+    storage.delete_object.assert_not_called()
     replaced_thread = await client.get(thread_url)
     replaced_comment = next(
         c for c in replaced_thread.json() if c["internalCommentId"] == ids[0]
@@ -183,6 +188,36 @@ async def test_penalty_thread_persists_documents_and_is_searchable(
     assert [
         d["documentId"] for d in refreshed_search.json()["comments"][0]["documents"]
     ] == [replacement.json()["documentId"]]
+
+    bin_url = fastapi_app.url_path_for(
+        "get_deleted_documents", parent_type="internal_comment", parent_id=ids[0]
+    )
+    bin_response = await client.get(bin_url)
+    assert bin_response.status_code == 200, bin_response.text
+    assert [d["documentId"] for d in bin_response.json()["documents"]] == [document_id]
+
+    restored = await client.put(
+        fastapi_app.url_path_for("restore_document", **document_params)
+    )
+    assert restored.status_code == 204, restored.text
+    restored_thread = await client.get(thread_url)
+    restored_comment = next(
+        c for c in restored_thread.json() if c["internalCommentId"] == ids[0]
+    )
+    assert {d["documentId"] for d in restored_comment["documents"]} == {
+        document_id,
+        replacement.json()["documentId"],
+    }
+    storage.delete_object.assert_not_called()
+
+    removed_again = await client.delete(remove_url)
+    assert removed_again.status_code == 204, removed_again.text
+    permanently_deleted = await client.delete(
+        fastapi_app.url_path_for("hard_delete_document", **document_params)
+    )
+    assert permanently_deleted.status_code == 204, permanently_deleted.text
+    storage.delete_object.assert_called_once()
+    assert (await client.get(bin_url)).json()["documents"] == []
 
     deleted = await client.delete(
         fastapi_app.url_path_for("delete_comment", internal_comment_id=ids[0])
