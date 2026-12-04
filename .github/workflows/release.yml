@@ -1,0 +1,219 @@
+name: Release
+
+# Deploys to PROD, reusing the images merge.yml deployed (tagged with the
+# merged PR number by pr-open.yml); nothing is rebuilt.
+#
+# Manual-only until cutover: prod-ci.yaml still owns PROD, and LCFS already
+# publishes GitHub releases (release-notes.yaml), so a release trigger now would
+# deploy PROD twice. Defaults deploy a side-by-side rehearsal (lcfs-qs-prod
+# hosts, SUSPENDed scheduler).
+# At cutover (same PR that retires prod-ci.yaml): replace the trigger with
+#   release:
+#     types: [published]
+# switch the host defaults to the real hosts, POST_LOGOUT_URL to
+# https://lowcarbonfuels.gov.bc.ca/, and SUSPEND to "false".
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Image tag (PR number) to deploy; defaults to the PR that produced the commit"
+        required: false
+        type: string
+      frontend_host:
+        description: Frontend route host prefix
+        required: false
+        default: lcfs-qs-prod
+        type: string
+      backend_host:
+        description: Backend route host prefix
+        required: false
+        default: lcfs-backend-qs-prod
+        type: string
+
+# Same group as merge.yml (its workflow name), so the two never deploy at once
+concurrency:
+  group: Merge
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  init:
+    name: Initialize
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ inputs.pr || steps.pr.outputs.pr }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - id: pr
+        if: inputs.pr == ''
+        uses: bcgov/action-get-pr@28b0adf8e4d40720d41f9c87356ce24b0a4bd6af # v0.3.1
+
+      - name: Check images
+        env:
+          PR: ${{ inputs.pr || steps.pr.outputs.pr }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "${PR}" ]; then
+            echo "::error::No merged PR found for ${GITHUB_SHA}; pass the 'pr' input."
+            exit 1
+          fi
+          for package in backend frontend; do
+            image="ghcr.io/${REPO}/${package}:${PR}"
+            if ! digest=$(docker buildx imagetools inspect "${image}" --format '{{.Manifest.Digest}}'); then
+              echo "::error::Image ${image} not found. Packages must be public, and the commit must come from a PR that built images."
+              exit 1
+            fi
+            echo "${image} (${digest})" | tee -a "${GITHUB_STEP_SUMMARY}"
+          done
+
+  deploys:
+    name: Production Deploys
+    needs: [init]
+    environment: prod
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      FRONTEND_HOST: ${{ inputs.frontend_host }}.apps.silver.devops.gov.bc.ca
+      BACKEND_HOST: ${{ inputs.backend_host }}.apps.silver.devops.gov.bc.ca
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Derive settings from OpenShift namespace
+        id: ns
+        shell: bash
+        env:
+          OC_NAMESPACE: ${{ vars.OC_NAMESPACE }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$OC_NAMESPACE" =~ ^[a-z0-9]+-[a-z0-9-]+$ ]]; then
+            echo "::error::OC_NAMESPACE must contain a lowercase namespace plate followed by a hyphen and environment."
+            exit 1
+          fi
+          plate="${OC_NAMESPACE%%-*}"
+          {
+            echo "vault_secret_path=${plate}-prod"
+            echo "vault_role=${plate}-prod"
+            echo "db_host=lcfs-crunchy-prod-primary.${OC_NAMESPACE}.svc"
+            echo "redis_host=lcfs-dandyredis-prod-redis-ha-haproxy.${OC_NAMESPACE}.svc.cluster.local"
+            echo "clamav_host=lcfs-clamav-prod.${OC_NAMESPACE}.svc.cluster.local"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Deploy backend
+        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+        with:
+          file: openshift/quickstart/backend.deploy.yml
+          oc_namespace: ${{ vars.OC_NAMESPACE }}
+          oc_server: ${{ vars.OC_SERVER }}
+          oc_token: ${{ secrets.OC_TOKEN }}
+          parameters: >-
+            -p ZONE="prod"
+            -p NAME="lcfs"
+            -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
+            -p REPLICAS="3"
+            -p HPA_MIN="3"
+            -p HPA_MAX="5"
+            -p HPA_CPU="85"
+            -p CPU_REQUEST="300m"
+            -p MEMORY_REQUEST="1.5Gi"
+            -p READINESS_DELAY="90"
+            -p LIVENESS_DELAY="240"
+            -p VAULT_SECRET_PATH="${{ steps.ns.outputs.vault_secret_path }}"
+            -p VAULT_ROLE="${{ steps.ns.outputs.vault_role }}"
+            -p VAULT_ENV="prod"
+            -p DB_HOST="${{ steps.ns.outputs.db_host }}"
+            -p REDIS_HOST="${{ steps.ns.outputs.redis_host }}"
+            -p CLAMAV_HOST="${{ steps.ns.outputs.clamav_host }}"
+            -p RABBITMQ_HOST="tfrs-rabbitmq.0ab226-prod.svc.cluster.local"
+            -p WELL_KNOWN_ENDPOINT="https://loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
+            -p CHES_ENABLED="true"
+            -p CREDIT_MARKET_REPORT_ENABLED="true"
+            -p BACKEND_HOST="${{ env.BACKEND_HOST }}"
+
+      - name: Deploy frontend
+        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+        with:
+          file: openshift/quickstart/frontend.deploy.yml
+          oc_namespace: ${{ vars.OC_NAMESPACE }}
+          oc_server: ${{ vars.OC_SERVER }}
+          oc_token: ${{ secrets.OC_TOKEN }}
+          parameters: >-
+            -p ZONE="prod"
+            -p NAME="lcfs"
+            -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
+            -p REPLICAS="2"
+            -p HPA_MIN="2"
+            -p HPA_MAX="3"
+            -p MEMORY_REQUEST="80Mi"
+            -p FRONTEND_HOST="${{ env.FRONTEND_HOST }}"
+            -p API_BASE="https://${{ env.BACKEND_HOST }}/api"
+            -p ENVIRONMENT="production"
+            -p KEYCLOAK_AUTH_URL="https://loginproxy.gov.bc.ca/auth"
+            -p POST_LOGOUT_URL="https://${{ env.FRONTEND_HOST }}/"
+            -p SM_LOGOUT_URL="https://logon7.gov.bc.ca/clp-cgi/logoff.cgi?retnow=1&returl="
+            -p TFRS_BASE="https://tfrs-prod.apps.silver.devops.gov.bc.ca"
+            -p FEATURE_FLAGS="{ supplementalReporting: true, fullLegacyReports: false, fseImportExport: true, allocationAgreementImportExport: true, governmentAdjustment: true, reporting2025Enabled: true, obfuscatedLinks: false, roleSwitcher: false, creditMarketLoginPage: false, manageChargingSites: true, manageFse: true, legacySupplementalLock: true, ciApplications: false, internalCommentSearch: false }"
+
+      - name: Deploy dynamic scheduler
+        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+        with:
+          file: openshift/quickstart/scheduler.deploy.yml
+          oc_namespace: ${{ vars.OC_NAMESPACE }}
+          oc_server: ${{ vars.OC_SERVER }}
+          oc_token: ${{ secrets.OC_TOKEN }}
+          parameters: >-
+            -p ZONE="prod"
+            -p NAME="lcfs"
+            -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
+            -p SUSPEND="true"
+            -p VAULT_SECRET_PATH="${{ steps.ns.outputs.vault_secret_path }}"
+            -p VAULT_ROLE="${{ steps.ns.outputs.vault_role }}"
+            -p VAULT_ENV="prod"
+            -p DB_HOST="${{ steps.ns.outputs.db_host }}"
+            -p REDIS_HOST="${{ steps.ns.outputs.redis_host }}"
+            -p CLAMAV_HOST="${{ steps.ns.outputs.clamav_host }}"
+            -p RABBITMQ_HOST="tfrs-rabbitmq.0ab226-prod.svc.cluster.local"
+            -p WELL_KNOWN_ENDPOINT="https://loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
+
+  promote:
+    name: Promote Images
+    needs: [init, deploys]
+    runs-on: ubuntu-slim
+    permissions:
+      packages: write
+    strategy:
+      matrix:
+        package: [backend, frontend]
+    timeout-minutes: 1
+    steps:
+      - uses: shrink/actions-docker-registry-tag@e6aaef25c595b6e0edd18bf4c7dbfea3abd43299 # v5.0.0
+        with:
+          registry: ghcr.io
+          repository: ${{ github.repository }}/${{ matrix.package }}
+          target: ${{ needs.init.outputs.pr }}
+          tags: prod
+
+  results:
+    name: Release Results
+    needs: [init, deploys, promote]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: bcgov/actions/workflow-results@acc058abf85bb183dad21b839a92a40a4ff47af3 # v0.14.0
+        with:
+          needs: ${{ toJson(needs) }}
+          title: Release Results
+
+      - name: Notify on Failure
+        if: failure()
+        uses: bcgov/actions/workflow-notifier@acc058abf85bb183dad21b839a92a40a4ff47af3 # v0.14.0

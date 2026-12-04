@@ -1,0 +1,173 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: lcfs-dynamic-scheduler
+  annotations:
+    description: LCFS dynamic scheduler CronJob (TEST/PROD), reusing the backend image.
+parameters:
+  - name: NAME
+    value: lcfs
+    required: true
+  - name: ZONE
+    description: Deployment zone, test or prod
+    required: true
+  - name: IMAGE_TAG
+    required: true
+  - name: REGISTRY
+    value: ghcr.io
+  - name: ORG_NAME
+    value: bcgov
+  - name: SUSPEND
+    description: Suspend the CronJob (keep "true" until the Helm scheduler is retired)
+    value: "true"
+  - name: SCHEDULE
+    value: "0 9 * * *"
+  - name: VAULT_SECRET_PATH
+    required: true
+  - name: VAULT_ROLE
+    required: true
+  - name: VAULT_SERVICE_ACCOUNT
+    value: d2bd59-vault
+  - name: VAULT_ENV
+    required: true
+  - name: DB_HOST
+    required: true
+  - name: REDIS_HOST
+    required: true
+  - name: CLAMAV_HOST
+    required: true
+  - name: RABBITMQ_HOST
+    required: true
+  - name: WELL_KNOWN_ENDPOINT
+    required: true
+
+objects:
+  - apiVersion: batch/v1
+    kind: CronJob
+    metadata:
+      name: ${NAME}-${ZONE}-scheduler
+      labels:
+        app: ${NAME}-${ZONE}
+    spec:
+      schedule: ${SCHEDULE}
+      startingDeadlineSeconds: 300
+      concurrencyPolicy: Forbid
+      suspend: ${{SUSPEND}}
+      successfulJobsHistoryLimit: 3
+      failedJobsHistoryLimit: 3
+      jobTemplate:
+        spec:
+          activeDeadlineSeconds: 3600
+          backoffLimit: 2
+          template:
+            metadata:
+              labels:
+                app: ${NAME}-${ZONE}
+                component: dynamic-scheduler
+              annotations:
+                vault.hashicorp.com/agent-inject: "true"
+                vault.hashicorp.com/agent-inject-token: "true"
+                vault.hashicorp.com/agent-pre-populate-only: "true"
+                vault.hashicorp.com/auth-path: auth/k8s-silver
+                vault.hashicorp.com/namespace: platform-services
+                vault.hashicorp.com/role: ${VAULT_ROLE}
+                vault.hashicorp.com/agent-inject-secret-database: "${VAULT_SECRET_PATH}/lcfs-crunchy-${VAULT_ENV}-pguser-lcfs${VAULT_ENV}"
+                vault.hashicorp.com/agent-inject-template-database: |
+                  {{- with secret "${VAULT_SECRET_PATH}/lcfs-crunchy-${VAULT_ENV}-pguser-lcfs${VAULT_ENV}" -}}
+                    export LCFS_DB_USER="{{ .Data.data.user }}"
+                    export LCFS_DB_PASS="{{ .Data.data.password }}"
+                  {{- end }}
+                vault.hashicorp.com/agent-inject-secret-redis: "${VAULT_SECRET_PATH}/lcfs-redis-${VAULT_ENV}-connection"
+                vault.hashicorp.com/agent-inject-template-redis: |
+                  {{- with secret "${VAULT_SECRET_PATH}/lcfs-redis-${VAULT_ENV}-connection" -}}
+                    export LCFS_REDIS_PASS="{{ .Data.data.redis_password }}"
+                  {{- end }}
+                vault.hashicorp.com/agent-inject-secret-objectstorage: "${VAULT_SECRET_PATH}/lcfs-object-storage-${VAULT_ENV}"
+                vault.hashicorp.com/agent-inject-template-objectstorage: |
+                  {{- with secret "${VAULT_SECRET_PATH}/lcfs-object-storage-${VAULT_ENV}" -}}
+                    export LCFS_S3_BUCKET="{{ .Data.data.BUCKET }}"
+                    export LCFS_S3_ACCESS_KEY="{{ .Data.data.USER_ID }}"
+                    export LCFS_S3_SECRET_KEY="{{ .Data.data.KEY }}"
+                    export LCFS_S3_ENDPOINT="{{ .Data.data.ENDPOINT }}"
+                  {{- end }}
+                vault.hashicorp.com/agent-inject-secret-email: "${VAULT_SECRET_PATH}/lcfs-email-service-${VAULT_ENV}"
+                vault.hashicorp.com/agent-inject-template-email: |
+                  {{- with secret "${VAULT_SECRET_PATH}/lcfs-email-service-${VAULT_ENV}" -}}
+                    export LCFS_CHES_CLIENT_ID="{{ .Data.data.CLIENT_ID }}"
+                    export LCFS_CHES_CLIENT_SECRET="{{ .Data.data.CLIENT_SECRET }}"
+                    export LCFS_CHES_AUTH_URL="{{ .Data.data.TOKEN_ENDPOINT }}"
+                    export LCFS_CHES_EMAIL_URL="{{ .Data.data.CHES_EMAIL_URL }}"
+                  {{- end }}
+                vault.hashicorp.com/agent-inject-secret-rabbitmq: "${VAULT_SECRET_PATH}/tfrs-rabbitmq-app"
+                vault.hashicorp.com/agent-inject-template-rabbitmq: |
+                  {{- with secret "${VAULT_SECRET_PATH}/tfrs-rabbitmq-app" -}}
+                    export LCFS_RABBITMQ_USER="{{ .Data.data.username }}"
+                    export LCFS_RABBITMQ_PASS="{{ .Data.data.password }}"
+                  {{- end }}
+            spec:
+              serviceAccountName: ${VAULT_SERVICE_ACCOUNT}
+              restartPolicy: Never
+              terminationGracePeriodSeconds: 30
+              containers:
+                - name: dynamic-scheduler
+                  image: ${REGISTRY}/${ORG_NAME}/${NAME}/backend:${IMAGE_TAG}
+                  imagePullPolicy: IfNotPresent
+                  command:
+                    - /bin/bash
+                    - -c
+                    - |
+                      set -e
+                      echo "Starting dynamic scheduler job at $(date)"
+                      for cfg in database email objectstorage rabbitmq redis; do
+                        if [ -f /vault/secrets/$cfg ]; then . /vault/secrets/$cfg; fi
+                      done
+                      cd /app
+                      poetry run python /app/lcfs/scripts/dynamic_scheduler.py
+                      echo "Dynamic scheduler job completed successfully at $(date)"
+                  resources:
+                    requests:
+                      cpu: 20m
+                      memory: 50Mi
+                  env:
+                    - name: PYTHONPATH
+                      value: /app
+                    - name: LCFS_DB_HOST
+                      value: ${DB_HOST}
+                    - name: LCFS_DB_PORT
+                      value: "5432"
+                    - name: LCFS_DB_BASE
+                      value: lcfs
+                    - name: LCFS_REDIS_HOST
+                      value: ${REDIS_HOST}
+                    - name: LCFS_REDIS_PORT
+                      value: "6379"
+                    - name: LCFS_RELOAD
+                      value: "false"
+                    - name: LCFS_WELL_KNOWN_ENDPOINT
+                      value: ${WELL_KNOWN_ENDPOINT}
+                    - name: LCFS_KEYCLOAK_AUDIENCE
+                      value: low-carbon-fuel-standard-5147
+                    - name: APP_ENVIRONMENT
+                      value: prod
+                    - name: LCFS_S3_DOCS_PATH
+                      value: lcfs-docs
+                    - name: LCFS_CLAMAV_HOST
+                      value: ${CLAMAV_HOST}
+                    - name: LCFS_CLAMAV_PORT
+                      value: "3310"
+                    - name: LCFS_CLAMAV_ENABLED
+                      value: "true"
+                    - name: LCFS_RABBITMQ_HOST
+                      value: ${RABBITMQ_HOST}
+                    - name: LCFS_RABBITMQ_PORT
+                      value: "5672"
+                    - name: LCFS_RABBITMQ_VHOST
+                      value: tfrs-vhost
+                    - name: LCFS_RABBITMQ_TRANSACTION_QUEUE
+                      value: transaction_queue
+                    - name: LCFS_CHES_SENDER_EMAIL
+                      value: noreply@gov.bc.ca
+                    - name: LCFS_CHES_SENDER_NAME
+                      value: LCFS Notification System
+                    - name: LCFS_CHES_ENABLED
+                      value: "False"

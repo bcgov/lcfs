@@ -1,0 +1,178 @@
+name: Merge
+
+# Deploys main to TEST using the images pr-open.yml built for the merged PR.
+#
+# Manual-only until cutover: test-ci.yaml/prod-ci.yaml still own TEST/PROD.
+# Defaults deploy a side-by-side rehearsal (lcfs-qs-test hosts, SUSPENDed scheduler).
+# At cutover: replace the trigger below with
+#   push:
+#     branches: [main]
+#     paths: ["backend/**", "frontend/**", "openshift/quickstart/**", ".github/workflows/**"]
+# and switch the host defaults to lcfs-test / lcfs-backend-test, SUSPEND to match values-test.
+# Also restore pr-validate.yml (copy from zeva2, add `branches: [main]`) once the old
+# workflows are deleted; it lints every workflow, so it fails on them until then.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Image tag (PR number) to deploy; defaults to the PR that produced main's HEAD"
+        required: false
+        type: string
+      frontend_host:
+        description: Frontend route host prefix
+        required: false
+        default: lcfs-qs-test
+        type: string
+      backend_host:
+        description: Backend route host prefix
+        required: false
+        default: lcfs-backend-qs-test
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  DOMAIN: apps.silver.devops.gov.bc.ca
+
+jobs:
+  init:
+    name: Initialize
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ inputs.pr || steps.pr.outputs.pr }}
+    runs-on: ubuntu-26.04
+    steps:
+      - id: pr
+        if: inputs.pr == ''
+        uses: bcgov/action-get-pr@28b0adf8e4d40720d41f9c87356ce24b0a4bd6af # v0.3.1
+      - name: Check image tag
+        env:
+          TAG: ${{ inputs.pr || steps.pr.outputs.pr }}
+        run: |
+          if [ -z "${TAG}" ]; then
+            echo "::error::No PR found for ${GITHUB_SHA}; pass the 'pr' input."
+            exit 1
+          fi
+          echo "Deploying image tag ${TAG}" | tee -a "${GITHUB_STEP_SUMMARY}"
+
+  deploys:
+    name: TEST Deploys
+    needs: [init]
+    environment: test
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      FRONTEND_HOST: ${{ inputs.frontend_host }}.apps.silver.devops.gov.bc.ca
+      BACKEND_HOST: ${{ inputs.backend_host }}.apps.silver.devops.gov.bc.ca
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Derive settings from OpenShift namespace
+        id: ns
+        shell: bash
+        env:
+          OC_NAMESPACE: ${{ vars.OC_NAMESPACE }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$OC_NAMESPACE" =~ ^[a-z0-9]+-[a-z0-9-]+$ ]]; then
+            echo "::error::OC_NAMESPACE must contain a lowercase namespace plate followed by a hyphen and environment."
+            exit 1
+          fi
+          plate="${OC_NAMESPACE%%-*}"
+          {
+            echo "vault_secret_path=${plate}-nonprod/test"
+            echo "vault_role=${plate}-nonprod"
+            echo "db_host=lcfs-crunchy-test-primary.${OC_NAMESPACE}.svc"
+            echo "redis_host=lcfs-dandyredis-test-redis-ha-haproxy.${OC_NAMESPACE}.svc.cluster.local"
+            echo "clamav_host=lcfs-clamav-test.${OC_NAMESPACE}.svc.cluster.local"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Deploy backend
+        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+        with:
+          file: openshift/quickstart/backend.deploy.yml
+          oc_namespace: ${{ vars.OC_NAMESPACE }}
+          oc_server: ${{ vars.OC_SERVER }}
+          oc_token: ${{ secrets.OC_TOKEN }}
+          parameters: >-
+            -p ZONE="test"
+            -p NAME="lcfs"
+            -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
+            -p REPLICAS="1"
+            -p CPU_REQUEST="200m"
+            -p MEMORY_REQUEST="1.2Gi"
+            -p READINESS_DELAY="30"
+            -p LIVENESS_DELAY="180"
+            -p VAULT_SECRET_PATH="${{ steps.ns.outputs.vault_secret_path }}"
+            -p VAULT_ROLE="${{ steps.ns.outputs.vault_role }}"
+            -p VAULT_ENV="test"
+            -p DB_HOST="${{ steps.ns.outputs.db_host }}"
+            -p REDIS_HOST="${{ steps.ns.outputs.redis_host }}"
+            -p CLAMAV_HOST="${{ steps.ns.outputs.clamav_host }}"
+            -p RABBITMQ_HOST="tfrs-rabbitmq.0ab226-test.svc.cluster.local"
+            -p WELL_KNOWN_ENDPOINT="https://test.loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
+            -p CHES_ENABLED="true"
+            -p CREDIT_MARKET_REPORT_ENABLED="false"
+            -p BACKEND_HOST="${{ env.BACKEND_HOST }}"
+
+      - name: Deploy frontend
+        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+        with:
+          file: openshift/quickstart/frontend.deploy.yml
+          oc_namespace: ${{ vars.OC_NAMESPACE }}
+          oc_server: ${{ vars.OC_SERVER }}
+          oc_token: ${{ secrets.OC_TOKEN }}
+          parameters: >-
+            -p ZONE="test"
+            -p NAME="lcfs"
+            -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
+            -p HPA_MIN="1"
+            -p HPA_MAX="2"
+            -p FRONTEND_HOST="${{ env.FRONTEND_HOST }}"
+            -p API_BASE="https://${{ env.BACKEND_HOST }}/api"
+            -p ENVIRONMENT="test"
+            -p KEYCLOAK_AUTH_URL="https://test.loginproxy.gov.bc.ca/auth"
+            -p POST_LOGOUT_URL="https://${{ env.FRONTEND_HOST }}/"
+            -p SM_LOGOUT_URL="https://logontest7.gov.bc.ca/clp-cgi/logoff.cgi?retnow=1&returl="
+            -p TFRS_BASE="https://tfrs-test.apps.silver.devops.gov.bc.ca"
+            -p FEATURE_FLAGS="{ supplementalReporting: true, fullLegacyReports: true, fseImportExport: true, allocationAgreementImportExport: true, governmentAdjustment: true, reporting2025Enabled: true, obfuscatedLinks: true, roleSwitcher: true, creditMarketLoginPage: false, manageChargingSites: true, manageFse: true, legacySupplementalLock: true, ciApplications: true, internalCommentSearch: true }"
+
+      - name: Deploy dynamic scheduler
+        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+        with:
+          file: openshift/quickstart/scheduler.deploy.yml
+          oc_namespace: ${{ vars.OC_NAMESPACE }}
+          oc_server: ${{ vars.OC_SERVER }}
+          oc_token: ${{ secrets.OC_TOKEN }}
+          parameters: >-
+            -p ZONE="test"
+            -p NAME="lcfs"
+            -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
+            -p SUSPEND="true"
+            -p VAULT_SECRET_PATH="${{ steps.ns.outputs.vault_secret_path }}"
+            -p VAULT_ROLE="${{ steps.ns.outputs.vault_role }}"
+            -p VAULT_ENV="test"
+            -p DB_HOST="${{ steps.ns.outputs.db_host }}"
+            -p REDIS_HOST="${{ steps.ns.outputs.redis_host }}"
+            -p CLAMAV_HOST="${{ steps.ns.outputs.clamav_host }}"
+            -p RABBITMQ_HOST="tfrs-rabbitmq.0ab226-test.svc.cluster.local"
+            -p WELL_KNOWN_ENDPOINT="https://test.loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
+
+  results:
+    name: Merge Results
+    needs: [init, deploys]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    steps:
+      - uses: bcgov/actions/workflow-results@acc058abf85bb183dad21b839a92a40a4ff47af3 # v0.14.0
+        with:
+          needs: ${{ toJson(needs) }}

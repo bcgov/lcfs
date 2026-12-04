@@ -55,6 +55,7 @@ This wiki is organized into the following main sections, broadly covering System
 *   **[Testing Procedures](Testing-Procedures.md)**: Comprehensive guide to frontend (Vitest, React Testing Library, Cypress, Cucumber) and backend (Pytest) testing.
 *   **[CI/CD Pipeline](CI-CD-Pipeline.md)**: Documentation for the Continuous Integration/Continuous Deployment pipeline.
 *   **[Deployment Procedures](Deployment-Procedures.md)**: Step-by-step guide for deploying the application.
+*   **[Release Model](Release-Model.md)**: Trunk Based Release Model.
 *   **[Code Review Process](Code-Review-Process.md)**: Guidelines for conducting and participating in code reviews.
 *   **[Development Tools and Utilities](Development-Tools-and-Utilities.md)**: Overview of tools like Poetry, pre-commit, `migrate.sh`, etc.
 *   **[Backend Logging Guide](Backend-Logging-Guide.md)**: How to use the standardized logging system (Structlog).
