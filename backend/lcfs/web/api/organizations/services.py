@@ -1,9 +1,9 @@
 import io
 from datetime import datetime, timezone
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import structlog
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi_cache import FastAPICache
 
@@ -24,6 +24,7 @@ from lcfs.db.models.user.role_domains import (
     DEPENDENT_ORG_ROLES,
     ORG_CONTROLLABLE_ROLES,
 )
+from lcfs.utils.constants import LCFS_Constants
 from lcfs.utils.spreadsheet_builder import SpreadsheetBuilder, SpreadsheetColumn
 from lcfs.web.api.base import (
     calculate_total_pages,
@@ -55,10 +56,25 @@ from .schema import (
     OrganizationSummaryResponseSchema,
     OrganizationTypeSchema,
     OrganizationUpdateSchema,
+    OrganizationPhoneInputMixin,
+    OptionalOrganizationAddressCreateSchema,
+    OptionalOrganizationAttorneyAddressCreateSchema,
 )
 
-
 logger = structlog.get_logger(__name__)
+
+SPECIAL_ADDRESS_TYPE_KEYS = frozenset({"fuel_producer", "lcjfip"})
+
+# Only these roles may change an organization's early issuance setting.
+EARLY_ISSUANCE_EDITOR_ROLES = (RoleEnum.COMPLIANCE_MANAGER, RoleEnum.DIRECTOR)
+
+# Only these roles may record a representative (third-party reporting) agreement.
+REPRESENTATIVE_AGREEMENT_EDITOR_ROLES = (
+    RoleEnum.ANALYST,
+    RoleEnum.COMPLIANCE_MANAGER,
+    RoleEnum.DIRECTOR,
+)
+REPRESENTATIVE_NAME_MAX_LENGTH = 500
 
 
 class OrganizationsService:
@@ -76,9 +92,7 @@ class OrganizationsService:
 
     async def _get_org_types(self, organization_type_ids: List[int]):
         """Resolve organization type ids, raising on unknown ids."""
-        org_types = await self.repo.get_organization_types_by_ids(
-            organization_type_ids
-        )
+        org_types = await self.repo.get_organization_types_by_ids(organization_type_ids)
         missing = set(organization_type_ids) - {
             t.organization_type_id for t in org_types
         }
@@ -90,6 +104,24 @@ class OrganizationsService:
     def _requires_bceid(org_types) -> bool:
         """An organization requires BCeID if any of its types is a BCeID type."""
         return any(t.is_bceid_user for t in org_types)
+
+    @staticmethod
+    def _requires_special_address(org_types) -> bool:
+        """Fuel producer/LCJFIP organizations require head office instead of service address.
+
+        Mixed selections containing any other organization type retain the
+        existing BCeID-derived rules.
+        """
+        if not org_types:
+            return False
+        return all(t.org_type in SPECIAL_ADDRESS_TYPE_KEYS for t in org_types)
+
+    @staticmethod
+    def _has_required_address_fields(address) -> bool:
+        return bool(address) and all(
+            isinstance(value := getattr(address, field, None), str) and value.strip()
+            for field in ("street_address", "city", "postalCode_zipCode")
+        )
 
     @staticmethod
     def _primary_type_id(org_types) -> int:
@@ -245,12 +277,28 @@ class OrganizationsService:
         """handles creating an organization"""
         org_types = await self._get_org_types(organization_data.organization_type_ids)
         requires_bceid = self._requires_bceid(org_types)
+        requires_special_address = self._requires_special_address(org_types)
+
+        if not organization_data.email or not organization_data.email.strip():
+            raise ValueError("Email is required for all organization types")
 
         org_address = None
         org_attorney_address = None
 
-        if requires_bceid:
-            if not organization_data.address:
+        if requires_special_address:
+            if not self._has_required_address_fields(
+                organization_data.attorney_address
+            ):
+                raise ValueError(
+                    "Head office address is required for Fuel producer and LCJFIP organizations"
+                )
+            org_attorney_address = OrganizationAttorneyAddress(
+                **organization_data.attorney_address.dict()
+            )
+            if organization_data.address and organization_data.address.street_address:
+                org_address = OrganizationAddress(**organization_data.address.dict())
+        elif requires_bceid:
+            if not self._has_required_address_fields(organization_data.address):
                 raise ValueError("Address is required for BCeID organization types")
             org_address = OrganizationAddress(**organization_data.address.dict())
 
@@ -277,9 +325,6 @@ class OrganizationsService:
                 org_attorney_address = OrganizationAttorneyAddress(
                     **organization_data.attorney_address.dict()
                 )
-
-            if not organization_data.email:
-                raise ValueError("Email is required for all organization types")
 
         org_model = Organization(
             name=organization_data.name,
@@ -308,21 +353,6 @@ class OrganizationsService:
             created_organization.organization_id
         )
 
-        if (
-            hasattr(organization_data, "has_early_issuance")
-            and organization_data.has_early_issuance is not None
-        ):
-            from lcfs.utils.constants import LCFS_Constants
-
-            current_year = LCFS_Constants.get_current_compliance_year()
-
-            await self.repo.update_early_issuance_by_year(
-                created_organization.organization_id,
-                current_year,
-                organization_data.has_early_issuance,
-                user,
-            )
-
         await FastAPICache.clear()
 
         return created_organization
@@ -340,28 +370,73 @@ class OrganizationsService:
         if not organization:
             raise DataNotFoundException("Organization not found")
 
+        if (
+            "phone" in organization_data.model_fields_set
+            and organization_data.phone != organization.phone
+        ):
+            organization_data.phone = OrganizationPhoneInputMixin(
+                phone=organization_data.phone
+            ).phone
+
+        for field, relationship, input_schema in (
+            ("address", "org_address", OptionalOrganizationAddressCreateSchema),
+            (
+                "attorney_address",
+                "org_attorney_address",
+                OptionalOrganizationAttorneyAddressCreateSchema,
+            ),
+        ):
+            address = getattr(organization_data, field)
+            existing = getattr(organization, relationship)
+            if address is not None and address.postalCode_zipCode != getattr(
+                existing, "postalCode_zipCode", None
+            ):
+                address.postalCode_zipCode = input_schema(
+                    postalCode_zipCode=address.postalCode_zipCode
+                ).postalCode_zipCode
+
         org_types = await self._get_org_types(organization_data.organization_type_ids)
         requires_bceid = self._requires_bceid(org_types)
+        requires_special_address = self._requires_special_address(org_types)
 
-        if (
-            hasattr(organization_data, "has_early_issuance")
-            and organization_data.has_early_issuance is not None
+        existing_types = organization.org_types or (
+            [organization.org_type] if organization.org_type else []
+        )
+        previously_required_head_office = self._requires_special_address(existing_types)
+        previously_required_service_address = (
+            self._requires_bceid(existing_types) and not previously_required_head_office
+        )
+
+        # Preserve omitted legacy addresses on unrelated edits. Submitted addresses
+        # and newly required addresses must still satisfy the current rules.
+        if requires_special_address and (
+            "attorney_address" in organization_data.model_fields_set
+            or not previously_required_head_office
         ):
-            from lcfs.utils.constants import LCFS_Constants
-
-            current_year = LCFS_Constants.get_current_compliance_year()
-
-            current_setting = await self.repo.get_current_year_early_issuance(
-                organization_id
+            head_office = (
+                organization_data.attorney_address
+                if "attorney_address" in organization_data.model_fields_set
+                else organization.org_attorney_address
             )
-
-            if current_setting != organization_data.has_early_issuance:
-                await self.repo.update_early_issuance_by_year(
-                    organization_id,
-                    current_year,
-                    organization_data.has_early_issuance,
-                    user,
+            if not self._has_required_address_fields(head_office):
+                raise ValueError(
+                    "Head office address is required for Fuel producer and LCJFIP organizations"
                 )
+        elif (
+            requires_bceid
+            and not requires_special_address
+            and (
+                "address" in organization_data.model_fields_set
+                or not previously_required_service_address
+            )
+        ):
+            service_address = (
+                organization_data.address
+                if "address" in organization_data.model_fields_set
+                else organization.org_address
+            )
+            if not self._has_required_address_fields(service_address):
+                raise ValueError("Address is required for BCeID organization types")
 
         # Credit market listing fields are owned by the credit market endpoints.
         # The generic organization edit form never sends them, so applying the
@@ -375,9 +450,15 @@ class OrganizationsService:
             # Association-backed fields are persisted separately below;
             # available_roles would otherwise collide with the viewonly
             # relationship of the same name.
-            if key in ("has_early_issuance", "organization_type_ids", "available_roles"):
+            if key in (
+                "has_early_issuance",
+                "organization_type_ids",
+                "available_roles",
+            ):
                 continue
             if key in CREDIT_MARKET_FIELDS and key not in explicitly_set:
+                continue
+            if key == "phone" and key not in explicitly_set:
                 continue
             if hasattr(organization, key):
                 setattr(organization, key, value)
@@ -396,18 +477,30 @@ class OrganizationsService:
         ):
             raise ValueError("Email is required for all organization types")
 
-        if organization_data.address:
-            if requires_bceid and not hasattr(
-                organization_data.address, "street_address"
-            ):
-                raise ValueError("Address is required for BCeID organization types")
-
+        if (
+            requires_special_address
+            and "address" in explicitly_set
+            and (
+                not organization_data.address
+                or not any(
+                    (getattr(organization_data.address, field, None) or "").strip()
+                    for field in (
+                        "street_address",
+                        "address_other",
+                        "city",
+                        "postalCode_zipCode",
+                    )
+                )
+            )
+        ):
+            organization.org_address = None
+        elif organization_data.address:
             has_address_data = (
                 hasattr(organization_data.address, "street_address")
                 and organization_data.address.street_address
             )
 
-            if has_address_data or requires_bceid:
+            if has_address_data or (requires_bceid and not requires_special_address):
                 if organization.organization_address_id:
                     org_address = await self.repo.get_organization_address(
                         organization.organization_address_id
@@ -416,7 +509,7 @@ class OrganizationsService:
                     org_address = OrganizationAddress(
                         organization=organization,
                     )
-                    organization.organization_address = org_address
+                    organization.org_address = org_address
                     self.repo.add(org_address)
 
                 for key, value in organization_data.address.dict().items():
@@ -424,8 +517,10 @@ class OrganizationsService:
                         setattr(org_address, key, value)
 
         if organization_data.attorney_address:
-            if requires_bceid and not hasattr(
-                organization_data.attorney_address, "street_address"
+            if (
+                requires_bceid
+                and not requires_special_address
+                and not hasattr(organization_data.attorney_address, "street_address")
             ):
                 raise ValueError(
                     "Attorney address is required for BCeID organization types"
@@ -447,7 +542,7 @@ class OrganizationsService:
                     org_attorney_address = OrganizationAttorneyAddress(
                         organization=organization,
                     )
-                    organization.organization_attorney_address = org_attorney_address
+                    organization.org_attorney_address = org_attorney_address
                     self.repo.add(org_attorney_address)
 
                 if not org_attorney_address:
@@ -488,6 +583,86 @@ class OrganizationsService:
 
         await FastAPICache.clear()
         return updated_organization
+
+    @service_handler
+    async def update_early_issuance(
+        self, organization_id: int, has_early_issuance: bool, user
+    ):
+        """
+        Set the current compliance year's early issuance flag for an organization.
+        Restricted to Compliance Manager and Director users; this is enforced here
+        as well as on the route so no caller can bypass it.
+        """
+        user_roles = getattr(user, "role_names", None) or []
+        if not any(role in user_roles for role in EARLY_ISSUANCE_EDITOR_ROLES):
+            raise HTTPException(status_code=403, detail="Insufficient permissions")
+
+        organization = await self.repo.get_organization(organization_id)
+        if not organization:
+            raise DataNotFoundException("Organization not found")
+
+        current_setting = await self.repo.get_current_year_early_issuance(
+            organization_id
+        )
+        if current_setting != has_early_issuance:
+            await self.repo.update_early_issuance_by_year(
+                organization_id,
+                LCFS_Constants.get_current_compliance_year(),
+                has_early_issuance,
+                user,
+            )
+            await FastAPICache.clear()
+
+        return await self.repo.get_organization_response(organization_id)
+
+    @service_handler
+    async def update_representative_agreement(
+        self,
+        organization_id: int,
+        has_representative_agreement: bool,
+        representative_organization_name: Optional[str],
+        user,
+    ):
+        """
+        Record whether the organization has a representative agreement and, if so,
+        the name of the third party that reports on its behalf.
+
+        The name is required when an agreement exists and is cleared when it does
+        not, so a stale name can never be displayed. Role-checked here as well as
+        on the route.
+        """
+        user_roles = getattr(user, "role_names", None) or []
+        if not any(
+            role in user_roles for role in REPRESENTATIVE_AGREEMENT_EDITOR_ROLES
+        ):
+            raise HTTPException(status_code=403, detail="Insufficient permissions")
+
+        name = (representative_organization_name or "").strip()
+        if has_representative_agreement:
+            if not name:
+                raise ValueError(
+                    "Representative organization name is required when a "
+                    "representative agreement is in place"
+                )
+            if len(name) > REPRESENTATIVE_NAME_MAX_LENGTH:
+                raise ValueError(
+                    "Representative organization name must be "
+                    f"{REPRESENTATIVE_NAME_MAX_LENGTH} characters or fewer"
+                )
+        else:
+            name = None
+
+        organization = await self.repo.get_organization(organization_id)
+        if not organization:
+            raise DataNotFoundException("Organization not found")
+
+        organization.has_representative_agreement = has_representative_agreement
+        organization.representative_organization_name = name
+        organization.update_user = getattr(user, "keycloak_username", None)
+        await self.repo.update_organization(organization)
+        await FastAPICache.clear()
+
+        return await self.repo.get_organization_response(organization_id)
 
     @service_handler
     async def get_organization(self, organization_id: int):

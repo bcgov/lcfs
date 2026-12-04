@@ -36,6 +36,10 @@ from sqlalchemy.orm import joinedload, contains_eager, selectinload
 
 from lcfs.db.dependencies import get_async_db_session
 from lcfs.db.models.compliance.CompliancePeriod import CompliancePeriod
+from lcfs.db.models.compliance.ComplianceReportStatus import (
+    ComplianceReportStatus,
+    ComplianceReportStatusEnum,
+)
 from lcfs.db.models.ci_application import (
     CIApplication,
     CIApplicationFuelCodeAssociation,
@@ -443,7 +447,16 @@ class FuelCodeRepository:
                 ComplianceReport.compliance_period_id
                 == CompliancePeriod.compliance_period_id,
             )
+            .join(
+                ComplianceReportStatus,
+                ComplianceReport.current_status_id
+                == ComplianceReportStatus.compliance_report_status_id,
+            )
             .where(FuelSupply.fuel_code_id.in_(group_id_subquery))
+            .where(
+                ComplianceReportStatus.status
+                != ComplianceReportStatusEnum.Draft
+            )
             .group_by(CompliancePeriod.description)
             .order_by(CompliancePeriod.description)
         )

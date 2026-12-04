@@ -11,7 +11,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 
-from lcfs.db.base import BaseModel, Auditable, EffectiveDates
+from lcfs.db.base import Auditable, BaseModel, EffectiveDates
 
 # Discriminates the agreement-management records from the legacy one-row-per
 # credit-award records that share this table until the transaction-flow
@@ -180,6 +180,12 @@ class InitiativeAgreement(BaseModel, Auditable, EffectiveDates):
     )
     designated_actions = relationship(
         "DesignatedAction", back_populates="initiative_agreement"
+    )
+    notes = relationship(
+        "InitiativeAgreementNote",
+        back_populates="initiative_agreement",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
     transaction = relationship("Transaction")
     history = relationship(

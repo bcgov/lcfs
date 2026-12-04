@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import InstrumentedAttribute
 from fastapi import HTTPException, Query, Request, Response
 from fastapi_cache import FastAPICache
+from fastapi_cache.coder import JsonCoder
 
 from pydantic import BaseModel, Field, ConfigDict, field_validator
 from pydantic.alias_generators import to_camel
@@ -22,6 +23,16 @@ class BaseSchema(BaseModel):
         populate_by_name=True,
         from_attributes=True,
     )
+
+
+class StrJsonCoder(JsonCoder):
+    """JsonCoder for a Redis client created with decode_responses=True."""
+
+    @classmethod
+    def decode(cls, value: bytes | str) -> Any:
+        if isinstance(value, str):
+            value = value.encode()
+        return super().decode(value)
 
 
 class ComplianceReportRequestSchema(BaseSchema):

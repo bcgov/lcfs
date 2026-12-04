@@ -16,6 +16,8 @@ import BCBox from '@/components/BCBox'
 import BCButton from '@/components/BCButton'
 import BCModal from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
+import { ChangeOrderStateChip } from './ChangeOrderStateChip'
+import { VersionHistoryButton } from './RecordVersions'
 import {
   useCreateNote,
   useDeleteNote,
@@ -260,6 +262,12 @@ const NoteRow = ({ note, canEdit, onEdit }) => {
         {note.noteNumber}.
       </BCTypography>
       <BCBox sx={{ flex: 1, minWidth: 0 }}>
+        {note.changeOrderState && (
+          <ChangeOrderStateChip
+            state={note.changeOrderState}
+            sx={{ mb: 0.5 }}
+          />
+        )}
         <BCTypography
           variant="body4"
           component="div"
@@ -278,9 +286,15 @@ const NoteRow = ({ note, canEdit, onEdit }) => {
           {name
             ? t('initiativeAgreement:notes.lastEdited', { name, date })
             : t('initiativeAgreement:notes.lastEditedUnknown', { date })}
+          {' · '}
+          <VersionHistoryButton
+            recordType="note"
+            recordId={note.initiativeAgreementNoteId}
+          />
         </BCTypography>
       </BCBox>
-      {canEdit && (
+      {/* A note being removed in the change order can't be edited. */}
+      {canEdit && note.changeOrderState !== 'removed' && (
         <IconButton
           color="primary"
           size="small"
@@ -298,7 +312,10 @@ const NoteRow = ({ note, canEdit, onEdit }) => {
 }
 
 // Notes on an initiative agreement (#5486): numbered, kept in number order,
-// one added or edited at a time.
+// one added or edited at a time. Read-only once the agreement's package is
+// (#5554). canEdit comes from the page: the package is open and the API says
+// the caller's role may edit it (canEditPackage), which lets the Director
+// edit a Draft (#5552) and a change order draft (#5555).
 export const NotesAccordion = ({ initiativeAgreementId, canEdit = false }) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const [editing, setEditing] = useState(null)

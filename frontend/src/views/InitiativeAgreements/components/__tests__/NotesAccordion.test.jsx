@@ -32,7 +32,8 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useNextNoteNumber: () => ({ data: 3 }),
   useCreateNote: () => ({ mutateAsync: mockCreate }),
   useUpdateNote: () => ({ mutateAsync: mockUpdate }),
-  useDeleteNote: () => ({ mutateAsync: mockDelete })
+  useDeleteNote: () => ({ mutateAsync: mockDelete }),
+  useRecordVersions: () => ({ data: [], isLoading: false })
 }))
 
 const note = (number, noteText, extra = {}) => ({
@@ -322,6 +323,8 @@ describe('NotesAccordion', () => {
     )
   })
 
+  // The page passes canEdit only when the package is open (#5554) and the
+  // caller's role may edit it (canEditPackage, #5552).
   test('shows notes read-only when the caller may not edit the package', ({
     render,
     app
@@ -350,5 +353,32 @@ describe('NotesAccordion', () => {
 
     expect(screen.getByTestId('note-1').querySelectorAll('p')).toHaveLength(8)
     expect(screen.getByTestId('note-2')).toHaveTextContent('One sentence.')
+  })
+})
+
+describe('NotesAccordion in a change order (#5555)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  test('marks changed notes and keeps a removed one read-only', ({
+    render,
+    app
+  }) => {
+    mockNotes.mockReturnValue({
+      data: [
+        note(1, '<p>First</p>', { changeOrderState: 'edited' }),
+        note(2, '<p>Second</p>', { changeOrderState: 'removed' })
+      ],
+      isLoading: false,
+      isError: false
+    })
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
+
+    expect(
+      within(screen.getByTestId('note-1')).getByTestId('change-order-state')
+    ).toHaveAttribute('data-state', 'edited')
+    expect(screen.getByTestId('edit-note-1')).toBeInTheDocument()
+    expect(screen.queryByTestId('edit-note-2')).toBeNull()
   })
 })

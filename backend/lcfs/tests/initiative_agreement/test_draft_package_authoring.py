@@ -1,7 +1,8 @@
 """Who may edit an initiative agreement package (#5552).
 
-Analysts, managers and Directors can edit it while the agreement is a Draft;
-once Underway, a Director no longer can.
+Analysts, managers and Directors can edit it while the agreement is a Draft.
+Once it is Underway the package is read-only (#5554): the Director is refused
+for their role (403), analysts and managers for the agreement's state (409).
 """
 
 import pytest
@@ -137,16 +138,17 @@ async def test_a_director_cannot_author_the_package_once_it_is_underway(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("roles", [IDIR_IA_ANALYST, IDIR_IA_MANAGER])
-async def test_analysts_and_managers_still_author_an_underway_package(
+async def test_analysts_and_managers_meet_the_underway_lock(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession, roles
 ):
+    """Their role still allows the edit; the package lock refuses it."""
     package = await _seed_draft_package(dbsession, "IA-26AUTH3")
     await _set_lifecycle(dbsession, package.agreement, "Underway")
     set_mock_user(fastapi_app, roles)
 
     for name, request in _requests(fastapi_app, package).items():
         response = await _send(client, request)
-        assert response.status_code < 300, f"{name}: {response.text}"
+        assert response.status_code == status.HTTP_409_CONFLICT, name
 
 
 @pytest.mark.anyio
@@ -183,7 +185,9 @@ async def test_the_profiles_say_whether_the_caller_may_edit_the_package(
     lifecycle,
     expected,
 ):
-    """The page reads this flag rather than guessing from roles."""
+    """The page reads this flag rather than guessing from roles. It answers
+    for the caller's role; whether the package is open to edits at all is
+    packageEditable (#5554)."""
     package = await _seed_draft_package(dbsession, "IA-26AUTH5")
     await _set_lifecycle(dbsession, package.agreement, lifecycle)
     set_mock_user(fastapi_app, roles)
