@@ -14,7 +14,10 @@ from starlette.authentication import AuthenticationBackend, AuthCredentials
 from lcfs.db.models import UserLoginHistory
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.user.UserRole import UserRole
-from lcfs.services.keycloak.dependencies import parse_external_username
+from lcfs.services.keycloak.dependencies import (
+    parse_bceid_business,
+    parse_external_username,
+)
 from lcfs.settings import Settings
 
 
@@ -184,6 +187,12 @@ class UserAuthentication(AuthenticationBackend):
             ),
         ).lower()
 
+        # Keep the token's BCeID business claims on the request so that
+        # POST /users/logged-in can record them in the login history.
+        bceid_business_guid, bceid_business_name = parse_bceid_business(user_token)
+        request.state.bceid_business_guid = bceid_business_guid
+        request.state.bceid_business_name = bceid_business_name
+
         # Use a single session for all authentication database operations
         async with self.session_factory() as session:
             async with session.begin():
@@ -293,6 +302,7 @@ class UserAuthentication(AuthenticationBackend):
         email = user_token.get("email", "").lower()
         username = parse_external_username(user_token)
         preferred_username = user_token.get("preferred_username", "").lower()
+        bceid_business_guid, bceid_business_name = parse_bceid_business(user_token)
 
         login_history = UserLoginHistory(
             keycloak_email=email,
@@ -300,5 +310,7 @@ class UserAuthentication(AuthenticationBackend):
             keycloak_user_id=preferred_username,
             is_login_successful=is_success,
             login_error_message=error_msg,
+            bceid_business_guid=bceid_business_guid,
+            bceid_business_name=bceid_business_name,
         )
         session.add(login_history)

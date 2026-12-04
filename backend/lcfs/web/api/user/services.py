@@ -1,7 +1,7 @@
 import io
 from datetime import datetime, timezone
 import structlog
-from typing import Any, List
+from typing import Any, List, Optional
 
 from fastapi import Depends, Request, HTTPException, status
 from fastapi.responses import StreamingResponse
@@ -766,8 +766,17 @@ class UserServices:
         items = await self.repo.get_user_assigned_work(user_id)
         return UserAssignedWorkSchema(**items)
 
-    async def track_user_login(self, user: UserProfile):
-        await self.repo.create_login_history(user)
+    async def track_user_login(
+        self,
+        user: UserProfile,
+        bceid_business_guid: Optional[str] = None,
+        bceid_business_name: Optional[str] = None,
+    ):
+        await self.repo.create_login_history(
+            user,
+            bceid_business_guid=bceid_business_guid,
+            bceid_business_name=bceid_business_name,
+        )
 
     @service_handler
     async def update_email(self, user_id: int, email: str):
