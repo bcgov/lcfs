@@ -7,6 +7,7 @@ import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import * as formatters from '@/utils/formatters'
 import type { ReactNode } from 'react'
 import type { FieldError } from 'react-hook-form'
+import transferTranslations from '@/assets/locales/en/transfer.json'
 
 // Mock the dateFormatter utility
 vi.mock('@/utils/formatters', () => ({
@@ -51,8 +52,7 @@ describe('AgreementDate Component', () => {
     translationMocks.t.mockImplementation((key: string) => {
       const translations: Record<string, string> = {
         'transfer:agrDateLabel': 'Agreement date (required)',
-        'transfer:agrDateDescText':
-          'Enter the date on which the consideration and credit transfer terms were agreed upon by the parties, as required for reporting under section 18(b)(ii) of the Low Carbon Fuels (General) Regulation.',
+        'transfer:agrDateDescText': transferTranslations.agrDateDescText,
         'transfer:agrDateHeader': 'Agreement date:'
       }
       return translations[String(key)] || String(key)
@@ -77,9 +77,7 @@ describe('AgreementDate Component', () => {
       )
       expect(screen.getByText('Agreement date (required)')).toBeInTheDocument()
       expect(
-        screen.getByText(
-          'Enter the date on which the consideration and credit transfer terms were agreed upon by the parties, as required for reporting under section 18(b)(ii) of the Low Carbon Fuels (General) Regulation.'
-        )
+        screen.getByText(transferTranslations.agrDateDescText)
       ).toBeInTheDocument()
     })
 
