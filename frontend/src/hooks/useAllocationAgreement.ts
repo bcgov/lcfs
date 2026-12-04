@@ -1,6 +1,7 @@
 import { apiRoutes } from '@/constants/routes'
 import { useApiService } from '@/services/useApiService'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import { invalidateComplianceReportRelatedQueries } from './reportQueryInvalidation'
 import type {
   QueryOptions,
@@ -293,15 +294,17 @@ export const useSaveAllocationAgreement = (
       onSuccess?.(data, variables, context)
     },
     onError: (error, variables, context) => {
-      // Invalidate on error to ensure fresh data on retry
-      queryClient.invalidateQueries({
-        predicate: (query) => {
-          return (
-            query.queryKey[0] === 'allocation-agreements' &&
-            query.queryKey.includes(params.complianceReportId)
-          )
-        }
-      })
+      // Validation failures must not replace unsaved grid edits with server data.
+      if (!isAxiosError(error) || error.response?.status !== 422) {
+        queryClient.invalidateQueries({
+          predicate: (query) => {
+            return (
+              query.queryKey[0] === 'allocation-agreements' &&
+              query.queryKey.includes(params.complianceReportId)
+            )
+          }
+        })
+      }
 
       onError?.(error, variables, context)
     },
