@@ -189,14 +189,15 @@ export const CreditLedgerPeriod = ({ organizationId }: CreditLedgerProps) => {
   const goNext = () => setSelectedYear(year + 1)
 
   const downloadLedger = useDownloadPeriodCreditLedger()
-  const handleDownload = useCallback(() => {
-    if (!orgID) return
-    return downloadLedger({
-      orgId: orgID,
-      complianceYear: year,
-      includePending: showPending
-    })
-  }, [downloadLedger, orgID, year, showPending])
+  const handleDownload = useCallback(
+    () =>
+      downloadLedger({
+        orgId: orgID ?? '',
+        complianceYear: year,
+        includePending: showPending
+      }),
+    [downloadLedger, orgID, year, showPending]
+  )
 
   const runningBalanceHeader = t('org:ledger.runningBalance', { year })
 

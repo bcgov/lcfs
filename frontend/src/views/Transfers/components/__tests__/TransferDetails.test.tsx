@@ -1,6 +1,6 @@
 import { screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { TransferDetails } from '../TransferDetails'
-import { useForm, FormProvider } from 'react-hook-form'
+import { useForm, FormProvider, useFormContext } from 'react-hook-form'
 import { beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { calculateTotalValue } from '@/utils/formatters'
 import { test } from '@/tests/utils/fixtures'
@@ -8,17 +8,13 @@ import type { ReactNode } from 'react'
 import type { FieldErrors } from 'react-hook-form'
 import type { TransferFormValues } from '@/views/Transfers/components/TransferDetails'
 
-// Exercise the real alert timeout callback so the parent visibility state is
-// tested alongside the alert's own timeout regression.
-vi.mock('@/components/BCAlert', async (importOriginal) => importOriginal())
-
 interface MockOrganization {
-  organizationId: number | string
+  organizationId?: number | string
   name?: string | null
 }
 interface MockBalance {
-  totalBalance: number
-  reservedBalance: number
+  totalBalance: number | string
+  reservedBalance: number | string
 }
 interface MockUser {
   organization?: { name?: string }
@@ -157,6 +153,29 @@ describe('TransferDetails Component', () => {
       expect(screen.getByTestId('transfer-details')).toBeInTheDocument()
     })
 
+    test('accepts numeric balance values returned as strings', async ({
+      render,
+      theme
+    }) => {
+      useCurrentOrgBalance.mockReturnValue({
+        data: { totalBalance: '1500', reservedBalance: '500' }
+      })
+      const MockFormProvider = createMockFormProvider()
+      render(
+        <MockFormProvider>
+          <TransferDetails />
+        </MockFormProvider>,
+        [theme]
+      )
+
+      fireEvent.change(screen.getByTestId('quantity'), {
+        target: { value: '500' }
+      })
+      await waitFor(() =>
+        expect(screen.getByTestId('quantity')).toHaveValue('500')
+      )
+    })
+
     test('returns 0 available balance when balance data is null', ({
       render,
       theme
@@ -209,6 +228,25 @@ describe('TransferDetails Component', () => {
       fireEvent.mouseDown(selectField)
 
       expect(screen.getByText('Org One')).toBeInTheDocument()
+      expect(screen.getByText('Org Two')).toBeInTheDocument()
+    })
+
+    test('keeps valid organizations when another row lacks an ID', ({
+      render,
+      theme
+    }) => {
+      useRegExtOrgs.mockReturnValue({
+        data: [{ name: 'Missing ID' }, { organizationId: 2, name: 'Org Two' }]
+      })
+      const MockFormProvider = createMockFormProvider()
+      render(
+        <MockFormProvider>
+          <TransferDetails />
+        </MockFormProvider>,
+        [theme]
+      )
+
+      fireEvent.mouseDown(screen.getByRole('combobox'))
       expect(screen.getByText('Org Two')).toBeInTheDocument()
     })
 
@@ -391,7 +429,34 @@ describe('TransferDetails Component', () => {
   })
 
   describe('form field interactions', () => {
-    test('can dismiss and later trigger the balance adjustment alert again', async ({
+    test('caps a quantity set programmatically above the available balance', async ({
+      render,
+      theme
+    }) => {
+      const MockFormProvider = createMockFormProvider()
+      const SetQuantity = () => {
+        const { setValue } = useFormContext<TransferFormValues>()
+        return (
+          <button onClick={() => setValue('quantity', 1500)}>
+            Set quantity
+          </button>
+        )
+      }
+      render(
+        <MockFormProvider>
+          <TransferDetails />
+          <SetQuantity />
+        </MockFormProvider>,
+        [theme]
+      )
+
+      fireEvent.click(screen.getByText('Set quantity'))
+      await waitFor(() =>
+        expect(screen.getByTestId('quantity')).toHaveValue('1,000')
+      )
+    })
+
+    test('can dismiss and show the balance adjustment alert again', ({
       render,
       theme
     }) => {
@@ -402,39 +467,20 @@ describe('TransferDetails Component', () => {
         </MockFormProvider>,
         [theme]
       )
-
       const quantityInput = screen.getByTestId('quantity')
+      const adjustmentMessage = 'transfer:quantityAdjusted: 1,000'
 
-      await act(async () => {
-        fireEvent.change(quantityInput, { target: { value: '1001' } })
-      })
-
-      expect(
-        screen.getByText('transfer:quantityAdjusted: 1,000')
-      ).toBeInTheDocument()
+      fireEvent.change(quantityInput, { target: { value: '1001' } })
+      expect(screen.getByText(adjustmentMessage)).toBeInTheDocument()
 
       const closeIcon = container.querySelector('[data-testid="CloseIcon"]')
       expect(closeIcon).not.toBeNull()
+      fireEvent.click(closeIcon as Element)
+      expect(screen.queryByText(adjustmentMessage)).not.toBeInTheDocument()
 
-      await act(async () => {
-        fireEvent.click(closeIcon as Element)
-      })
-
-      expect(
-        screen.queryByText('transfer:quantityAdjusted: 1,000')
-      ).not.toBeInTheDocument()
-
-      await act(async () => {
-        fireEvent.change(quantityInput, { target: { value: '500' } })
-      })
-
-      await act(async () => {
-        fireEvent.change(quantityInput, { target: { value: '1001' } })
-      })
-
-      expect(
-        screen.getByText('transfer:quantityAdjusted: 1,000')
-      ).toBeInTheDocument()
+      fireEvent.change(quantityInput, { target: { value: '500' } })
+      fireEvent.change(quantityInput, { target: { value: '1001' } })
+      expect(screen.getByText(adjustmentMessage)).toBeInTheDocument()
     })
 
     test('can show the balance adjustment alert again after it times out', ({

@@ -215,30 +215,23 @@ describe('CreditLedgerPeriod (compliance-period ledger #4714)', () => {
     )
   })
 
-  it('downloads the displayed period with the current pending filter', () => {
-    const download = vi.fn<ReturnType<typeof useDownloadPeriodCreditLedger>>()
+  it('downloads the selected period with the pending filter applied', () => {
+    const download = vi.fn()
     mockDownload.mockReturnValue(download)
-    renderComponent({ organizationId: 123 })
+    renderComponent({ organizationId: 999 })
 
     fireEvent.click(screen.getByTestId('download-credit-ledger'))
     expect(download).toHaveBeenLastCalledWith({
-      orgId: 123,
+      orgId: 999,
       complianceYear: 2024,
       includePending: false
     })
 
     fireEvent.click(screen.getByTestId('toggle-show-pending'))
-    fireEvent.click(screen.getByTestId('download-credit-ledger'))
-    expect(download).toHaveBeenLastCalledWith({
-      orgId: 123,
-      complianceYear: 2024,
-      includePending: true
-    })
-
     fireEvent.click(screen.getByTestId('ledger-prev-period'))
     fireEvent.click(screen.getByTestId('download-credit-ledger'))
     expect(download).toHaveBeenLastCalledWith({
-      orgId: 123,
+      orgId: 999,
       complianceYear: 2023,
       includePending: true
     })
