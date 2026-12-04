@@ -550,7 +550,7 @@ export const AddEditChargingEquipment = ({
   const { reset } = useForm<ChargingEquipmentFormValues>({
     resolver: yupResolver(
       chargingEquipmentSchema
-    ) as unknown as Resolver<ChargingEquipmentFormValues>,
+    ) as Resolver<ChargingEquipmentFormValues>,
     defaultValues: {
       chargingSiteId: '',
       serialNumber: '',
@@ -915,13 +915,14 @@ export const AddEditChargingEquipment = ({
                     | undefined
                   if (!rowData) return
 
-                  params.node.updateData({
+                  const pendingRowData = {
                     ...rowData,
                     validationStatus: 'pending'
-                  })
+                  }
+                  params.node.updateData(pendingRowData)
 
                   const updatedData: BulkChargingEquipmentRow = {
-                    ...Object.entries(rowData)
+                    ...Object.entries(pendingRowData)
                       .filter(
                         ([, value]) =>
                           value !== null && value !== '' && value !== undefined
@@ -930,7 +931,7 @@ export const AddEditChargingEquipment = ({
                         acc[key] = value
                         return acc
                       }, {}),
-                    chargingEquipmentId: rowData.chargingEquipmentId,
+                    chargingEquipmentId: pendingRowData.chargingEquipmentId,
                     status: 'Draft'
                   }
 
@@ -939,7 +940,7 @@ export const AddEditChargingEquipment = ({
                     idField: 'chargingEquipmentId',
                     labelPrefix: 'chargingEquipment',
                     params: {
-                      node: { data: rowData },
+                      node: { data: pendingRowData },
                       api: toScheduleGridApi(params.api)
                     },
                     setErrors: setGridErrors,
