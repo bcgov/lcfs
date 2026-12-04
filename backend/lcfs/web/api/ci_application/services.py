@@ -37,14 +37,24 @@ from lcfs.db.models.fuel.FuelProductionFacility import FuelProductionFacility
 from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatusEnum
 from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.services.document_generation import (
+    DocumentGenerationService,
+    DocumentRenderTimeoutError,
+    OutputFormat,
+    RenderedFile,
+    StoredDocumentIntegrityError,
+)
 from lcfs.services.geocoder.client import Address, BCGeocoderService
 from lcfs.services.geocoder.dependency import get_geocoder_service_async
 from lcfs.services.fuel_production_facility import sync_fuel_code_contacts
 from lcfs.services.s3.schema import FileResponseSchema
 from lcfs.web.api.base import PaginationRequestSchema, PaginationResponseSchema
+from lcfs.web.api.ci_application.approval_summary import APPROVAL_SUMMARY
 from lcfs.web.api.ci_application.repo import CIApplicationRepository
 from lcfs.web.api.ci_application.schema import (
     AssignedAnalystSchema,
+    CIApplicationApprovalSummaryPreviewSchema,
+    CIApplicationApprovalSummarySchema,
     CIApplicationAssignmentHistorySchema,
     CIApplicationBaseSchema,
     CIApplicationDecisionSchema,
@@ -1161,12 +1171,16 @@ class CIApplicationServices:
         fuel_repo: FuelCodeRepository = Depends(FuelCodeRepository),
         geocoder: BCGeocoderService = Depends(get_geocoder_service_async),
         notification_service: NotificationService = Depends(NotificationService),
+        document_generation: DocumentGenerationService = Depends(
+            DocumentGenerationService
+        ),
     ) -> None:
         self.repo = repo
         self.user_repo = user_repo
         self.fuel_repo = fuel_repo
         self.geocoder = geocoder
         self.notification_service = notification_service
+        self.document_generation = document_generation
 
     async def _to_full_schema_with_user(
         self, ci: CIApplication, requesting_user: Optional[UserProfile] = None
@@ -3031,6 +3045,88 @@ class CIApplicationServices:
         return await self._to_full_schema_with_user(ci, user)
 
     # ------------------------------------------------------------------
+    # Approval summary (#4810)
+    # ------------------------------------------------------------------
+
+    async def _issued_approval_summary(self, ci_application: CIApplication):
+        """The current approval summary of a Completed application, or 404."""
+        status_value = (
+            ci_application.ci_application_status.status
+            if ci_application.ci_application_status
+            else None
+        )
+        generated = None
+        if status_value == CIApplicationStatusEnum.Completed.value:
+            generated = await self.document_generation.get_current(
+                APPROVAL_SUMMARY, ci_application.ci_application_id
+            )
+        if generated is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No approval summary has been issued for this application.",
+            )
+        return generated
+
+    @service_handler
+    async def get_approval_summary(
+        self, ci_application: CIApplication
+    ) -> CIApplicationApprovalSummarySchema:
+        generated = await self._issued_approval_summary(ci_application)
+        return CIApplicationApprovalSummarySchema(
+            generated_document_id=generated.generated_document_id,
+            reference=generated.reference,
+            version=generated.version,
+            generated_at=generated.create_date,
+            template_version=generated.template_version,
+            content_html=generated.content_html,
+        )
+
+    @service_handler
+    async def get_approval_summary_pdf(
+        self, ci_application: CIApplication
+    ) -> RenderedFile:
+        generated = await self._issued_approval_summary(ci_application)
+        try:
+            return await self.document_generation.get_file(generated, OutputFormat.PDF)
+        except DocumentRenderTimeoutError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                detail="The PDF took too long to generate. Please try again.",
+            ) from exc
+        except StoredDocumentIntegrityError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=(
+                    "The stored PDF for this approval summary could not be "
+                    "verified. Please contact support."
+                ),
+            ) from exc
+
+    @service_handler
+    async def preview_approval_summary(
+        self, ci_application: CIApplication
+    ) -> CIApplicationApprovalSummaryPreviewSchema:
+        """
+        The approval summary as it would be issued if the Director approved
+        now. Only for Recommended applications; nothing is stored.
+        """
+        status_value = (
+            ci_application.ci_application_status.status
+            if ci_application.ci_application_status
+            else None
+        )
+        if status_value != CIApplicationStatusEnum.Recommended.value:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="An approval summary preview is only available for "
+                "applications recommended to the Director.",
+            )
+        content_html = await self.document_generation.preview(
+            APPROVAL_SUMMARY, ci_application.ci_application_id
+        )
+        return CIApplicationApprovalSummaryPreviewSchema(content_html=content_html)
+
+    # ------------------------------------------------------------------
     # Step 5 — Government decision & comments
     # ------------------------------------------------------------------
 
@@ -3204,6 +3300,13 @@ class CIApplicationServices:
             await self.repo.add_history(ci_application)
         else:
             await self.repo.add_history(ci_application, snapshot=history_snapshot)
+
+        if is_director_approval:
+            # Freeze the approval summary in the approval's own transaction,
+            # so an approval never commits without its record (#4810).
+            await self.document_generation.generate(
+                APPROVAL_SUMMARY, ci_application.ci_application_id, user
+            )
 
         ci = await self.repo.get_by_id(ci_application.ci_application_id)
         if is_director_approval:

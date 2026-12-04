@@ -17,11 +17,14 @@ from fastapi import APIRouter, Body, Depends, Query, Request, status
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.services.document_generation import file_response_headers
 from lcfs.utils.constants import FILE_MEDIA_TYPE
 from lcfs.utils.spreadsheet_builder import SpreadsheetBuilder, SpreadsheetColumn
 from lcfs.web.api.base import PaginationRequestSchema
 from lcfs.web.api.ci_application.schema import (
     CIApplicationAnalystAssignmentSchema,
+    CIApplicationApprovalSummaryPreviewSchema,
+    CIApplicationApprovalSummarySchema,
     CIApplicationDecisionSchema,
     CIApplicationSchema,
     CIApplicationsListSchema,
@@ -478,6 +481,67 @@ async def record_government_decision(
     ci = await validate.validate_access(ci_application_id)
     is_government = user_has_roles(request.user, [RoleEnum.GOVERNMENT])
     return await service.record_decision(ci, data, request.user, is_government)
+
+
+# ---------------------------------------------------------------------------
+# Approval summary (#4810)
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/{ci_application_id}/approval-summary",
+    response_model=CIApplicationApprovalSummarySchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(["*"])
+async def get_approval_summary(
+    request: Request,
+    ci_application_id: int,
+    service: CIApplicationServices = Depends(),
+    validate: CIApplicationValidation = Depends(),
+) -> CIApplicationApprovalSummarySchema:
+    """The approval summary issued when the Director approved the application."""
+    ci = await validate.validate_access(ci_application_id)
+    return await service.get_approval_summary(ci)
+
+
+@router.get(
+    "/{ci_application_id}/approval-summary/pdf",
+    response_class=StreamingResponse,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(["*"])
+async def download_approval_summary_pdf(
+    request: Request,
+    ci_application_id: int,
+    service: CIApplicationServices = Depends(),
+    validate: CIApplicationValidation = Depends(),
+) -> StreamingResponse:
+    """The approval summary as a PDF, rendered once from the issued summary."""
+    ci = await validate.validate_access(ci_application_id)
+    rendered = await service.get_approval_summary_pdf(ci)
+    return StreamingResponse(
+        io.BytesIO(rendered.content),
+        media_type=rendered.media_type,
+        headers=file_response_headers(rendered),
+    )
+
+
+@router.get(
+    "/{ci_application_id}/approval-summary/preview",
+    response_model=CIApplicationApprovalSummaryPreviewSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler([RoleEnum.GOVERNMENT])
+async def preview_approval_summary(
+    request: Request,
+    ci_application_id: int,
+    service: CIApplicationServices = Depends(),
+    validate: CIApplicationValidation = Depends(),
+) -> CIApplicationApprovalSummaryPreviewSchema:
+    """What the approval summary will say if the Director approves now."""
+    ci = await validate.validate_access(ci_application_id)
+    return await service.preview_approval_summary(ci)
 
 
 @router.put(

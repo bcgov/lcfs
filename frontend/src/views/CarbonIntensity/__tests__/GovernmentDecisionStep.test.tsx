@@ -27,8 +27,17 @@ const mockRequestPathwayChanges = vi.fn().mockResolvedValue(null)
 const mockRequestDocumentation = vi.fn().mockResolvedValue(null)
 const mockGenerateFuelCodes = vi.fn().mockResolvedValue(null)
 const mockSaveRiskAssessmentDraft = vi.fn().mockResolvedValue(null)
+let mockApprovalPreview: {
+  data?: { contentHtml: string }
+  isError: boolean
+} = { data: undefined, isError: false }
+const mockUseApprovalPreview = vi.fn(
+  (..._args: unknown[]) => mockApprovalPreview
+)
 
 vi.mock('@/hooks/useCIApplication', () => ({
+  useCIApprovalSummaryPreview: (...args: unknown[]) =>
+    mockUseApprovalPreview(...args),
   useCompleteCIApplicationVerification1: vi.fn(() => ({
     mutateAsync: mockCompleteVerification1,
     isPending: false
@@ -718,6 +727,105 @@ describe('GovernmentDecisionStep', () => {
       screen.queryByTestId('ci-request-pathway-changes-btn')
     ).not.toBeInTheDocument()
     expect(screen.getByTestId('ci-step5-withdraw-btn')).toBeInTheDocument()
+  })
+
+  describe('approval summary preview', () => {
+    afterEach(() => {
+      mockApprovalPreview = { data: undefined, isError: false }
+      mockUseApprovalPreview.mockClear()
+    })
+
+    test('only fetches once the Director opens it, then shows the sanitized summary', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      mockUserRoles = [{ name: roles.director }]
+      mockApprovalPreview = {
+        data: {
+          contentHtml:
+            '<section class="document-section"><h2>Approval</h2><p>Preview text</p><img src="x" onerror="alert(1)"></section>'
+        },
+        isError: false
+      }
+      render(
+        <GovernmentDecisionStep
+          ciApplication={{ ...baseCi, status: { status: 'Recommended' } }}
+          isGovernment={true}
+        />,
+        [query, theme, localization, router]
+      )
+
+      expect(mockUseApprovalPreview).toHaveBeenLastCalledWith(
+        baseCi.ciApplicationId,
+        { enabled: false }
+      )
+      expect(
+        screen.queryByTestId('ci-approval-summary-preview')
+      ).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByTestId('ci-approval-summary-preview-btn'))
+
+      const content = await screen.findByTestId(
+        'ci-approval-summary-preview-content'
+      )
+      expect(mockUseApprovalPreview).toHaveBeenLastCalledWith(
+        baseCi.ciApplicationId,
+        { enabled: true }
+      )
+      expect(within(content).getByText('Preview text')).toBeInTheDocument()
+      expect(content.innerHTML).not.toContain('onerror')
+      expect(
+        screen.getByText('carbonIntensity:approvalSummary.previewTitle')
+      ).toBeInTheDocument()
+    })
+
+    test('shows an error when the preview cannot be loaded', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      mockUserRoles = [{ name: roles.director }]
+      mockApprovalPreview = { data: undefined, isError: true }
+      render(
+        <GovernmentDecisionStep
+          ciApplication={{ ...baseCi, status: { status: 'Recommended' } }}
+          isGovernment={true}
+        />,
+        [query, theme, localization, router]
+      )
+
+      fireEvent.click(screen.getByTestId('ci-approval-summary-preview-btn'))
+
+      expect(
+        await screen.findByText('carbonIntensity:approvalSummary.previewError')
+      ).toBeInTheDocument()
+    })
+
+    test('is not offered to analysts', ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      mockUserRoles = [{ name: roles.analyst }]
+      render(
+        <GovernmentDecisionStep
+          ciApplication={{ ...baseCi, status: { status: 'Recommended' } }}
+          isGovernment={true}
+        />,
+        [query, theme, localization, router]
+      )
+
+      expect(
+        screen.queryByTestId('ci-approval-summary-preview-btn')
+      ).not.toBeInTheDocument()
+    })
   })
 
   for (const [label, role] of [

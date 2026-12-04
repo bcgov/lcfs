@@ -1,0 +1,110 @@
+{#-
+  Reusable report components. Import with
+    {% import "shared/components.html.j2" as ui %}
+  Styles live in assets/css/print.css. Every component shows its numbers as
+  text, so bars and meters are decoration, not the only way to read a value.
+-#}
+
+{% set TONES = ("positive", "negative", "warning", "neutral") %}
+
+{% macro tone_class(prefix, tone) -%}
+{{ prefix }}--{{ tone if tone in TONES else "neutral" }}
+{%- endmacro %}
+
+{#- format: currency | percent | units | volume | integer | text -#}
+{% macro formatted(value, format="text", signed=False) -%}
+{%- if value is none -%}
+—
+{%- elif format == "currency" -%}
+{{ value|currency }}
+{%- elif format == "percent" -%}
+{{ value|number(1, signed) }}%
+{%- elif format in ("units", "volume", "integer") -%}
+{{ value|number(0, signed) }}
+{%- else -%}
+{{ value }}
+{%- endif -%}
+{%- endmacro %}
+
+{% macro section_number(number) -%}
+<span class="section-number">{{ number }}</span>
+{%- endmacro %}
+
+{#- items: [{label, value, format, signed?, unit?, note?, tone?}] -#}
+{% macro readouts(items) %}
+<div class="readouts">
+{% for item in items %}
+  <div class="readout {{ tone_class('readout', item.get('tone')) }}">
+    <p class="readout-label">{{ item.label }}</p>
+    <p class="readout-value">{{ formatted(item.value, item.format, item.get('signed', False)) }}
+      {%- if item.get('unit') and item.value is not none %}<span class="readout-unit">{{ item.unit }}</span>{% endif %}</p>
+    {% if item.get('note') %}<p class="readout-note">{{ item.note }}</p>{% endif %}
+  </div>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{#- items: [{label, percent (or none: no requirement), met, detail?}] -#}
+{% macro meters(items) %}
+<div class="meter-list">
+{% for item in items %}
+  <div class="meter-row">
+    <span class="meter-label">{{ item.label }}</span>
+    <span class="meter-track">
+      {%- set width = 0 if item.percent is none else [[item.percent|float, 0]|max, 100]|min -%}
+      {%- if width > 0 -%}
+      <span class="meter-fill {{ 'meter-fill--met' if item.met else 'meter-fill--short' }}" style="width: {{ width|number(1) }}%"></span>
+      {%- endif -%}
+    </span>
+    <span class="meter-value">{{ "n/a" if item.percent is none else formatted(item.percent, "percent") }}</span>
+  </div>
+  {% if item.get('detail') %}<p class="meter-detail">{{ item.detail }}</p>{% endif %}
+{% endfor %}
+</div>
+{% endmacro %}
+
+{#- items: [{label, value, percent (share of the largest magnitude)}] -#}
+{% macro bars(items, format="units") %}
+<div class="bar-list">
+{% for item in items %}
+  {%- set width = [[item.percent|float, 0]|max, 100]|min %}
+  <div class="bar-row">
+    <span class="bar-label">{{ item.label }}</span>
+    <span class="bar-track">
+      {%- if width > 0 -%}
+      <span class="bar-fill {{ 'bar-fill--negative' if item.value|float < 0 else 'bar-fill--positive' }}" style="width: {{ width|number(1) }}%"></span>
+      {%- endif -%}
+    </span>
+    <span class="bar-value">{{ formatted(item.value, format, True) }}</span>
+  </div>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{#- steps: [{label, date (or none), done}] -#}
+{% macro timeline(steps) %}
+<ol class="timeline">
+{% for step in steps %}
+  <li class="timeline-step{% if step.done %} is-done{% endif %}">
+    <span class="timeline-label">{{ step.label }}</span>
+    <span class="timeline-date">{{ step.date|date if step.get('date') else "Pending" }}</span>
+  </li>
+{% endfor %}
+</ol>
+{% endmacro %}
+
+{#- items: [{label, value}] -#}
+{% macro stats(items) %}
+<div class="mini-stats">
+{% for item in items %}
+  <div class="mini-stat">
+    <span class="mini-stat-value">{{ item.value|number(0) }}</span>
+    <span class="mini-stat-label">{{ item.label }}</span>
+  </div>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro badge(text, tone="neutral") -%}
+<span class="badge {{ tone_class('badge', tone) }}">{{ text }}</span>
+{%- endmacro %}

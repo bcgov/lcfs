@@ -1,0 +1,155 @@
+{#-
+  Compliance report summary, a live export (see web/api/compliance_report/summary_pdf.py).
+
+  Context:
+    report: {organization_name, compliance_period, report_label, status,
+             status_tone, submitted_on, assessed_on (or none)}
+    readouts: see shared/components.html.j2 readouts()
+    renewable_progress: meters() items, one per fuel category
+    history: timeline() steps
+    renewable_lines: [{line, description, gasoline, diesel, jet_fuel,
+                       format ("volume" | "currency"), key}]
+    low_carbon_lines: [{line, description, value, format ("units" | "currency"), key}]
+    penalty_lines: [{line, description, value}]
+    penalty_total
+    summary_available: false shows a notice instead of the line tables
+    supply_by_category: bars() items (compliance units)
+    schedule_counts: stats() items
+    assessment_statement: [paragraph, ...] (empty hides the section)
+-#}
+{% import "shared/components.html.j2" as ui %}
+
+<p class="lede">{{ report.organization_name }} · {{ report.report_label }} · {{ ui.badge(report.status, report.status_tone) }}</p>
+
+<section class="document-section">
+  <h2 class="section-heading">At a glance</h2>
+  {{ ui.readouts(readouts) }}
+
+  <div class="columns keep-together">
+    <div>
+      <h3>Report details</h3>
+      <dl class="facts facts--compact">
+        <dt>Organization</dt><dd>{{ report.organization_name }}</dd>
+        <dt>Compliance period</dt><dd>January 1 – December 31, {{ report.compliance_period }}</dd>
+        <dt>Report</dt><dd>{{ report.report_label }}</dd>
+        <dt>Submitted</dt><dd>{{ report.submitted_on|date }}</dd>
+        <dt>Assessed</dt><dd>{{ report.assessed_on|date if report.assessed_on else "Not yet assessed" }}</dd>
+      </dl>
+    </div>
+    <div>
+      <h3>Renewable fuel requirement</h3>
+      {{ ui.meters(renewable_progress) }}
+    </div>
+  </div>
+
+  <div class="columns keep-together">
+    <div>
+      <h3>Compliance units by fuel category</h3>
+      {{ ui.bars(supply_by_category) }}
+    </div>
+    <div>
+      <h3>Schedules in this report</h3>
+      {{ ui.stats(schedule_counts) }}
+    </div>
+  </div>
+
+  <div class="keep-together">
+    <h3>Report history</h3>
+    {{ ui.timeline(history) }}
+  </div>
+</section>
+
+{% if summary_available %}
+<section class="document-section page-break-before">
+  <h2 class="section-heading">{{ ui.section_number(1) }}Renewable fuel target summary</h2>
+  <table class="data-table data-table--compact">
+    <thead>
+      <tr>
+        <th scope="col">Line</th>
+        <th scope="col">Description</th>
+        <th scope="col" class="numeric">Gasoline</th>
+        <th scope="col" class="numeric">Diesel</th>
+        <th scope="col" class="numeric">Jet fuel</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for row in renewable_lines %}
+      <tr{% if row.get('key') %} class="is-key"{% endif %}>
+        <td class="line">{{ row.line }}</td>
+        <td>{{ row.description }}</td>
+        <td class="numeric">{{ ui.formatted(row.gasoline, row.format) }}</td>
+        <td class="numeric">{{ ui.formatted(row.diesel, row.format) }}</td>
+        <td class="numeric">{{ ui.formatted(row.jet_fuel, row.format) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="table-note">Volumes in litres. Penalties in Canadian dollars.</p>
+</section>
+
+<section class="document-section">
+  <h2 class="section-heading">{{ ui.section_number(2) }}Low carbon fuel target summary</h2>
+  <table class="data-table data-table--compact">
+    <thead>
+      <tr>
+        <th scope="col">Line</th>
+        <th scope="col">Description</th>
+        <th scope="col" class="numeric">Value</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for row in low_carbon_lines %}
+      <tr{% if row.get('key') %} class="is-key"{% endif %}>
+        <td class="line">{{ row.line }}</td>
+        <td>{{ row.description }}</td>
+        <td class="numeric">{{ ui.formatted(row.value, row.format) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="table-note">Values in compliance units unless shown in dollars.</p>
+</section>
+
+<section class="document-section keep-together">
+  <h2 class="section-heading">{{ ui.section_number(3) }}Non-compliance penalty summary</h2>
+  <table class="data-table data-table--compact">
+    <thead>
+      <tr>
+        <th scope="col">Line</th>
+        <th scope="col">Description</th>
+        <th scope="col" class="numeric">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for row in penalty_lines %}
+      <tr>
+        <td class="line">{{ row.line }}</td>
+        <td>{{ row.description }}</td>
+        <td class="numeric">{{ row.value|currency }}</td>
+      </tr>
+    {% endfor %}
+      <tr class="is-total">
+        <td class="line"></td>
+        <td>Total non-compliance penalty payable</td>
+        <td class="numeric">{{ penalty_total|currency }}</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+{% else %}
+<section class="document-section page-break-before keep-together">
+  <h2 class="section-heading">Summary lines</h2>
+  <div class="callout">
+    <p>This report has no calculated summary, so its summary lines can't be shown. Reports carried over from the previous system can be in this state.</p>
+  </div>
+</section>
+{% endif %}
+
+{% if assessment_statement %}
+<section class="document-section keep-together">
+  <h2 class="section-heading">Assessment statement</h2>
+  <div class="callout">
+    {% for paragraph in assessment_statement %}<p>{{ paragraph }}</p>{% endfor %}
+  </div>
+</section>
+{% endif %}
