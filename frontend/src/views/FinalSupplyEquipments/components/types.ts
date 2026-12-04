@@ -17,11 +17,11 @@ export interface SupplyRecord {
   uniqueId: string
   supplyFromDate: string
   supplyToDate: string
-  hasOverlap: boolean
+  hasOverlap?: boolean
 }
 
 export interface SupplyUnit {
-  serialNum: string
+  serialNum: string | number
   hasOverlap: boolean
   records: SupplyRecord[]
 }

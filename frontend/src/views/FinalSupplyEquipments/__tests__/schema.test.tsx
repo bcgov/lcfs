@@ -142,14 +142,14 @@ describe('finalSupplyEquipmentColDefs', () => {
       data: {},
       newValue: 'Organization 1'
     }
-    callValueSetter(orgCol, paramsValid)
+    expect(callValueSetter(orgCol, paramsValid)).toBe(true)
     expect(paramsValid.data.organizationName).toBe('Organization 1')
 
     const paramsCustom: { data: MockGridRow; newValue: string } = {
       data: {},
       newValue: 'Custom Org'
     }
-    callValueSetter(orgCol, paramsCustom)
+    expect(callValueSetter(orgCol, paramsCustom)).toBe(true)
     expect(paramsCustom.data.organizationName).toBe('Custom Org')
   })
 
@@ -186,7 +186,10 @@ describe('finalSupplyEquipmentColDefs', () => {
 
     colDefs.forEach((col) => {
       const params = {
-        data: { organizationName: 'Organization 1' } as MockGridRow,
+        data: {
+          ...(col.field ? { [col.field]: 'test' } : {}),
+          organizationName: 'Organization 1'
+        } as MockGridRow,
         value: 'test',
         newValue: 'newTest',
         colDef: col,
