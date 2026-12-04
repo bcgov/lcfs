@@ -20,7 +20,7 @@ export interface FinalSupplyEquipmentRow extends Record<string, unknown> {
   chargingEquipmentComplianceId?: number | string | null
   complianceReportId?: number | string | null
   complianceReportGroupUuid?: string | null
-  chargingEquipmentVersion?: number
+  chargingEquipmentVersion?: number | null
   complianceNotes?: string | null
   organizationId?: number | string | null
   isActive?: boolean
@@ -35,7 +35,7 @@ export interface FinalSupplyEquipmentListResponse extends Record<
   string,
   unknown
 > {
-  finalSupplyEquipments: FinalSupplyEquipmentRow[]
+  finalSupplyEquipments?: FinalSupplyEquipmentRow[] | null
 }
 
 export interface FinalSupplyEquipmentImportJobStatus {

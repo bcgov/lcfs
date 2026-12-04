@@ -434,10 +434,7 @@ export const FinalSupplyEquipmentReporting = () => {
               kwhUsage: row.kwhUsage,
               complianceNotes: row.complianceNotes || null,
               chargingEquipmentId,
-              chargingEquipmentVersion:
-                typeof row.chargingEquipmentVersion === 'number'
-                  ? row.chargingEquipmentVersion
-                  : undefined,
+              chargingEquipmentVersion: row.chargingEquipmentVersion,
               organizationId,
               complianceReportId,
               complianceReportGroupUuid

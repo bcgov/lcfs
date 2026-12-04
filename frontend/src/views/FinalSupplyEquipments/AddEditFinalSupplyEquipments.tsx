@@ -229,7 +229,7 @@ export const AddEditFinalSupplyEquipments = () => {
         ])
       } else {
         setRowData([
-          ...equipments.map((item) => ({
+          ...equipments!.map((item) => ({
             ...item,
             id: uuid()
           })),
