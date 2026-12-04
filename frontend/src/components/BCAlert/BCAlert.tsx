@@ -80,34 +80,13 @@ export const BCAlert = forwardRef(
     }, [])
 
     useEffect(() => {
-      onDismissRef.current = onDismiss
-    }, [onDismiss])
-
-    useEffect(() => {
       setAlertStatus('mount')
-    }, [triggerCount, delay, severity, noFade])
-
-    useEffect(() => {
-      if (
-        alertStatus !== 'mount' ||
-        noFade ||
-        severity === 'error' ||
-        severity === 'pending'
-      ) {
-        return
-      }
+      if (noFade || severity === 'error' || severity === 'pending') return
       const timer = setTimeout(() => {
         setAlertStatus('fadeOut')
       }, delay)
       return () => clearTimeout(timer)
-    }, [alertStatus, triggerCount, delay, severity, noFade])
-
-    useEffect(() => {
-      if (alertStatus !== 'fadeOut') return
-      onDismissRef.current?.()
-      const timer = setTimeout(() => setAlertStatus('unmount'), 400)
-      return () => clearTimeout(timer)
-    }, [alertStatus])
+    }, [triggerCount, delay, severity, noFade])
 
     useImperativeHandle(
       ref,
@@ -170,9 +149,18 @@ export const BCAlert = forwardRef(
       </Fade>
     )
 
-    if (alertStatus === 'unmount') return null
+    switch (true) {
+      case alertStatus === 'mount':
+        return alertTemplate()
+      case alertStatus === 'fadeOut':
+        setTimeout(() => setAlertStatus('unmount'), 400)
+        return alertTemplate(false)
+      default:
+        alertTemplate()
+        break
+    }
 
-    return alertTemplate(alertStatus === 'mount')
+    return null
   }
 )
 

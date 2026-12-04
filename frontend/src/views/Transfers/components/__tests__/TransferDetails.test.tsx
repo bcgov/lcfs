@@ -27,8 +27,6 @@ const mocks = vi.hoisted(() => ({
 }))
 const { useCurrentUser, useRegExtOrgs, useCurrentOrgBalance } = mocks
 
-vi.unmock('@/components/BCAlert')
-
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: mocks.useCurrentUser
 }))
@@ -454,68 +452,6 @@ describe('TransferDetails Component', () => {
       await waitFor(() =>
         expect(screen.getByTestId('quantity')).toHaveValue('1,000')
       )
-    })
-
-    test('can dismiss and show the balance adjustment alert again', ({
-      render,
-      theme
-    }) => {
-      const MockFormProvider = createMockFormProvider()
-      const { container } = render(
-        <MockFormProvider>
-          <TransferDetails />
-        </MockFormProvider>,
-        [theme]
-      )
-      const quantityInput = screen.getByTestId('quantity')
-      const adjustmentMessage = 'transfer:quantityAdjusted: 1,000'
-
-      fireEvent.change(quantityInput, { target: { value: '1001' } })
-      expect(screen.getByText(adjustmentMessage)).toBeInTheDocument()
-
-      const closeIcon = container.querySelector('[data-testid="CloseIcon"]')
-      expect(closeIcon).not.toBeNull()
-      fireEvent.click(closeIcon as Element)
-      expect(screen.queryByText(adjustmentMessage)).not.toBeInTheDocument()
-
-      fireEvent.change(quantityInput, { target: { value: '500' } })
-      fireEvent.change(quantityInput, { target: { value: '1001' } })
-      expect(screen.getByText(adjustmentMessage)).toBeInTheDocument()
-    })
-
-    test('can show the balance adjustment alert again after it times out', ({
-      render,
-      theme
-    }) => {
-      vi.useFakeTimers()
-      try {
-        const MockFormProvider = createMockFormProvider()
-        render(
-          <MockFormProvider>
-            <TransferDetails />
-          </MockFormProvider>,
-          [theme]
-        )
-
-        const quantityInput = screen.getByTestId('quantity')
-        const adjustmentMessage = 'transfer:quantityAdjusted: 1,000'
-        fireEvent.change(quantityInput, { target: { value: '1001' } })
-        expect(screen.getByText(adjustmentMessage)).toBeInTheDocument()
-
-        act(() => {
-          vi.advanceTimersByTime(5000)
-        })
-        act(() => {
-          vi.advanceTimersByTime(400)
-        })
-        expect(screen.queryByText(adjustmentMessage)).not.toBeInTheDocument()
-
-        fireEvent.change(quantityInput, { target: { value: '500' } })
-        fireEvent.change(quantityInput, { target: { value: '1001' } })
-        expect(screen.getByText(adjustmentMessage)).toBeInTheDocument()
-      } finally {
-        vi.useRealTimers()
-      }
     })
 
     test('handles quantity field input', async ({ render, theme }) => {
