@@ -5,6 +5,7 @@ import {
   useImperativeHandle,
   useRef,
   type ReactNode,
+  type ReactEventHandler,
   type ForwardedRef
 } from 'react'
 import Fade from '@mui/material/Fade'
@@ -30,7 +31,7 @@ export interface BCAlertHandle {
 export interface BCAlertProps extends Omit<BoxProps, 'color'> {
   severity?: AlertSeverity
   dismissible?: boolean
-  onDismiss?: () => void
+  onClose?: ReactEventHandler<HTMLDivElement>
   noFade?: boolean
   delay?: number
   children: ReactNode
@@ -41,7 +42,6 @@ export const BCAlert = forwardRef(
     {
       severity = 'info',
       dismissible = false,
-      onDismiss,
       noFade = false,
       delay = 5000,
       children,
@@ -98,10 +98,7 @@ export const BCAlert = forwardRef(
       []
     )
 
-    const handleAlertStatus = () => {
-      setAlertStatus('fadeOut')
-      onDismiss?.()
-    }
+    const handleAlertStatus = () => setAlertStatus('fadeOut')
 
     const alertTemplate = (mount = true) => (
       <Fade in={mount} timeout={300}>

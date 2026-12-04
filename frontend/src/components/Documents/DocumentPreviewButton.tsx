@@ -11,7 +11,7 @@ import type { DocumentPreviewMetadata } from '@/types/documents'
 
 interface DocumentPreviewButtonProps {
   parentType: string
-  parentID: number | string
+  parentID: number | string | null | undefined
   document: DocumentPreviewMetadata
   size?: ButtonProps['size']
 }

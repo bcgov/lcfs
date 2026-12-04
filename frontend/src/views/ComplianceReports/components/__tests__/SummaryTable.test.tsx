@@ -637,6 +637,44 @@ describe('SummaryTable', () => {
       )
     })
 
+    it('passes floored integer values to the autosave callback', () => {
+      customRender(
+        <SummaryTable
+          columns={editableColumns}
+          data={sampleData}
+          onCellEditStopped={mockOnCellEditStopped}
+        />
+      )
+
+      const input = screen.getAllByTestId<HTMLInputElement>('input')[0]
+      fireEvent.change(input, { target: { value: '999.7' } })
+      fireEvent.blur(input)
+
+      expect(mockOnCellEditStopped).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ penalty: 999 })]),
+        expect.objectContaining({ rowIndex: 0, columnId: 'penalty' })
+      )
+    })
+
+    it('passes zero to the autosave callback when an editable cell is cleared', () => {
+      customRender(
+        <SummaryTable
+          columns={editableColumns}
+          data={sampleData}
+          onCellEditStopped={mockOnCellEditStopped}
+        />
+      )
+
+      const input = screen.getAllByTestId<HTMLInputElement>('input')[0]
+      fireEvent.change(input, { target: { value: '' } })
+      fireEvent.blur(input)
+
+      expect(mockOnCellEditStopped).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ penalty: 0 })]),
+        expect.objectContaining({ rowIndex: 0, columnId: 'penalty' })
+      )
+    })
+
     it('handles blur without callback gracefully', () => {
       customRender(<SummaryTable columns={editableColumns} data={sampleData} />)
 

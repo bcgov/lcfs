@@ -43,7 +43,6 @@ import {
   suggestedRolesForTypes
 } from '@/constants/organizationRoles'
 import colors from '@/themes/base/colors'
-import { getCurrentEarlyIssuanceYear } from '@/constants/common'
 import ReferenceCompareBox from './ReferenceCompareBox'
 
 // Component for adding a new organization
@@ -75,7 +74,6 @@ type OrgFormValues = {
   orgHeadOfficePostalCodeZipCode: string
   orgEDRMSRecord: string
   recordsAddress: string
-  hasEarlyIssuance: string
   orgCreditTradingEnabled?: string
 }
 type OrgTextField = Exclude<
@@ -91,7 +89,6 @@ type OrganizationPayload = {
   contactName: string | null
   edrmsRecord: string
   recordsAddress: string
-  hasEarlyIssuance: boolean
   organizationStatusId: number
   organizationTypeIds: number[]
   availableRoles: string[]
@@ -164,8 +161,7 @@ export const AddEditOrgForm = ({
       orgHeadOfficeCountry: '',
       orgHeadOfficePostalCodeZipCode: '',
       orgEDRMSRecord: '',
-      recordsAddress: '',
-      hasEarlyIssuance: ''
+      recordsAddress: ''
     }
   })
 
@@ -280,7 +276,6 @@ export const AddEditOrgForm = ({
         orgContactName: data.contactName || '',
         orgEDRMSRecord: data.edrmsRecord || '',
         recordsAddress: data.recordsAddress || '',
-        hasEarlyIssuance: data.hasEarlyIssuance ? 'yes' : 'no',
         orgTypeIds: hydratedOrgTypeIds,
         availableRoles: data.availableRoles || [],
         orgRegForTransfers:
@@ -411,7 +406,6 @@ export const AddEditOrgForm = ({
       contactName: data.orgContactName?.trim() || null,
       edrmsRecord: data.orgEDRMSRecord,
       recordsAddress: data.recordsAddress || '',
-      hasEarlyIssuance: data.hasEarlyIssuance === 'yes',
       organizationStatusId: parseInt(data.orgRegForTransfers),
       organizationTypeIds: (data.orgTypeIds || []).map((id) => parseInt(id)),
       availableRoles: data.availableRoles || [],
@@ -679,7 +673,7 @@ export const AddEditOrgForm = ({
                           />
                         }
                         label={
-                          <BCTypography variant="subtitle2">
+                          <BCTypography variant="subtitle3">
                             {t('org:sameAsLegalNameLabel')}
                           </BCTypography>
                         }
@@ -829,62 +823,6 @@ export const AddEditOrgForm = ({
                           )}
                         ></Controller>
                         {renderError('orgRegForTransfers')}
-                      </Grid>
-                    </Grid>
-                  </FormControl>
-                </Box>
-                <Box mb={2}>
-                  <FormControl fullWidth>
-                    <Grid container>
-                      <Grid item xs={6} mt={0.5}>
-                        <FormLabel id="orgRegForTransfers" sx={{ pb: 1 }}>
-                          <BCTypography variant="body4">
-                            {t('org:earlyIssuanceLabel', {
-                              year: getCurrentEarlyIssuanceYear()
-                            })}
-                            :
-                          </BCTypography>
-                        </FormLabel>
-                      </Grid>
-                      <Grid item xs={6}>
-                        <Controller
-                          control={control}
-                          name="hasEarlyIssuance"
-                          defaultValue=""
-                          render={({ field }) => (
-                            <RadioGroup
-                              row
-                              id="hasEarlyIssuance"
-                              sx={{ pt: 1 }}
-                              {...field}
-                            >
-                              <FormControlLabel
-                                value="yes"
-                                control={
-                                  <Radio data-test="hasEarlyIssuanceYes" />
-                                }
-                                label={
-                                  <BCTypography variant="body4">
-                                    {t('yes')}
-                                  </BCTypography>
-                                }
-                              />
-                              <FormControlLabel
-                                value="no"
-                                sx={{ ml: 2 }}
-                                control={
-                                  <Radio data-test="hasEarlyIssuanceNo" />
-                                }
-                                label={
-                                  <BCTypography variant="body4">
-                                    {t('no')}
-                                  </BCTypography>
-                                }
-                              />
-                            </RadioGroup>
-                          )}
-                        ></Controller>
-                        {renderError('hasEarlyIssuance')}
                       </Grid>
                     </Grid>
                   </FormControl>
