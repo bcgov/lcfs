@@ -93,7 +93,7 @@ export type PathwayApplicationType = {
   type: string
 }
 type TransportModeEntry = string | TransportModeDistance | null | undefined
-type PathwayLookupRow = PathwayGridRow & {
+export type PathwayLookupRow = PathwayGridRow & {
   applicationType?: { type?: string }
   fuelCodeType?: { type?: string }
   fuelCode?: { fuelCode?: string }
@@ -700,13 +700,21 @@ const formatSummaryDate = (
   }
 }
 
+type PathwaySummaryValueParams = Pick<
+  ValueGetterParams<PathwayLookupRow>,
+  'data'
+>
+type PathwaySummaryColumn = Omit<ColDef<PathwayLookupRow>, 'valueGetter'> & {
+  valueGetter?: (params: PathwaySummaryValueParams) => unknown
+}
+
 export const ciApplicationPathwaySummaryColDefs = ({
   optionsData,
   proposedFuelCodeEffectiveDate
 }: {
   optionsData?: PathwayOptions
   proposedFuelCodeEffectiveDate?: string | null
-}): ColDef<PathwayLookupRow>[] => {
+}): PathwaySummaryColumn[] => {
   const applicationTypes = optionsData?.pathwayApplicationTypes || []
   const fuelCodeTypes = optionsData?.pathwayFuelCodeTypes || []
   const fuelTypes = optionsData?.fuelTypes || []
@@ -736,36 +744,25 @@ export const ciApplicationPathwaySummaryColDefs = ({
     {
       field: 'applicationTypeId',
       headerName: i18n.t('carbonIntensity:step2.applicationType'),
-      valueGetter: ({
-        data
-      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
-        applicationTypeLabel(data),
+      valueGetter: ({ data }) => applicationTypeLabel(data),
       minWidth: 190
     },
     {
       field: 'fuelCodeTypeId',
       headerName: i18n.t('carbonIntensity:step2.proposedFuelCodeType'),
-      valueGetter: ({
-        data
-      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
-        fuelCodeTypeLabel(data),
+      valueGetter: ({ data }) => fuelCodeTypeLabel(data),
       minWidth: 240
     },
     {
       field: 'designData',
       headerName: i18n.t('carbonIntensity:step2.designData'),
-      valueGetter: ({
-        data
-      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
-        boolToYesNo(data?.designData),
+      valueGetter: ({ data }) => boolToYesNo(data?.designData),
       minWidth: 150
     },
     {
       field: 'operatingDataFrom',
       headerName: i18n.t('carbonIntensity:step2.operatingDataFrom'),
-      valueGetter: ({
-        data
-      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
+      valueGetter: ({ data }) =>
         formatSummaryDate(
           data?.operatingDataFrom ||
             data?.operating_data_from ||
@@ -776,19 +773,14 @@ export const ciApplicationPathwaySummaryColDefs = ({
     {
       field: 'operatingDataTo',
       headerName: i18n.t('carbonIntensity:step2.operatingDataTo'),
-      valueGetter: ({
-        data
-      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
+      valueGetter: ({ data }) =>
         formatSummaryDate(data?.operatingDataTo || data?.operating_data_to),
       minWidth: 280
     },
     {
       field: 'fuelCodeId',
       headerName: i18n.t('carbonIntensity:step2.fuelCodeIteration'),
-      valueGetter: ({
-        data
-      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
-        fuelCodeLabel(data) || '—',
+      valueGetter: ({ data }) => fuelCodeLabel(data) || '—',
       minWidth: 210
     },
     {
@@ -799,10 +791,7 @@ export const ciApplicationPathwaySummaryColDefs = ({
     {
       field: 'fuelTypeId',
       headerName: i18n.t('carbonIntensity:step2.fuelType'),
-      valueGetter: ({
-        data
-      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
-        fuelTypeLabel(data),
+      valueGetter: ({ data }) => fuelTypeLabel(data),
       minWidth: 220
     },
     {
@@ -818,9 +807,7 @@ export const ciApplicationPathwaySummaryColDefs = ({
     {
       field: 'feedstockTransportMode',
       headerName: i18n.t('carbonIntensity:step2.feedstockTransportMode'),
-      valueGetter: ({
-        data
-      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
+      valueGetter: ({ data }) =>
         normalizeTransportModeDistances(data?.feedstockTransportMode),
       cellRenderer: transportModeSummaryRenderer,
       minWidth: 320
@@ -833,9 +820,7 @@ export const ciApplicationPathwaySummaryColDefs = ({
     {
       field: 'finishedFuelTransportMode',
       headerName: i18n.t('carbonIntensity:step2.finishedFuelTransportMode'),
-      valueGetter: ({
-        data
-      }: ValueGetterParams<PathwayLookupRow, unknown, unknown>) =>
+      valueGetter: ({ data }) =>
         normalizeTransportModeDistances(data?.finishedFuelTransportMode),
       cellRenderer: transportModeSummaryRenderer,
       minWidth: 340

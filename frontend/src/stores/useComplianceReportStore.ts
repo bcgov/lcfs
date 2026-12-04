@@ -4,7 +4,7 @@ export type ReportId = number | string
 
 export interface ComplianceReportHistoryEntry {
   complianceReportId?: ReportId
-  createDate: string
+  createDate: string | Date
   displayName?: string
   userProfile: { firstName: string; lastName: string }
   status: { status: string }

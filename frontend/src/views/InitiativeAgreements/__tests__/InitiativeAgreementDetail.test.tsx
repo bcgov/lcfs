@@ -477,18 +477,16 @@ describe('InitiativeAgreementDetail', () => {
   )
 
   test.for(['Underway', 'Completed', 'Terminated'])(
-    'does not offer to add an action to a %s agreement',
+    'offers to add an action to an editable %s agreement',
     (status, { render, app }) => {
       mockAgreement.mockReturnValue({
-        data: { ...lockedAgreement, lifecycleStatus: { status } },
+        data: { ...agreement, lifecycleStatus: { status } },
         isLoading: false,
         isError: false,
         error: null
       })
       render(<InitiativeAgreementDetail />, app)
-      expect(
-        screen.queryByTestId('add-designated-action')
-      ).not.toBeInTheDocument()
+      expect(screen.getByTestId('add-designated-action')).toBeInTheDocument()
     }
   )
 

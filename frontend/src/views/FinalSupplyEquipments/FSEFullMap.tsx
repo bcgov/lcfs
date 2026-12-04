@@ -112,9 +112,9 @@ const getStatusConfiguration = (status: unknown) => {
 const getNestedDisplayValue = (value: unknown, key: string): string => {
   if (value && typeof value === 'object' && key in value) {
     const nestedValue = (value as Record<string, unknown>)[key]
-    return String(nestedValue ?? '')
+    return String(nestedValue || value)
   }
-  return String(value ?? '')
+  return String(value)
 }
 
 /**
@@ -357,9 +357,10 @@ const AutoBounds = ({
 
     prevLocationsRef.current = locationsKey
 
-    const bounds = locations.map((location) =>
-      L.latLng(location.lat ?? 0, location.lng ?? 0)
-    )
+    const bounds: [number, number][] = locations.map((location) => [
+      location.lat!,
+      location.lng!
+    ])
     const animationOptions = {
       animate: true,
       duration: MAP_CONFIG.BOUNDS_ANIMATION_DURATION
@@ -370,7 +371,7 @@ const AutoBounds = ({
         if (bounds.length === 1) {
           map.setView(bounds[0], 12, animationOptions)
         } else {
-          map.fitBounds(L.latLngBounds(bounds), {
+          map.fitBounds(bounds, {
             padding: [50, 50],
             maxZoom: 12,
             ...animationOptions
@@ -968,8 +969,8 @@ const SitePopup = ({
         <DetailSectionDivider />
         <Box sx={{ my: 1 }}>
           <CoordinatesDisplay
-            lat={siteLat ?? 0}
-            lng={siteLng ?? 0}
+            lat={siteLat!}
+            lng={siteLng!}
             googleMapsUrl={googleMapsUrl}
           />
         </Box>
@@ -1056,8 +1057,7 @@ const EquipmentPopup = ({
   const fseDisplayName =
     [manufacturer, model].filter(Boolean).join(' ') || 'Charging Equipment'
   const levelDescription =
-    levelInfo.short ||
-    ('full' in levelInfo ? levelInfo.full : t(levelInfo.fullKey))
+    levelInfo.short || ('full' in levelInfo ? levelInfo.full : undefined)
   const specifications: Array<
     { label: string; value: React.ReactNode } | null | false
   > = [
@@ -1291,7 +1291,8 @@ const ErrorState = ({
     }
   >
     <AlertTitle sx={{ fontWeight: 600 }}>Unable to load map data</AlertTitle>
-    {error instanceof Error ? error.message : 'Please try again later.'}
+    {(error as { message?: string } | null)?.message ||
+      'Please try again later.'}
   </Alert>
 )
 
@@ -1691,7 +1692,8 @@ const FSEFullMap = ({
 
   // Prepare marker arrays for map rendering
   const equipmentMarkers = locations // Individual equipment markers
-  const siteMarkers = useMemo(() => Object.values(grouped), [grouped]) // Site markers with grouped equipment
+  // Site markers with grouped equipment
+  const siteMarkers = useMemo(() => Object.values(grouped), [grouped])
 
   // Generate cluster icons with size based on marker count
   const clusterIcon = useCallback(
@@ -1799,7 +1801,7 @@ const FSEFullMap = ({
             {siteMarkers.map((site) => (
               <Marker
                 key={`site-${site.key}`}
-                position={[site.lat ?? 0, site.lng ?? 0]}
+                position={[site.lat!, site.lng!]}
                 icon={getMarkerIconForStatus(String(site.status))}
               >
                 <Popup maxWidth={400} minWidth={320}>
@@ -2366,12 +2368,14 @@ const FSEFullMap = ({
               center={BC_CENTER as LatLngExpression}
               zoom={DEFAULT_ZOOM}
               style={{ height: '100%', width: '100%' }}
-              whenReady={() => {
-                // Ensure map is properly sized when ready
-                setTimeout(() => {
-                  mapInstanceRef.current?.invalidateSize()
-                }, 100)
-              }}
+              whenReady={
+                ((mapInstance: { target: LeafletMap }) => {
+                  // Ensure map is properly sized when ready
+                  setTimeout(() => {
+                    mapInstance.target?.invalidateSize()
+                  }, 100)
+                }) as () => void
+              }
             >
               {mapContent()}
             </MapContainer>

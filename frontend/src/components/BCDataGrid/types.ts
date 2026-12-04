@@ -52,7 +52,8 @@ export interface BCGridQueryData<TData extends BCGridRow = BCGridRow> {
   [key: string]: unknown
 }
 
-export type BCGridRef = MutableRefObject<AgGridReact<BCGridRow> | null>
+export type BCGridRef<TData extends BCGridRow = BCGridRow> =
+  MutableRefObject<AgGridReact<TData> | null>
 
 export interface BCSaveButtonProps {
   enabled?: boolean
@@ -178,7 +179,7 @@ export interface BCGridViewerProps<
     additionalPills?: FilterToolbarPill[]
   }
   gridKey?: string | null
-  gridRef?: BCGridRef
+  gridRef?: BCGridRef<TData>
   loading?: boolean
   onClearFilters?: () => void
   onColumnStateChange?: (columnState: ColumnState[]) => void
