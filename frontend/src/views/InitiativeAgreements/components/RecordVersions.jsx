@@ -166,7 +166,7 @@ const RecordVersionsContent = ({ recordType, recordId }) => {
  * A "Version history" link that opens a record's versions. IDIR only: the
  * API refuses everyone else.
  */
-export const VersionHistoryButton = ({ recordType, recordId, sx }) => {
+export const VersionHistoryButton = ({ recordType, recordId, sx = {} }) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [open, setOpen] = useState(false)
   return (
