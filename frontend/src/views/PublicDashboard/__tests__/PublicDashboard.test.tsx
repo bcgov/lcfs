@@ -9,6 +9,7 @@ import { PublicDashboard } from '../PublicDashboard'
 const loginMock = vi.fn()
 const navigateMock = vi.fn()
 const originalLocalAuth = CONFIG.KEYCLOAK.LOCAL_AUTH
+const originalMarketDataFlag = CONFIG.feature_flags.publicMarketData
 
 vi.mock('echarts-for-react', () => ({ default: () => null }))
 
@@ -166,6 +167,40 @@ describe('PublicDashboard', () => {
     expect(
       screen.getByTestId('tool-approvedCarbonIntensities')
     ).toBeInTheDocument()
+  })
+
+  test('shows Credit market data as the first public tool when the flag is on', ({
+    render,
+    theme,
+    router
+  }) => {
+    CONFIG.feature_flags.publicMarketData = true
+    try {
+      render(<PublicDashboard />, [theme, router])
+      const link = screen.getByTestId('tool-creditMarketData')
+      expect(link).toHaveAttribute('href', ROUTES.PUBLIC_MARKET_DATA)
+      const tiles = screen.getAllByTestId(/^tool-/)
+      expect(tiles[0]).toBe(link)
+    } finally {
+      CONFIG.feature_flags.publicMarketData = originalMarketDataFlag
+    }
+  })
+
+  test('hides Credit market data when the flag is off', ({
+    render,
+    theme,
+    router
+  }) => {
+    CONFIG.feature_flags.publicMarketData = false
+    try {
+      render(<PublicDashboard />, [theme, router])
+      expect(
+        screen.queryByTestId('tool-creditMarketData')
+      ).not.toBeInTheDocument()
+      expect(screen.getByTestId('tool-calculator')).toBeInTheDocument()
+    } finally {
+      CONFIG.feature_flags.publicMarketData = originalMarketDataFlag
+    }
   })
 
   test('renders tool tiles as accessible links to their routes', ({
