@@ -361,6 +361,31 @@ describe('AddEditViewTransfer', () => {
     expect(screen.getByText('transfer:newTransfer')).toBeInTheDocument()
   })
 
+  it.each(['add', 'edit', 'view'])(
+    'handles loading errors in $mode mode',
+    (mode) => {
+      setMockReturnValue<typeof useMatches>(vi.mocked(useMatches), [
+        { handle: { mode } }
+      ])
+      setMockReturnValue<typeof useParams>(vi.mocked(useParams), {
+        transferId: '123'
+      })
+      setMockReturnValue<typeof useTransfer>(vi.mocked(useTransfer), {
+        data: null,
+        isLoading: false,
+        isFetched: false,
+        isLoadingError: true
+      })
+
+      renderComponent()
+
+      expect(
+        screen.getByText('transfer:actionMsgs.errorRetrieval')
+      ).toBeInTheDocument()
+      expect(screen.queryByTestId('transfer-view')).not.toBeInTheDocument()
+    }
+  )
+
   it('renders view mode with transfer data', () => {
     setMockReturnValue<typeof useParams>(vi.mocked(useParams), {
       transferId: '123'
@@ -382,7 +407,14 @@ describe('AddEditViewTransfer', () => {
     })
 
     renderComponent()
-    expect(screen.getByTestId('stepper')).toBeInTheDocument()
+    const stepper = screen.getByTestId('stepper')
+    expect(stepper).toBeInTheDocument()
+    expect(
+      Array.from(stepper.querySelectorAll('.MuiStepLabel-label')).map(
+        (label) => label.textContent
+      )
+    ).toEqual(['Sent', 'Submitted', 'Recorded'])
+    expect(stepper.querySelector('.MuiStepLabel-label.Mui-active')).toBeNull()
   })
 
   it('renders recommendation component for analysts', () => {
@@ -529,7 +561,16 @@ describe('AddEditViewTransfer', () => {
     })
 
     renderComponent()
-    expect(screen.getByTestId('stepper')).toBeInTheDocument()
+    const stepper = screen.getByTestId('stepper')
+    expect(stepper).toBeInTheDocument()
+    expect(
+      Array.from(stepper.querySelectorAll('.MuiStepLabel-label')).map(
+        (label) => label.textContent
+      )
+    ).toEqual(['Submitted', 'Sent', 'Recommended', 'Recorded'])
+    expect(
+      stepper.querySelector('.MuiStepLabel-label.Mui-active')
+    ).toHaveTextContent('Submitted')
   })
 
   it('renders stepper with transfer history', () => {
@@ -546,7 +587,16 @@ describe('AddEditViewTransfer', () => {
     })
 
     renderComponent()
-    expect(screen.getByTestId('stepper')).toBeInTheDocument()
+    const stepper = screen.getByTestId('stepper')
+    expect(stepper).toBeInTheDocument()
+    expect(
+      Array.from(stepper.querySelectorAll('.MuiStepLabel-label')).map(
+        (label) => label.textContent
+      )
+    ).toEqual(['Sent', 'Submitted', 'Recorded'])
+    expect(
+      stepper.querySelector('.MuiStepLabel-label.Mui-active')
+    ).toHaveTextContent('Sent')
   })
 
   it('handles component initialization', () => {

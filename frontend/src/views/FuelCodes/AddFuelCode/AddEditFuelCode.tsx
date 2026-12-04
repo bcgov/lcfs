@@ -399,8 +399,8 @@ const AddEditFuelCodeBase = () => {
         const originalEditable =
           typeof colDef.editable === 'function'
             ? colDef.editable(params)
-            : (colDef.editable ?? defaultColDef.editable)
-        return originalEditable && !isRowUpdating && !isUpdating
+            : colDef.editable
+        return (originalEditable && !isRowUpdating && !isUpdating) as boolean
       }
     }))
   }, [
@@ -1163,6 +1163,7 @@ const AddEditFuelCodeBase = () => {
           gridOptions={gridOptions}
           getRowStyle={getRowStyle}
           loading={isUpdating}
+          {...{ loadingText: 'Updating data...' }}
           showMandatoryColumns={isInEditMode}
           popupParent={popupParent}
         />
