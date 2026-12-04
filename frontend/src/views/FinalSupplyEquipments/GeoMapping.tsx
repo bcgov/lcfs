@@ -413,12 +413,7 @@ const GeoMapping = ({ data }: GeoMappingProps) => {
   }
 
   if (error) {
-    return (
-      <ErrorState
-        error={error}
-        resetGeofencing={resetGeofencing}
-      />
-    )
+    return <ErrorState error={error} resetGeofencing={resetGeofencing} />
   }
 
   if (
@@ -426,11 +421,7 @@ const GeoMapping = ({ data }: GeoMappingProps) => {
     !data.finalSupplyEquipments ||
     data.finalSupplyEquipments.length === 0
   )
-    return (
-      <NoDataState
-        resetGeofencing={resetGeofencing}
-      />
-    )
+    return <NoDataState resetGeofencing={resetGeofencing} />
 
   return (
     <div>

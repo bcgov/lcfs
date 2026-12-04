@@ -1056,7 +1056,8 @@ const EquipmentPopup = ({
 
   const fseDisplayName =
     [manufacturer, model].filter(Boolean).join(' ') || 'Charging Equipment'
-  const levelDescription = levelInfo.short || ('full' in levelInfo ? levelInfo.full : undefined)
+  const levelDescription =
+    levelInfo.short || ('full' in levelInfo ? levelInfo.full : undefined)
   const specifications: Array<
     { label: string; value: React.ReactNode } | null | false
   > = [
@@ -1290,7 +1291,8 @@ const ErrorState = ({
     }
   >
     <AlertTitle sx={{ fontWeight: 600 }}>Unable to load map data</AlertTitle>
-    {(error as { message?: string } | null)?.message || 'Please try again later.'}
+    {(error as { message?: string } | null)?.message ||
+      'Please try again later.'}
   </Alert>
 )
 
@@ -2366,12 +2368,14 @@ const FSEFullMap = ({
               center={BC_CENTER as LatLngExpression}
               zoom={DEFAULT_ZOOM}
               style={{ height: '100%', width: '100%' }}
-              whenReady={((mapInstance: { target: LeafletMap }) => {
-                // Ensure map is properly sized when ready
-                setTimeout(() => {
-                  mapInstance.target?.invalidateSize()
-                }, 100)
-              }) as () => void}
+              whenReady={
+                ((mapInstance: { target: LeafletMap }) => {
+                  // Ensure map is properly sized when ready
+                  setTimeout(() => {
+                    mapInstance.target?.invalidateSize()
+                  }, 100)
+                }) as () => void
+              }
             >
               {mapContent()}
             </MapContainer>
