@@ -7,6 +7,7 @@ import { roles, type RoleName } from '@/constants/roles'
 import DocumentUploadDialog from '@/components/Documents/DocumentUploadDialog'
 import { DocumentTree } from '../components/DocumentTree'
 import { EvidenceOfCompletion } from '../components/EvidenceOfCompletion'
+import type { EditDesignatedAction } from '../components/EditDesignatedAction'
 import { DesignatedActionDetail } from '../DesignatedActionDetail'
 import { useInitiativeAgreementPageStore } from '@/stores/useInitiativeAgreementPageStore'
 import { test } from '@/tests/utils/fixtures'
@@ -150,7 +151,10 @@ vi.mock('../components/DesignatedActionHistoryPanel', () => ({
 }))
 
 vi.mock('../components/EditDesignatedAction', () => ({
-  EditDesignatedAction: () => <div data-test="edit-designated-action" />
+  EditDesignatedAction: ({
+    canEditPackage
+  }: ComponentProps<typeof EditDesignatedAction>) =>
+    canEditPackage ? <div data-test="edit-designated-action" /> : null
 }))
 
 type WorkflowMockProps = { placement?: string; [key: string]: unknown }
@@ -182,9 +186,11 @@ const action = {
   siblingActionIds: [9, 12, 15],
   missingInformation: 'The signed stage two permit.',
   availableActions: ['accept_evidence', 'recommend_to_manager'],
-  // The agreement's package is still open to edits (#5554).
+  // The agreement's package is still open to edits (#5554), and the
+  // caller's role may edit it at this stage (#5552).
   packageEditable: true,
-  agreementLifecycleStatus: 'Draft'
+  agreementLifecycleStatus: 'Draft',
+  canEditPackage: true
 }
 
 describe('DesignatedActionDetail', () => {
@@ -413,24 +419,45 @@ describe('DesignatedActionDetail', () => {
     )
   })
 
-  test('lets analysts and managers edit the evidence, and not directors', ({
+  test('lets the caller edit the evidence only where the API allows it', ({
     render,
     app
   }) => {
-    // The API takes evidence edits from those two roles only.
+    const show = (canEditPackage: boolean) =>
+      mockProfile.mockReturnValue({
+        data: { ...action, canEditPackage },
+        isLoading: false,
+        isError: false,
+        error: null
+      })
+
     render(<DesignatedActionDetail />, app)
-    expect(screen.getByTestId('evidence-of-completion')).toHaveAttribute(
-      'data-can-edit',
-      'true'
-    )
+    const analystEoc = screen.getByTestId('evidence-of-completion')
+    expect(analystEoc).toHaveAttribute('data-can-edit-wording', 'true')
+    expect(analystEoc).toHaveAttribute('data-can-edit', 'true')
+    expect(screen.getByTestId('edit-designated-action')).toBeInTheDocument()
     cleanup()
 
     mockRoles = [{ name: roles.director }]
+    show(false)
     render(<DesignatedActionDetail />, app)
     expect(screen.getByTestId('evidence-of-completion')).toHaveAttribute(
-      'data-can-edit',
+      'data-can-edit-wording',
       'false'
     )
+    expect(
+      screen.queryByTestId('edit-designated-action')
+    ).not.toBeInTheDocument()
+    cleanup()
+
+    // A Director in a Draft (#5552) edits the requirements' wording; the
+    // assessment stays with analysts and managers.
+    show(true)
+    render(<DesignatedActionDetail />, app)
+    const eoc = screen.getByTestId('evidence-of-completion')
+    expect(eoc).toHaveAttribute('data-can-edit-wording', 'true')
+    expect(eoc).toHaveAttribute('data-can-edit', 'false')
+    expect(screen.getByTestId('edit-designated-action')).toBeInTheDocument()
   })
 
   test('offers the edit control on the action card', ({ render, app }) => {

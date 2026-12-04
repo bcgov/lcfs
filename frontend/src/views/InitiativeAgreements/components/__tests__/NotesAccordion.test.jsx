@@ -4,20 +4,11 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 
 import { NotesAccordion } from '../NotesAccordion'
-import { roles } from '@/constants/roles'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key)
-  })
-}))
-
-let mockRoles = [roles.ia_analyst]
-vi.mock('@/hooks/useCurrentUser', () => ({
-  useCurrentUser: () => ({
-    data: { roles: mockRoles.map((name) => ({ name })) },
-    hasRoles: (...names) => names.some((name) => mockRoles.includes(name))
   })
 }))
 
@@ -58,7 +49,6 @@ const note = (number, noteText, extra = {}) => ({
 describe('NotesAccordion', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockRoles = [roles.ia_analyst]
     mockCreate.mockResolvedValue({})
     mockUpdate.mockResolvedValue({})
     mockDelete.mockResolvedValue({})
@@ -76,7 +66,7 @@ describe('NotesAccordion', () => {
     render,
     app
   }) => {
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
 
     const first = screen.getByTestId('note-1')
     const tenth = screen.getByTestId('note-10')
@@ -98,7 +88,7 @@ describe('NotesAccordion', () => {
       isLoading: false,
       isError: false
     })
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
 
     const content = screen.getByTestId('note-1')
     expect(content).toHaveTextContent('Hi')
@@ -111,7 +101,7 @@ describe('NotesAccordion', () => {
     app
   }) => {
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
 
     await user.click(screen.getByTestId('add-note-button'))
     expect(screen.getByTestId('note-number-input')).toHaveValue(3)
@@ -137,7 +127,7 @@ describe('NotesAccordion', () => {
     app
   }) => {
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
     await user.click(screen.getByTestId('add-note-button'))
     await user.type(screen.getByTestId('mock-editor'), '<p>New</p>')
 
@@ -167,7 +157,7 @@ describe('NotesAccordion', () => {
     app
   }) => {
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
     await user.click(screen.getByTestId('add-note-button'))
     await user.type(screen.getByTestId('mock-editor'), '<p>New</p>')
     const number = screen.getByTestId('note-number-input')
@@ -195,7 +185,7 @@ describe('NotesAccordion', () => {
 
   test('refuses an empty note', async ({ render, app }) => {
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
 
     await user.click(screen.getByTestId('add-note-button'))
     await user.click(screen.getByTestId('save-note-button'))
@@ -214,7 +204,7 @@ describe('NotesAccordion', () => {
       response: { data: { detail: 'Note 3 already exists.' } }
     })
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
     await user.click(screen.getByTestId('add-note-button'))
     await user.type(screen.getByTestId('mock-editor'), '<p>New</p>')
     await user.click(screen.getByTestId('save-note-button'))
@@ -230,7 +220,7 @@ describe('NotesAccordion', () => {
     app
   }) => {
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
 
     await user.click(screen.getByTestId('edit-note-1'))
     expect(screen.getByTestId('note-number-input')).toHaveValue(1)
@@ -255,7 +245,7 @@ describe('NotesAccordion', () => {
     app
   }) => {
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
 
     await user.click(screen.getByTestId('edit-note-1'))
 
@@ -277,7 +267,7 @@ describe('NotesAccordion', () => {
     app
   }) => {
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
 
     await user.click(screen.getByTestId('edit-note-1'))
     await user.click(screen.getByTestId('cancel-note-button'))
@@ -292,7 +282,7 @@ describe('NotesAccordion', () => {
     app
   }) => {
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
 
     await user.click(screen.getByTestId('edit-note-1'))
     await user.click(screen.getByTestId('delete-note-button'))
@@ -317,7 +307,7 @@ describe('NotesAccordion', () => {
     app
   }) => {
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
 
     await user.click(screen.getByTestId('edit-note-1'))
     await user.click(screen.getByTestId('delete-note-button'))
@@ -333,22 +323,12 @@ describe('NotesAccordion', () => {
     )
   })
 
-  test('an analyst gets no add, edit or delete controls once the package is read-only (#5554)', ({
+  // The page passes canEdit only when the package is open (#5554) and the
+  // caller's role may edit it (canEditPackage, #5552).
+  test('shows notes read-only when the caller may not edit the package', ({
     render,
     app
   }) => {
-    render(<NotesAccordion initiativeAgreementId={5} readOnly />, app)
-
-    expect(screen.getByTestId('note-1')).toBeInTheDocument()
-    expect(screen.queryByTestId('add-note-button')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('edit-note-1')).not.toBeInTheDocument()
-  })
-
-  test('directors read notes but get no add, edit or delete controls', ({
-    render,
-    app
-  }) => {
-    mockRoles = [roles.director]
     render(<NotesAccordion initiativeAgreementId={5} />, app)
 
     expect(screen.getByTestId('note-1')).toBeInTheDocument()
@@ -369,7 +349,7 @@ describe('NotesAccordion', () => {
       isLoading: false,
       isError: false
     })
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
 
     expect(screen.getByTestId('note-1').querySelectorAll('p')).toHaveLength(8)
     expect(screen.getByTestId('note-2')).toHaveTextContent('One sentence.')
@@ -381,32 +361,10 @@ describe('NotesAccordion in a change order (#5555)', () => {
     vi.clearAllMocks()
   })
 
-  test('lets the Director edit notes only inside a change order', ({
-    render,
-    app
-  }) => {
-    mockRoles = [roles.director]
-    mockNotes.mockReturnValue({
-      data: [note(1, '<p>First</p>')],
-      isLoading: false,
-      isError: false
-    })
-    const { unmount } = render(
-      <NotesAccordion initiativeAgreementId={5} inChangeOrder />,
-      app
-    )
-    expect(screen.getByTestId('edit-note-1')).toBeInTheDocument()
-    unmount()
-
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
-    expect(screen.queryByTestId('edit-note-1')).toBeNull()
-  })
-
   test('marks changed notes and keeps a removed one read-only', ({
     render,
     app
   }) => {
-    mockRoles = [roles.ia_analyst]
     mockNotes.mockReturnValue({
       data: [
         note(1, '<p>First</p>', { changeOrderState: 'edited' }),
@@ -415,7 +373,7 @@ describe('NotesAccordion in a change order (#5555)', () => {
       isLoading: false,
       isError: false
     })
-    render(<NotesAccordion initiativeAgreementId={5} inChangeOrder />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
 
     expect(
       within(screen.getByTestId('note-1')).getByTestId('change-order-state')

@@ -58,9 +58,10 @@ IA_IDIR_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER, RoleEnum.DIRECTOR]
 # them; directors see the review but do not author it (#4899).
 IA_REVIEW_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER]
 
-# Who may reach the routes that change a package's content. Analysts and
-# managers edit at any time; the Director only inside a change order, which
-# the service enforces (#5555).
+# Who may start an agreement or reach the routes that change a package's
+# content. Analysts and managers edit whenever the package is open; the
+# Director only while it is a Draft (#5552) or inside a change order (#5555),
+# which the service enforces.
 IA_PACKAGE_EDIT_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER, RoleEnum.DIRECTOR]
 
 # Legacy award routes are not general Government endpoints. They are limited
@@ -109,7 +110,7 @@ async def get_initiative_agreement_analysts(
     response_model=InitiativeAgreementProfileSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler(IA_REVIEW_ROLES)
+@view_handler(IA_PACKAGE_EDIT_ROLES)
 async def create_agreement(
     request: Request,
     data: AgreementCreateSchema = Body(...),
