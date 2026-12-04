@@ -23,10 +23,10 @@ import { invalidateComplianceReportRelatedQueries } from '@/hooks/reportQueryInv
 interface ImportJobStatus {
   progress: number
   status: string
-  created: number
+  created?: number
   skipped?: number
-  rejected: number
-  errors: string[]
+  rejected?: number
+  errors?: string[]
 }
 
 interface ImportJobResult extends ImportJobStatus {
@@ -148,7 +148,7 @@ function ImportDialog({
     t(`common:importExport.import.dialog.uploadStatusStarting`)
   )
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const [errorMsgs, setErrorMsgs] = useState<string[]>([])
+  const [errorMsgs, setErrorMsgs] = useState<string[] | undefined>([])
 
   // Job tracking
   const [jobID, setJobID] = useState<string | number | null>(null)
@@ -157,9 +157,9 @@ function ImportDialog({
   > | null>(null)
 
   // Imported/Skipped/Rejected counts
-  const [createdCount, setCreatedCount] = useState(0)
+  const [createdCount, setCreatedCount] = useState<number | undefined>(0)
   const [skippedCount, setSkippedCount] = useState(0)
-  const [rejectedCount, setRejectedCount] = useState(0)
+  const [rejectedCount, setRejectedCount] = useState<number | undefined>(0)
 
   const { mutate: importFile } = importHook(complianceReportId, {
     onSuccess: (data) => {
@@ -535,12 +535,12 @@ function ImportDialog({
             {renderUploadStatus()}
 
             {/* Errors from the job (e.g. row-level rejects) */}
-            {!!errorMsgs.length && (
+            {!!errorMsgs?.length && (
               <BCBox sx={{ width: '100%', ml: 2 }}>
                 <BCTypography color="error" variant="body1">
                   {t(`common:importExport.import.dialog.uploadStatus.rejected`)}
                 </BCTypography>
-                {errorMsgs.map((msg, idx) => (
+                {errorMsgs?.map((msg, idx) => (
                   <BCTypography key={idx} variant="body2">
                     {msg}
                   </BCTypography>
