@@ -9,7 +9,7 @@ export interface ScheduleRow {
 
 export type ScheduleValidationStatus = 'success' | 'warning' | 'error'
 export type ScheduleSaveResult<Row extends ScheduleRow = ScheduleRow> = Row & {
-  validationStatus: ScheduleValidationStatus
+  validationStatus?: string
   modified?: boolean
 }
 
@@ -36,7 +36,7 @@ export interface ScheduleSaveErrorResponse {
 interface ScheduleFailure {
   code?: string
   message?: string
-  response?: { data?: ScheduleSaveErrorResponse }
+  response?: { data?: ScheduleSaveErrorResponse; status?: number }
 }
 
 interface ScheduleAlert {
@@ -84,6 +84,7 @@ interface ScheduleSaveOptions<Row extends ScheduleRow> {
   setWarnings: (warnings: GridWarnings) => void
   saveRow: (row: Row) => Promise<ScheduleSaveResponse>
   t: (key: string, options: { defaultValue: string }) => string
+  isCurrent?: () => boolean
 }
 
 const isScheduleFailure = (error: unknown): error is ScheduleFailure =>
@@ -98,7 +99,8 @@ export const handleScheduleSave = async <Row extends ScheduleRow>({
   setErrors,
   setWarnings,
   saveRow,
-  t
+  t,
+  isCurrent = () => true
 }: ScheduleSaveOptions<Row>): Promise<ScheduleSaveResult<Row>> => {
   try {
     setErrors({})
@@ -119,6 +121,9 @@ export const handleScheduleSave = async <Row extends ScheduleRow>({
     return finalData
   } catch (error: unknown) {
     const failure: ScheduleFailure = isScheduleFailure(error) ? error : {}
+    if (failure.response?.status === 422 && !isCurrent() && params.node) {
+      return params.node.data
+    }
     const responseData = failure.response?.data
     const newWarnings = responseData?.warnings
     if (newWarnings && newWarnings.length > 0) {

@@ -104,6 +104,7 @@ export const AddEditAllocationAgreements = () => {
   const [rowData, setRowData] = useState<AllocationAgreementRow[]>([])
   const gridRef = useRef<BCGridRef['current']>(null)
   const isPastingRef = useRef(false)
+  const rowEditVersions = useRef(new WeakMap<object, number>())
   const [errors, setErrors] = useState<GridErrors>({})
   const [warnings, setWarnings] = useState<GridWarnings>({})
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
@@ -310,6 +311,10 @@ export const AddEditAllocationAgreements = () => {
 
   const onCellValueChanged = useCallback(
     async (params: CellValueChangedEvent<BCGridRow>) => {
+      rowEditVersions.current.set(
+        params.node,
+        (rowEditVersions.current.get(params.node) || 0) + 1
+      )
       setWarnings({}) // Reset warnings
 
       if (params.colDef.field === 'provisionOfTheAct') {
@@ -470,13 +475,16 @@ export const AddEditAllocationAgreements = () => {
           DEFAULT_CI_FUEL[updatedData.fuelCategory as string]
       }
 
+      const editVersion = rowEditVersions.current.get(params.node)
       updatedData = await handleScheduleSave({
         alertRef,
         idField: 'allocationAgreementId',
         labelPrefix: 'allocationAgreement:allocationAgreementColLabels',
         params: {
           node: {
-            data: params.node.data!,
+            get data() {
+              return params.node.data!
+            },
             updateData: (row) => params.node.updateData(row)
           },
           api: {
@@ -493,7 +501,9 @@ export const AddEditAllocationAgreements = () => {
         setWarnings,
         saveRow,
         t,
-        updatedData
+        updatedData,
+        isCurrent: () =>
+          rowEditVersions.current.get(params.node) === editVersion
       })
 
       updatedData.ciOfFuel = params.node.data!.ciOfFuel
