@@ -364,7 +364,7 @@ export const FinalSupplyEquipmentReporting = () => {
         row.chargingEquipmentComplianceId &&
         row.isActive !== false
       ) {
-        newlyUnselectedIds.push(Number(row.chargingEquipmentComplianceId))
+        newlyUnselectedIds.push(parseInt(String(row.chargingEquipmentComplianceId)))
         newlyUnselectedEquipmentIds.push(equipmentId)
         newlyUnselectedNodes.push(node)
       }
@@ -396,7 +396,7 @@ export const FinalSupplyEquipmentReporting = () => {
         await updateActiveStatus({
           reportingIds: nodesToReactivate.flatMap((node) => {
             const id = getFSEGridRow(node.data)?.chargingEquipmentComplianceId
-            return id === undefined || id === null ? [] : [Number(id)]
+            return id === undefined || id === null ? [] : [parseInt(String(id))]
           }),
           isActive: true
         })

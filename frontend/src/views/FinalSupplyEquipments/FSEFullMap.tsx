@@ -112,9 +112,9 @@ const getStatusConfiguration = (status: unknown) => {
 const getNestedDisplayValue = (value: unknown, key: string): string => {
   if (value && typeof value === 'object' && key in value) {
     const nestedValue = (value as Record<string, unknown>)[key]
-    return String(nestedValue ?? '')
+    return String(nestedValue || value)
   }
-  return String(value ?? '')
+  return String(value)
 }
 
 /**
@@ -1055,9 +1055,7 @@ const EquipmentPopup = ({
 
   const fseDisplayName =
     [manufacturer, model].filter(Boolean).join(' ') || 'Charging Equipment'
-  const levelDescription =
-    levelInfo.short ||
-    ('full' in levelInfo ? levelInfo.full : t(levelInfo.fullKey))
+  const levelDescription = levelInfo.short || ('full' in levelInfo ? levelInfo.full : undefined)
   const specifications: Array<
     { label: string; value: React.ReactNode } | null | false
   > = [
@@ -1291,7 +1289,7 @@ const ErrorState = ({
     }
   >
     <AlertTitle sx={{ fontWeight: 600 }}>Unable to load map data</AlertTitle>
-    {error instanceof Error ? error.message : 'Please try again later.'}
+    {(error as { message?: string } | null)?.message || 'Please try again later.'}
   </Alert>
 )
 

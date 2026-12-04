@@ -44,7 +44,7 @@ import type {
   BCGridRow
 } from '@/components/BCDataGrid/types'
 import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
-import type { GridErrors, GridWarnings } from '@/types/schema'
+import type { GridWarnings } from '@/types/schema'
 import type {
   ScheduleRow,
   ScheduleGridParams,
@@ -128,7 +128,7 @@ const createScheduleParams = (
 export const AddEditFinalSupplyEquipments = () => {
   const [rowData, setRowData] = useState<FSEGridRow[]>([])
   const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
-  const [errors, setErrors] = useState<GridErrors>({})
+  const [errors, setErrors] = useState<Record<string, string | string[]>>({})
   const [warnings, setWarnings] = useState<GridWarnings>({})
   const [columnDefs, setColumnDefs] = useState<ColDef<BCGridRow>[]>([])
   const [isGridReady, setGridReady] = useState(false)
@@ -386,7 +386,7 @@ export const AddEditFinalSupplyEquipments = () => {
         addIndex: (context.node.rowIndex ?? 0) + 1
       }
 
-      setErrors({ [newRowID]: ['finalSupplyEquipment'] })
+      setErrors({ [newRowID]: 'finalSupplyEquipment' })
 
       alertRef.current?.triggerAlert({
         message: 'Unable to save row: Final supply equipment fields required',

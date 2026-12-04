@@ -290,29 +290,26 @@ const GeoMapping = ({ data }: GeoMappingProps) => {
     const isInBC = geofencingResults[coordKey] || false
 
     // Get unique supply units at this location
-    const uniqueSupplyUnits: Record<string, SupplyUnit & { fseId: string }> = {}
+    const uniqueSupplyUnits: Record<string, SupplyUnit & { fseId: string | number }> = {}
     locGroup.forEach((loc) => {
       if (!uniqueSupplyUnits[loc.id]) {
         uniqueSupplyUnits[loc.id] = {
-          fseId: String(loc.chargingEquipmentId),
-          serialNum: String(loc.serialNumber),
+          fseId: loc.chargingEquipmentId,
+          serialNum: loc.serialNumber,
           hasOverlap: false,
           records: []
         }
       }
 
       // Check if this specific record has overlaps
-      const hasOverlap = Boolean(
+      const hasOverlap =
         overlapMap[loc.uniqueId] && overlapMap[loc.uniqueId].length > 0
-      )
       if (hasOverlap) {
         uniqueSupplyUnits[loc.id].hasOverlap = true
       }
 
       uniqueSupplyUnits[loc.id].records.push({
-        uniqueId: loc.uniqueId,
-        supplyFromDate: loc.supplyFromDate,
-        supplyToDate: loc.supplyToDate,
+        ...loc,
         hasOverlap
       })
     })
@@ -419,7 +416,6 @@ const GeoMapping = ({ data }: GeoMappingProps) => {
       <ErrorState
         error={error}
         resetGeofencing={resetGeofencing}
-        refetch={resetGeofencing}
       />
     )
   }
@@ -432,7 +428,6 @@ const GeoMapping = ({ data }: GeoMappingProps) => {
     return (
       <NoDataState
         resetGeofencing={resetGeofencing}
-        refetch={resetGeofencing}
       />
     )
 

@@ -128,7 +128,7 @@ const addressAutocompleteQuery = async ({
 export const finalSupplyEquipmentColDefs = (
   optionsData: FinalSupplyEquipmentOptions,
   compliancePeriod: string | number,
-  errors: GridErrors,
+  errors: Record<string, string | string[]>,
   warnings: GridWarnings,
   gridReady: boolean
 ): ColDef<FinalSupplyEquipmentGridRow>[] => {
