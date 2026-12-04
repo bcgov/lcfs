@@ -50,7 +50,6 @@ import type { CellValueChangedEvent, GetRowIdParams } from 'ag-grid-community'
 import type { FinalSupplyEquipmentRow } from '@/hooks/useFinalSupplyEquipment'
 import type { GridErrors, GridWarnings } from '@/types/schema'
 import type { ScheduleSaveParams, ScheduleGridApi } from '@/utils/schedules'
-import { getSelectionResult, reconcileSelectionForData } from './selectionUtils'
 
 const inactiveRowsFilter = {
   field: 'isActive',
@@ -135,7 +134,6 @@ export const FinalSupplyEquipmentReporting = () => {
   const fseGridAlertRef = useRef<FSEGridAlertHandle | null>(null)
   const previousSelectionRef = useRef(new Set<number | string>())
   const globalSelectionRef = useRef(new Set<number | string>())
-  const selectionContextKeyRef = useRef<string | null>(null)
   const validationStatusCacheRef = useRef(new Map<number | string, unknown>())
   const isSyncingSelectionRef = useRef(false)
 
@@ -204,43 +202,37 @@ export const FinalSupplyEquipmentReporting = () => {
   const { mutateAsync: setDefaults } =
     useSetFSEReportingDefaultDates(complianceReportId)
 
-  // Reset selection when the reporting scope changes, but preserve it across
-  // page changes and ordinary paginated data refreshes.
+  // Initialize global selection from all data when component loads
   useEffect(() => {
-    const contextKey = JSON.stringify({
-      complianceReportId: complianceReportId ?? null,
-      complianceReportGroupUuid: complianceReportGroupUuid ?? null,
-      filters: paginationOptions.filters ?? []
-    })
-
-    if (selectionContextKeyRef.current !== contextKey) {
-      selectionContextKeyRef.current = contextKey
-      globalSelectionRef.current = new Set()
-      previousSelectionRef.current = new Set()
-      validationStatusCacheRef.current.clear()
-      setHasSelectedRows(false)
-    }
-
     if (!data?.finalSupplyEquipments) return
 
+    const globalSelection = new Set<number | string>()
     const currentReportId = parseInt(complianceReportId ?? '')
-    if (!Number.isInteger(currentReportId)) return
+    const currentGroupUuid = complianceReportGroupUuid
 
-    const reconciledSelection = reconcileSelectionForData(
-      globalSelectionRef.current,
-      data.finalSupplyEquipments,
-      currentReportId,
-      complianceReportGroupUuid
-    )
+    data.finalSupplyEquipments.forEach((item) => {
+      const belongsToCurrentReport = item.complianceReportId === currentReportId
+      const belongsToCurrentGroup =
+        item.complianceReportGroupUuid &&
+        (!currentGroupUuid ||
+          item.complianceReportGroupUuid === currentGroupUuid)
 
-    globalSelectionRef.current = reconciledSelection
-    setHasSelectedRows(reconciledSelection.size > 0)
-  }, [
-    data,
-    complianceReportId,
-    complianceReportGroupUuid,
-    paginationOptions.filters
-  ])
+      if (
+        (belongsToCurrentReport || belongsToCurrentGroup) &&
+        item.isActive !== false
+      ) {
+        if (
+          typeof item.chargingEquipmentId === 'number' ||
+          typeof item.chargingEquipmentId === 'string'
+        ) {
+          globalSelection.add(item.chargingEquipmentId)
+        }
+      }
+    })
+
+    globalSelectionRef.current = globalSelection
+    setHasSelectedRows(globalSelection.size > 0)
+  }, [data, complianceReportId, complianceReportGroupUuid])
 
   // Set selected site option from cached pagination filters
   useEffect(() => {
@@ -265,7 +257,6 @@ export const FinalSupplyEquipmentReporting = () => {
     if (isGridReady && fseGridRef.current?.api && data) {
       const currentPageSelection = new Set<number | string>()
       const nodesToSelect: IRowNode<BCGridRow>[] = []
-      const nodesToDeselect: IRowNode<BCGridRow>[] = []
 
       fseGridRef.current.api.forEachNode((node) => {
         const row = getFSEGridRow(node.data)
@@ -290,25 +281,15 @@ export const FinalSupplyEquipmentReporting = () => {
         if (globalSelectionRef.current.has(equipmentId)) {
           nodesToSelect.push(node)
           currentPageSelection.add(equipmentId)
-        } else if (node.isSelected()) {
-          nodesToDeselect.push(node)
         }
       })
 
       isSyncingSelectionRef.current = true
       try {
-        if (nodesToSelect.length > 0) {
-          fseGridRef.current.api.setNodesSelected({
-            nodes: nodesToSelect,
-            newValue: true
-          })
-        }
-        if (nodesToDeselect.length > 0) {
-          fseGridRef.current.api.setNodesSelected({
-            nodes: nodesToDeselect,
-            newValue: false
-          })
-        }
+        fseGridRef.current.api.setNodesSelected({
+          nodes: nodesToSelect,
+          newValue: true
+        })
       } finally {
         isSyncingSelectionRef.current = false
       }
@@ -397,7 +378,7 @@ export const FinalSupplyEquipmentReporting = () => {
       return
     }
 
-    const selectionResult = getSelectionResult(globalSelectionRef.current)
+    const selectionResult = new Set(previousSelectionRef.current)
 
     const revertSelection = () => {
       syncGridSelection(selectionResult)
