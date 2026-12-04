@@ -17,7 +17,7 @@ async def seed_test_organization_addresses(session):
     organization_addresses_to_seed = [
         {
             "organization_address_id": 1,
-            "name": "LCFS Org 1",
+            "name": "TFS1 Fuel Supplier",
             "street_address": "697 Burrard Street",
             "address_other": "",
             "city": "Vancouver",
@@ -27,7 +27,7 @@ async def seed_test_organization_addresses(session):
         },
         {
             "organization_address_id": 2,
-            "name": "LCFS Org 2",
+            "name": "TFS2 Fuel Supplier",
             "street_address": "789 164 Street",
             "address_other": "Floor 10",
             "city": "Surrey",
@@ -37,7 +37,7 @@ async def seed_test_organization_addresses(session):
         },
         {
             "organization_address_id": 3,
-            "name": "LCFS Org 3",
+            "name": "TFS3 Fuel Supplier",
             "street_address": "345 Radiant Road",
             "address_other": "",
             "city": "Kamloops",
@@ -47,7 +47,7 @@ async def seed_test_organization_addresses(session):
         },
         {
             "organization_address_id": 4,
-            "name": "LCFS Org 4",
+            "name": "TFS4 Fuel Supplier",
             "street_address": "567 Skyward Way",
             "address_other": "",
             "city": "North Vancouver",
@@ -87,7 +87,7 @@ async def seed_test_organization_addresses(session):
         },
         {
             "organization_address_id": 8,
-            "name": "LCFS Org 8",
+            "name": "TFS8 SIU",
             "street_address": "910 Greenwave Boulevard",
             "address_other": "",
             "city": "RenewaPeak",
@@ -97,7 +97,7 @@ async def seed_test_organization_addresses(session):
         },
         {
             "organization_address_id": 9,
-            "name": "LCFS Org 9",
+            "name": "TFS9 Fuel Producer",
             "street_address": "1122 Fusion Avenue",
             "address_other": "Suite 1213",
             "city": "Astrumtown",
@@ -107,7 +107,7 @@ async def seed_test_organization_addresses(session):
         },
         {
             "organization_address_id": 10,
-            "name": "LCFS Org 10",
+            "name": "TFS10 Fuel Producer",
             "street_address": "1314 Power Lane",
             "address_other": "Unit 1415",
             "city": "Turbopolis",
