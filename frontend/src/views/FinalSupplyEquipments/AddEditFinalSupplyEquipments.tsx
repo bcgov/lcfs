@@ -67,20 +67,7 @@ type FSEGridAlertHandle = FloatingAlertHandle & {
 }
 
 const getFSEGridRow = (row: BCGridRow | undefined): FSEGridRow | undefined => {
-  if (!row) return undefined
-  const equipmentId = row.chargingEquipmentId
-  const equipmentVersion = row.chargingEquipmentVersion
-  const id = row.id
-  if (typeof id === 'string' || typeof id === 'number') {
-    return { ...row, id }
-  }
-  if (typeof equipmentId === 'string' || typeof equipmentId === 'number') {
-    return {
-      ...row,
-      id: `${equipmentId}-${String(equipmentVersion ?? '')}`
-    }
-  }
-  return undefined
+  return row as FSEGridRow | undefined
 }
 
 const createScheduleParams = (
@@ -102,7 +89,7 @@ const createScheduleParams = (
           updateData: (data) => node.updateData(data)
         })
       }),
-    isRowDataEmpty: () => context.api.getDisplayedRowCount() === 0,
+    isRowDataEmpty: () => context.api.isRowDataEmpty(),
     startEditingCell: (params) =>
       context.api.startEditingCell({
         rowIndex: params.rowIndex ?? 0,

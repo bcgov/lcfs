@@ -357,9 +357,10 @@ const AutoBounds = ({
 
     prevLocationsRef.current = locationsKey
 
-    const bounds = locations.map((location) =>
-      L.latLng(location.lat ?? 0, location.lng ?? 0)
-    )
+    const bounds: [number, number][] = locations.map((location) => [
+      location.lat!,
+      location.lng!
+    ])
     const animationOptions = {
       animate: true,
       duration: MAP_CONFIG.BOUNDS_ANIMATION_DURATION
@@ -370,7 +371,7 @@ const AutoBounds = ({
         if (bounds.length === 1) {
           map.setView(bounds[0], 12, animationOptions)
         } else {
-          map.fitBounds(L.latLngBounds(bounds), {
+          map.fitBounds(bounds, {
             padding: [50, 50],
             maxZoom: 12,
             ...animationOptions
@@ -968,8 +969,8 @@ const SitePopup = ({
         <DetailSectionDivider />
         <Box sx={{ my: 1 }}>
           <CoordinatesDisplay
-            lat={siteLat ?? 0}
-            lng={siteLng ?? 0}
+            lat={siteLat!}
+            lng={siteLng!}
             googleMapsUrl={googleMapsUrl}
           />
         </Box>
@@ -1797,7 +1798,7 @@ const FSEFullMap = ({
             {siteMarkers.map((site) => (
               <Marker
                 key={`site-${site.key}`}
-                position={[site.lat ?? 0, site.lng ?? 0]}
+                position={[site.lat!, site.lng!]}
                 icon={getMarkerIconForStatus(String(site.status))}
               >
                 <Popup maxWidth={400} minWidth={320}>

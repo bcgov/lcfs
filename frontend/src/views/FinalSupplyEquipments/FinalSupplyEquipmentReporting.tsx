@@ -78,15 +78,7 @@ const getSavedRecordId = (responseData: unknown) => {
 const getFSEGridRow = (
   row: BCGridRow | undefined
 ): FinalSupplyEquipmentRow | undefined => {
-  if (!row) return undefined
-  const chargingEquipmentId = row.chargingEquipmentId
-  if (
-    typeof chargingEquipmentId !== 'number' &&
-    typeof chargingEquipmentId !== 'string'
-  ) {
-    return undefined
-  }
-  return { ...row, chargingEquipmentId }
+  return row as FinalSupplyEquipmentRow | undefined
 }
 
 const getScheduleSaveParams = (
