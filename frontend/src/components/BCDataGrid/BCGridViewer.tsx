@@ -130,6 +130,7 @@ const BCGridViewerBase = forwardRef<AgGridReact<BCGridRow>, BCGridViewerProps>(
     enableCopyButton = false,
     enableResetButton = false,
     enablePageCaching = true,
+    enableMinWidthRelaxation = true,
     persistForLoginSession = false,
     paginationPageSizeSelector = [5, 10, 20, 25, 50, 100],
     exportName = 'ExportData',
@@ -936,7 +937,7 @@ const BCGridViewerBase = forwardRef<AgGridReact<BCGridRow>, BCGridViewerProps>(
         const flexDefs = addFlexToColumns(columnDefs).columnDefs
         return flexDefs.map((col: ColDef<BCGridRow>) => ({
           ...col,
-          minWidth: 50
+          minWidth: enableMinWidthRelaxation ? 50 : (col.minWidth ?? 50)
         }))
       }
 
@@ -948,10 +949,10 @@ const BCGridViewerBase = forwardRef<AgGridReact<BCGridRow>, BCGridViewerProps>(
         if (nextCol.minWidth && !nextCol.width) {
           nextCol.width = nextCol.minWidth
         }
-        nextCol.minWidth = 50
+        nextCol.minWidth = enableMinWidthRelaxation ? 50 : (col.minWidth ?? 50)
         return nextCol
       })
-    }, [columnDefs, shouldFitColumns])
+    }, [columnDefs, shouldFitColumns, enableMinWidthRelaxation])
 
     // Compute defaultMinWidth from columnDefs so autoSizeStrategy uses proper initial widths
     // This prevents the "squished then expand" visual effect on page load
