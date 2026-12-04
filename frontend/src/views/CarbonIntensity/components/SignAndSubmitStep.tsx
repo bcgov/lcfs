@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { InputHTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
@@ -26,24 +26,6 @@ type ConsultantValues = {
   company: string
   email: string
 }
-type ApplicationAutoSave = {
-  draft: ConsultantValues
-  saved: ConsultantValues
-  observed: ConsultantValues
-  queued?: ConsultantValues
-  queue?: Promise<void>
-}
-export type Step4AutoSaveState = Map<number, ApplicationAutoSave>
-
-const sameConsultantValues = (
-  current: ConsultantValues,
-  next: ConsultantValues
-) =>
-  current.consent === next.consent &&
-  current.name === next.name &&
-  current.company === next.company &&
-  current.email === next.email
-
 export type SubmitPayload = {
   declarationInformationTrue: boolean
   declarationResponse8Weeks: boolean
@@ -65,7 +47,6 @@ type SignAndSubmitStepProps = {
   onAutoSave?: (
     payload: CIApplicationStep4SavePayload
   ) => unknown | Promise<unknown>
-  autoSaveState?: Step4AutoSaveState
   onDelete?: (() => void) | null
   isSaving?: boolean
   readOnly?: boolean
@@ -95,7 +76,6 @@ export const SignAndSubmitStep = ({
   currentUser,
   onSave,
   onAutoSave,
-  autoSaveState,
   onDelete,
   isSaving = false,
   readOnly = false,
@@ -107,27 +87,20 @@ export const SignAndSubmitStep = ({
   const [decl2, setDecl2] = useState(false)
   const [decl3, setDecl3] = useState(false)
 
-  const name = ciApplication?.consultantName || ''
-  const company = ciApplication?.consultantCompany || ''
-  const email = ciApplication?.consultantEmail || ''
-  const ciApplicationId = ciApplication?.ciApplicationId
-  const localAutoSaveState = useRef<Step4AutoSaveState>(new Map())
-  const applications = autoSaveState ?? localAutoSaveState.current
-  const [consultant, setConsultant] = useState(
-    () =>
-      (ciApplicationId && applications.get(ciApplicationId)?.draft) || {
-        consent: !!(name || company || email),
-        name,
-        company,
-        email
-      }
+  const [consultantConsent, setConsultantConsent] = useState(
+    !!ciApplication?.consultantName ||
+      !!ciApplication?.consultantCompany ||
+      !!ciApplication?.consultantEmail
   )
-  const {
-    consent: consultantConsent,
-    name: consultantName,
-    company: consultantCompany,
-    email: consultantEmail
-  } = consultant
+  const [consultantName, setConsultantName] = useState(
+    ciApplication?.consultantName || ''
+  )
+  const [consultantCompany, setConsultantCompany] = useState(
+    ciApplication?.consultantCompany || ''
+  )
+  const [consultantEmail, setConsultantEmail] = useState(
+    ciApplication?.consultantEmail || ''
+  )
 
   const [errors, setErrors] = useState<Record<string, string | undefined>>({})
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false)
@@ -135,88 +108,89 @@ export const SignAndSubmitStep = ({
     null
   )
 
-  // Refresh clean drafts without disturbing edits or pending saves.
+  // Last values known to be persisted, so a blur that changed nothing does not
+  // fire a redundant request (and a redundant toast).
+  const savedRef = useRef<ConsultantValues>({
+    consent: consultantConsent,
+    name: consultantName,
+    company: consultantCompany,
+    email: consultantEmail
+  })
+
+  const ciApplicationId = ciApplication?.ciApplicationId
+
+  // Re-seed when a *different* application loads. Keyed on the id rather than
+  // the object: an auto-save response is a new object, and re-seeding on that
+  // would overwrite whichever field the applicant is currently typing in.
   useEffect(() => {
-    const fromProps = {
-      consent: !!(name || company || email),
-      name,
-      company,
-      email
-    }
-    if (!ciApplicationId) {
-      setConsultant(fromProps)
-      return
-    }
-    let application = applications.get(ciApplicationId)
-    if (!application) {
-      application = { draft: fromProps, saved: fromProps, observed: fromProps }
-      applications.set(ciApplicationId, application)
-    } else if (
-      !sameConsultantValues(application.observed, fromProps) &&
-      !application.queue &&
-      !application.queued
-    ) {
-      if (sameConsultantValues(application.draft, application.saved)) {
-        application.draft = fromProps
+    const name = ciApplication?.consultantName || ''
+    const company = ciApplication?.consultantCompany || ''
+    const email = ciApplication?.consultantEmail || ''
+    // Derive consent from stored values, otherwise reopening a draft renders
+    // the box unticked and hides the applicant's own saved details.
+    const consent = !!(name || company || email)
+    setConsultantName(name)
+    setConsultantCompany(company)
+    setConsultantEmail(email)
+    setConsultantConsent(consent)
+    savedRef.current = { consent, name, company, email }
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [ciApplicationId])
+
+  /**
+   * Persist the consultant block if it differs from what is already stored.
+   * No-ops before Step 1 has created the draft, and while read-only.
+   */
+  const autoSave = useCallback(
+    (next: ConsultantValues) => {
+      if (readOnly || !ciApplicationId || !onAutoSave) return
+      const prev = savedRef.current
+      if (
+        prev.consent === next.consent &&
+        prev.name === next.name &&
+        prev.company === next.company &&
+        prev.email === next.email
+      ) {
+        return
       }
-      application.saved = fromProps
-    }
-    application.observed = fromProps
-    setConsultant(application.draft)
-  }, [applications, ciApplicationId, name, company, email])
+      savedRef.current = next
+      onAutoSave({
+        consultantConsent: next.consent,
+        consultantName: next.consent ? next.name.trim() || null : null,
+        consultantCompany: next.consent ? next.company.trim() || null : null,
+        consultantEmail: next.consent ? next.email.trim() || null : null
+      })
+    },
+    [readOnly, ciApplicationId, onAutoSave]
+  )
 
-  const updateConsultant = (changes: Partial<ConsultantValues>) => {
-    const next = { ...consultant, ...changes }
-    const application = ciApplicationId
-      ? applications.get(ciApplicationId)
-      : undefined
-    if (application) application.draft = next
-    setConsultant(next)
-    return next
-  }
-
-  const autoSave = (draft: ConsultantValues) => {
-    if (readOnly || !ciApplicationId || !onAutoSave) return
-    const application = applications.get(ciApplicationId)
-    if (!application) return
-
-    // Keep hidden fields in the draft while clearing the persisted details.
-    const next = draft.consent
-      ? draft
-      : { consent: false, name: '', company: '', email: '' }
-    if (sameConsultantValues(application.queued ?? application.saved, next))
-      return
-
-    application.queued = next
-    const payload: CIApplicationStep4SavePayload = {
-      consultantConsent: next.consent,
-      consultantName: next.name.trim() || null,
-      consultantCompany: next.company.trim() || null,
-      consultantEmail: next.email.trim() || null
-    }
-
-    const queue = (application.queue ?? Promise.resolve()).then(async () => {
-      try {
-        await onAutoSave(payload)
-        application.saved = next
-      } catch {
-        // A later blur can retry a failed save.
-      } finally {
-        if (application.queue === queue) {
-          delete application.queued
-          delete application.queue
-        }
-      }
+  const handleConsultantBlur = useCallback(() => {
+    autoSave({
+      consent: consultantConsent,
+      name: consultantName,
+      company: consultantCompany,
+      email: consultantEmail
     })
-    application.queue = queue
-  }
+  }, [
+    autoSave,
+    consultantConsent,
+    consultantName,
+    consultantCompany,
+    consultantEmail
+  ])
 
-  const handleConsultantBlur = () => autoSave(consultant)
-
-  const handleConsentChange = (checked: boolean) => {
-    const next = updateConsultant({ consent: checked })
-    if (!checked || next.name || next.company || next.email) autoSave(next)
-  }
+  const handleConsentChange = useCallback(
+    (checked: boolean) => {
+      setConsultantConsent(checked)
+      // Withdrawing consent clears the stored values immediately, matching
+      // what submission already does server-side. Ticking the box has nothing
+      // to persist yet, so it waits for the first field blur.
+      if (!checked) {
+        autoSave({ consent: false, name: '', company: '', email: '' })
+      }
+    },
+    [autoSave]
+  )
 
   const signingAuthority = useMemo(() => {
     if (!currentUser) return { name: '', title: '', email: '' }
@@ -450,7 +424,7 @@ export const SignAndSubmitStep = ({
                 id="ci-step4-consultant-name"
                 value={consultantName}
                 onChange={(e) => {
-                  updateConsultant({ name: e.target.value })
+                  setConsultantName(e.target.value)
                   if (errors.consultantName) {
                     setErrors((prev) => ({
                       ...prev,
@@ -475,7 +449,7 @@ export const SignAndSubmitStep = ({
                 id="ci-step4-consultant-company"
                 value={consultantCompany}
                 onChange={(e) => {
-                  updateConsultant({ company: e.target.value })
+                  setConsultantCompany(e.target.value)
                   if (errors.consultantCompany) {
                     setErrors((prev) => ({
                       ...prev,
@@ -500,7 +474,7 @@ export const SignAndSubmitStep = ({
                 id="ci-step4-consultant-email"
                 value={consultantEmail}
                 onChange={(e) => {
-                  updateConsultant({ email: e.target.value })
+                  setConsultantEmail(e.target.value)
                   if (errors.consultantEmail) {
                     setErrors((prev) => ({
                       ...prev,

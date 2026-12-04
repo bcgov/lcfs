@@ -11,6 +11,7 @@ import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
 type NotionalTransferRow = {
   notionalTransferId: number | string
   isCanadaProduced?: boolean
+  quantity?: number | null
 }
 type SummaryViewerProps = {
   gridKey?: string | null
@@ -62,12 +63,20 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
             : ''
         )
       : []
+    const quantityValues = Array.isArray(rows)
+      ? rows.map((row) =>
+          typeof row === 'object' && row !== null && 'quantity' in row
+            ? String(row.quantity)
+            : ''
+        )
+      : []
     return (
       <div data-test="bc-grid-viewer">
         <div data-test="grid-key">{gridKey}</div>
         <div data-test="data-key">{dataKey}</div>
         <div data-test="row-count">{rowCount} rows</div>
         <div data-test="row-values">{productionValues.join(',')}</div>
+        <div data-test="quantity-values">{quantityValues.join(',')}</div>
         <div data-test="pagination-suppressed">
           {String(suppressPagination)}
         </div>
@@ -80,6 +89,18 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
           onClick={() => onPaginationChange?.({ page: 2, size: 20 })}
         >
           Change Pagination
+        </button>
+        <button
+          data-test="sort-quantities-button"
+          onClick={() =>
+            onPaginationChange?.({
+              page: 1,
+              size: 10,
+              sortOrders: [{ field: 'quantity', direction: 'asc' }]
+            })
+          }
+        >
+          Sort Quantities
         </button>
         <button
           data-test="sort-booleans-button"
@@ -210,6 +231,32 @@ describe('NotionalTransferSummary', () => {
 
       fireEvent.click(screen.getByTestId('next-page-button'))
       expect(screen.getByTestId('row-values')).toHaveTextContent('true,true')
+    })
+  })
+
+  describe('nullable numeric sorting', () => {
+    it('sorts null quantities first before paginating', () => {
+      const notionalTransfers = [
+        { notionalTransferId: 1, quantity: 500 },
+        { notionalTransferId: 2, quantity: null },
+        { notionalTransferId: 3, quantity: 200 },
+        ...Array.from({ length: 8 }, (_, index) => ({
+          notionalTransferId: index + 4,
+          quantity: 600 + index
+        }))
+      ]
+
+      render(
+        <NotionalTransferSummary
+          data={{ notionalTransfers }}
+          status={COMPLIANCE_REPORT_STATUSES.DRAFT}
+        />
+      )
+
+      fireEvent.click(screen.getByTestId('sort-quantities-button'))
+      expect(screen.getByTestId('quantity-values')).toHaveTextContent(
+        'null,200,500,600,601,602,603,604,605,606'
+      )
     })
   })
 
