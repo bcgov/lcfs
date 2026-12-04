@@ -130,7 +130,10 @@ async def get_allocation_agreements_paginated(
         filters=request_data.filters,
     )
     compliance_report_id = request_data.compliance_report_id
-    await report_validate.validate_organization_access(compliance_report_id)
+    compliance_report = await report_validate.validate_organization_access(
+        compliance_report_id
+    )
+    await report_validate.validate_compliance_report_access(compliance_report)
     return await service.get_allocation_agreements_paginated(
         pagination, compliance_report_id
     )
@@ -153,6 +156,24 @@ async def get_allocation_agreements_index(
     matches the reporting organization or the transaction partner. Read-only.
     """
     return await service.get_allocation_agreements_index(request_data)
+
+
+@router.post(
+    "/index/export",
+    response_model=AllocationAgreementIndexResponseSchema,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(extended_statement_timeout)],
+)
+@view_handler([RoleEnum.GOVERNMENT])
+async def export_allocation_agreements_index(
+    request: Request,
+    request_data: AllocationAgreementIndexRequestSchema = Body(...),
+    service: AllocationAgreementServices = Depends(),
+) -> AllocationAgreementIndexResponseSchema:
+    """Return every matching index row for the Excel download."""
+    return await service.get_allocation_agreements_index(
+        request_data, export_all=True
+    )
 
 
 @router.post(
@@ -261,7 +282,10 @@ async def export_allocation_agreements(
             status_code=400, detail="Invalid compliance report id. Must be an integer."
         )
 
-    await validate.validate_organization_access(compliance_report_id)
+    compliance_report = await validate.validate_organization_access(
+        compliance_report_id
+    )
+    await validate.validate_compliance_report_access(compliance_report)
     organization = request.user.organization
 
     return await exporter.export(
@@ -364,7 +388,10 @@ async def get_allocation_agreement_template(
             status_code=400, detail="Invalid compliance report id. Must be an integer."
         )
 
-    await validate.validate_organization_access(compliance_report_id)
+    compliance_report = await validate.validate_organization_access(
+        compliance_report_id
+    )
+    await validate.validate_compliance_report_access(compliance_report)
     organization = request.user.organization
 
     return await exporter.export(

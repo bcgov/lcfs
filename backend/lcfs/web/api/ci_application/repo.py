@@ -593,11 +593,21 @@ class CIApplicationRepository:
     # Paginated listing
     # ------------------------------------------------------------------
 
-    def _apply_filters(self, pagination: PaginationRequestSchema) -> list:
+    def _apply_filters(
+        self,
+        pagination: PaginationRequestSchema,
+        include_internal_fields: bool = True,
+    ) -> list:
         # Only the allow-listed fields below are filterable; anything else is
         # silently dropped rather than erroring on a stale/removed field name.
         known_fields = set(_DIRECT_FILTER_COLUMNS) | set(_NESTED_FILTER_BUILDERS)
-        relevant_filters = [f for f in pagination.filters if f.field in known_fields]
+        hidden_fields = {"priority_score", "verification_level"}
+        relevant_filters = [
+            f
+            for f in pagination.filters
+            if f.field in known_fields
+            and (include_internal_fields or f.field not in hidden_fields)
+        ]
 
         def _direct_filter(column):
             return lambda f: apply_filter_conditions(
@@ -616,12 +626,19 @@ class CIApplicationRepository:
         builder = PaginatedQueryBuilder(CIApplication, custom_filters=custom_filters)
         return builder.build_conditions(relevant_filters)
 
-    def _apply_sorting(self, pagination: PaginationRequestSchema):
+    def _apply_sorting(
+        self,
+        pagination: PaginationRequestSchema,
+        include_internal_fields: bool = True,
+    ):
         if not pagination.sort_orders:
             return [desc(CIApplication.update_date)]
 
         order_clauses = []
+        hidden_fields = {"priority_score", "verification_level"}
         for s in pagination.sort_orders:
+            if not include_internal_fields and s.field in hidden_fields:
+                continue
             column = _DIRECT_FILTER_COLUMNS.get(s.field)
             if column is None:
                 continue
@@ -636,13 +653,16 @@ class CIApplicationRepository:
         pagination: PaginationRequestSchema,
         organization_id: Optional[int] = None,
         exclude_draft: bool = False,
+        include_internal_fields: bool = True,
     ) -> Tuple[List[CIApplication], int]:
         """
         Returns ``(items, total_count)``. When ``organization_id`` is
         provided the result is restricted to that org (supplier scope);
         government users pass ``None`` to see everything.
         """
-        conditions = self._apply_filters(pagination)
+        conditions = self._apply_filters(
+            pagination, include_internal_fields=include_internal_fields
+        )
         if organization_id is not None:
             conditions.append(CIApplication.organization_id == organization_id)
         if exclude_draft:
@@ -652,7 +672,9 @@ class CIApplicationRepository:
                 )
             )
 
-        order_clauses = self._apply_sorting(pagination)
+        order_clauses = self._apply_sorting(
+            pagination, include_internal_fields=include_internal_fields
+        )
         offset = (pagination.page - 1) * pagination.size
 
         count_stmt = select(func.count(CIApplication.ci_application_id))

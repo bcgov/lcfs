@@ -1,7 +1,8 @@
 from datetime import date, datetime
-from typing import List, Optional
+from decimal import Decimal
+from typing import Annotated, List, Optional
 
-from pydantic import Field, field_validator
+from pydantic import Field, PlainSerializer, field_validator
 
 from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
     AGREEMENT_TYPE_INITIATIVE_AGREEMENT,
@@ -186,6 +187,9 @@ class DesignatedActionSchema(BaseSchema):
     # Newest comment visible to the caller; populated by the grid endpoint
     # only. DA comments arrive with #4900 — the column exists first.
     last_comment: Optional[LastCommentSchema] = None
+    # How the record stands in an open change order (added, edited or
+    # removed), for IDIR readers; None outside a change order (#5555).
+    change_order_state: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -212,6 +216,9 @@ class EvidenceRequirementSchema(BaseSchema):
     missing_information: Optional[str] = None
     reviewed_by: Optional[AssignedAnalystSchema] = None
     reviewed_date: Optional[datetime] = None
+    # How the record stands in an open change order (added, edited or
+    # removed), for IDIR readers; None outside a change order (#5555).
+    change_order_state: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -286,9 +293,20 @@ class DesignatedActionProfileSchema(DesignatedActionSchema):
     # Which workflow actions this caller may take right now. Derived from
     # the transition table so the page and the API cannot disagree.
     available_actions: List[str] = []
+    # The open change order's number, for IDIR, while the agreement is in a
+    # change order draft (#5555).
+    change_order_number: Optional[int] = None
     # Current-version sibling ids in action_number order, for the detail
     # page's previous/next navigation.
     sibling_action_ids: List[int] = []
+    # Whether the agreement's package can be edited directly (#5554): a
+    # Draft or a change order draft (#5555). The page reads this rather than
+    # repeating the lifecycle rule, so the two cannot disagree. Who may edit
+    # stays a role rule (the Director only inside a change order), which the
+    # API enforces in ensure_package_editable. Defaults closed.
+    package_editable: bool = False
+    # The agreement's lifecycle status, which the read-only notice names.
+    agreement_lifecycle_status: Optional[str] = None
 
 
 class DesignatedActionsListSchema(BaseSchema):
@@ -392,6 +410,14 @@ class InitiativeAgreementProfileSchema(InitiativeAgreementListItemSchema):
     contact_phone: Optional[str] = None
     create_date: datetime
     designated_actions: List[DesignatedActionSchema] = []
+    # See DesignatedActionProfileSchema.package_editable.
+    package_editable: bool = False
+    # IDIR only, and only during a change order (#5555): whether the
+    # agreement's own details are edited in it, the open change order, and
+    # the change-order actions this caller can take.
+    change_order_state: Optional[str] = None
+    change_order: Optional["ChangeOrderSchema"] = None
+    change_order_actions: List[str] = []
 
 
 class AgreementCreateSchema(BaseSchema):
@@ -434,3 +460,87 @@ class AgreementUpdateSchema(BaseSchema):
     contact_phone: Optional[str] = Field(None, max_length=50)
     agreement_start_date: Optional[date] = None
     agreement_end_date: Optional[date] = None
+
+
+# Quill markup is verbose; this still leaves room well beyond the seven or
+# eight paragraphs a long note runs to.
+NOTE_TEXT_MAX_LENGTH = 100_000
+NOTE_NUMBER_MAX = 999_999
+
+# Numbers are decimal so a note can slot between two others (1.1), but they
+# are shown and entered as plain numbers, not strings.
+NoteNumber = Annotated[
+    Decimal,
+    Field(gt=0, le=NOTE_NUMBER_MAX, decimal_places=2),
+]
+NoteNumberOut = Annotated[Decimal, PlainSerializer(float, return_type=float)]
+
+
+class InitiativeAgreementNoteSchema(BaseSchema):
+    initiative_agreement_note_id: int
+    initiative_agreement_id: int
+    note_number: NoteNumberOut
+    note_text: str
+    last_edited_by: Optional[AssignedAnalystSchema] = None
+    last_edited_date: Optional[datetime] = None
+    # How the record stands in an open change order (added, edited or
+    # removed), for IDIR readers; None outside a change order (#5555).
+    change_order_state: Optional[str] = None
+
+
+class InitiativeAgreementNoteCreateSchema(BaseSchema):
+    # Absent means "the next number in sequence".
+    note_number: Optional[NoteNumber] = None
+    note_text: str = Field(..., max_length=NOTE_TEXT_MAX_LENGTH)
+
+
+class InitiativeAgreementNoteUpdateSchema(BaseSchema):
+    note_number: NoteNumber
+    note_text: str = Field(..., max_length=NOTE_TEXT_MAX_LENGTH)
+
+
+class ChangeOrderSchema(BaseSchema):
+    """A change order against an agreement package (#5555)."""
+
+    initiative_agreement_change_order_id: int
+    initiative_agreement_id: int
+    change_order_number: int
+    status: str
+    origin: str
+    started_by_display_name: Optional[str] = None
+    create_date: Optional[datetime] = None
+    # The effective date the Director entered, and when it was recorded.
+    accepted_date: Optional[date] = None
+    accepted_at: Optional[datetime] = None
+    accepted_by_display_name: Optional[str] = None
+    discarded_at: Optional[datetime] = None
+    discarded_by_display_name: Optional[str] = None
+
+
+class ChangeOrderAcceptSchema(BaseSchema):
+    # The change order's effective date. It may be earlier than the day the
+    # Director records the acceptance, but not later.
+    accepted_date: date
+
+
+class RecordVersionSchema(BaseSchema):
+    """One version of an agreement, note, designated action or evidence
+    requirement, for IDIR's version history (#5555)."""
+
+    version: int
+    action_type: str
+    change_order_number: Optional[int] = None
+    change_order_status: Optional[str] = None
+    accepted_date: Optional[date] = None
+    accepted_at: Optional[datetime] = None
+    accepted_by_display_name: Optional[str] = None
+    create_date: Optional[datetime] = None
+    # The versioned fields, keyed by their camelCase API names.
+    values: dict
+    # The version the organization sees now, and the one waiting on an
+    # open change order.
+    is_current: bool = False
+    is_pending: bool = False
+
+
+InitiativeAgreementProfileSchema.model_rebuild()

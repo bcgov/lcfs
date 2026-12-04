@@ -52,7 +52,7 @@ Level 3 (Depends on Level 2)
 ### Core Compliance Views
 
 -   **v_compliance_report**: Main compliance report listing with complex versioning logic
--   **vw_compliance_report_status_timeline**: Ordered lifecycle history with per-stage durations
+-   **vw_compliance_report_status_timeline**: Ordered lifecycle history with per-stage durations for reports not currently in Draft
 -   **vw_compliance_report_analytics_base**: Analytics foundation for compliance reports
 -   **vw_compliance_report_status_medians**: Median number of days spent in each status, filterable by period
 -   **vw_compliance_report_flow_metrics**: Lead/cycle times with submission/final decision stamps by period
@@ -61,19 +61,22 @@ Level 3 (Depends on Level 2)
 -   **vw_compliance_report_service_levels**: % completed within 60 days overall and by year per period
 -   **vw_compliance_report_assignee_breakdown**: Assignment workload and average lead times per period
 -   **vw_compliance_report_queue_flow**: Monthly submissions vs. completions trend per period
--   **vw_compliance_report_base**: Comprehensive report view with summary and transaction data
+-   **vw_compliance_report_base**: Comprehensive view of the latest non-draft report per chain, with summary and transaction data
 -   **vw_reports_waiting_review**: Reports pending review with timing metrics
--   **vw_compliance_reports_time_per_status**: Process timing analysis
+-   **vw_compliance_reports_time_per_status**: Process timing analysis for reports not currently in Draft
+-   **vw_compliance_report_versions**: Submitted, non-draft report versions
+-   **vw_compliance_report_wip_summary**: Work-in-progress counts excluding Draft reports
 
 ### Fuel Code & Compliance schedule data Views
 
 -   **vw_fuel_supply_base**: Clean fuel supply data (latest versions only)
--   **vw_fuel_supply_analytics_base**: Analytics-ready fuel supply with metadata
--   **vw_fuel_export_analytics_base**: Fuel export data for analytics
+-   **vw_fuel_supply_analytics_base**: Analytics-ready fuel supply with metadata, using the latest applicable non-draft report action per line; deleted lines are excluded and `co_processed` comes from `fuel_code.co_processed` (null defaults to `No`, matching Portal behavior)
+-   **vw_fuel_export_analytics_base**: Fuel export data for analytics, with the latest action selected before deleted rows are excluded
 -   **vw_fuel_code_base**: Comprehensive fuel code information
--   **vw_fuels_other_use_base**: Non-standard fuel usage tracking
+-   **vw_fuels_other_use_base**: Non-standard fuel usage tracking, excluding deleted latest rows and Draft reports
 -   **vw_fse_base**: Final Supply Equipment reporting
--   **vw_allocation_agreement_base**: Latest allocation agreements
+-   **vw_allocation_agreement_base**: Latest non-deleted allocation agreements for eligible reports
+-   **vw_allocation_agreement_extended_base**: Allocation agreement details excluding deleted rows and reports currently in Draft
 -   **vw_notional_transfer_base**: Notional transfer tracking
 
 ### User & System Analytics Views
@@ -115,6 +118,8 @@ Both views exclude Draft applications and leave out contact details. Timestamps 
 ## Execution Notes
 
 -   All views grant SELECT permissions to `basic_lcfs_reporting_role`
+-   Report-detail views granted to the reporting role exclude reports whose current status is Draft. Lifecycle metrics may still include a historical Draft transition for a report that has since advanced to a non-draft status.
+-   Versioned fuel-supply, fuel-export, and allocation-agreement views select the latest eligible schedule action per `group_uuid` before excluding `DELETE`, so deleted lines cannot reappear from an older report version.
 -   Views use `CASCADE` drops to handle dependencies automatically
 -   Index creation statements are included for performance optimization
 -   Complex versioning logic is centralized in base views and reused by dependent views
@@ -125,9 +130,9 @@ Both views exclude Draft applications and leave out contact details. Timestamps 
 statuses. Join submission `designated_action_id` to `designated_action`, then
 `initiative_agreement_id` to `initiative_agreement`: one IA has many concrete
 DA version rows, and one DA row has many submissions. The IA is deliberately
-derived through the DA, so mismatched IA/DA pairs cannot be stored. DA change
-orders create new rows sharing `group_uuid`; group by that value when reporting
-across versions, and do not assume a submission belongs to the latest row.
+derived through the DA, so mismatched IA/DA pairs cannot be stored. Change
+orders do not copy DA rows (see below), so a submission's DA row is the action's
+current row; `group_uuid` still groups any version rows written before #5555.
 Join `organization_id` to `organization`. Audit usernames `create_user` and
 `update_user` can be joined to `user_profile.keycloak_username`; history actors
 join by `user_profile_id` (nullable for system events).
@@ -155,3 +160,42 @@ Existing default privileges may grant the reporting role SELECT on new base
 tables; verify effective privileges in each deployment. Some existing related
 tables may not be accessible to that role, so verify the documented joins with
 the actual reporting account. No Metabase configuration is changed here.
+
+### Initiative agreement change orders (#5555)
+
+A change order amends an Underway IA package without copying it. The live rows
+of `initiative_agreement`, `initiative_agreement_note`, `designated_action` and
+`evidence_requirement` keep their ids and always hold the **current accepted**
+values, so the IA → DA → EOC joins report one row per record and never count
+history as separate packages. No SQL view or materialized view reads these
+tables today; the transaction views read legacy award rows only (agreement rows
+have a NULL `current_status_id` and drop out of their inner join).
+
+Filters for the current accepted package:
+
+-   `designated_action`: `action_type <> 'DELETE' AND pending_change_order_id IS NULL`
+-   `evidence_requirement`: `is_active AND pending_change_order_id IS NULL`
+-   `initiative_agreement_note`: `is_active AND pending_change_order_id IS NULL`
+
+`pending_change_order_id` marks a record an unaccepted change order added; it is
+NULL for every accepted record. Lifecycle status `Change order draft` means the
+package is in effect with changes being prepared: count it with `Underway`.
+
+History lives in `initiative_agreement_version`, `initiative_agreement_note_version`,
+`designated_action_version` and `evidence_requirement_version`, one row per
+version of a record a change order touched (unchanged records have none). Join
+each on its record id (`initiative_agreement_id`, `initiative_agreement_note_id`,
+`designated_action_id`, `evidence_requirement_id`). Version 0 with a NULL
+`change_order_id` is the record before its first change order; other rows join
+`change_order_id` to `initiative_agreement_change_order`. A version is in effect
+when its change order is NULL or `Accepted`; the highest such version is
+current, a `Draft` change order's row is pending, and a `Discarded` change
+order leaves no rows. Pick one version per record before joining a version
+table to anything else, or rows multiply.
+
+`initiative_agreement_change_order` holds one row per change order: `status`
+(`Draft`, `Accepted`, `Discarded`), `accepted_date` (the effective date the
+Director entered), `accepted_at` (when it was recorded) and the accepting user
+(`accepted_by_user_id`, `accepted_by_display_name`). Report on `accepted_date`
+for when a change took effect. All five tables carry the audit trigger.
+

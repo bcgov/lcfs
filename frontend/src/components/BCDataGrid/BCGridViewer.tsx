@@ -128,6 +128,7 @@ export const BCGridViewer = forwardRef<
     enableCopyButton = false,
     enableResetButton = false,
     enablePageCaching = true,
+    enableMinWidthRelaxation = true,
     persistForLoginSession = false,
     paginationPageSizeSelector = [5, 10, 20, 25, 50, 100],
     exportName = 'ExportData',
@@ -413,7 +414,7 @@ export const BCGridViewer = forwardRef<
             ...cachedOptions
           }
           hasInitializedFromCache.current = true
-          onPaginationChange!(restoredOptions)
+          onPaginationChange?.(restoredOptions)
         }
       }
     }, [enablePageCaching, gridKey, cacheMode])
@@ -475,23 +476,24 @@ export const BCGridViewer = forwardRef<
 
         const { centerViewport, horizontalViewport, headerViewport } = info
 
-        handleGridScroll = () => {
+        const onGridScroll = () => {
           if (syncingFromCustomRef.current) return
 
           const latestInfo = getGridScrollInfo()
           syncCustomScrollbarToGrid(latestInfo ?? info)
         }
+        handleGridScroll = onGridScroll
 
         listeners = [centerViewport, horizontalViewport, headerViewport]
           .filter(Boolean)
           .map((element) => {
             if (!element) return null
-            element.addEventListener('scroll', handleGridScroll, {
+            element.addEventListener('scroll', onGridScroll, {
               passive: true
             })
             return element
           })
-          .filter((element): element is Element => element !== null)
+          .filter((element): element is HTMLElement => element !== null)
 
         handleGridScroll()
         updateScrollMetrics()
@@ -683,7 +685,7 @@ export const BCGridViewer = forwardRef<
 
     const handleChangePage = (_event: unknown, newPage: number) => {
       const updatedOptions = { ...paginationOptions, page: newPage + 1 }
-      onPaginationChange!(updatedOptions)
+      onPaginationChange?.(updatedOptions)
       if (enablePageCaching) {
         cachePaginationOptions(updatedOptions)
       }
@@ -695,7 +697,7 @@ export const BCGridViewer = forwardRef<
         page: 1,
         size: parseInt(event.target.value, 10)
       }
-      onPaginationChange!(updatedOptions)
+      onPaginationChange?.(updatedOptions)
       if (enablePageCaching) {
         cachePaginationOptions(updatedOptions)
       }
@@ -717,7 +719,7 @@ export const BCGridViewer = forwardRef<
           page: 1, // Always reset to page 1 when filters change
           filters: filterArr as unknown as BCPaginationFilter[]
         }
-        onPaginationChange!(updatedOptions)
+        onPaginationChange?.(updatedOptions)
         if (enablePageCaching) {
           cachePaginationOptions(updatedOptions)
         }
@@ -756,7 +758,7 @@ export const BCGridViewer = forwardRef<
 
     const handleSortChanged = useCallback(() => {
       if (isRestoringFromCache.current) return
-      const columnState = gridRef.current?.api.getColumnState()
+      const columnState = gridRef.current?.api?.getColumnState?.()
       const sortTemp = columnState
         ?.filter((col: ColumnState) => col.sort)
         .sort(
@@ -772,7 +774,7 @@ export const BCGridViewer = forwardRef<
         ...paginationOptionsRef.current,
         sortOrders: sortTemp
       } as BCPaginationOptions
-      onPaginationChange!(updatedOptions)
+      onPaginationChange?.(updatedOptions)
       if (enablePageCaching) {
         cachePaginationOptions(updatedOptions)
       }
@@ -933,7 +935,7 @@ export const BCGridViewer = forwardRef<
         const flexDefs = addFlexToColumns(columnDefs).columnDefs
         return flexDefs.map((col: ColDef<BCGridRow>) => ({
           ...col,
-          minWidth: 50
+          minWidth: enableMinWidthRelaxation ? 50 : (col.minWidth ?? 50)
         }))
       }
 
@@ -945,10 +947,10 @@ export const BCGridViewer = forwardRef<
         if (nextCol.minWidth && !nextCol.width) {
           nextCol.width = nextCol.minWidth
         }
-        nextCol.minWidth = 50
+        nextCol.minWidth = enableMinWidthRelaxation ? 50 : (col.minWidth ?? 50)
         return nextCol
       })
-    }, [columnDefs, shouldFitColumns])
+    }, [columnDefs, shouldFitColumns, enableMinWidthRelaxation])
 
     // Compute defaultMinWidth from columnDefs so autoSizeStrategy uses proper initial widths
     // This prevents the "squished then expand" visual effect on page load

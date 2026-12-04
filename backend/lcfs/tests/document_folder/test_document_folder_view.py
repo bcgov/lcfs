@@ -35,6 +35,10 @@ from lcfs.tests.initiative_agreement.test_initiative_agreement_api import (
     _two_org_ids,
 )
 
+# These tests are about what an edit does; the package lock (#5554) has
+# its own tests in initiative_agreement/test_package_edit_lock.py.
+pytestmark = pytest.mark.usefixtures("underway_packages_editable")
+
 
 async def _seed_da(dbsession, code="IA-26FLD1"):
     org_id, _ = await _two_org_ids(dbsession)
@@ -796,7 +800,7 @@ async def test_the_shared_delete_route_cannot_bypass_hard_delete_ownership(
     )
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
-    assert "document bin" in response.json()["detail"]
+    assert response.json()["detail"] == "Forbidden resource"
     survivor = await dbsession.get(Document, not_owned.document_id)
     assert survivor is not None
     assert survivor.deleted_date is not None
