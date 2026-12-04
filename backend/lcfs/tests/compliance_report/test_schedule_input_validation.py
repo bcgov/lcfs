@@ -25,6 +25,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
 from lcfs.db.models.compliance.AllocationAgreement import AllocationAgreement
+from lcfs.db.models.compliance.ComplianceReport import ReportingFrequency
 from lcfs.db.models.compliance.FuelExport import FuelExport
 from lcfs.db.models.compliance.FuelSupply import FuelSupply
 from lcfs.db.models.compliance.NotionalTransfer import NotionalTransfer
@@ -155,6 +156,72 @@ def _other_use_body(report, ref, **overrides):
     }
     body.update(overrides)
     return body
+
+
+# The existing list-all schema defaults pagination to an empty dict.
+@pytest.mark.anyio
+@pytest.mark.filterwarnings(
+    "ignore:(?s)Pydantic serializer warnings.*PaginationResponseSchema:UserWarning"
+)
+@pytest.mark.parametrize(
+    "quantities",
+    [
+        {"quantity": None, "q1Quantity": 25, "q2Quantity": 30, "q3Quantity": 20},
+        {"quantity": None, "q1Quantity": 0, "q2Quantity": 30, "q3Quantity": 0},
+        {"quantity": 100, "q1Quantity": None, "q2Quantity": None, "q3Quantity": None},
+    ],
+)
+async def test_allocation_agreement_save_reload_update(
+    client, fastapi_app, dbsession, report, ref, quantities
+):
+    if quantities["quantity"] is None:
+        report.reporting_frequency = ReportingFrequency.QUARTERLY
+        await dbsession.flush()
+    expected = {**quantities, "q4Quantity": None}
+    body = _allocation_agreement_body(report, ref, **expected)
+    saved = await _save(client, fastapi_app, "save_allocation_agreements_row", body)
+    assert saved.status_code == 200, saved.text
+    saved_row = saved.json()
+
+    for edited in (False, True):
+        if edited:
+            field = "q1Quantity" if expected["quantity"] is None else "quantity"
+            expected[field] = 50
+            updated = await _save(
+                client,
+                fastapi_app,
+                "save_allocation_agreements_row",
+                {**saved_row, **expected},
+            )
+            assert updated.status_code == 200, updated.text
+
+        [stored] = await _rows(
+            dbsession, AllocationAgreement, report.compliance_report_id
+        )
+        assert stored.quantity == expected["quantity"]
+        for quarter in range(1, 5):
+            assert (
+                getattr(stored, f"q{quarter}_quantity")
+                == expected[f"q{quarter}Quantity"]
+            )
+
+        for route_name in (
+            "get_allocation_agreements",
+            "get_allocation_agreements_paginated",
+        ):
+            loaded = await client.post(
+                fastapi_app.url_path_for(route_name),
+                json={
+                    "complianceReportId": report.compliance_report_id,
+                    "page": 1,
+                    "size": 10,
+                    "filters": [],
+                    "sortOrders": [],
+                },
+            )
+            assert loaded.status_code == 200, loaded.text
+            [row] = loaded.json()["allocationAgreements"]
+            assert {field: row[field] for field in expected} == expected
 
 
 # --- Negative quantities ------------------------------------------------------
