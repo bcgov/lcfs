@@ -49,7 +49,7 @@ type NotificationMutationCallbacks = {
 }
 
 // Mock ReactQuill
-vi.mock('react-quill', () => ({
+vi.mock('react-quill-new', () => ({
   default: ({
     value,
     onChange,
@@ -60,7 +60,7 @@ vi.mock('react-quill', () => ({
     placeholder?: string
   }) => (
     <textarea
-      data-test="react-quill"
+      data-test="react-quill-new"
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}

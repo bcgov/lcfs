@@ -42,7 +42,10 @@ describe('RequireAuth', () => {
       const providers = [query, router]
       const { result } = renderHook(useCurrentUser, providers)
 
-      const { container } = render(<RequireAuth />, providers)
+      const { container } = render(
+        <RequireAuth redirectTo="/login" />,
+        providers
+      )
 
       await waitFor(() => expect(result.current.isLoading).toBe(false))
 
@@ -56,7 +59,10 @@ describe('RequireAuth', () => {
         initialized: true
       })
 
-      const { container } = render(<RequireAuth />, [query, router])
+      const { container } = render(<RequireAuth redirectTo="/login" />, [
+        query,
+        router
+      ])
 
       expect(container.firstChild).toBeNull()
     })

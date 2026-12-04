@@ -14,7 +14,7 @@ const mockUserState = vi.hoisted(() => ({
   username: 'idir-user'
 }))
 
-vi.mock('react-quill', () => {
+vi.mock('react-quill-new', () => {
   const ReactQuill = Object.assign(
     ({
       value,
