@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react'
-import type { BCBoxProps } from '@/components/BCBox'
+import type { ComponentProps, ReactNode } from 'react'
 import BCBox from '@/components/BCBox'
 import BCTypography from '@/components/BCTypography'
 import { ROW_LABEL_WIDTH } from './fieldLayout'
@@ -15,7 +14,7 @@ export const SettingRow = ({
   children,
   controlHeight,
   ...rest
-}: BCBoxProps & {
+}: ComponentProps<typeof BCBox> & {
   label: ReactNode
   labelId?: string
   children?: ReactNode

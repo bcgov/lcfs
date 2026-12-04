@@ -98,11 +98,11 @@ export const AllocationAgreementsIndex = () => {
 
       const exportColumns = columnDefs.filter((column) => column.field)
       const headers = exportColumns.map((column) => column.headerName)
-      const exportRows = rows.map((row) =>
+      const exportRows = rows.map((row: BCGridRow) =>
         exportColumns.map((column) => {
-          const value = row[column.field]
+          const value = row[column.field as string]
           const formattedValue = column.valueFormatter
-            ? column.valueFormatter({ value, data: row })
+            ? (column.valueFormatter as (params: { value: unknown; data: BCGridRow }) => string)({ value, data: row })
             : value
           return formattedValue ?? ''
         })
@@ -116,7 +116,7 @@ export const AllocationAgreementsIndex = () => {
       })
     } catch (error) {
       enqueueSnackbar(
-        error?.message ||
+        (error as { message?: string } | null | undefined)?.message ||
           t('allocationAgreement:allocationAgreementIndex.downloadError'),
         { variant: 'error' }
       )
