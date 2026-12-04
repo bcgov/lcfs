@@ -64,8 +64,8 @@ type EditedUser = {
   firstName?: string
   lastName?: string
   keycloakUsername?: string
-  phone?: string
-  mobilePhone?: string
+  phone?: string | null
+  mobilePhone?: string | null
 }
 
 const createUserResolver = (
@@ -280,7 +280,7 @@ export const AddEditUser = ({
         lastName: data?.lastName,
         userName: data?.keycloakUsername,
         phone: data?.phone,
-        mobilePhone: data?.mobilePhone,
+        mobilePhone: data.mobilePhone ?? '',
         status: data?.isActive ? 'Active' : 'Inactive',
         readOnly: dataRoles
           .filter((r) => r === roles.read_only.toLowerCase())
@@ -338,7 +338,7 @@ export const AddEditUser = ({
       keycloakEmail: data.keycloakEmail,
       email: emailValue,
       phone: data.phone,
-      mobilePhone: data.mobilePhone,
+      mobilePhone: data.mobilePhone || null,
       isActive: data.status === 'Active',
       organizationId: orgID || currentUser?.organizationId,
       roles:

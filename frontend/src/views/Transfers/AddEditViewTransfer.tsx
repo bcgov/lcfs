@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
-import type { DefaultValues } from 'react-hook-form'
-import type { Resolver, ResolverOptions } from 'react-hook-form'
+import type { Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import {
   useLocation,
@@ -59,17 +58,28 @@ import type {
   AddEditTransferFormState
 } from './_schema'
 
-const schemaResolver = yupResolver(AddEditTransferSchema)
-const transferResolver: Resolver<
+type TransferRawInput = Omit<
   AddEditTransferFormState,
-  unknown,
-  AddEditTransferFormData
-> = (values, context, options) =>
-  schemaResolver(
-    values,
-    context,
-    options as unknown as ResolverOptions<AddEditTransferFormData>
-  )
+  | 'agreementDate'
+  | 'quantity'
+  | 'pricePerUnit'
+  | 'toOrganizationId'
+  | 'fromOrganizationId'
+  | 'recommendation'
+> & {
+  agreementDate: string
+  quantity: number | null | undefined
+  pricePerUnit: number | null | undefined
+  toOrganizationId: number | string | null | undefined
+  fromOrganizationId: number | string | null | undefined
+  recommendation: string | null | undefined
+}
+
+// yupResolver passes raw values to Yup, which validates and transforms them;
+// its declaration only models the validated output as both input and output.
+const schemaResolver = yupResolver(AddEditTransferSchema)
+const transferResolver = schemaResolver as typeof schemaResolver &
+  Resolver<TransferRawInput, unknown, AddEditTransferFormData>
 
 export const AddEditViewTransfer = () => {
   const queryClient = useQueryClient()
@@ -97,11 +107,7 @@ export const AddEditViewTransfer = () => {
   const currentUserOrgId = currentUser?.organization?.organizationId
   const alertRef = useRef<BCAlertHandle | null>(null)
 
-  const methods = useForm<
-    AddEditTransferFormState,
-    unknown,
-    AddEditTransferFormData
-  >({
+  const methods = useForm<TransferRawInput, unknown, AddEditTransferFormData>({
     resolver: transferResolver,
     mode: 'onChange',
     defaultValues: {
@@ -115,7 +121,7 @@ export const AddEditViewTransfer = () => {
       toOrgComment: '',
       govComment: '',
       recommendation: null
-    } as unknown as DefaultValues<AddEditTransferFormData>
+    }
   })
 
   // Fetch the transfer details
@@ -151,17 +157,15 @@ export const AddEditViewTransfer = () => {
       // Populate the form with fetched transfer data
       methods.reset((prevValues) => ({
         ...prevValues, // Preserve previous values
-        fromOrganizationId: (transferData.fromOrganization?.organizationId ??
-          prevValues.fromOrganizationId) as string,
-        toOrganizationId: (transferData.toOrganization?.organizationId ??
-          prevValues.toOrganizationId) as string,
-        quantity: transferData.quantity ?? prevValues.quantity,
-        pricePerUnit: transferData.pricePerUnit ?? prevValues.pricePerUnit,
-        agreementDate: (transferData.agreementDate
+        fromOrganizationId: transferData.fromOrganization!.organizationId,
+        toOrganizationId: transferData.toOrganization!.organizationId,
+        quantity: transferData.quantity,
+        pricePerUnit: transferData.pricePerUnit,
+        agreementDate: transferData.agreementDate
           ? dateFormatter(transferData.agreementDate)
-          : new Date().toISOString().split('T')[0]) as unknown as Date,
+          : new Date().toISOString().split('T')[0],
         recommendation:
-          prevValues.recommendation ?? transferData.recommendation ?? null,
+          prevValues.recommendation ?? transferData.recommendation,
         signingAuthorityDeclaration:
           prevValues.signingAuthorityDeclaration ?? false,
         fromOrgComment:
@@ -279,31 +283,27 @@ export const AddEditViewTransfer = () => {
     transferData?.transferHistory?.forEach((item) => {
       if (item.transferStatus?.status) statusSet.add(item.transferStatus.status)
     })
-    if (statusSet.size === 0) {
-      setSteps(['Sent', 'Submitted', 'Recorded'])
-    } else {
-      statusSet.delete(TRANSFER_STATUSES.DRAFT)
+    statusSet.delete(TRANSFER_STATUSES.DRAFT)
 
-      if (!statusSet.has(TRANSFER_STATUSES.SENT)) {
-        statusSet.add(TRANSFER_STATUSES.SENT)
-      }
-      if (
-        !statusSet.has(TRANSFER_STATUSES.SUBMITTED) &&
-        !statusSet.has(TRANSFER_STATUSES.DECLINED)
-      ) {
-        statusSet.add(TRANSFER_STATUSES.SUBMITTED)
-      }
-      if (!statusSet.has(TRANSFER_STATUSES.RECOMMENDED) && isGovernmentUser) {
-        statusSet.add(TRANSFER_STATUSES.RECOMMENDED)
-      }
-      if (
-        !statusSet.has(TRANSFER_STATUSES.REFUSED) &&
-        currentStatus !== TRANSFER_STATUSES.RECORDED
-      ) {
-        statusSet.add(TRANSFER_STATUSES.RECORDED)
-      }
-      setSteps(Array.from(statusSet))
+    if (!statusSet.has(TRANSFER_STATUSES.SENT)) {
+      statusSet.add(TRANSFER_STATUSES.SENT)
     }
+    if (
+      !statusSet.has(TRANSFER_STATUSES.SUBMITTED) &&
+      !statusSet.has(TRANSFER_STATUSES.DECLINED)
+    ) {
+      statusSet.add(TRANSFER_STATUSES.SUBMITTED)
+    }
+    if (!statusSet.has(TRANSFER_STATUSES.RECOMMENDED) && isGovernmentUser) {
+      statusSet.add(TRANSFER_STATUSES.RECOMMENDED)
+    }
+    if (
+      !statusSet.has(TRANSFER_STATUSES.REFUSED) &&
+      currentStatus !== TRANSFER_STATUSES.RECORDED
+    ) {
+      statusSet.add(TRANSFER_STATUSES.RECORDED)
+    }
+    setSteps(Array.from(statusSet))
   }, [currentStatus, isGovernmentUser, transferData])
 
   const recommendation = methods.watch('recommendation')
@@ -362,10 +362,7 @@ export const AddEditViewTransfer = () => {
   if (isUpdatingTransfer)
     return <Loading message={t('transfer:processingText')} />
 
-  if (
-    (isLoadingError && !Object.is(editorMode, 'add')) ||
-    queryState?.status === 'error'
-  ) {
+  if (isLoadingError || queryState?.status === 'error') {
     return (
       <BCAlert
         data-test="alert-box"

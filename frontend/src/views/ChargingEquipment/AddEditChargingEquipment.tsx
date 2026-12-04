@@ -1,6 +1,5 @@
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { yupResolver } from '@hookform/resolvers/yup'
 import Box from '@mui/material/Box'
 import '@mui/material/FormControl'
 import '@mui/material/FormControlLabel'
@@ -21,11 +20,9 @@ import BCTypography from '@/components/BCTypography'
 import BCBox from '@/components/BCBox'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
-import type { Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { bulkChargingEquipmentColDefs, defaultBulkColDef } from './_bulkSchema'
-import { chargingEquipmentSchema } from './_formSchema'
 import { createDuplicatedBulkRow, isRowValid } from './bulkRowHelpers'
 
 import BCAlert, { BCAlert2 } from '@/components/BCAlert'
@@ -546,11 +543,8 @@ export const AddEditChargingEquipment = ({
     [isEdit, equipment, deleteMutation.mutateAsync, handleCancel]
   )
 
-  // Form setup with react-hook-form and yup validation
+  // Form setup with react-hook-form
   const { reset } = useForm<ChargingEquipmentFormValues>({
-    resolver: yupResolver(
-      chargingEquipmentSchema
-    ) as unknown as Resolver<ChargingEquipmentFormValues>,
     defaultValues: {
       chargingSiteId: '',
       serialNumber: '',
@@ -915,13 +909,14 @@ export const AddEditChargingEquipment = ({
                     | undefined
                   if (!rowData) return
 
-                  params.node.updateData({
+                  const pendingRowData = {
                     ...rowData,
                     validationStatus: 'pending'
-                  })
+                  }
+                  params.node.updateData(pendingRowData)
 
                   const updatedData: BulkChargingEquipmentRow = {
-                    ...Object.entries(rowData)
+                    ...Object.entries(pendingRowData)
                       .filter(
                         ([, value]) =>
                           value !== null && value !== '' && value !== undefined
@@ -930,7 +925,7 @@ export const AddEditChargingEquipment = ({
                         acc[key] = value
                         return acc
                       }, {}),
-                    chargingEquipmentId: rowData.chargingEquipmentId,
+                    chargingEquipmentId: pendingRowData.chargingEquipmentId,
                     status: 'Draft'
                   }
 
@@ -939,7 +934,7 @@ export const AddEditChargingEquipment = ({
                     idField: 'chargingEquipmentId',
                     labelPrefix: 'chargingEquipment',
                     params: {
-                      node: { data: rowData },
+                      node: { data: pendingRowData },
                       api: toScheduleGridApi(params.api)
                     },
                     setErrors: setGridErrors,
