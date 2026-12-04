@@ -44,8 +44,14 @@ vi.mock('@/components/BCAlert', () => ({
 }))
 
 vi.mock('@/components/BCBox', () => ({
-  default: ({ children }: React.PropsWithChildren) => (
-    <div data-test="bc-box">{children}</div>
+  default: React.forwardRef<HTMLDivElement, React.PropsWithChildren>(
+    function MockBox({ children }, ref) {
+      return (
+        <div ref={ref} data-test="bc-box">
+          {children}
+        </div>
+      )
+    }
   )
 }))
 
@@ -175,6 +181,44 @@ describe('BCGridEditor - Simplified Coverage Test Suite', () => {
   })
 
   // Essential functionality tests
+  it.each([200, 1000])(
+    'preserves column minimums when relaxation is disabled at %ipx container width',
+    (width) => {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ width })
+      )
+      const columnDefs = [
+        { field: 'q1Quantity', minWidth: 175 },
+        { field: 'totalQuantity', minWidth: 160 },
+        { field: 'units' }
+      ]
+
+      const { rerender } = render(
+        <BCGridEditor
+          {...defaultProps}
+          columnDefs={columnDefs}
+          enableMinWidthRelaxation={false}
+        />
+      )
+
+      expect(mockBCGridBaseProps.columnDefs).toMatchObject([
+        { field: 'q1Quantity', minWidth: 175 },
+        { field: 'totalQuantity', minWidth: 160 },
+        { field: 'units', minWidth: 50 }
+      ])
+      expect(mockBCGridBaseProps.columnDefs?.[0]?.flex).toBe(
+        width === 1000 ? 1 : undefined
+      )
+
+      rerender(<BCGridEditor {...defaultProps} columnDefs={columnDefs} />)
+      expect(mockBCGridBaseProps.columnDefs).toMatchObject([
+        { field: 'q1Quantity', minWidth: 50 },
+        { field: 'totalQuantity', minWidth: 50 },
+        { field: 'units', minWidth: 50 }
+      ])
+    }
+  )
+
   it('renders component with basic structure', () => {
     render(<BCGridEditor {...defaultProps} />)
 
