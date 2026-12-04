@@ -88,7 +88,7 @@
       "requirements": "Program requirements"
     },
     "marketData": {
-      "title": "Credit market data",
+      "title": "Credit market report",
       "subtitle": "Credit transfer activity under the Low Carbon Fuel Standard. Prices are volume-weighted averages across all reported transfers.",
       "disclaimer": "Credit market data are presented in aggregated and anonymized form; individual transactions are not disclosed. Data are updated monthly, with annual and quarterly statistics reflecting data reported through the end of the previous month. Published data may be updated to reflect additional information or corrections.",
       "downloadExcel": "Download Excel",
