@@ -290,7 +290,10 @@ const GeoMapping = ({ data }: GeoMappingProps) => {
     const isInBC = geofencingResults[coordKey] || false
 
     // Get unique supply units at this location
-    const uniqueSupplyUnits: Record<string, SupplyUnit & { fseId: string | number }> = {}
+    const uniqueSupplyUnits: Record<
+      string,
+      SupplyUnit & { fseId: string | number }
+    > = {}
     locGroup.forEach((loc) => {
       if (!uniqueSupplyUnits[loc.id]) {
         uniqueSupplyUnits[loc.id] = {

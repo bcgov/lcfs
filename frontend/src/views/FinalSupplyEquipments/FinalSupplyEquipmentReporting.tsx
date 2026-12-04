@@ -38,6 +38,7 @@ import '@/routes/routes'
 import { useApiService } from '@/services/useApiService'
 import { apiRoutes } from '@/constants/routes'
 import ImportDialog from '@/components/ImportDialog'
+import type { ImportHookOptions } from '@/components/ImportDialog'
 import type { AgGridReact } from 'ag-grid-react'
 import type {
   BCGridRow,
@@ -56,6 +57,14 @@ const inactiveRowsFilter = {
   type: 'equals',
   filterType: 'text',
   filter: 'false'
+}
+
+const useFSEReportingImportHook = (
+  complianceReportId: number | string | null | undefined,
+  options: ImportHookOptions
+) => {
+  const mutation = useImportFSEReportingUpdate(complianceReportId, options)
+  return { mutate: mutation.mutate }
 }
 
 type FSEGridAlertHandle = FloatingAlertHandle & {
@@ -356,7 +365,9 @@ export const FinalSupplyEquipmentReporting = () => {
         row.chargingEquipmentComplianceId &&
         row.isActive !== false
       ) {
-        newlyUnselectedIds.push(parseInt(String(row.chargingEquipmentComplianceId)))
+        newlyUnselectedIds.push(
+          parseInt(String(row.chargingEquipmentComplianceId))
+        )
         newlyUnselectedEquipmentIds.push(equipmentId)
         newlyUnselectedNodes.push(node)
       }
@@ -1089,7 +1100,7 @@ export const FinalSupplyEquipmentReporting = () => {
         title={t('finalSupplyEquipment:bulkUpdate.dialogTitle')}
         importedLabel={t('finalSupplyEquipment:bulkUpdate.updatedCount')}
         skippedLabel={t('finalSupplyEquipment:bulkUpdate.skippedCount')}
-        importHook={useImportFSEReportingUpdate}
+        importHook={useFSEReportingImportHook}
         getJobStatusHook={useGetFSEReportingUpdateJobStatus}
         onComplete={() => {
           // The upload can change any row, as seen from every report version.

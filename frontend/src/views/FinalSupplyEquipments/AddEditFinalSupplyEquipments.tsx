@@ -26,6 +26,7 @@ import MenuItem from '@mui/material/MenuItem'
 import { faCaretDown } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import ImportDialog from '@/components/ImportDialog'
+import type { ImportHookOptions } from '@/components/ImportDialog'
 
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/constants/config'
 import { useComplianceReportWithCache } from '@/hooks/useComplianceReports'
@@ -51,15 +52,18 @@ import type {
   ScheduleGridApi
 } from '@/utils/schedules'
 import type { RowDataTransaction } from 'ag-grid-community'
+import type { FinalSupplyEquipmentRow } from '@/hooks/useFinalSupplyEquipment'
 
-type FSEGridRow = ScheduleRow & {
-  id?: string | number
-  chargingEquipmentId?: string | number
-  chargingEquipmentVersion?: number
-  complianceReportId?: number | string | null
-  supplyFromDate?: string | null
-  supplyToDate?: string | null
+type FSEGridRow = ScheduleRow & FinalSupplyEquipmentRow & {
   organizationName?: string
+}
+
+const useFinalSupplyEquipmentImportHook = (
+  complianceReportId: number | string | null | undefined,
+  options: ImportHookOptions
+) => {
+  const mutation = useImportFinalSupplyEquipment(complianceReportId, options)
+  return { mutate: mutation.mutate }
 }
 
 type FSEGridAlertHandle = FloatingAlertHandle & {
@@ -622,7 +626,7 @@ export const AddEditFinalSupplyEquipments = () => {
           }}
           complianceReportId={complianceReportId}
           isOverwrite={isOverwrite}
-          importHook={useImportFinalSupplyEquipment}
+          importHook={useFinalSupplyEquipmentImportHook}
           getJobStatusHook={useGetFinalSupplyEquipmentImportJobStatus}
           invalidateComplianceReportOnComplete
         />
