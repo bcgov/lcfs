@@ -186,7 +186,7 @@ async def seed_test_transactions(session):
             "transaction_action": TransactionActionEnum.Reserved,
             "organization_id": 10,
         },
-        # Chain example: v0 submitted, v1 assessed, v2 draft supplemental (Org 2)
+        # Chain example: v0 submitted, v1 assessed, v2 draft supplemental (TFS2)
         {
             "transaction_id": 111,
             "compliance_units": -250,

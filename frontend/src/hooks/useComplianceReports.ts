@@ -15,6 +15,7 @@ import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
 
 export interface CompliancePeriod {
   compliancePeriodId: number
+  compliance_period_id?: number
   description?: string | null
   effectiveDate?: string | null
 }

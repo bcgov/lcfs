@@ -82,7 +82,7 @@ async def seed_test_allocation_agreements(session):
         {
             "allocation_agreement_id": 4,
             "compliance_report_id": 1,
-            "transaction_partner": "LCFS Org 3",
+            "transaction_partner": "TFS3 Fuel Supplier",
             "postal_address": "345 Radiant Road Solartown BC Canada V6M 2W8",
             "transaction_partner_email": "tfrs@gov.bc.ca",
             "transaction_partner_phone": "000-555-9101",
@@ -102,7 +102,7 @@ async def seed_test_allocation_agreements(session):
         {
             "allocation_agreement_id": 5,
             "compliance_report_id": 1,
-            "transaction_partner": "LCFS Org 3",
+            "transaction_partner": "TFS3 Fuel Supplier",
             "postal_address": "345 Radiant Road Solartown BC Canada V6M 2W8",
             "transaction_partner_email": "tfrs@gov.bc.ca",
             "transaction_partner_phone": "000-555-9101",
@@ -123,7 +123,7 @@ async def seed_test_allocation_agreements(session):
         {
             "allocation_agreement_id": 6,
             "compliance_report_id": 3,
-            "transaction_partner": "LCFS Org 1",
+            "transaction_partner": "TFS1 Fuel Supplier",
             "postal_address": "697 Burrard Street Vancouver BC Canada V6G 2P3",
             "transaction_partner_email": "tfrs@gov.bc.ca",
             "transaction_partner_phone": "604-567-8976",
@@ -143,7 +143,7 @@ async def seed_test_allocation_agreements(session):
         {
             "allocation_agreement_id": 7,
             "compliance_report_id": 3,
-            "transaction_partner": "LCFS Org 1",
+            "transaction_partner": "TFS1 Fuel Supplier",
             "postal_address": "697 Burrard Street Vancouver BC Canada V6G 2P3",
             "transaction_partner_email": "tfrs@gov.bc.ca",
             "transaction_partner_phone": "604-567-8976",
