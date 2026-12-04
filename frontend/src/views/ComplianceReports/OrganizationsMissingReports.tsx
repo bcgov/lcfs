@@ -226,7 +226,7 @@ export const OrganizationsMissingReports = () => {
       >
         {periods.length > 0 && (
           <FormControl sx={{ minWidth: 200 }}>
-            <InputLabel htmlFor="missing-reports-period">
+            <InputLabel shrink htmlFor="missing-reports-period">
               {t('missingReportOrganizations.selectPeriod')}
             </InputLabel>
             <Select

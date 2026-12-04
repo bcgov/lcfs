@@ -153,6 +153,12 @@ describe('OrganizationsMissingReports', () => {
     expect(select.closest('.MuiOutlinedInput-root')).toHaveStyle({
       height: '48px'
     })
+    expect(select).toHaveValue('')
+    expect(
+      screen.getByText('missingReportOrganizations.selectPeriod', {
+        selector: 'label'
+      })
+    ).toHaveAttribute('data-shrink', 'true')
     expect(orgInput.closest('.MuiOutlinedInput-root')).toHaveStyle({
       height: '48px'
     })
@@ -179,6 +185,11 @@ describe('OrganizationsMissingReports', () => {
     fireEvent.change(select, { target: { value: '2' } })
     fireEvent.change(select, { target: { value: '' } })
     expect(select).toHaveValue('')
+    expect(
+      screen.getByText('missingReportOrganizations.selectPeriod', {
+        selector: 'label'
+      })
+    ).toHaveAttribute('data-shrink', 'true')
     fireEvent.click(screen.getByText('Clear filters'))
     await waitFor(() =>
       expect(screen.queryByTestId('results-grid')).not.toBeInTheDocument()
