@@ -3,17 +3,25 @@ import { useApiService } from '@/services/useApiService'
 import { apiRoutes } from '@/constants/routes'
 import type { QueryOptions } from './types'
 
+export interface GovernmentNotification {
+  governmentNotificationId?: number
+  notificationTitle?: string | null
+  notificationText?: string | null
+  linkUrl?: string | null
+  notificationType?: 'Alert' | 'Outage' | 'Deadline' | 'General' | null
+}
+
 /**
  * Hook to fetch the current government notification
  * Available to all authenticated users (BCeID and IDIR)
  */
 export const useCurrentGovernmentNotification = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<GovernmentNotification | null> = {}
 ) => {
   const client = useApiService()
   const path = apiRoutes.currentGovernmentNotification
 
-  return useQuery({
+  return useQuery<GovernmentNotification | null>({
     queryKey: ['current-government-notification'],
     queryFn: async () => {
       const response = await client.get(path)
@@ -30,7 +38,7 @@ export const useCurrentGovernmentNotification = (
  */
 type NotificationCallbacks = {
   onSuccess?: (data: unknown) => void
-  onError?: (error: Error) => void
+  onError?: (error: unknown) => void
 }
 
 export const useUpdateGovernmentNotification = ({

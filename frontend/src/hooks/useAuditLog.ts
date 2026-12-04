@@ -3,21 +3,21 @@ import { useApiService } from '@/services/useApiService'
 import { useQuery } from '@tanstack/react-query'
 import type { QueryOptions } from './types'
 
-export const useAuditLogs = (
+export const useAuditLogs = <T = unknown>(
   {
     page = 1,
     size = 10,
     sortOrders = [],
     filters = []
   }: Record<string, unknown> = {},
-  options: QueryOptions<unknown>
+  options: QueryOptions<T>
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<T>({
     queryKey: ['audit-logs', page, size, sortOrders, filters],
     queryFn: async () =>
       (
-        await client.post(apiRoutes.getAuditLogs, {
+        await client.post<T>(apiRoutes.getAuditLogs, {
           page,
           size,
           sortOrders,
@@ -28,18 +28,18 @@ export const useAuditLogs = (
   })
 }
 
-export const useAuditLog = (
+export const useAuditLog = <T = unknown>(
   auditLogId: number | string | undefined | null,
-  options: QueryOptions<unknown>
+  options: QueryOptions<T>
 ) => {
   const client = useApiService()
   const path = apiRoutes.getAuditLog.replace(
     ':auditLogId',
     String(auditLogId ?? '')
   )
-  return useQuery({
+  return useQuery<T>({
     queryKey: ['audit-log', auditLogId],
-    queryFn: () => client.get(path).then((res) => res.data),
+    queryFn: () => client.get<T>(path).then((res) => res.data),
     enabled: !!auditLogId,
     ...options
   })
