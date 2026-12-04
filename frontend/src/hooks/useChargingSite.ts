@@ -51,7 +51,7 @@ export const useGetChargingSiteById = (
   {
     historyMode = false,
     ...options
-  }: { historyMode?: boolean } & QueryOptions<unknown> = {}
+  }: { historyMode?: boolean } & QueryOptions<ChargingSiteRecord> = {}
 ) => {
   const client = useApiService()
   const {
@@ -539,7 +539,7 @@ export const useImportChargingSites = (
 
 export const useGetChargingSitesImportJobStatus = (
   jobId: string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<ChargingSiteImportJobSummary> = {}
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()

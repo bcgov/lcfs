@@ -47,7 +47,12 @@ import type { ChargingSiteImportJobSummary } from './types'
 
 type ChargingSiteAlertHandle = FloatingAlertHandle & { clearAlert?: () => void }
 
-const useChargingSitesImportStatus = (jobId: string | number | null) => {
+const useChargingSitesImportStatus = (
+  jobId: string | number | null
+): {
+  data?: ChargingSiteImportJobSummary
+  refetch: () => Promise<unknown>
+} => {
   const query = useGetChargingSitesImportJobStatus(
     jobId === null ? null : String(jobId)
   )

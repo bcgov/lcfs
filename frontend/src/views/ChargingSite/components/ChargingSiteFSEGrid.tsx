@@ -217,7 +217,10 @@ export const ChargingSiteFSEGrid = ({
   const { data: rawEquipmentData, refetch } = equipmentQuery
   const equipmentData: ChargingSiteEquipmentResponse | undefined =
     rawEquipmentData
-  const viewerQueryData: BCGridQueryData<BCGridRow> = equipmentQuery
+  const viewerQueryData: BCGridQueryData<BCGridRow> = {
+    ...equipmentQuery,
+    data: equipmentData ? { ...equipmentData } : equipmentData
+  }
 
   const { mutateAsync: bulkUpdateStatus, isPending: isUpdating } =
     useBulkUpdateEquipmentStatus()

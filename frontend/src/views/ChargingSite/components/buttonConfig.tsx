@@ -346,7 +346,10 @@ const EQUIPMENT_STATUSES = {
 // BUTTON RULES CONFIGURATION
 // =============================================================================
 
-type ButtonActionName = Exclude<keyof ButtonActionFactory, 'context'>
+type ButtonActionName = Exclude<
+  keyof ButtonActionFactory,
+  'context' | 'createButton'
+>
 
 const BUTTON_RULES: Record<string, Record<string, ButtonActionName[]>> = {
   // When equipment has mixed statuses or general view
