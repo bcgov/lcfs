@@ -5,6 +5,7 @@ import {
   useImperativeHandle,
   useRef,
   type ReactNode,
+  type ReactEventHandler,
   type ForwardedRef
 } from 'react'
 import Fade from '@mui/material/Fade'
@@ -30,6 +31,7 @@ export interface BCAlertHandle {
 export interface BCAlertProps extends Omit<BoxProps, 'color'> {
   severity?: AlertSeverity
   dismissible?: boolean
+  onClose?: ReactEventHandler<HTMLDivElement>
   noFade?: boolean
   delay?: number
   children: ReactNode
