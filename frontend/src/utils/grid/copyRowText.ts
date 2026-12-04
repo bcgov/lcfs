@@ -4,16 +4,19 @@ export interface CopyRowParams<TData = unknown> {
   api?: Pick<GridApi<TData>, 'getAllDisplayedColumns' | 'getCellValue'>
   node?: IRowNode<TData> | null
   data?: TData
-  copyValueGetters?: Record<string, (params: {
-    data: TData
-    node: IRowNode<TData>
-    column: Column<TData>
-    api: Pick<GridApi<TData>, 'getAllDisplayedColumns' | 'getCellValue'>
-  }) => unknown>
+  copyValueGetters?: Record<
+    string,
+    (params: {
+      data: TData
+      node: IRowNode<TData>
+      column: Column<TData>
+      api: Pick<GridApi<TData>, 'getAllDisplayedColumns' | 'getCellValue'>
+    }) => unknown
+  >
   excludedColumns?: string[]
 }
 
-export const getRowCopyText = <TData,>(params: CopyRowParams<TData>) => {
+export const getRowCopyText = <TData>(params: CopyRowParams<TData>) => {
   if (!params.api || !params.node) return ''
 
   const api = params.api

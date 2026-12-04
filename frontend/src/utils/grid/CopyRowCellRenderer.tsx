@@ -8,7 +8,10 @@ import { getRowCopyText, type CopyRowParams } from './copyRowText'
 
 export const CopyRowCellRenderer = <TData,>(params: CopyRowParams<TData>) => {
   const { t } = useTranslation('common')
-  const [copyStatus, setCopyStatus] = useState<{ message: string; severity: 'success' | 'error' } | null>(null)
+  const [copyStatus, setCopyStatus] = useState<{
+    message: string
+    severity: 'success' | 'error'
+  } | null>(null)
 
   const handleCopy = async (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault()

@@ -20,7 +20,11 @@ import { compactRadioProps } from './fieldLayout'
  * value never saves directly: the user must confirm in a modal first. The API
  * enforces the same role restriction independently of this UI.
  */
-export const EarlyIssuanceToggle = ({ orgID, hasEarlyIssuance, canEdit }: {
+export const EarlyIssuanceToggle = ({
+  orgID,
+  hasEarlyIssuance,
+  canEdit
+}: {
   orgID?: number | string | null
   hasEarlyIssuance?: boolean | null
   canEdit: boolean
@@ -56,7 +60,8 @@ export const EarlyIssuanceToggle = ({ orgID, hasEarlyIssuance, canEdit }: {
     } catch (error) {
       alertRef.current?.triggerAlert({
         message:
-          (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail || t('org:earlyIssuanceUpdateError'),
+          (error as { response?: { data?: { detail?: string } } })?.response
+            ?.data?.detail || t('org:earlyIssuanceUpdateError'),
         severity: 'error'
       })
     } finally {

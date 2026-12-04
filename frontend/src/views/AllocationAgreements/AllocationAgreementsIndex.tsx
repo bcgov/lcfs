@@ -102,7 +102,12 @@ export const AllocationAgreementsIndex = () => {
         exportColumns.map((column) => {
           const value = row[column.field as string]
           const formattedValue = column.valueFormatter
-            ? (column.valueFormatter as (params: { value: unknown; data: BCGridRow }) => string)({ value, data: row })
+            ? (
+                column.valueFormatter as (params: {
+                  value: unknown
+                  data: BCGridRow
+                }) => string
+              )({ value, data: row })
             : value
           return formattedValue ?? ''
         })

@@ -13,14 +13,17 @@ vi.mock('@/hooks/useOrganization', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, opts?: { year?: number }) => (opts?.year ? `${key} ${opts.year}` : key)
+    t: (key: string, opts?: { year?: number }) =>
+      opts?.year ? `${key} ${opts.year}` : key
   })
 }))
 
 // data-test lands on MUI's root span; the assertions need the underlying input
 const radio = (id: string) => screen.getByTestId(id).querySelector('input')
 
-const renderToggle = (props: Omit<ComponentProps<typeof EarlyIssuanceToggle>, 'orgID'>) =>
+const renderToggle = (
+  props: Omit<ComponentProps<typeof EarlyIssuanceToggle>, 'orgID'>
+) =>
   render(
     <ThemeProvider theme={theme}>
       <EarlyIssuanceToggle orgID={1} hasEarlyIssuance={false} {...props} />

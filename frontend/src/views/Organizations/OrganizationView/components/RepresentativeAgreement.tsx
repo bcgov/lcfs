@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent
+} from 'react'
 import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Radio from '@mui/material/Radio'
@@ -67,14 +73,17 @@ export const RepresentativeAgreement = ({
     }
   }
 
-  const handleAgreementChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    const next = event.target.value === 'yes'
-    setDraftHas(next)
-    setTouched(false)
-    if (!next) {
-      setDraftName('')
-    }
-  }, [])
+  const handleAgreementChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      const next = event.target.value === 'yes'
+      setDraftHas(next)
+      setTouched(false)
+      if (!next) {
+        setDraftName('')
+      }
+    },
+    []
+  )
 
   const handleCancel = useCallback(() => {
     setDraftHas(storedHas)
@@ -103,8 +112,8 @@ export const RepresentativeAgreement = ({
     } catch (error) {
       alertRef.current?.triggerAlert({
         message:
-          (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-          t('org:representativeAgreementUpdateError'),
+          (error as { response?: { data?: { detail?: string } } })?.response
+            ?.data?.detail || t('org:representativeAgreementUpdateError'),
         severity: 'error'
       })
     } finally {

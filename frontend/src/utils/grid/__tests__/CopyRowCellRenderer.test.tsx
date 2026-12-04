@@ -22,9 +22,12 @@ describe('CopyRowCellRenderer', () => {
     const node = { id: '123' }
     const getCellValue = vi.fn(
       ({ colKey }: { colKey: { getColId: () => string } }) =>
-        ({ name: 'Alex Smith', role: 'Administrator, Analyst' } as Record<string, string>)[
-          colKey.getColId()
-        ]
+        (
+          { name: 'Alex Smith', role: 'Administrator, Analyst' } as Record<
+            string,
+            string
+          >
+        )[colKey.getColId()]
     )
     const params = {
       node,
@@ -43,7 +46,8 @@ describe('CopyRowCellRenderer', () => {
             .map(({ name }) => name)
             .filter((name) => name !== 'Government')
             .join(', '),
-        active: ({ data: rowData }: { data: { active: boolean } }) => (rowData.active ? 'Active' : 'Inactive')
+        active: ({ data: rowData }: { data: { active: boolean } }) =>
+          rowData.active ? 'Active' : 'Inactive'
       },
       excludedColumns: ['internalAction'],
       api: {

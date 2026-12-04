@@ -21,7 +21,9 @@ vi.mock('react-i18next', () => ({
 const radio = (id: string) => screen.getByTestId(id).querySelector('input')!
 const nameInput = () => screen.getByTestId('representativeOrganizationName')
 
-const renderComponent = (props: Omit<ComponentProps<typeof RepresentativeAgreement>, 'orgID'>) =>
+const renderComponent = (
+  props: Omit<ComponentProps<typeof RepresentativeAgreement>, 'orgID'>
+) =>
   render(
     <ThemeProvider theme={theme}>
       <RepresentativeAgreement
