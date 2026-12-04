@@ -14,7 +14,7 @@ import { CreditLedgerPeriod } from '../CreditLedgerPeriod'
 import type { CreditLedgerProps } from '../CreditLedger'
 import type {
   PeriodLedgerResponse,
-  useDownloadPeriodCreditLedger
+  useDownloadCreditLedger
 } from '@/hooks/useCreditLedger'
 
 const { mockPeriod, mockYears, mockDownload, mockCurrentUser } = vi.hoisted(
@@ -27,7 +27,7 @@ const { mockPeriod, mockYears, mockDownload, mockCurrentUser } = vi.hoisted(
       }
     >(),
     mockYears: vi.fn<() => { data: string[] }>(),
-    mockDownload: vi.fn<typeof useDownloadPeriodCreditLedger>(),
+    mockDownload: vi.fn<typeof useDownloadCreditLedger>(),
     mockCurrentUser: vi.fn<
       () => {
         data: { organization: { organizationId: number } }
@@ -57,7 +57,7 @@ vi.mock('@/utils/formatters', async (importOriginal) => ({
 
 vi.mock('@/hooks/useCreditLedger', () => ({
   usePeriodCreditLedger: mockPeriod,
-  useDownloadPeriodCreditLedger: mockDownload,
+  useDownloadCreditLedger: mockDownload,
   useCreditLedgerYears: mockYears
 }))
 
@@ -215,25 +215,21 @@ describe('CreditLedgerPeriod (compliance-period ledger #4714)', () => {
     )
   })
 
-  it('downloads the selected period with the pending filter applied', () => {
+  it('downloads the full ledger regardless of the period on screen', () => {
     const download = vi.fn()
     mockDownload.mockReturnValue(download)
     renderComponent({ organizationId: 999 })
 
     fireEvent.click(screen.getByTestId('download-credit-ledger'))
     expect(download).toHaveBeenLastCalledWith({
-      orgId: 999,
-      complianceYear: 2024,
-      includePending: false
+      orgId: 999
     })
 
     fireEvent.click(screen.getByTestId('toggle-show-pending'))
     fireEvent.click(screen.getByTestId('ledger-prev-period'))
     fireEvent.click(screen.getByTestId('download-credit-ledger'))
     expect(download).toHaveBeenLastCalledWith({
-      orgId: 999,
-      complianceYear: 2023,
-      includePending: true
+      orgId: 999
     })
   })
 
