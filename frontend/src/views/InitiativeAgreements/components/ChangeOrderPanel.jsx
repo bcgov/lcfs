@@ -30,6 +30,7 @@ const errorDetail = (err, fallback) =>
  * actions the caller has (`changeOrderActions`); this renders only those.
  * An organization never gets a change order, so it renders nothing for one.
  */
+/** @param {{ agreement: import('@/hooks/useInitiativeAgreements').InitiativeAgreementProfile, onNotify: (severity: import('@mui/material/Alert').AlertColor, message: string) => void }} props */
 export const ChangeOrderPanel = ({ agreement, onNotify }) => {
   if (!agreement.changeOrder) return null
   return <ChangeOrderControls agreement={agreement} onNotify={onNotify} />
@@ -39,6 +40,7 @@ export const ChangeOrderPanel = ({ agreement, onNotify }) => {
  * "Start change order" for an underway agreement (#5555), with its
  * confirmation. It sits in the read-only notice's action slot (#5554).
  */
+/** @param {{ agreement: import('@/hooks/useInitiativeAgreements').InitiativeAgreementProfile, onNotify: (severity: import('@mui/material/Alert').AlertColor, message: string) => void }} props */
 export const StartChangeOrderButton = ({ agreement, onNotify }) => {
   if (
     agreement.changeOrder ||
