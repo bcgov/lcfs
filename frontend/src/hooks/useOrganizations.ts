@@ -3,6 +3,22 @@ import { useQuery } from '@tanstack/react-query'
 import { ORGANIZATION_STATUSES } from '@/constants/statuses'
 import type { QueryOptions, PaginationParams } from './types'
 
+export interface OrganizationUsersPaginationFilter {
+  field: string
+  type?: string
+  filterType?: string
+  filter?: unknown
+  values?: unknown[]
+  [key: string]: unknown
+}
+
+export type OrganizationUsersPaginationParams = Omit<
+  PaginationParams,
+  'filters'
+> & {
+  filters?: OrganizationUsersPaginationFilter[]
+}
+
 export const useOrganizationStatuses = (options: QueryOptions<unknown>) => {
   const client = useApiService()
 
@@ -140,7 +156,11 @@ export const useOrganizationNames = <T = unknown>(
   })
 }
 
-export const useRegExtOrgs = (options: QueryOptions<unknown>) => {
+export const useRegExtOrgs = <
+  T = { organizationId: number | string; name: string }
+>(
+  options: QueryOptions<T[]> = {}
+) => {
   const client = useApiService()
 
   return useQuery({
@@ -170,7 +190,7 @@ export const useOrganizationsList = (
 
 export const useOrganizationUsers = (
   orgID: number | string | undefined | null,
-  paginationOptions: PaginationParams,
+  paginationOptions: OrganizationUsersPaginationParams,
   options: QueryOptions<unknown>
 ) => {
   const client = useApiService()

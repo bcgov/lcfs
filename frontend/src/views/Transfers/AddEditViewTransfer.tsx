@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
+import type { Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import {
   useLocation,
@@ -17,6 +18,7 @@ import { useCreateUpdateTransfer, useTransfer } from '@/hooks/useTransfer'
 import { yupResolver } from '@hookform/resolvers/yup'
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import type { IconProp } from '@fortawesome/fontawesome-svg-core'
 import Box from '@mui/material/Box'
 import '@mui/material/Divider'
 import Stack from '@mui/material/Stack'
@@ -48,29 +50,65 @@ import { CategoryCheckbox } from './components/CategoryCheckbox'
 import { Recommendation } from './components/Recommendation'
 import SigningAuthority from './components/SigningAuthority'
 import EntityComments from '@/components/Comments'
+import type { BCAlertHandle } from '@/components/BCAlert/BCAlert'
+import type { AlertSeverity } from '@/components/BCAlert/BCAlertRoot'
+import type { TransferModalData, TransferOrganization } from './buttonConfigs'
+import type {
+  AddEditTransferFormData,
+  AddEditTransferFormState
+} from './_schema'
+
+type TransferRawInput = Omit<
+  AddEditTransferFormState,
+  | 'agreementDate'
+  | 'quantity'
+  | 'pricePerUnit'
+  | 'toOrganizationId'
+  | 'fromOrganizationId'
+  | 'recommendation'
+> & {
+  agreementDate: string
+  quantity: number | null | undefined
+  pricePerUnit: number | null | undefined
+  toOrganizationId: number | string | null | undefined
+  fromOrganizationId: number | string | null | undefined
+  recommendation: string | null | undefined
+}
+
+// yupResolver passes raw values to Yup, which validates and transforms them;
+// its declaration only models the validated output as both input and output.
+const schemaResolver = yupResolver(AddEditTransferSchema)
+const transferResolver = schemaResolver as typeof schemaResolver &
+  Resolver<TransferRawInput, unknown, AddEditTransferFormData>
 
 export const AddEditViewTransfer = () => {
   const queryClient = useQueryClient()
   const theme = useTheme()
   const isMobileSize = useMediaQuery(theme.breakpoints.down('sm'))
-  const [modalData, setModalData] = useState(null)
+  const [modalData, setModalData] = useState<TransferModalData | null>(null)
   const { t } = useTranslation(['common', 'transfer'])
   const navigate = useNavigate()
   const matches = useMatches()
-  const mode = matches[matches.length - 1]?.handle?.mode
+  const mode =
+    (matches[matches.length - 1]?.handle as { mode?: string } | undefined)
+      ?.mode ?? ''
   const location = useLocation()
   const { transferId } = useParams()
   const [alertMessage, setAlertMessage] = useState('')
-  const [alertSeverity, setAlertSeverity] = useState('info')
-  const [steps, setSteps] = useState(['Sent', 'Submitted', 'Recorded'])
+  const [alertSeverity, setAlertSeverity] = useState<AlertSeverity>('info')
+  const [steps, setSteps] = useState<string[]>([
+    'Sent',
+    'Submitted',
+    'Recorded'
+  ])
   const { data: currentUser, hasRoles, hasAnyRole } = useCurrentUser()
-  const { data: toOrgData } = useRegExtOrgs()
+  const { data: toOrgData } = useRegExtOrgs<TransferOrganization>({})
   const isGovernmentUser = !!currentUser?.isGovernmentUser
   const currentUserOrgId = currentUser?.organization?.organizationId
-  const alertRef = useRef()
+  const alertRef = useRef<BCAlertHandle | null>(null)
 
-  const methods = useForm({
-    resolver: yupResolver(AddEditTransferSchema),
+  const methods = useForm<TransferRawInput, unknown, AddEditTransferFormData>({
+    resolver: transferResolver,
     mode: 'onChange',
     defaultValues: {
       fromOrganizationId: currentUser?.organization?.organizationId || '',
@@ -95,8 +133,7 @@ export const AddEditViewTransfer = () => {
   } = useTransfer(transferId, {
     enabled: !!transferId,
     retry: false,
-    staleTime: 0,
-    keepPreviousData: false
+    staleTime: 0
   })
 
   const queryState = queryClient.getQueryState(['transfer', transferId])
@@ -120,8 +157,8 @@ export const AddEditViewTransfer = () => {
       // Populate the form with fetched transfer data
       methods.reset((prevValues) => ({
         ...prevValues, // Preserve previous values
-        fromOrganizationId: transferData.fromOrganization.organizationId,
-        toOrganizationId: transferData.toOrganization.organizationId,
+        fromOrganizationId: transferData.fromOrganization!.organizationId,
+        toOrganizationId: transferData.toOrganization!.organizationId,
         quantity: transferData.quantity,
         pricePerUnit: transferData.pricePerUnit,
         agreementDate: transferData.agreementDate
@@ -209,7 +246,9 @@ export const AddEditViewTransfer = () => {
       },
       onError: (_error) => {
         setModalData(null)
-        const errorMsg = _error.response.data?.detail
+        const errorMsg = (
+          _error as Error & { response?: { data?: { detail?: string } } }
+        ).response?.data?.detail
         if (errorMsg) {
           setAlertMessage(errorMsg)
         } else {
@@ -220,13 +259,13 @@ export const AddEditViewTransfer = () => {
           )
         }
         setAlertSeverity('error')
-        alertRef.current.triggerAlert()
+        alertRef.current?.triggerAlert()
         // Scroll back to the top of the page
         window.scrollTo(0, 0)
       }
     })
 
-  const currentStatus = transferData?.currentStatus.status
+  const currentStatus = transferData?.currentStatus?.status ?? ''
 
   const fromOrgId =
     transferData?.fromOrganization?.organizationId ||
@@ -234,41 +273,37 @@ export const AddEditViewTransfer = () => {
   const toOrgId =
     transferData?.toOrganization?.organizationId ||
     methods.getValues('toOrganizationId')
-  const transferStatus = transferData?.currentStatus?.status
+  const transferStatus = transferData?.currentStatus?.status ?? ''
 
   const commentField =
     currentUserOrgId === fromOrgId ? 'fromOrgComment' : 'toOrgComment'
 
   useEffect(() => {
-    const statusSet = new Set()
+    const statusSet = new Set<string>()
     transferData?.transferHistory?.forEach((item) => {
-      statusSet.add(item.transferStatus.status)
+      if (item.transferStatus?.status) statusSet.add(item.transferStatus.status)
     })
-    if (statusSet.length === 0) {
-      setSteps(['Sent', 'Submitted', 'Recorded'])
-    } else {
-      statusSet.delete(TRANSFER_STATUSES.DRAFT)
+    statusSet.delete(TRANSFER_STATUSES.DRAFT)
 
-      if (!statusSet.has(TRANSFER_STATUSES.SENT)) {
-        statusSet.add(TRANSFER_STATUSES.SENT)
-      }
-      if (
-        !statusSet.has(TRANSFER_STATUSES.SUBMITTED) &&
-        !statusSet.has(TRANSFER_STATUSES.DECLINED)
-      ) {
-        statusSet.add(TRANSFER_STATUSES.SUBMITTED)
-      }
-      if (!statusSet.has(TRANSFER_STATUSES.RECOMMENDED) && isGovernmentUser) {
-        statusSet.add(TRANSFER_STATUSES.RECOMMENDED)
-      }
-      if (
-        !statusSet.has(TRANSFER_STATUSES.REFUSED) &&
-        currentStatus !== TRANSFER_STATUSES.RECORDED
-      ) {
-        statusSet.add(TRANSFER_STATUSES.RECORDED)
-      }
-      setSteps(Array.from(statusSet))
+    if (!statusSet.has(TRANSFER_STATUSES.SENT)) {
+      statusSet.add(TRANSFER_STATUSES.SENT)
     }
+    if (
+      !statusSet.has(TRANSFER_STATUSES.SUBMITTED) &&
+      !statusSet.has(TRANSFER_STATUSES.DECLINED)
+    ) {
+      statusSet.add(TRANSFER_STATUSES.SUBMITTED)
+    }
+    if (!statusSet.has(TRANSFER_STATUSES.RECOMMENDED) && isGovernmentUser) {
+      statusSet.add(TRANSFER_STATUSES.RECOMMENDED)
+    }
+    if (
+      !statusSet.has(TRANSFER_STATUSES.REFUSED) &&
+      currentStatus !== TRANSFER_STATUSES.RECORDED
+    ) {
+      statusSet.add(TRANSFER_STATUSES.RECORDED)
+    }
+    setSteps(Array.from(statusSet))
   }, [currentStatus, isGovernmentUser, transferData])
 
   const recommendation = methods.watch('recommendation')
@@ -279,7 +314,6 @@ export const AddEditViewTransfer = () => {
   const buttonClusterConfig = useMemo(
     () =>
       buttonClusterConfigFn({
-        transferId,
         toOrgData,
         hasRoles,
         hasAnyRole,
@@ -294,14 +328,12 @@ export const AddEditViewTransfer = () => {
         signingAuthorityDeclaration
       }),
     [
-      transferId,
       toOrgData,
       hasRoles,
       hasAnyRole,
       currentUser,
       methods,
       t,
-      setModalData,
       createUpdateTransfer,
       transferData,
       isGovernmentUser,
@@ -330,10 +362,7 @@ export const AddEditViewTransfer = () => {
   if (isUpdatingTransfer)
     return <Loading message={t('transfer:processingText')} />
 
-  if (
-    (isLoadingError && editorMode !== 'add') ||
-    queryState?.status === 'error'
-  ) {
+  if (isLoadingError || queryState?.status === 'error') {
     return (
       <BCAlert
         data-test="alert-box"
@@ -393,7 +422,7 @@ export const AddEditViewTransfer = () => {
             orientation={isMobileSize ? 'vertical' : 'horizontal'}
           >
             {steps.map((label, index) => {
-              const labelProps = {}
+              const labelProps: { error?: boolean } = {}
               if (
                 ['Rescinded', 'Declined', 'Refused', 'Deleted'].includes(label)
               ) {
@@ -429,7 +458,6 @@ export const AddEditViewTransfer = () => {
               </>
             ) : (
               <TransferView
-                transferId={transferId}
                 editorMode={editorMode}
                 transferData={transferData}
                 categoryOverride={
@@ -444,10 +472,8 @@ export const AddEditViewTransfer = () => {
               />
             )}
 
-            {[
-              TRANSFER_STATUSES.SUBMITTED,
-              TRANSFER_STATUSES.RECOMMENDED
-            ].includes(currentStatus) &&
+            {(currentStatus === TRANSFER_STATUSES.SUBMITTED ||
+              currentStatus === TRANSFER_STATUSES.RECOMMENDED) &&
               hasAnyRole(roles.analyst, roles.director) && (
                 <>
                   {hasRoles(roles.director) ? (
@@ -506,7 +532,7 @@ export const AddEditViewTransfer = () => {
             {/* Buttons */}
             <Stack
               component="div"
-              direction={{ md: 'coloumn', lg: 'row' }}
+              direction={{ md: 'column', lg: 'row' }}
               justifyContent="flex-start"
               mt={4}
               gap={2}
@@ -555,7 +581,7 @@ export const AddEditViewTransfer = () => {
                               startIcon={
                                 config.startIcon && (
                                   <FontAwesomeIcon
-                                    icon={config.startIcon}
+                                    icon={config.startIcon as IconProp}
                                     className="small-icon"
                                   />
                                 )
@@ -614,7 +640,7 @@ export const AddEditViewTransfer = () => {
                                       startIcon={
                                         config.startIcon && (
                                           <FontAwesomeIcon
-                                            icon={config.startIcon}
+                                            icon={config.startIcon as IconProp}
                                             className="small-icon"
                                           />
                                         )

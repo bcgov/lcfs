@@ -14,6 +14,33 @@ import { EarlyIssuanceToggle } from './components/EarlyIssuanceToggle'
 import Divider from '@mui/material/Divider'
 import { SettingRow } from './components/SettingRow'
 import { RepresentativeAgreement } from './components/RepresentativeAgreement'
+import type { OrganizationData } from '@/hooks/useOrganization'
+import type { RoleName } from '@/constants/roles'
+
+type OrganizationProfileData = OrganizationData & {
+  operatingName?: string | null
+  orgTypes?: Array<{ description?: string | null; orgType?: string | null }>
+  orgType?: { description?: string | null; orgType?: string | null } | null
+  availableRoles?: string[] | null
+  contactName?: string | null
+  phone?: string | null
+  email?: string | null
+  orgAddress?: Parameters<typeof constructAddress>[0]
+  orgAttorneyAddress?: Parameters<typeof constructAddress>[0]
+  recordsAddress?: string | null
+  orgStatus?: { status: string }
+  edrmsRecord?: string | null
+  hasEarlyIssuance?: boolean
+  hasRepresentativeAgreement?: boolean
+  representativeOrganizationName?: string | null
+}
+type OrganizationProfileProps = {
+  hasRoles: (role: RoleName) => boolean
+  isCurrentUserLoading: boolean
+  orgID?: string | number
+  orgData?: OrganizationProfileData
+  orgBalanceInfo?: { totalBalance?: number; reservedBalance?: number } | null
+}
 
 // Each column is a two-track grid (label | value), so every value in a column
 // starts at the same position, set by that column's longest label. The field
@@ -34,7 +61,7 @@ export const OrganizationProfile = ({
   orgID,
   orgData,
   orgBalanceInfo
-}) => {
+}: OrganizationProfileProps) => {
   const { t } = useTranslation()
   // Only Compliance Managers and Directors may change early issuance; the API
   // enforces the same rule.
@@ -141,9 +168,13 @@ export const OrganizationProfile = ({
 
       {/* Full-width settings rows */}
       <BCBox display="flex" flexDirection="column" gap={1.5}>
-        <SettingRow label={t('org:regTrnLabel')}>
+        <SettingRow
+          label={t('org:regTrnLabel')}
+          labelId="registration-transfer-label"
+          controlHeight={undefined}
+        >
           <BCTypography variant="body4">
-            {orgData?.orgStatus.status === ORGANIZATION_STATUSES.REGISTERED
+            {orgData?.orgStatus?.status === ORGANIZATION_STATUSES.REGISTERED
               ? t('org:registeredTransferYes')
               : t('org:registeredTransferNo')}
           </BCTypography>
