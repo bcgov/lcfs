@@ -1270,7 +1270,7 @@ const BCGridViewerBase = forwardRef<AgGridReact<BCGridRow>, BCGridViewerProps>(
       </BCBox>
     )
   }
-  )
+)
 
 BCGridViewerBase.displayName = 'BCGridViewer'
 
