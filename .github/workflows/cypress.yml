@@ -60,7 +60,7 @@ jobs:
         run: docker run -d --name frontend --network=host -e DB_CYPRESS_PASS=development_only -e DB_CYPRESS_USER=lcfs frontend-service
 
       - name: Cypress run
-        uses: cypress-io/github-action@v7.1.8
+        uses: cypress-io/github-action@4c06c48f3ffea349b7189aa06dfcda47a9fa7b92 # v7.1.8
         with:
           headed: false
           browser: electron

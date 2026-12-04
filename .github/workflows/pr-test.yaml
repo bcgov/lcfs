@@ -15,6 +15,19 @@ permissions:
   issues: write
 
 jobs:
+  workflow-hardening:
+    name: "CI Workflow Hardening"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Check CI workflow security invariants
+        run: python3 -m unittest discover -s scripts/tests -p "test_ci_workflow_hardening.py"
+
   alembic-heads:
     name: "Alembic Single Head"
     runs-on: ubuntu-latest
@@ -418,7 +431,7 @@ jobs:
           python3 merge_results.py
 
       - name: Publish Backend Test Results
-        uses: EnricoMi/publish-unit-test-result-action@v2.23.0
+        uses: EnricoMi/publish-unit-test-result-action@c950f6fb443cb5af20a377fd0dfaa78838901040 # v2.23.0
         with:
           files: merged-pytest-results.xml
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -644,7 +657,7 @@ jobs:
           retention-days: 7
 
       - name: Publish Frontend Test Results
-        uses: EnricoMi/publish-unit-test-result-action@v2.23.0
+        uses: EnricoMi/publish-unit-test-result-action@c950f6fb443cb5af20a377fd0dfaa78838901040 # v2.23.0
         if: always()
         with:
           files: frontend/vitest-results.xml
@@ -693,20 +706,27 @@ jobs:
         env:
           PR_TITLE_RAW: ${{ github.event.pull_request.title }}
           PR_BRANCH: ${{ github.head_ref }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          AVATAR_URL: ${{ github.event.pull_request.user.avatar_url }}
+          WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FRONTEND_SUMMARY: ${{ steps.test_status.outputs.frontend_summary }}
+          BACKEND_TEST_RESULT: ${{ needs.post-backend-tests.result }}
+          FRONTEND_TEST_RESULT: ${{ needs.post-frontend-tests.result }}
+          TEST_STATUS: ${{ steps.test_status.outputs.status }}
+          COLOR: ${{ steps.test_status.outputs.theme_color }}
         run: |
           # Replace double quotes with single quotes in PR title to prevent JSON issues
           PR_TITLE="${PR_TITLE_RAW//\"/\'}"
-          PR_URL="${{ github.event.pull_request.html_url }}"
-          REPO="${{ github.repository }}"
-          PR_NUMBER="${{ github.event.pull_request.number }}"
-          PR_AUTHOR="${{ github.event.pull_request.user.login }}"
-          COMMIT_SHA="${{ github.event.pull_request.head.sha }}"
-          AVATAR_URL="${{ github.event.pull_request.user.avatar_url }}"
           THREAD_ID="pr-${PR_NUMBER}"
-          WORKFLOW_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          FRONTEND_SUMMARY="${{ steps.test_status.outputs.frontend_summary }}"
-          MESSAGE="**Test Results**\n- Backend Tests: ${{ needs.post-backend-tests.result }}\n- Frontend Tests: ${{ needs.post-frontend-tests.result }}\n\n**Status:** $([[ '${{ steps.test_status.outputs.status }}' == 'failure' ]] && echo '❌ Failed' || echo '✅ Passed')"
-          COLOR="${{ steps.test_status.outputs.theme_color }}"
+          STATUS_LABEL="✅ Passed"
+          if [[ "$TEST_STATUS" == "failure" ]]; then
+            STATUS_LABEL="❌ Failed"
+          fi
+          MESSAGE="**Test Results**\n- Backend Tests: $BACKEND_TEST_RESULT\n- Frontend Tests: $FRONTEND_TEST_RESULT\n\n**Status:** $STATUS_LABEL"
 
           cat <<EOF > teams_card.json
           {

@@ -9,9 +9,6 @@ on:
 permissions:
   contents: read
 
-env:
-  ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: "true"
-
 jobs:
   # ── Clean up images in dev / test / prod namespaces (run in parallel) ────────
   cleanup-dev:
@@ -60,9 +57,20 @@ jobs:
         run: oc version --client
 
       - name: Log in to OpenShift
+        env:
+          OPENSHIFT_SERVER: ${{ secrets.OPENSHIFT_SERVER }}
+          OPENSHIFT_TOKEN: ${{ secrets.OPENSHIFT_TOKEN }}
+          OPENSHIFT_CA_CERT: ${{ secrets.OPENSHIFT_CA_CERT }}
+          OPENSHIFT_PROJECT: ${{ secrets.OPENSHIFT_NAMESPACE_PLATE }}-tools
         run: |
-          oc login --server="${{ secrets.OPENSHIFT_SERVER }}" --token="${{ secrets.OPENSHIFT_TOKEN }}" --insecure-skip-tls-verify=true
-          oc project "${{ secrets.OPENSHIFT_NAMESPACE_PLATE }}-tools"
+          : "${OPENSHIFT_SERVER:?OPENSHIFT_SERVER secret is required}"
+          : "${OPENSHIFT_TOKEN:?OPENSHIFT_TOKEN secret is required}"
+          : "${OPENSHIFT_CA_CERT:?OPENSHIFT_CA_CERT secret is required}"
+          umask 077
+          OPENSHIFT_CA_FILE="$(mktemp --tmpdir="$RUNNER_TEMP" openshift-ca.XXXXXX)"
+          printf '%s\n' "$OPENSHIFT_CA_CERT" > "$OPENSHIFT_CA_FILE"
+          oc login --server="$OPENSHIFT_SERVER" --token="$OPENSHIFT_TOKEN" --certificate-authority="$OPENSHIFT_CA_FILE"
+          oc project "$OPENSHIFT_PROJECT"
 
       - name: Cleanup unused images in tools namespace
         run: |

@@ -28,7 +28,7 @@ env:
   DEV_NAMESPACE: ${{ secrets.OPENSHIFT_NAMESPACE_PLATE }}-dev
   PR_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.pr_number || github.event.pull_request.number }}
   GIT_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.git_ref || github.event.pull_request.head.ref }}
-  ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: "true"
+  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -81,9 +81,20 @@ jobs:
           key: oc-cli-${{ runner.os }}
 
       - name: Log in to Openshift
+        env:
+          OPENSHIFT_SERVER: ${{ secrets.OPENSHIFT_SERVER }}
+          OPENSHIFT_TOKEN: ${{ secrets.OPENSHIFT_TOKEN }}
+          OPENSHIFT_CA_CERT: ${{ secrets.OPENSHIFT_CA_CERT }}
+          OPENSHIFT_PROJECT: ${{ env.TOOLS_NAMESPACE }}
         run: |
-          oc login --server="${{ secrets.OPENSHIFT_SERVER }}" --token="${{ secrets.OPENSHIFT_TOKEN }}" --insecure-skip-tls-verify=true
-          oc project "${{ env.TOOLS_NAMESPACE }}"
+          : "${OPENSHIFT_SERVER:?OPENSHIFT_SERVER secret is required}"
+          : "${OPENSHIFT_TOKEN:?OPENSHIFT_TOKEN secret is required}"
+          : "${OPENSHIFT_CA_CERT:?OPENSHIFT_CA_CERT secret is required}"
+          umask 077
+          OPENSHIFT_CA_FILE="$(mktemp --tmpdir="$RUNNER_TEMP" openshift-ca.XXXXXX)"
+          printf '%s\n' "$OPENSHIFT_CA_CERT" > "$OPENSHIFT_CA_FILE"
+          oc login --server="$OPENSHIFT_SERVER" --token="$OPENSHIFT_TOKEN" --certificate-authority="$OPENSHIFT_CA_FILE"
+          oc project "$OPENSHIFT_PROJECT"
 
       - id: get-version
         run: |
@@ -94,7 +105,7 @@ jobs:
             exit 99
           else
             echo "There are $pr_deployed pull request builds on dev. Will deploy a new one."
-            version=$(echo "${{ github.event.repository.default_branch }}" | sed -E 's/release-(.*)/\1/')
+            version=$(printf '%s\n' "$DEFAULT_BRANCH" | sed -E 's/release-(.*)/\1/')
             echo "VERSION=$version" >> $GITHUB_OUTPUT
           fi
 
@@ -124,16 +135,27 @@ jobs:
           key: oc-cli-${{ runner.os }}
 
       - name: Log in to Openshift
+        env:
+          OPENSHIFT_SERVER: ${{ secrets.OPENSHIFT_SERVER }}
+          OPENSHIFT_TOKEN: ${{ secrets.OPENSHIFT_TOKEN }}
+          OPENSHIFT_CA_CERT: ${{ secrets.OPENSHIFT_CA_CERT }}
+          OPENSHIFT_PROJECT: ${{ env.TOOLS_NAMESPACE }}
         run: |
-          oc login --server="${{ secrets.OPENSHIFT_SERVER }}" --token="${{ secrets.OPENSHIFT_TOKEN }}" --insecure-skip-tls-verify=true
-          oc project "${{ env.TOOLS_NAMESPACE }}"
+          : "${OPENSHIFT_SERVER:?OPENSHIFT_SERVER secret is required}"
+          : "${OPENSHIFT_TOKEN:?OPENSHIFT_TOKEN secret is required}"
+          : "${OPENSHIFT_CA_CERT:?OPENSHIFT_CA_CERT secret is required}"
+          umask 077
+          OPENSHIFT_CA_FILE="$(mktemp --tmpdir="$RUNNER_TEMP" openshift-ca.XXXXXX)"
+          printf '%s\n' "$OPENSHIFT_CA_CERT" > "$OPENSHIFT_CA_FILE"
+          oc login --server="$OPENSHIFT_SERVER" --token="$OPENSHIFT_TOKEN" --certificate-authority="$OPENSHIFT_CA_FILE"
+          oc project "$OPENSHIFT_PROJECT"
 
       - name: Build LCFS Frontend
         run: |
           cd openshift/templates
           # Delete existing BuildConfig to ensure fresh build without cached layers
           oc delete bc lcfs-frontend-${{ env.VERSION }}-${{ env.PR_NUMBER }} -n ${{ env.TOOLS_NAMESPACE }} --ignore-not-found=true
-          oc process -f ./frontend-bc.yaml VERSION=${{ env.VERSION }}-${{ env.PR_NUMBER }} GIT_URL=${{ env.GIT_URL }} GIT_REF=${{ env.GIT_REF }} | oc apply --wait=true -f - -n ${{ env.TOOLS_NAMESPACE }}
+          oc process -f ./frontend-bc.yaml VERSION=${{ env.VERSION }}-${{ env.PR_NUMBER }} GIT_URL=${{ env.GIT_URL }} GIT_REF="$GIT_REF" | oc apply --wait=true -f - -n ${{ env.TOOLS_NAMESPACE }}
           sleep 2s
           oc -n ${{ env.TOOLS_NAMESPACE }} start-build lcfs-frontend-${{ env.VERSION }}-${{ env.PR_NUMBER }} --wait=true
           sleep 2s
@@ -146,7 +168,7 @@ jobs:
           cd openshift/templates
           # Delete existing BuildConfig to ensure fresh build without cached layers
           oc delete bc lcfs-backend-${{ env.VERSION }}-${{ env.PR_NUMBER }} -n ${{ env.TOOLS_NAMESPACE }} --ignore-not-found=true
-          oc process -f ./backend-bc.yaml VERSION=${{ env.VERSION }}-${{ env.PR_NUMBER }} GIT_URL=${{ env.GIT_URL }} GIT_REF=${{ env.GIT_REF }} | oc apply --wait=true -f - -n ${{ env.TOOLS_NAMESPACE }}
+          oc process -f ./backend-bc.yaml VERSION=${{ env.VERSION }}-${{ env.PR_NUMBER }} GIT_URL=${{ env.GIT_URL }} GIT_REF="$GIT_REF" | oc apply --wait=true -f - -n ${{ env.TOOLS_NAMESPACE }}
           sleep 2s
           oc -n ${{ env.TOOLS_NAMESPACE }} start-build lcfs-backend-${{ env.VERSION }}-${{ env.PR_NUMBER }} --wait=true
           sleep 2s
@@ -182,12 +204,23 @@ jobs:
           key: oc-cli-${{ runner.os }}
 
       - name: Log in to Openshift
+        env:
+          OPENSHIFT_SERVER: ${{ secrets.OPENSHIFT_SERVER }}
+          OPENSHIFT_TOKEN: ${{ secrets.OPENSHIFT_TOKEN }}
+          OPENSHIFT_CA_CERT: ${{ secrets.OPENSHIFT_CA_CERT }}
+          OPENSHIFT_PROJECT: ${{ env.TOOLS_NAMESPACE }}
         run: |
-          oc login --server="${{ secrets.OPENSHIFT_SERVER }}" --token="${{ secrets.OPENSHIFT_TOKEN }}" --insecure-skip-tls-verify=true
-          oc project "${{ env.TOOLS_NAMESPACE }}"
+          : "${OPENSHIFT_SERVER:?OPENSHIFT_SERVER secret is required}"
+          : "${OPENSHIFT_TOKEN:?OPENSHIFT_TOKEN secret is required}"
+          : "${OPENSHIFT_CA_CERT:?OPENSHIFT_CA_CERT secret is required}"
+          umask 077
+          OPENSHIFT_CA_FILE="$(mktemp --tmpdir="$RUNNER_TEMP" openshift-ca.XXXXXX)"
+          printf '%s\n' "$OPENSHIFT_CA_CERT" > "$OPENSHIFT_CA_FILE"
+          oc login --server="$OPENSHIFT_SERVER" --token="$OPENSHIFT_TOKEN" --certificate-authority="$OPENSHIFT_CA_FILE"
+          oc project "$OPENSHIFT_PROJECT"
 
       - name: Update values-dev-pr.yaml for frentend and backend
-        uses: mikefarah/yq@v4.52.4
+        uses: mikefarah/yq@5a7e72a743649b1b3a47d1a1d8214f3453173c51 # v4.52.4
         with:
           cmd: |
             yq -i '.image.tag = "${{ env.VERSION }}-${{ env.PR_NUMBER }}"' lcfs/charts/lcfs-frontend/values-dev-pr.yaml

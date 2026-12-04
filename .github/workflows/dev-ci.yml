@@ -52,9 +52,20 @@ jobs:
           oc version --client
 
       - name: Log in to Openshift
+        env:
+          OPENSHIFT_SERVER: ${{ secrets.OPENSHIFT_SERVER }}
+          OPENSHIFT_TOKEN: ${{ secrets.OPENSHIFT_TOKEN }}
+          OPENSHIFT_CA_CERT: ${{ secrets.OPENSHIFT_CA_CERT }}
+          OPENSHIFT_PROJECT: ${{ env.TOOLS_NAMESPACE }}
         run: |
-          oc login --server="${{ secrets.OPENSHIFT_SERVER }}" --token="${{ secrets.OPENSHIFT_TOKEN }}" --insecure-skip-tls-verify=true
-          oc project "${{ env.TOOLS_NAMESPACE }}"
+          : "${OPENSHIFT_SERVER:?OPENSHIFT_SERVER secret is required}"
+          : "${OPENSHIFT_TOKEN:?OPENSHIFT_TOKEN secret is required}"
+          : "${OPENSHIFT_CA_CERT:?OPENSHIFT_CA_CERT secret is required}"
+          umask 077
+          OPENSHIFT_CA_FILE="$(mktemp --tmpdir="$RUNNER_TEMP" openshift-ca.XXXXXX)"
+          printf '%s\n' "$OPENSHIFT_CA_CERT" > "$OPENSHIFT_CA_FILE"
+          oc login --server="$OPENSHIFT_SERVER" --token="$OPENSHIFT_TOKEN" --certificate-authority="$OPENSHIFT_CA_FILE"
+          oc project "$OPENSHIFT_PROJECT"
 
       - name: Build LCFS Backend
         run: |
@@ -98,7 +109,7 @@ jobs:
           ssh-key: ${{ secrets.MANIFEST_REPO_DEPLOY_KEY }}
 
       - name: Update tags
-        uses: mikefarah/yq@v4.52.4
+        uses: mikefarah/yq@5a7e72a743649b1b3a47d1a1d8214f3453173c51 # v4.52.4
         with:
           cmd: |
             yq -i '.image.tag = "${{ env.VERSION }}-${{ env.PRE_RELEASE }}"' lcfs/charts/lcfs-frontend/values-dev.yaml
