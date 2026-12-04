@@ -64,7 +64,7 @@ type EditedUser = {
   firstName?: string
   lastName?: string
   keycloakUsername?: string
-  phone?: string
+  phone?: string | null
   mobilePhone?: string | null
 }
 
