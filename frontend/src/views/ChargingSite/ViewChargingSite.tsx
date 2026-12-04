@@ -11,7 +11,6 @@ import Loading from '@/components/Loading'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { govRoles } from '@/constants/roles'
 import type { BCAlert2Handle } from '@/components/BCAlert/BCAlert2'
-import type { ChargingSiteRecord } from './types'
 import axios from 'axios'
 
 export const ViewChargingSite = () => {
@@ -32,7 +31,7 @@ export const ViewChargingSite = () => {
     error,
     refetch
   } = useGetChargingSiteById(siteId, { historyMode })
-  const siteData = chargingSiteData as ChargingSiteRecord | undefined
+  const siteData = chargingSiteData
   const errorMessage =
     (axios.isAxiosError(error) ? error.response?.data?.detail : undefined) ||
     (error instanceof Error ? error.message : undefined) ||

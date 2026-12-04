@@ -41,6 +41,7 @@ const MyFuelCodesBase = () => {
   const location = useLocation()
 
   const queryData = useGetMyFuelCodes(paginationOptions, {
+    ...{ cacheTime: 0 },
     staleTime: 0
   })
   const gridQueryData: BCGridQueryData = {
