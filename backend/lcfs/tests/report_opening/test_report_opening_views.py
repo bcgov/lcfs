@@ -57,7 +57,7 @@ async def test_list_report_openings_as_supplier(client, fastapi_app, set_mock_us
     ) as mock_get:
         mock_get.return_value = [mock_report_opening]
 
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
         url = fastapi_app.url_path_for("list_report_openings")
         response = await client.get(url)

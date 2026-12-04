@@ -90,7 +90,7 @@ describe('MainLayout', () => {
     mockedUseNavigate.mockReturnValue(navigate)
     mockedUseCurrentUser.mockReturnValue({
       data: {
-        roles: [{ name: 'gov' }],
+        roles: [{ name: 'Analyst' }],
         isGovernmentUser: true
       }
     })
@@ -112,7 +112,11 @@ describe('MainLayout', () => {
     theme,
     router
   }) => {
-    render(<MainLayout />, [query, theme, router])
+    render(<MainLayout />, [
+      query,
+      theme,
+      router.with({ initialEntries: [ROUTES.DASHBOARD] })
+    ])
 
     expect(screen.getByTestId('require-auth')).toBeInTheDocument()
     expect(screen.getByTestId('navbar-component')).toBeInTheDocument()

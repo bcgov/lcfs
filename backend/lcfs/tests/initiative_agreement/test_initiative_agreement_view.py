@@ -52,7 +52,7 @@ async def test_get_initiative_agreement(
         "lcfs.web.api.initiative_agreement.services.InitiativeAgreementServices",
         mock_initiative_agreement_services,
     ):
-        set_mock_user(fastapi_app, [RoleEnum.ANALYST])
+        set_mock_user(fastapi_app, [RoleEnum.IA_ANALYST])
         initiative_agreement_id = 1
 
         # Mock the service method
@@ -97,7 +97,7 @@ async def test_create_initiative_agreement(
     mock_initiative_agreement_services,
     mock_initiative_agreement_validation,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.ANALYST])
+    set_mock_user(fastapi_app, [RoleEnum.IA_ANALYST])
     url = fastapi_app.url_path_for("create_initiative_agreement")
     initiative_agreement_payload = InitiativeAgreementCreateSchema(
         compliance_units=150,
@@ -140,7 +140,7 @@ async def test_update_initiative_agreement(
     mock_initiative_agreement_services,
     mock_initiative_agreement_validation,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.ANALYST])
+    set_mock_user(fastapi_app, [RoleEnum.IA_ANALYST])
     initiative_agreement_id = 1
     url = fastapi_app.url_path_for("update_initiative_agreement")
     initiative_agreement_update_payload = InitiativeAgreementUpdateSchema(

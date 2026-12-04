@@ -12,7 +12,6 @@ from httpx import AsyncClient
 
 from lcfs.db.models.user.Role import RoleEnum
 
-
 ORG_UPDATE_BASE = {
     "name": "LCFS Org 1",
     "operatingName": "LCFS Org 1",
@@ -43,7 +42,7 @@ def org_user_payload(**overrides):
 async def test_create_org_returns_types_and_available_roles(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     payload = {
         "name": "Multi Type Org",
         "operatingName": "Multi Type Org",
@@ -180,7 +179,7 @@ async def test_withdrawing_role_removes_it_from_org_users(
 async def test_update_response_carries_types_and_roles(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     org_update = {
         **ORG_UPDATE_BASE,
         "organizationTypeIds": [1, 2],
@@ -199,7 +198,7 @@ async def test_update_omitting_available_roles_preserves_them(
 ) -> None:
     """A PUT without availableRoles must not silently withdraw the org's
     roles (and strip them from its users)."""
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     before = (await client.get("/api/organizations/1")).json()["availableRoles"]
     assert before, "seed should grant organization 1 at least one role"
 

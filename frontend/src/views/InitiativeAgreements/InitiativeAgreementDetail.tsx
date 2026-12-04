@@ -528,7 +528,13 @@ const InitiativeAgreementDetailBase = () => {
 
 export const InitiativeAgreementDetail = withRole(
   InitiativeAgreementDetailBase,
-  [roles.ia_proponent, roles.ia_analyst, roles.ia_manager, roles.director],
+  [
+    roles.ia_proponent,
+    roles.ia_signer,
+    roles.ia_analyst,
+    roles.ia_manager,
+    roles.director
+  ],
   ROUTES.DASHBOARD
 )
 InitiativeAgreementDetail.displayName = 'InitiativeAgreementDetail'

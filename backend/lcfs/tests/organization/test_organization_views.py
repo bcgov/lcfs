@@ -195,7 +195,7 @@ async def test_get_transactions_paginated_for_org_success(
     set_mock_user,
     mock_organization_services,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.TRANSFER])
 
     mock_organization_services.get_transactions_paginated.return_value = {
         "transactions": [],
@@ -224,7 +224,7 @@ async def test_export_transactions_for_org_success(
     set_mock_user,
     mock_transactions_services,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.TRANSFER])
 
     mock_transactions_services.export_transactions.return_value = {"streaming": True}
 
@@ -251,7 +251,7 @@ async def test_create_transfer_success(
     mock_transfer_services,
     mock_organization_validation,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.TRANSFER])
 
     organization_id = 1
     url = fastapi_app.url_path_for("create_transfer", organization_id=organization_id)
@@ -292,7 +292,7 @@ async def test_update_transfer_success(
     mock_transfer_services,
     mock_organization_validation,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.TRANSFER])
 
     url = fastapi_app.url_path_for("update_transfer", organization_id=1, transfer_id=1)
 
