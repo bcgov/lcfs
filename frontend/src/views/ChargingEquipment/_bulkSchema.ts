@@ -272,7 +272,11 @@ export const bulkChargingEquipmentColDefs = (
         if (Array.isArray(incoming)) {
           raw = incoming
             .map((v) =>
-              typeof v === 'object' && v !== null && 'value' in v ? v.value : v
+              typeof v === 'object' && v !== null
+                ? 'value' in v
+                  ? v.value
+                  : undefined
+                : v
             )
             .filter((v) => v != null && v !== '')
             .map((v) => Number(v))
@@ -318,7 +322,11 @@ export const bulkChargingEquipmentColDefs = (
         if (Array.isArray(incoming)) {
           raw = incoming
             .map((v) =>
-              typeof v === 'object' && v !== null && 'value' in v ? v.value : v
+              typeof v === 'object' && v !== null
+                ? 'value' in v
+                  ? v.value
+                  : undefined
+                : v
             )
             .filter((v) => v != null && v !== '')
             .map((v) => Number(v))

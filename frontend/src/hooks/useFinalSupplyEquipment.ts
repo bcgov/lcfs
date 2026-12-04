@@ -2,7 +2,6 @@ import { apiRoutes } from '@/constants/routes'
 import { useApiService } from '@/services/useApiService'
 import {
   type QueryClient,
-  type UseMutationOptions,
   useMutation,
   useQuery,
   useQueryClient
@@ -21,7 +20,7 @@ export interface FinalSupplyEquipmentRow extends Record<string, unknown> {
   chargingEquipmentComplianceId?: number | string | null
   complianceReportId?: number | string | null
   complianceReportGroupUuid?: string | null
-  chargingEquipmentVersion?: number
+  chargingEquipmentVersion?: number | null
   complianceNotes?: string | null
   organizationId?: number | string | null
   isActive?: boolean
@@ -36,7 +35,7 @@ export interface FinalSupplyEquipmentListResponse extends Record<
   string,
   unknown
 > {
-  finalSupplyEquipments: FinalSupplyEquipmentRow[]
+  finalSupplyEquipments?: FinalSupplyEquipmentRow[] | null
 }
 
 export interface FinalSupplyEquipmentImportJobStatus {
@@ -111,15 +110,8 @@ interface ChargingSitesMapResponse extends Record<string, unknown> {
 
 interface EquipmentPayload extends Record<string, unknown> {
   id?: number | string
-  levelOfEquipment?: string | { name: string }
-  chargingEquipmentComplianceId?: number | string
-}
-
-type ImportHookCallbacks<TVariables> = Omit<
-  UseMutationOptions<unknown, Error, TVariables>,
-  'mutationFn'
-> & {
-  invalidateRelatedQueries?: boolean
+  levelOfEquipment?: string | { name?: string } | null
+  chargingEquipmentComplianceId?: number | string | null
 }
 
 interface ImportVariables {
@@ -162,7 +154,7 @@ export const useFinalSupplyEquipmentOptions = (
 
 export const useGetFinalSupplyEquipments = (
   complianceReportId: number | string | undefined | null,
-  pagination: PaginationParams = {},
+  pagination?: PaginationParams,
   options: QueryOptions<FinalSupplyEquipmentListResponse> = {}
 ) => {
   const client = useApiService()
@@ -418,7 +410,7 @@ export const useDeleteFinalSupplyEquipment = (
 
 export const useImportFinalSupplyEquipment = (
   complianceReportId: number | string | undefined | null,
-  options: ImportHookCallbacks<ImportVariables> = {}
+  options: ExtMutationOptions<unknown, unknown> = {}
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -436,7 +428,7 @@ export const useImportFinalSupplyEquipment = (
       isOverwrite
     }: {
       file: File
-      isOverwrite?: boolean
+      isOverwrite?: boolean | string
     }) => {
       if (!complianceReportId) {
         throw new Error('Compliance report ID is required')
@@ -462,7 +454,7 @@ export const useImportFinalSupplyEquipment = (
         }
       })
     },
-    onSuccess: (data, variables, onMutateResult, context) => {
+    onSuccess: (data, variables, context) => {
       // Invalidate all final supply equipment queries for this report
       queryClient.invalidateQueries({
         predicate: (query) => {
@@ -479,17 +471,17 @@ export const useImportFinalSupplyEquipment = (
           complianceReportId
         )
       }
-      onSuccess?.(data, variables, onMutateResult, context)
+      onSuccess?.(data, variables, context)
     },
-    onError: (error, variables, onMutateResult, context) => {
-      onError?.(error, variables, onMutateResult, context)
+    onError: (error, variables, context) => {
+      onError?.(error, variables, context)
     },
     ...restOptions
   })
 }
 
 export const useGetFinalSupplyEquipmentImportJobStatus = (
-  jobID: string | number | null,
+  jobID: string | number | undefined | null,
   options: QueryOptions<FinalSupplyEquipmentImportJobStatus> = {}
 ) => {
   const client = useApiService()
@@ -1039,7 +1031,7 @@ export const useGetAllFSEForMap = (
  */
 export const useImportFSEReportingUpdate = (
   complianceReportId: number | string | undefined | null,
-  options: ImportHookCallbacks<ImportVariables> = {}
+  options: ExtMutationOptions<unknown, unknown> = {}
 ) => {
   const client = useApiService()
   const { onSuccess, onError, ...restOptions } = options
@@ -1073,7 +1065,7 @@ export const useImportFSEReportingUpdate = (
  * Automatically stops polling when progress reaches 100.
  */
 export const useGetFSEReportingUpdateJobStatus = (
-  jobId: string | number | null,
+  jobId: string | number | undefined | null,
   options: QueryOptions<FSEImportJobStatus> = {}
 ) => {
   const client = useApiService()

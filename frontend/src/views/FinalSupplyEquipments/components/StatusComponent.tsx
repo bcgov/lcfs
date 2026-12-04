@@ -111,7 +111,7 @@ export const ErrorState = ({
   resetGeofencing
 }: {
   error?: { message?: string } | null
-  refetch: () => void
+  refetch?: () => void
   resetGeofencing: () => void
 }) => (
   <div>
@@ -128,7 +128,7 @@ export const ErrorState = ({
       variant="outlined"
       color="dark"
       onClick={() => {
-        refetch()
+        refetch!()
         resetGeofencing()
       }}
       sx={{ mb: 2 }}
@@ -142,7 +142,7 @@ export const NoDataState = ({
   refetch,
   resetGeofencing
 }: {
-  refetch: () => void
+  refetch?: () => void
   resetGeofencing: () => void
 }) => (
   <div>
@@ -164,7 +164,7 @@ export const NoDataState = ({
       variant="outlined"
       color="dark"
       onClick={() => {
-        refetch()
+        refetch!()
         resetGeofencing()
       }}
       sx={{ mb: 2 }}

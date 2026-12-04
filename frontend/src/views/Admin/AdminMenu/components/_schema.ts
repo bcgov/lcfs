@@ -12,6 +12,8 @@ import {
   RoleRenderer,
   StatusRenderer
 } from '@/utils/grid/cellRenderers'
+import { createCopyRowActionColumn } from '@/utils/grid/copyRowActionColumn'
+import { roles } from '@/constants/roles'
 import '@/hooks/useRole'
 import { BCSelectFloatingFilter } from '@/components/BCDataGrid/components/Filters/BCSelectFloatingFilter'
 import { BCDateFloatingFilter } from '@/components/BCDataGrid/components/Filters/BCDateFloatingFilter'
@@ -149,7 +151,24 @@ export const usersColumnDefs = (t: TFunction): ColDef<AdminUserGridRow>[] => [
     valueGetter: (params: ValueGetterParams<AdminUserGridRow>) =>
       params.data!.organization.organizationId,
     hide: true
-  }
+  },
+  createCopyRowActionColumn(t, {
+    copyValueGetters: {
+      role: ({ data }: { data: AdminUserGridRow }) =>
+        data.isActive
+          ? data.roles
+              .map((role) => role.name)
+              .filter(
+                (role) => role !== roles.government && role !== roles.supplier
+              )
+              .join(', ')
+          : '',
+      isActive: ({ data }: { data: AdminUserGridRow }) =>
+        data.isActive
+          ? t('admin:userColLabels.active')
+          : t('admin:userColLabels.inactive')
+    }
+  })
 ]
 
 const prefixMap: Record<string, string> = {
