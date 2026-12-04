@@ -4,13 +4,79 @@ import { useApiService } from '@/services/useApiService'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCurrentUser } from './useCurrentUser'
 import useComplianceReportStore from '@/stores/useComplianceReportStore'
-import type { ReportId } from '@/stores/useComplianceReportStore'
+import type {
+  ComplianceReport,
+  ReportId
+} from '@/stores/useComplianceReportStore'
 import type { QueryOptions, ExtMutationOptions } from './types'
+import type { AxiosResponse } from 'axios'
+import type { RenewableFuelSummaryRow } from '@/types/schema'
+
+export interface CompliancePeriod {
+  compliancePeriodId: number
+  compliance_period_id?: number
+  description?: string | null
+  effectiveDate?: string | null
+}
+
+export interface AvailableAnalyst {
+  userProfileId: number
+  firstName: string
+  lastName: string
+  initials: string
+  fullName?: string
+}
+
+interface ComplianceReportCreationResult {
+  complianceReportId: number | string
+  compliancePeriod: { description: string }
+}
+
+export interface ComplianceReportListData extends Record<string, unknown> {
+  reports: Array<Record<string, unknown>>
+  pagination?: { page?: number; size?: number; total?: number }
+  total_count?: number
+}
 
 interface PenaltySummaryRow {
   line?: number | string | null
   invoiceSent?: boolean | null
   paymentReceived?: boolean | null
+  totalValue?: number | string | null
+}
+
+export interface ComplianceReportSummaryRow extends PenaltySummaryRow {
+  value?: number
+  gasoline?: number
+  diesel?: number
+  jetFuel?: number
+  format?: 'number' | 'currency'
+  bold?: boolean
+  [key: string]: string | number | boolean | null | undefined
+}
+
+export interface ComplianceReportSummaryData {
+  canSign?: boolean
+  penaltyOverrideEnabled?: boolean
+  renewableFuelTargetSummary?: RenewableFuelSummaryRow[]
+  lowCarbonFuelTargetSummary?: ComplianceReportSummaryRow[]
+  earlyIssuanceSummary?: ComplianceReportSummaryRow[]
+  nonCompliancePenaltySummary?: ComplianceReportSummaryRow[]
+  renewablePenaltyOverride?: number | string | null
+  lowCarbonPenaltyOverride?: number | string | null
+  lines6And8Locked?: boolean
+  lines7And9Locked?: boolean
+  [key: string]: unknown
+}
+
+export interface ComplianceReportScheduleOverview {
+  supportingDocs?: { count?: number; hasChargingEquipment?: boolean }
+  fuelSupplies?: { count?: number; hasChargingEquipment?: boolean }
+  finalSupplyEquipments?: { count?: number; hasChargingEquipment?: boolean }
+  allocationAgreements?: { count?: number; hasChargingEquipment?: boolean }
+  notionalTransfers?: { count?: number; hasChargingEquipment?: boolean }
+  otherUses?: { count?: number; hasChargingEquipment?: boolean }
+  fuelExports?: { count?: number; hasChargingEquipment?: boolean }
 }
 
 interface CachedComplianceReportSummary {
@@ -23,7 +89,9 @@ const DEFAULT_CACHE_TIME = 10 * 60 * 1000 // 10 minutes
 const STATIC_DATA_STALE_TIME = 60 * 60 * 1000 // 1 hour (for periods, statuses)
 const DOCUMENT_STALE_TIME = 10 * 60 * 1000 // 10 minutes (documents change less frequently)
 
-export const useCompliancePeriod = (options: QueryOptions<unknown> = {}) => {
+export const useCompliancePeriod = (
+  options: QueryOptions<CompliancePeriod[] | { data: CompliancePeriod[] }> = {}
+) => {
   const client = useApiService()
 
   const {
@@ -33,7 +101,7 @@ export const useCompliancePeriod = (options: QueryOptions<unknown> = {}) => {
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<CompliancePeriod[] | { data: CompliancePeriod[] }>({
     queryKey: ['compliance-periods'],
     queryFn: async () => {
       const response = await client.get(apiRoutes.getCompliancePeriods)
@@ -90,7 +158,10 @@ export const useListComplianceReports = (
 
 export const useCreateComplianceReport = (
   orgID: number | string | undefined | null,
-  options: ExtMutationOptions<unknown, unknown> = {}
+  options: ExtMutationOptions<
+    AxiosResponse<ComplianceReportCreationResult>,
+    Record<string, unknown>
+  > = {}
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -102,7 +173,11 @@ export const useCreateComplianceReport = (
     ...restOptions
   } = options
 
-  return useMutation({
+  return useMutation<
+    AxiosResponse<ComplianceReportCreationResult>,
+    Error,
+    Record<string, unknown>
+  >({
     mutationFn: async (data: Record<string, unknown>) => {
       if (!orgID) {
         throw new Error('Organization ID is required')
@@ -111,7 +186,7 @@ export const useCreateComplianceReport = (
         ':orgID',
         String(orgID ?? '')
       )
-      return await client.post(path, data)
+      return await client.post<ComplianceReportCreationResult>(path, data)
     },
     onSuccess: (data, variables, context) => {
       if (invalidateRelatedQueries) {
@@ -130,7 +205,7 @@ export const useCreateComplianceReport = (
 export const useGetComplianceReport = (
   orgID: number | string | undefined | null,
   reportID: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<ComplianceReport> = {}
 ) => {
   const client = useApiService()
   const { setCurrentReport, cacheReport } = useComplianceReportStore()
@@ -158,7 +233,7 @@ export const useGetComplianceReport = (
             String(reportID ?? '')
           )
 
-      const { data } = await client.get(path)
+      const { data } = await client.get<ComplianceReport>(path)
       setCurrentReport(data)
       cacheReport(reportID, data)
       return data
@@ -174,7 +249,7 @@ export const useGetComplianceReport = (
 
 export const useComplianceReportWithCache = (
   reportId: number | string,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<ComplianceReport> = {}
 ) => {
   const { getCachedReport, shouldFetchReport } = useComplianceReportStore()
 
@@ -203,7 +278,7 @@ export const useComplianceReportWithCache = (
 
 export const useGetComplianceReportSummary = (
   reportID: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<ComplianceReportSummaryData> = {}
 ) => {
   const client = useApiService()
 
@@ -214,7 +289,7 @@ export const useGetComplianceReportSummary = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<ComplianceReportSummaryData>({
     queryKey: ['compliance-report-summary', reportID],
     queryFn: async () => {
       if (!reportID) {
@@ -273,7 +348,7 @@ export const useGetComplianceReportReviewSummary = (
 
 export const useComplianceReportScheduleOverview = (
   reportID: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<ComplianceReportScheduleOverview> = {}
 ) => {
   const client = useApiService()
 
@@ -284,7 +359,7 @@ export const useComplianceReportScheduleOverview = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<ComplianceReportScheduleOverview>({
     queryKey: ['compliance-report-schedule-overview', reportID],
     queryFn: async () => {
       if (!reportID) {
@@ -309,7 +384,10 @@ export const useComplianceReportScheduleOverview = (
 
 export const useUpdateComplianceReportSummary = (
   reportID: number | string | undefined | null,
-  options: ExtMutationOptions<unknown, unknown> = {}
+  options: ExtMutationOptions<
+    AxiosResponse<ComplianceReportSummaryData>,
+    ComplianceReportSummaryData
+  > = {}
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -323,7 +401,7 @@ export const useUpdateComplianceReportSummary = (
   void ignoredClearCache
 
   return useMutation({
-    mutationFn: async (data: Record<string, unknown>) => {
+    mutationFn: async (data: ComplianceReportSummaryData) => {
       if (!reportID) {
         throw new Error('Report ID is required')
       }
@@ -336,7 +414,7 @@ export const useUpdateComplianceReportSummary = (
     onSuccess: (data, variables, context) => {
       queryClient.setQueryData(
         ['compliance-report-summary', reportID],
-        (data as { data?: unknown } | undefined)?.data
+        data.data
       )
       queryClient.invalidateQueries({
         queryKey: ['compliance-report-summary', reportID],
@@ -356,7 +434,10 @@ export const useUpdateComplianceReportSummary = (
 
 export const useUpdateComplianceReportPenaltyStatus = (
   reportID: number | string | undefined | null,
-  options: ExtMutationOptions<unknown, unknown> = {}
+  options: ExtMutationOptions<
+    AxiosResponse<PenaltySummaryRow>,
+    Pick<PenaltySummaryRow, 'line' | 'invoiceSent' | 'paymentReceived'>
+  > = {}
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -364,7 +445,9 @@ export const useUpdateComplianceReportPenaltyStatus = (
   const { onSuccess, onError, ...restOptions } = options
 
   return useMutation({
-    mutationFn: async (data: Record<string, unknown>) => {
+    mutationFn: async (
+      data: Pick<PenaltySummaryRow, 'line' | 'invoiceSent' | 'paymentReceived'>
+    ) => {
       if (!reportID) {
         throw new Error('Report ID is required')
       }
@@ -414,7 +497,7 @@ export const useUpdateComplianceReportPenaltyStatus = (
 
 export const useUpdateComplianceReport = (
   reportID: number | string | undefined | null,
-  options: ExtMutationOptions<unknown, unknown> = {}
+  options: ExtMutationOptions<AxiosResponse<ComplianceReport>, unknown> = {}
 ) => {
   const client = useApiService()
   const { removeReport, cacheReport, setCurrentReport } =
@@ -429,7 +512,7 @@ export const useUpdateComplianceReport = (
     ...restOptions
   } = options
 
-  return useMutation({
+  return useMutation<AxiosResponse<ComplianceReport>, Error, unknown>({
     // Compliance report updates (including submission) are NOT idempotent
     // from the client's perspective: the backend serialises concurrent
     // submits with a row lock and rejects the second attempt with a 409
@@ -446,7 +529,7 @@ export const useUpdateComplianceReport = (
         ':reportID',
         String(reportID ?? '')
       )
-      return await client.put(path, data)
+      return await client.put<ComplianceReport>(path, data)
     },
     onSuccess: (data, variables, context) => {
       // Update cache and store
@@ -482,7 +565,7 @@ export const useUpdateComplianceReport = (
 export const useDeleteComplianceReport = (
   orgID: number | string | undefined | null,
   reportID: number | string | undefined | null,
-  options: ExtMutationOptions<unknown, unknown> = {}
+  options: ExtMutationOptions<AxiosResponse<unknown>, void> = {}
 ) => {
   const client = useApiService()
   const { hasRoles } = useCurrentUser()
@@ -491,7 +574,7 @@ export const useDeleteComplianceReport = (
 
   const { onSuccess, onError, ...restOptions } = options
 
-  return useMutation({
+  return useMutation<AxiosResponse<unknown>, Error, void>({
     mutationFn: async () => {
       if (!reportID) {
         throw new Error('Report ID is required')
@@ -537,7 +620,7 @@ export const useDeleteComplianceReport = (
 
 export const useComplianceReportDocuments = (
   parentID: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<unknown[]> = {}
 ) => {
   const client = useApiService()
 
@@ -548,7 +631,7 @@ export const useComplianceReportDocuments = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<unknown[]>({
     queryKey: ['documents', 'compliance_report', parentID],
     queryFn: async () => {
       if (!parentID) {
@@ -573,7 +656,10 @@ export const useComplianceReportDocuments = (
 
 export const useCreateSupplementalReport = (
   reportID: number | string | undefined | null,
-  options: ExtMutationOptions<unknown, unknown> = {}
+  options: ExtMutationOptions<
+    AxiosResponse<ComplianceReportCreationResult>,
+    void
+  > = {}
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -585,7 +671,11 @@ export const useCreateSupplementalReport = (
     ...restOptions
   } = options
 
-  return useMutation({
+  return useMutation<
+    AxiosResponse<ComplianceReportCreationResult>,
+    Error,
+    void
+  >({
     mutationFn: async () => {
       if (!reportID) {
         throw new Error('Report ID is required')
@@ -612,7 +702,10 @@ export const useCreateSupplementalReport = (
 
 export const useCreateAnalystAdjustment = (
   reportID: number | string | undefined | null,
-  options: ExtMutationOptions<unknown, unknown> = {}
+  options: ExtMutationOptions<
+    AxiosResponse<ComplianceReportCreationResult>,
+    unknown
+  > = {}
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -625,7 +718,7 @@ export const useCreateAnalystAdjustment = (
   } = options
 
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (_variables: unknown) => {
       if (!reportID) {
         throw new Error('Report ID is required')
       }
@@ -690,9 +783,21 @@ export const useCreateIdirSupplementalReport = (
   })
 }
 
+export interface ComplianceReportYearNavigation {
+  currentCompliancePeriod?: string | number
+  previous?: {
+    complianceReportId?: string | number | null
+    compliancePeriod?: string | number | null
+  } | null
+  next?: {
+    complianceReportId?: string | number | null
+    compliancePeriod?: string | number | null
+  } | null
+}
+
 export const useComplianceReportYearNavigation = (
   reportID: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<ComplianceReportYearNavigation> = {}
 ) => {
   const client = useApiService()
 
@@ -703,7 +808,7 @@ export const useComplianceReportYearNavigation = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<ComplianceReportYearNavigation>({
     queryKey: ['compliance-report-navigation', reportID],
     queryFn: async () => {
       if (!reportID) {
@@ -732,7 +837,7 @@ export const useGetComplianceReportList = (
     sortOrders = [],
     filters = []
   }: Record<string, unknown> = {},
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<ComplianceReportListData> = {}
 ) => {
   const client = useApiService()
   const {
@@ -749,7 +854,7 @@ export const useGetComplianceReportList = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<ComplianceReportListData>({
     queryKey: ['compliance-reports-list', page, size, sortOrders, filters],
     queryFn: async () => {
       if (hasAnyRole(roles.compliance_reporting, roles.signing_authority)) {
@@ -816,9 +921,9 @@ export const useGetComplianceReportStatuses = (
   })
 }
 
-export const useGetChangeLog = (
+export const useGetChangeLog = <TData = unknown>(
   { complianceReportGroupUuid, dataType }: Record<string, unknown>,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<TData> = {}
 ) => {
   const client = useApiService()
 
@@ -845,7 +950,7 @@ export const useGetChangeLog = (
         )
         .replace(':dataType', String(dataType ?? ''))
 
-      const response = await client.get(path)
+      const response = await client.get<TData>(path)
       return response.data
     },
     enabled: enabled && !!complianceReportGroupUuid && !!dataType,
@@ -858,7 +963,7 @@ export const useGetChangeLog = (
 }
 
 export const useGetAvailableAnalysts = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<AvailableAnalyst[]> = {}
 ) => {
   const client = useApiService()
 

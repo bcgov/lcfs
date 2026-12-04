@@ -31,6 +31,8 @@ export interface BCWidgetCardProps extends Omit<
   CardProps,
   'title' | 'content'
 > {
+  icon?: string
+  disableHover?: boolean
   color?: WidgetColor
   title?: ReactNode
   content: ReactNode

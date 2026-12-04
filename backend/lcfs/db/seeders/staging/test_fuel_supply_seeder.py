@@ -192,7 +192,7 @@ async def seed_test_fuel_supplies(session):
             "end_use_id": 24,
         },
         # New minimal supplies to drive summaries for LCFS1-10 scenarios
-        # CR 101 (Org 1, Draft 2024)
+        # CR 101 (TFS1, Draft 2024)
         {
             "fuel_supply_id": 101,
             "compliance_report_id": 101,
@@ -205,7 +205,7 @@ async def seed_test_fuel_supplies(session):
             "provision_of_the_act_id": 2,
             "end_use_id": 24,
         },
-        # CR 102 (Org 2, Submitted 2024)
+        # CR 102 (TFS2, Submitted 2024)
         {
             "fuel_supply_id": 102,
             "compliance_report_id": 102,
@@ -218,7 +218,7 @@ async def seed_test_fuel_supplies(session):
             "provision_of_the_act_id": 2,
             "end_use_id": 24,
         },
-        # CR 103 (Org 3, Recommended 2024)
+        # CR 103 (TFS3, Recommended 2024)
         {
             "fuel_supply_id": 103,
             "compliance_report_id": 103,
@@ -231,7 +231,7 @@ async def seed_test_fuel_supplies(session):
             "provision_of_the_act_id": 2,
             "end_use_id": 24,
         },
-        # CR 104 (Org 4, Assessed 2024)
+        # CR 104 (TFS4, Assessed 2024)
         {
             "fuel_supply_id": 104,
             "compliance_report_id": 104,
@@ -244,7 +244,7 @@ async def seed_test_fuel_supplies(session):
             "provision_of_the_act_id": 2,
             "end_use_id": 24,
         },
-        # CR 105 (Org 5, Analyst Adj 2025)
+        # CR 105 (TFS5, Analyst Adj 2025)
         {
             "fuel_supply_id": 105,
             "compliance_report_id": 105,
@@ -257,7 +257,7 @@ async def seed_test_fuel_supplies(session):
             "provision_of_the_act_id": 2,
             "end_use_id": 24,
         },
-        # CR 106 (Org 6, Supplemental 2025)
+        # CR 106 (TFS6, Supplemental 2025)
         {
             "fuel_supply_id": 106,
             "compliance_report_id": 106,
@@ -270,7 +270,7 @@ async def seed_test_fuel_supplies(session):
             "provision_of_the_act_id": 2,
             "end_use_id": 24,
         },
-        # CR 107 (Org 7, Gov Supplemental 2025)
+        # CR 107 (TFS7, Gov Supplemental 2025)
         {
             "fuel_supply_id": 107,
             "compliance_report_id": 107,
@@ -283,7 +283,7 @@ async def seed_test_fuel_supplies(session):
             "provision_of_the_act_id": 2,
             "end_use_id": 24,
         },
-        # CR 108 (Org 8, Early Issuance Q 2025)
+        # CR 108 (TFS8, Early Issuance Q 2025)
         {
             "fuel_supply_id": 108,
             "compliance_report_id": 108,
@@ -296,7 +296,7 @@ async def seed_test_fuel_supplies(session):
             "provision_of_the_act_id": 2,
             "end_use_id": 24,
         },
-        # CR 109 (Org 9, Assessed 2023 baseline)
+        # CR 109 (TFS9, Assessed 2023 baseline)
         {
             "fuel_supply_id": 109,
             "compliance_report_id": 109,
@@ -309,7 +309,7 @@ async def seed_test_fuel_supplies(session):
             "provision_of_the_act_id": 2,
             "end_use_id": 24,
         },
-        # CR 110 (Org 10, Draft 2025 with baseline)
+        # CR 110 (TFS10, Draft 2025 with baseline)
         {
             "fuel_supply_id": 110,
             "compliance_report_id": 110,
