@@ -511,7 +511,10 @@ export const SupplyHistory = ({
   organizationId?: number | string | null
 }) => {
   const { t } = useTranslation(['org'])
-  const gridRef = useRef<BCGridRef['current']>(null)
+  // BCGridBase exposes clearFilters on the ref alongside the AG Grid instance.
+  const gridRef = useRef<
+    (NonNullable<BCGridRef['current']> & { clearFilters?: () => void }) | null
+  >(null)
 
   const [paginationOptions, setPaginationOptions] =
     useState<BCPaginationOptions>(() => ({
@@ -648,6 +651,7 @@ export const SupplyHistory = ({
   )
 
   const handleClearFilters = useCallback(() => {
+    gridRef.current?.clearFilters?.()
     const emptyRange = { from: '', to: '' }
     setSelectedYearRange(emptyRange)
     persistYearFilter(emptyRange)
