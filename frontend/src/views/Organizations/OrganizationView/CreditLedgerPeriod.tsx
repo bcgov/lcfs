@@ -21,7 +21,7 @@ import BCAlert from '@/components/BCAlert'
 import { DownloadButton } from '@/components/DownloadButton'
 import {
   usePeriodCreditLedger,
-  useDownloadPeriodCreditLedger,
+  useDownloadCreditLedger,
   useCreditLedgerYears
 } from '@/hooks/useCreditLedger'
 import type { PeriodLedgerTransaction } from '@/hooks/useCreditLedger'
@@ -188,15 +188,10 @@ export const CreditLedgerPeriod = ({ organizationId }: CreditLedgerProps) => {
   const goPrev = () => setSelectedYear(year - 1)
   const goNext = () => setSelectedYear(year + 1)
 
-  const downloadLedger = useDownloadPeriodCreditLedger()
+  const downloadLedger = useDownloadCreditLedger()
   const handleDownload = useCallback(
-    () =>
-      downloadLedger({
-        orgId: orgID ?? '',
-        complianceYear: year,
-        includePending: showPending
-      }),
-    [downloadLedger, orgID, year, showPending]
+    () => downloadLedger({ orgId: orgID }),
+    [downloadLedger, orgID]
   )
 
   const runningBalanceHeader = t('org:ledger.runningBalance', { year })
