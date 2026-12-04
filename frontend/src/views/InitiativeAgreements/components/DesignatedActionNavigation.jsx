@@ -3,6 +3,18 @@ import { useNavigate } from 'react-router-dom'
 import AdjacentItemNavigation from '@/components/AdjacentItemNavigation'
 import { ROUTES, buildPath } from '@/routes/routes'
 
+/**
+ * @param {{
+ *   siblingActionIds?: number[],
+ *   designatedActionId: number | string,
+ *   initiativeAgreementId: number | string,
+ *   actionNumber?: number,
+ *   actionLabel?: string,
+ *   previousTestId?: string,
+ *   nextTestId?: string,
+ *   currentTestId?: string
+ * }} props
+ */
 export const DesignatedActionNavigation = ({
   siblingActionIds = [],
   designatedActionId,

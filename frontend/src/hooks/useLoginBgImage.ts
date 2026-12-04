@@ -5,12 +5,14 @@ import type { QueryOptions, ExtMutationOptions } from './types'
 
 const QUERY_KEY = 'login-bg-images'
 
-export const useLoginBgImages = (options: QueryOptions<unknown> = {}) => {
+export const useLoginBgImages = <T = unknown>(
+  options: QueryOptions<T> = {}
+) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<T>({
     queryKey: [QUERY_KEY],
     queryFn: async () => {
-      const response = await client.get(apiRoutes.loginBgImages)
+      const response = await client.get<T>(apiRoutes.loginBgImages)
       return response.data
     },
     ...options
@@ -44,7 +46,7 @@ export const useUploadLoginBgImage = (
     }: {
       file: File
       displayName: string
-      caption?: string
+      caption?: string | null
     }) => {
       const formData = new FormData()
       formData.append('file', file)

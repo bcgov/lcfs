@@ -7,8 +7,8 @@ import type { AxiosResponse } from 'axios'
 import type { TransactionMutationData } from './types'
 
 export const useInitiativeAgreement = (
-  initiativeAgreementID: number | string | undefined | null,
-  options: TransactionQueryOptions
+  initiativeAgreementID: number | string | undefined | null = undefined,
+  options: TransactionQueryOptions = {}
 ) => {
   const client = useApiService()
 
@@ -25,8 +25,11 @@ export const useInitiativeAgreement = (
 }
 
 export const useCreateUpdateInitiativeAgreement = (
-  initiativeAgreementId: number | string | undefined | null,
-  options: ExtMutationOptions<AxiosResponse<TransactionMutationData>, unknown>
+  initiativeAgreementId: number | string | undefined | null = undefined,
+  options: ExtMutationOptions<
+    AxiosResponse<TransactionMutationData>,
+    unknown
+  > = {}
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
