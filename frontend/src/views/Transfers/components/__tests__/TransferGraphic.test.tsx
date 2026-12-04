@@ -14,7 +14,7 @@ interface MockOrganization {
   name?: string
 }
 interface MockTransfer {
-  fromOrganization?: { name?: string }
+  fromOrganization?: { name?: string | number }
 }
 const mocks = vi.hoisted(() => ({
   useCurrentUser: vi.fn<() => { data?: MockGraphicUser | null }>(),
@@ -266,6 +266,21 @@ describe('TransferGraphic Component', () => {
       )
 
       expect(screen.getByText('Transfer From Organization')).toBeInTheDocument()
+    })
+
+    it('renders numeric source organization names from transfer data', () => {
+      useParams.mockReturnValue({ transferId: '123' })
+      useTransfer.mockReturnValue({
+        data: { fromOrganization: { name: 12345 } }
+      })
+
+      render(
+        <TestWrapper>
+          <TransferGraphic />
+        </TestWrapper>
+      )
+
+      expect(screen.getByText('12345')).toBeInTheDocument()
     })
 
     it('displays correct target organization based on toOrganizationId', () => {
