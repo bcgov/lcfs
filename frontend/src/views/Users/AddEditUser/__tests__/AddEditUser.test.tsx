@@ -471,7 +471,7 @@ describe('AddEditUser', () => {
     const onSuccess = calls[calls.length - 1]?.[0]?.onSuccess
     assert(onSuccess)
     const result = { data: { accountChangeEmailSent: false } }
-    const variables = { userID: 'user123' }
+    const variables = { userID: 'user123', payload: {} }
 
     onSuccess(result, variables)
 

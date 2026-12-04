@@ -5,6 +5,7 @@ import {
   useImperativeHandle,
   useRef,
   type ReactNode,
+  type ReactEventHandler,
   type ForwardedRef
 } from 'react'
 import Fade from '@mui/material/Fade'
@@ -30,7 +31,7 @@ export interface BCAlertHandle {
 export interface BCAlertProps extends Omit<BoxProps, 'color'> {
   severity?: AlertSeverity
   dismissible?: boolean
-  onDismiss?: () => void
+  onClose?: ReactEventHandler<HTMLDivElement>
   noFade?: boolean
   delay?: number
   children: ReactNode
@@ -41,7 +42,6 @@ export const BCAlert = forwardRef(
     {
       severity = 'info',
       dismissible = false,
-      onDismiss,
       noFade = false,
       delay = 5000,
       children,
@@ -54,8 +54,6 @@ export const BCAlert = forwardRef(
     const [isOverflowing, setIsOverflowing] = useState(false)
     const [isExpanded, setIsExpanded] = useState(false)
     const textContainerRef = useRef<HTMLDivElement | null>(null)
-    const onDismissRef = useRef(onDismiss)
-    onDismissRef.current = onDismiss
 
     const color = severity
 
@@ -82,34 +80,13 @@ export const BCAlert = forwardRef(
     }, [])
 
     useEffect(() => {
-      onDismissRef.current = onDismiss
-    }, [onDismiss])
-
-    useEffect(() => {
       setAlertStatus('mount')
-    }, [triggerCount, delay, severity, noFade])
-
-    useEffect(() => {
-      if (
-        alertStatus !== 'mount' ||
-        noFade ||
-        severity === 'error' ||
-        severity === 'pending'
-      ) {
-        return
-      }
+      if (noFade || severity === 'error' || severity === 'pending') return
       const timer = setTimeout(() => {
         setAlertStatus('fadeOut')
       }, delay)
       return () => clearTimeout(timer)
-    }, [alertStatus, triggerCount, delay, severity, noFade])
-
-    useEffect(() => {
-      if (alertStatus !== 'fadeOut') return
-      onDismissRef.current?.()
-      const timer = setTimeout(() => setAlertStatus('unmount'), 400)
-      return () => clearTimeout(timer)
-    }, [alertStatus])
+    }, [triggerCount, delay, severity, noFade])
 
     useImperativeHandle(
       ref,
@@ -172,9 +149,18 @@ export const BCAlert = forwardRef(
       </Fade>
     )
 
-    if (alertStatus === 'unmount') return null
+    switch (true) {
+      case alertStatus === 'mount':
+        return alertTemplate()
+      case alertStatus === 'fadeOut':
+        setTimeout(() => setAlertStatus('unmount'), 400)
+        return alertTemplate(false)
+      default:
+        alertTemplate()
+        break
+    }
 
-    return alertTemplate(alertStatus === 'mount')
+    return null
   }
 )
 
