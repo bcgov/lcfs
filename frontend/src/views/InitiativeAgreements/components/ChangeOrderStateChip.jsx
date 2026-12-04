@@ -13,7 +13,7 @@ const COLOURS = {
  * How a record stands in the open change order (#5555): added, edited or
  * to be removed. Renders nothing outside a change order.
  */
-export const ChangeOrderStateChip = ({ state, sx, ...props }) => {
+export const ChangeOrderStateChip = ({ state, sx = {}, ...props }) => {
   const { t } = useTranslation(['initiativeAgreement'])
   if (!state || !COLOURS[state]) return null
   return (
