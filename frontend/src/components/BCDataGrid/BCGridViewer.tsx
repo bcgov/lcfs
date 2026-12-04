@@ -104,17 +104,7 @@ const isIntersectionObserverSupported = () => {
   return typeof window !== 'undefined' && 'IntersectionObserver' in window
 }
 
-type BCGridViewerComponent = {
-  <TData extends BCGridRow = BCGridRow>(
-    props: BCGridViewerProps<TData> & RefAttributes<AgGridReact<TData>>
-  ): ReactElement | null
-  displayName?: string
-}
-
-export const BCGridViewer = forwardRef<
-  AgGridReact<BCGridRow>,
-  BCGridViewerProps<BCGridRow>
->(
+const BCGridViewerBase = forwardRef<AgGridReact<BCGridRow>, BCGridViewerProps>(
   ({
     gridRef: providedGridRef,
     alertRef,
@@ -1280,6 +1270,12 @@ export const BCGridViewer = forwardRef<
       </BCBox>
     )
   }
-) as BCGridViewerComponent
+)
 
-BCGridViewer.displayName = 'BCGridViewer'
+BCGridViewerBase.displayName = 'BCGridViewer'
+
+// The viewer passes row data and callbacks through to the grid unchanged.
+export const BCGridViewer = BCGridViewerBase as typeof BCGridViewerBase &
+  (<TData extends BCGridRow = BCGridRow>(
+    props: BCGridViewerProps<TData> & RefAttributes<AgGridReact<TData>>
+  ) => ReactElement | null)

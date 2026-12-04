@@ -6,10 +6,10 @@ import { roles } from '@/constants/roles'
 import { useOrganizationBalance } from '@/hooks/useOrganization'
 
 interface OrganizationBadgeProps {
-  organizationId: number | string
-  organizationName: string
-  transferStatus: string
-  isGovernmentUser: boolean
+  organizationId?: number | string
+  organizationName?: string
+  transferStatus?: string
+  isGovernmentUser?: boolean
 }
 
 interface OrganizationBalance {
@@ -26,7 +26,7 @@ export const OrganizationBadge = ({
 }: OrganizationBadgeProps) => {
   const { data: orgInfo } = useOrganizationBalance<OrganizationBalance>(
     organizationId,
-    { enabled: isGovernmentUser }
+    { enabled: !!isGovernmentUser }
   )
 
   return (
@@ -35,7 +35,9 @@ export const OrganizationBadge = ({
         <>
           <Stack direction="column">
             <BCTypography variant="body4">{organizationName}</BCTypography>
-            {['Submitted', 'Recommended'].includes(transferStatus) && (
+            {['Submitted', 'Recommended'].some(
+              (status) => status === transferStatus
+            ) && (
               <Role roles={[roles.government]}>
                 <BCTypography variant="body4">
                   Balance: {orgInfo?.totalBalance.toLocaleString()} (

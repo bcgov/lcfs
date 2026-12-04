@@ -51,6 +51,10 @@ vi.mock('@/services/useApiService', () => ({
 
 // Mock organization hooks
 vi.mock('@/hooks/useOrganization', () => ({
+  useUpdateOrganizationEarlyIssuance: () => ({ mutateAsync: vi.fn() }),
+  useUpdateOrganizationRepresentativeAgreement: () => ({
+    mutateAsync: vi.fn()
+  }),
   useAvailableFormTypes: () => ({
     data: [],
     isLoading: false,
@@ -788,7 +792,7 @@ describe('OrganizationProfile Component', () => {
       ).toBeInTheDocument()
     })
 
-    test('hides early issuance when not government and org does not have it', ({
+    test('shows early issuance as No for non-government when org does not have it', ({
       render
     }) => {
       mockHasRoles.mockImplementation(() => false)
@@ -808,14 +812,9 @@ describe('OrganizationProfile Component', () => {
         []
       )
 
-      expect(
-        screen.queryByText((content, element) => {
-          return (
-            element?.tagName === 'STRONG' &&
-            content.includes('org:earlyIssuanceIndicator')
-          )
-        })
-      ).not.toBeInTheDocument()
+      expect(screen.getByTestId('early-issuance-toggle')).toHaveTextContent(
+        'common:no'
+      )
     })
   })
 

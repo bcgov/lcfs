@@ -17,7 +17,10 @@ import { useApiService } from '@/services/useApiService'
 import { apiRoutes } from '@/constants/routes/index'
 import BCButton from '@/components/BCButton/index'
 import ImportDialog from '@/components/ImportDialog'
-import type { ImportHookOptions } from '@/components/ImportDialog'
+import type {
+  ImportHookOptions,
+  ImportJobResult
+} from '@/components/ImportDialog'
 
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/constants/config'
 import {
@@ -40,25 +43,21 @@ import type {
 import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
 import type { ScheduleGridParams, ScheduleSaveParams } from '@/utils/schedules'
 import type { BCGridRow } from '@/components/BCDataGrid/types'
-
-interface ImportJobSummary {
-  jobId?: string | number
-  created: number
-  progress: number
-  status: string
-  rejected: number
-  skipped?: number
-  errors: string[]
-}
+import type { ChargingSiteImportJobSummary } from './types'
 
 type ChargingSiteAlertHandle = FloatingAlertHandle & { clearAlert?: () => void }
 
-const useChargingSitesImportStatus = (jobId: string | number | null) => {
+const useChargingSitesImportStatus = (
+  jobId: string | number | null
+): {
+  data?: ChargingSiteImportJobSummary
+  refetch: () => Promise<unknown>
+} => {
   const query = useGetChargingSitesImportJobStatus(
     jobId === null ? null : String(jobId)
   )
   return {
-    data: query.data as ImportJobSummary | undefined,
+    data: query.data,
     refetch: async () => {
       await query.refetch()
     }
@@ -118,7 +117,7 @@ export const AddEditChargingSite = (props: AddEditChargingSiteProps) => {
 
   const alertRef = useRef<ChargingSiteAlertHandle | null>(null)
   const importResultAppliedRef = useRef(false)
-  const lastImportSummaryRef = useRef<ImportJobSummary | null>(null)
+  const lastImportSummaryRef = useRef<ImportJobResult | null>(null)
   const location = useLocation()
   const { siteId } = useParams()
   const { t } = useTranslation(['common', 'chargingSite'])
@@ -365,7 +364,7 @@ export const AddEditChargingSite = (props: AddEditChargingSiteProps) => {
   }
 
   const loadImportedChargingSites = useCallback(
-    async (jobSummary: ImportJobSummary | null = null) => {
+    async (jobSummary: ImportJobResult | null = null) => {
       if (jobSummary) {
         lastImportSummaryRef.current = jobSummary
       } else if (lastImportSummaryRef.current) {

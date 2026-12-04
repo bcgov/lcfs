@@ -13,7 +13,7 @@ interface GridErrorParams {
   }
 }
 
-export type GridErrors = Record<string, string[] | undefined>
+export type GridErrors = Record<string, string | string[] | undefined>
 
 const isEditableCallback = <TParams,>(
   value: unknown

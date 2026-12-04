@@ -12,10 +12,10 @@ const JOB_STATUS_STALE_TIME = 0 // Keep import status real-time
 export interface ChargingEquipmentImportJobStatus {
   progress: number
   status: string
-  created: number
+  created?: number
   skipped?: number
-  rejected: number
-  errors: string[]
+  rejected?: number
+  errors?: string[]
 }
 
 export const useChargingEquipment = (

@@ -50,7 +50,6 @@ import { ChangeOrderHistory } from './components/ChangeOrderHistory'
 import { ChangeOrderStateChip } from './components/ChangeOrderStateChip'
 import { VersionHistoryButton } from './components/RecordVersions'
 import { packageEditorRoles } from './components/packageEditors'
-import { INITIATIVE_AGREEMENT_OPEN_TO_NEW_ACTIONS } from '@/constants/statuses'
 import type {
   InitiativeAgreementProfile,
   InitiativeAgreementRestoreTarget
@@ -477,12 +476,7 @@ const InitiativeAgreementDetailBase = () => {
             <AddDesignatedAction
               initiativeAgreementId={initiativeAgreementId}
               inChangeOrder={inChangeOrder}
-              canAdd={
-                packageEditable &&
-                INITIATIVE_AGREEMENT_OPEN_TO_NEW_ACTIONS.includes(
-                  agreement.lifecycleStatus?.status ?? ''
-                )
-              }
+              canAdd={packageEditable}
             />
           </BCBox>
           <DesignatedActionsGrid

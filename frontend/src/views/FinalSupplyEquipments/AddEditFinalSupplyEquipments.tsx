@@ -17,6 +17,7 @@ import {
 import { v4 as uuid } from 'uuid'
 import { ROUTES, buildPath } from '@/routes/routes'
 import { handleScheduleDelete, handleScheduleSave } from '@/utils/schedules'
+import { isArrayEmpty } from '@/utils/array'
 import { useApiService } from '@/services/useApiService'
 import { apiRoutes } from '@/constants/routes/index'
 import BCButton from '@/components/BCButton'
@@ -25,6 +26,7 @@ import MenuItem from '@mui/material/MenuItem'
 import { faCaretDown } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import ImportDialog from '@/components/ImportDialog'
+import type { ImportHookOptions } from '@/components/ImportDialog'
 
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/constants/config'
 import { useComplianceReportWithCache } from '@/hooks/useComplianceReports'
@@ -43,22 +45,30 @@ import type {
   BCGridRow
 } from '@/components/BCDataGrid/types'
 import type { FloatingAlertHandle } from '@/components/BCAlert/FloatingAlert'
-import type { GridErrors, GridWarnings } from '@/types/schema'
+import type { GridWarnings } from '@/types/schema'
 import type {
   ScheduleRow,
   ScheduleGridParams,
   ScheduleGridApi
 } from '@/utils/schedules'
 import type { RowDataTransaction } from 'ag-grid-community'
+import type { FinalSupplyEquipmentRow } from '@/hooks/useFinalSupplyEquipment'
 
-type FSEGridRow = ScheduleRow & {
-  id?: string | number
-  chargingEquipmentId?: string | number
-  chargingEquipmentVersion?: number
-  complianceReportId?: number | string | null
-  supplyFromDate?: string | null
-  supplyToDate?: string | null
-  organizationName?: string
+type FSEGridRow = ScheduleRow &
+  FinalSupplyEquipmentRow & {
+    organizationName?: string
+    levelOfEquipment?: string | { name?: string } | null
+  }
+
+const useFinalSupplyEquipmentImportHook = (
+  complianceReportId: number | string | null | undefined,
+  options: ImportHookOptions
+) => {
+  const mutation = useImportFinalSupplyEquipment(complianceReportId, {
+    onSuccess: options.onSuccess,
+    onError: options.onError
+  })
+  return { mutate: mutation.mutate }
 }
 
 type FSEGridAlertHandle = FloatingAlertHandle & {
@@ -66,20 +76,7 @@ type FSEGridAlertHandle = FloatingAlertHandle & {
 }
 
 const getFSEGridRow = (row: BCGridRow | undefined): FSEGridRow | undefined => {
-  if (!row) return undefined
-  const equipmentId = row.chargingEquipmentId
-  const equipmentVersion = row.chargingEquipmentVersion
-  const id = row.id
-  if (typeof id === 'string' || typeof id === 'number') {
-    return { ...row, id }
-  }
-  if (typeof equipmentId === 'string' || typeof equipmentId === 'number') {
-    return {
-      ...row,
-      id: `${equipmentId}-${String(equipmentVersion ?? '')}`
-    }
-  }
-  return undefined
+  return row as FSEGridRow | undefined
 }
 
 const createScheduleParams = (
@@ -101,7 +98,7 @@ const createScheduleParams = (
           updateData: (data) => node.updateData(data)
         })
       }),
-    isRowDataEmpty: () => context.api.getDisplayedRowCount() === 0,
+    isRowDataEmpty: () => context.api.isRowDataEmpty(),
     startEditingCell: (params) =>
       context.api.startEditingCell({
         rowIndex: params.rowIndex ?? 0,
@@ -127,7 +124,7 @@ const createScheduleParams = (
 export const AddEditFinalSupplyEquipments = () => {
   const [rowData, setRowData] = useState<FSEGridRow[]>([])
   const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
-  const [errors, setErrors] = useState<GridErrors>({})
+  const [errors, setErrors] = useState<Record<string, string | string[]>>({})
   const [warnings, setWarnings] = useState<GridWarnings>({})
   const [columnDefs, setColumnDefs] = useState<ColDef<BCGridRow>[]>([])
   const [isGridReady, setGridReady] = useState(false)
@@ -229,7 +226,7 @@ export const AddEditFinalSupplyEquipments = () => {
       const defaultOrgName = optionsData?.organizationNames?.[0] || ''
 
       const equipments = data.finalSupplyEquipments
-      if (equipments.length === 0) {
+      if (isArrayEmpty(data)) {
         setRowData([
           {
             id: uuid(),
@@ -241,7 +238,7 @@ export const AddEditFinalSupplyEquipments = () => {
         ])
       } else {
         setRowData([
-          ...equipments.map((item) => ({
+          ...equipments!.map((item) => ({
             ...item,
             id: uuid()
           })),
@@ -313,7 +310,7 @@ export const AddEditFinalSupplyEquipments = () => {
       })
 
       // clean up any null or empty string values
-      const updatedData = Object.entries(rowData)
+      const updatedData = Object.entries(params.node.data!)
         .filter(([, value]) => value !== null && value !== '')
         .reduce<Record<string, unknown>>((acc, [key, value]) => {
           acc[key] = value
@@ -385,7 +382,7 @@ export const AddEditFinalSupplyEquipments = () => {
         addIndex: (context.node.rowIndex ?? 0) + 1
       }
 
-      setErrors({ [newRowID]: ['finalSupplyEquipment'] })
+      setErrors({ [newRowID]: 'finalSupplyEquipment' })
 
       alertRef.current?.triggerAlert({
         message: 'Unable to save row: Final supply equipment fields required',
@@ -634,7 +631,7 @@ export const AddEditFinalSupplyEquipments = () => {
           }}
           complianceReportId={complianceReportId}
           isOverwrite={isOverwrite}
-          importHook={useImportFinalSupplyEquipment}
+          importHook={useFinalSupplyEquipmentImportHook}
           getJobStatusHook={useGetFinalSupplyEquipmentImportJobStatus}
           invalidateComplianceReportOnComplete
         />

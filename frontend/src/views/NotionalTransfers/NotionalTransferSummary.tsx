@@ -135,7 +135,12 @@ export const NotionalTransferSummary = ({
               : undefined
 
           let comparison = 0
-          if (typeof aVal === 'boolean' && typeof bVal === 'boolean') {
+          const aIsNullish = aValue === null || aValue === undefined
+          const bIsNullish = bValue === null || bValue === undefined
+          if (aIsNullish || bIsNullish) {
+            if (aIsNullish && !bIsNullish) comparison = -1
+            if (!aIsNullish && bIsNullish) comparison = 1
+          } else if (typeof aVal === 'boolean' && typeof bVal === 'boolean') {
             if (aVal > bVal) comparison = 1
             if (aVal < bVal) comparison = -1
           } else if (

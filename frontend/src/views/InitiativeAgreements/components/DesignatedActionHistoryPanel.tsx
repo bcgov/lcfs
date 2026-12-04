@@ -41,10 +41,11 @@ interface HistoryRequirement {
 }
 
 interface ChangeOrderHistoryRequirement {
+  evidence_requirement_id?: number
   requirement_number: number
-  title: string
+  title?: string | null
   action: 'CREATE' | 'UPDATE' | 'DELETE'
-  changed?: Record<string, { from?: unknown; to?: unknown }>
+  changed?: Record<string, HistoryChange>
 }
 
 interface HistoryChange {
@@ -63,7 +64,7 @@ interface HistorySnapshot {
   comment?: string | null
   change_order_number?: number
   accepted_date?: string
-  action?: 'CREATE' | 'UPDATE' | 'DELETE'
+  action?: 'CREATE' | 'UPDATE' | 'DELETE' | null
   requirements?: ChangeOrderHistoryRequirement[]
 }
 

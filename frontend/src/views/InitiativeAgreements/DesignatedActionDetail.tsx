@@ -200,6 +200,11 @@ const DesignatedActionDetailBase = () => {
   // action's details, its evidence requirements and its documents. The
   // review on this page carries on.
   const packageEditable = action.packageEditable === true
+  const creditAllocation = action.creditAllocation ?? 0
+  const formattedCreditAllocation = creditAllocation.toLocaleString()
+  const creditAllocationLabel = t('initiativeAgreement:actionDetail.upTo', {
+    count: creditAllocation
+  }).replace(String(creditAllocation), formattedCreditAllocation)
   // The open change order's number while the agreement is in a change
   // order draft (#5555); edits made here wait for the Director, who may
   // make them too.
@@ -385,11 +390,7 @@ const DesignatedActionDetailBase = () => {
             <Stack spacing={0.5}>
               <LabelValue
                 label={t('initiativeAgreement:actionDetail.creditsToBeIssued')}
-                value={t('initiativeAgreement:actionDetail.upTo', {
-                  replace: {
-                    count: (action.creditAllocation ?? 0).toLocaleString()
-                  }
-                })}
+                value={creditAllocationLabel}
               />
               {canEditCredits ? (
                 <BCBox

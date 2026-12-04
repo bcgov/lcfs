@@ -45,7 +45,7 @@ export const TransferDetailsCard = ({
     marginBottom: '-25px'
   }
 
-  const totalValue = calculateTotalValue(quantity ?? 0, pricePerUnit ?? 0)
+  const totalValue = calculateTotalValue(quantity, pricePerUnit)
 
   return (
     <BCBox data-test="transfer-details-card">
@@ -55,15 +55,15 @@ export const TransferDetailsCard = ({
         justifyContent="center"
       >
         <OrganizationBadge
-          organizationId={fromOrgId ?? 0}
-          organizationName={fromOrganization ?? ''}
-          isGovernmentUser={isGovernmentUser ?? false}
-          transferStatus={transferStatus ?? ''}
+          organizationId={fromOrgId}
+          organizationName={fromOrganization}
+          isGovernmentUser={isGovernmentUser}
+          transferStatus={transferStatus}
         />
         <Stack spacing={1} direction="column" justifyContent="center" pl={2}>
           <BCTypography variant="caption1" textAlign="center">
             {isMobileSize
-              ? String(currencyFormatter({ value: totalValue }))
+              ? currencyFormatter({ value: totalValue })
               : `${formatNumberWithCommas({ value: quantity })} ${t(
                   'transfer:complianceUnits'
                 )}`}
@@ -93,17 +93,17 @@ export const TransferDetailsCard = ({
           </BCBox>
           <BCTypography variant="caption1" textAlign="center">
             {!isMobileSize
-              ? String(currencyFormatter({ value: totalValue }))
+              ? currencyFormatter({ value: totalValue })
               : `${formatNumberWithCommas({ value: quantity })} ${t(
                   'transfer:complianceUnits'
                 )}`}
           </BCTypography>
         </Stack>
         <OrganizationBadge
-          organizationId={toOrgId ?? 0}
-          organizationName={toOrganization ?? ''}
-          isGovernmentUser={isGovernmentUser ?? false}
-          transferStatus={transferStatus ?? ''}
+          organizationId={toOrgId}
+          organizationName={toOrganization}
+          isGovernmentUser={isGovernmentUser}
+          transferStatus={transferStatus}
         />
       </Stack>
     </BCBox>

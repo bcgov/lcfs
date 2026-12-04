@@ -105,9 +105,7 @@ vi.mock('../AddEditOrgForm', () => ({
 
 describe('AddEditOrg', () => {
   type TranslationFunction = ReturnType<typeof useTranslation>['t']
-  const mockT = vi.fn(
-    (key: string) => `translated-${key}`
-  ) as unknown as TranslationFunction
+  const mockT = vi.fn<TranslationFunction>(i18n.t)
   const mockNavigate: ReturnType<typeof useNavigate> = (
     _destination: To | number,
     _options?: NavigateOptions
@@ -136,6 +134,7 @@ describe('AddEditOrg', () => {
   it('renders in edit mode when orgID is present', () => {
     // Arrange
     vi.mocked(useParams).mockReturnValue({ orgID: 'test-org-123' })
+    mockT.mockReturnValueOnce('translated-org:editOrgTitle')
 
     // Act
     render(<AddEditOrg />)
@@ -164,6 +163,7 @@ describe('AddEditOrg', () => {
   it('renders in add mode when orgID is not present', () => {
     // Arrange
     vi.mocked(useParams).mockReturnValue({ orgID: undefined })
+    mockT.mockReturnValueOnce('translated-org:addOrgTitle')
 
     // Act
     render(<AddEditOrg />)
