@@ -174,8 +174,8 @@ export const FinalSupplyEquipmentReporting = () => {
   )
   const { data } = queryData
   const gridQueryData: BCGridQueryData<BCGridRow> = {
-    ...queryData,
-    data
+    data,
+    isLoading: queryData.isLoading
   }
   const queryClient = useQueryClient()
 
