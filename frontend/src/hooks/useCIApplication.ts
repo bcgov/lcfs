@@ -5,8 +5,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
-  type QueryClient,
-  type MutateOptions
+  type QueryClient
 } from '@tanstack/react-query'
 import type { PaginationParams, QueryOptions } from './types'
 import type {
@@ -97,8 +96,8 @@ export const useCIApplicationOptions = (
   return useQuery({
     queryKey: QUERY_KEYS.options,
     queryFn: async () =>
-      (await client.get(apiRoutes.ciApplicationOptions))
-        .data as CIApplicationOptions,
+      (await client.get<CIApplicationOptions>(apiRoutes.ciApplicationOptions))
+        .data,
     staleTime: 60 * 60 * 1000, // 1 hour — lookup data
     gcTime: 60 * 60 * 1000,
     ...options
@@ -186,13 +185,16 @@ export const useGetCIApplications = (
     queryKey: QUERY_KEYS.list({ page, size, sortOrders, filters }),
     queryFn: async () => {
       return (
-        await client.post(apiRoutes.getCIApplications, {
-          page,
-          size,
-          sortOrders,
-          filters
-        })
-      ).data as CIApplicationListResponse
+        await client.post<CIApplicationListResponse>(
+          apiRoutes.getCIApplications,
+          {
+            page,
+            size,
+            sortOrders,
+            filters
+          }
+        )
+      ).data
     },
     staleTime: 60 * 1000,
     ...options
@@ -209,13 +211,13 @@ export const useGetCIApplication = (
     queryKey: QUERY_KEYS.detail(ciApplicationId),
     queryFn: async () => {
       return (
-        await client.get(
+        await client.get<CIApplication>(
           apiRoutes.getCIApplication.replace(
             ':ciApplicationId',
             String(ciApplicationId ?? '')
           )
         )
-      ).data as CIApplication
+      ).data
     },
     staleTime: 60 * 1000,
     // Reopened applications must pick up supplier resubmissions immediately.
@@ -324,79 +326,23 @@ export const useUpdateCIApplicationStep4 = (
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
-  const originatingCiApplicationId = ciApplicationId
-  const mutation = useMutation({
-    mutationFn: async ({
-      ciApplicationId: mutationCiApplicationId,
-      payload
-    }: {
-      ciApplicationId: number | string | undefined | null
-      payload: CIApplicationStep4SavePayload
-    }) => {
+  return useMutation({
+    mutationFn: async (payload: CIApplicationStep4SavePayload) => {
       return (
         await client.put(
           apiRoutes.updateCIApplicationStep4.replace(
             ':ciApplicationId',
-            String(mutationCiApplicationId ?? '')
+            String(ciApplicationId ?? '')
           ),
           payload
         )
       ).data
     },
-    onSuccess: (data, variables) => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['ci-applications'] })
-      queryClient.setQueryData(
-        QUERY_KEYS.detail(variables.ciApplicationId),
-        data
-      )
+      queryClient.setQueryData(QUERY_KEYS.detail(ciApplicationId), data)
     }
   })
-
-  type PublicOptions = MutateOptions<
-    Parameters<
-      NonNullable<
-        NonNullable<Parameters<typeof mutation.mutate>[1]>['onSuccess']
-      >
-    >[0],
-    Error,
-    CIApplicationStep4SavePayload,
-    unknown
-  >
-  const adaptOptions = (options?: PublicOptions) =>
-    options &&
-    ({
-      ...options,
-      onSuccess:
-        options.onSuccess &&
-        ((data, variables, result, context) =>
-          options.onSuccess?.(data, variables.payload, result, context)),
-      onError:
-        options.onError &&
-        ((error, variables, result, context) =>
-          options.onError?.(error, variables.payload, result, context)),
-      onSettled:
-        options.onSettled &&
-        ((data, error, variables, result, context) =>
-          options.onSettled?.(data, error, variables.payload, result, context))
-    } satisfies Parameters<typeof mutation.mutate>[1])
-
-  return {
-    ...mutation,
-    variables: mutation.variables?.payload,
-    mutate: (payload: CIApplicationStep4SavePayload, options?: PublicOptions) =>
-      mutation.mutate(
-        { ciApplicationId: originatingCiApplicationId, payload },
-        adaptOptions(options)
-      ),
-    mutateAsync: (
-      payload: CIApplicationStep4SavePayload,
-      options?: PublicOptions
-    ) =>
-      mutation.mutateAsync(
-        { ciApplicationId: originatingCiApplicationId, payload },
-        adaptOptions(options)
-      )
-  }
 }
 
 export const useSubmitCIApplication = (

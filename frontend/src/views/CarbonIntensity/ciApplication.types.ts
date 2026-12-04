@@ -2,7 +2,7 @@ import type { CIFuelProductionFacility } from '@/hooks/useCIApplication'
 import type { DocumentMetadata } from '@/types/documents'
 import type { PathwayGridRow, PathwayOptions } from './components/_step2Schema'
 
-export type CIApplicationPathway = Omit<PathwayGridRow, 'fuelCode'> & {
+export type CIApplicationPathway = PathwayGridRow & {
   pathwayId: number
   pathway_id?: number
   pathway_group_uuid?: string
