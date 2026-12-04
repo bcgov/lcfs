@@ -202,10 +202,9 @@ const DesignatedActionDetailBase = () => {
   const packageEditable = action.packageEditable === true
   const creditAllocation = action.creditAllocation ?? 0
   const formattedCreditAllocation = creditAllocation.toLocaleString()
-  const creditAllocationLabel = t(
-    'initiativeAgreement:actionDetail.upTo',
-    { count: creditAllocation }
-  ).replace(String(creditAllocation), formattedCreditAllocation)
+  const creditAllocationLabel = t('initiativeAgreement:actionDetail.upTo', {
+    count: creditAllocation
+  }).replace(String(creditAllocation), formattedCreditAllocation)
   // The open change order's number while the agreement is in a change
   // order draft (#5555); edits made here wait for the Director, who may
   // make them too.
