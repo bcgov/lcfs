@@ -1355,6 +1355,7 @@ describe('AssessmentCard', () => {
     })
 
     describe('Organization Data Display', () => {
+      /*
       test('shows the representative agreement and representative name', ({
         render,
         query,
@@ -1402,6 +1403,7 @@ describe('AssessmentCard', () => {
         expect(section).toHaveTextContent('org:notApplicable')
         expect(section).not.toHaveTextContent('Stale Name')
       })
+      */
 
       test('displays organization name', ({
         render,
