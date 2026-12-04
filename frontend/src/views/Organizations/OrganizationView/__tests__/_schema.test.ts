@@ -187,7 +187,7 @@ describe('ViewOrganization Schema', () => {
     })
 
     it('does not re-filter server-filtered rows locally by primary type only (#5612)', () => {
-      const orgTypeCol = colDefs.find((col) => col.colId === 'orgType')
+      const orgTypeCol = getColumn('orgType')
       expect(
         orgTypeCol.filterParams.textMatcher({
           value: 'fuel_supplier',
