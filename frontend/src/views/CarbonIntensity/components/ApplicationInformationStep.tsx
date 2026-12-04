@@ -171,7 +171,7 @@ const FacilityLocationAutocomplete = ({
   const { data: options = [] } = useCIFacilityLocationSearch(searchParams)
 
   return (
-    <Autocomplete<string, false, true, true>
+    <Autocomplete<string, false, boolean, true>
       id={id}
       freeSolo
       options={options}
@@ -181,7 +181,7 @@ const FacilityLocationAutocomplete = ({
       disableClearable
       disabled={disabled}
       inputValue={value ?? ''}
-      value={null as unknown as string}
+      value={null}
       sx={LOCATION_AUTOCOMPLETE_SX}
       ListboxProps={{ style: { maxHeight: 320 } }}
       noOptionsText={null}
