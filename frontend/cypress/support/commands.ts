@@ -13,6 +13,21 @@ const isWritableInput = (
 ): element is HTMLInputElement | HTMLTextAreaElement =>
   isInputElement(element) && !element.readOnly
 
+// Seeded test organization names, keyed by organization id (see the dev and
+// staging organization seeders in backend/lcfs/db/seeders).
+const TEST_ORGANIZATION_NAMES: Record<number, string> = {
+  1: 'TFS1 Fuel Supplier',
+  2: 'TFS2 Fuel Supplier',
+  3: 'TFS3 Fuel Supplier',
+  4: 'TFS4 Fuel Supplier',
+  5: 'TFS5 Fuel Supplier',
+  6: 'TFS6 SIU',
+  7: 'TFS7 SIU',
+  8: 'TFS8 SIU',
+  9: 'TFS9 Fuel Producer',
+  10: 'TFS10 Fuel Producer'
+}
+
 declare global {
   namespace Cypress {
     interface Chainable {
@@ -190,7 +205,11 @@ Cypress.Commands.add('setBCeIDRoles', (userType, roles, id = 'idirLogin') => {
       throw new Error(`Could not find an organization ID in ${bceidUsername}`)
     }
     const orgID = parseInt(organizationMatch[0], 10)
-    cy.contains('a', `LCFS Org ${orgID}`).should('be.visible').click()
+    const organizationName = TEST_ORGANIZATION_NAMES[orgID]
+    if (!organizationName) {
+      throw new Error(`No seeded test organization with ID ${orgID}`)
+    }
+    cy.contains('a', organizationName).should('be.visible').click()
     cy.contains('a', 'tfrs@gov.bc.ca').should('be.visible').click()
     cy.get('#edit-user-button').click()
     cy.url().should('include', '/edit-user')

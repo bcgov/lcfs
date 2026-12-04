@@ -8,6 +8,16 @@ import {
   type QueryClient
 } from '@tanstack/react-query'
 import type { PaginationParams, QueryOptions } from './types'
+import type {
+  CIApplication,
+  CIApplicationListResponse,
+  CIApplicationOptions,
+  CIApplicationStep1SavePayload,
+  CIApplicationStep3SavePayload,
+  CIApplicationStep4SavePayload
+} from '@/views/CarbonIntensity/ciApplication.types'
+import type { ProposedFuelPathwaysSavePayload } from '@/views/CarbonIntensity/components/ProposedFuelPathwaysStep'
+import type { DocumentMetadata } from '@/types/documents'
 
 const QUERY_KEYS = {
   options: ['ci-application-options'],
@@ -41,12 +51,7 @@ export type CIFuelProductionFacility = {
   nameplateCapacityUnit?: string | null
   contactName?: string | null
   contactEmail?: string | null
-  documents?: Array<{
-    documentId: number
-    fileName: string
-    fileSize: number
-    mimeType: string
-  }>
+  documents?: Array<DocumentMetadata & { mimeType?: string }>
 }
 
 type CIApplicationCacheRecord = Record<string, unknown> & {
@@ -93,13 +98,14 @@ const updateCIApplicationListCaches = (
 }
 
 export const useCIApplicationOptions = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<CIApplicationOptions> = {}
 ) => {
   const client = useApiService()
   return useQuery({
     queryKey: QUERY_KEYS.options,
     queryFn: async () =>
-      (await client.get(apiRoutes.ciApplicationOptions)).data,
+      (await client.get<CIApplicationOptions>(apiRoutes.ciApplicationOptions))
+        .data,
     staleTime: 60 * 60 * 1000, // 1 hour — lookup data
     gcTime: 60 * 60 * 1000,
     ...options
@@ -134,12 +140,12 @@ export const useCreateCIApplicationFacility = () => {
 }
 
 export const useCIApplicationStatuses = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<CIApplicationOptions> = {}
 ) => {
   const result = useCIApplicationOptions(options)
   return {
     ...result,
-    data: (result.data as { statuses?: unknown[] } | undefined)?.statuses ?? []
+    data: result.data?.statuses ?? []
   }
 }
 
@@ -180,19 +186,22 @@ export const useCIFacilityLocationSearch = (
 
 export const useGetCIApplications = (
   { page = 1, size = 10, sortOrders = [], filters = [] }: PaginationParams = {},
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<CIApplicationListResponse> = {}
 ) => {
   const client = useApiService()
   return useQuery({
     queryKey: QUERY_KEYS.list({ page, size, sortOrders, filters }),
     queryFn: async () => {
       return (
-        await client.post(apiRoutes.getCIApplications, {
-          page,
-          size,
-          sortOrders,
-          filters
-        })
+        await client.post<CIApplicationListResponse>(
+          apiRoutes.getCIApplications,
+          {
+            page,
+            size,
+            sortOrders,
+            filters
+          }
+        )
       ).data
     },
     staleTime: 60 * 1000,
@@ -202,7 +211,7 @@ export const useGetCIApplications = (
 
 export const useGetCIApplication = (
   ciApplicationId: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<CIApplication> = {}
 ) => {
   const client = useApiService()
   return useQuery({
@@ -210,7 +219,7 @@ export const useGetCIApplication = (
     queryKey: QUERY_KEYS.detail(ciApplicationId),
     queryFn: async () => {
       return (
-        await client.get(
+        await client.get<CIApplication>(
           apiRoutes.getCIApplication.replace(
             ':ciApplicationId',
             String(ciApplicationId ?? '')
@@ -229,7 +238,7 @@ export const useCreateCIApplication = () => {
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: unknown) => {
+    mutationFn: async (payload: CIApplicationStep1SavePayload) => {
       return (await client.post(apiRoutes.createCIApplication, payload)).data
     },
     onSuccess: (data) => {
@@ -248,7 +257,7 @@ export const useUpdateCIApplicationStep1 = (
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: unknown) => {
+    mutationFn: async (payload: CIApplicationStep1SavePayload) => {
       return (
         await client.put(
           apiRoutes.updateCIApplicationStep1.replace(
@@ -273,7 +282,7 @@ export const useUpdateCIApplicationStep2 = (
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: unknown) => {
+    mutationFn: async (payload: ProposedFuelPathwaysSavePayload) => {
       return (
         await client.put(
           apiRoutes.updateCIApplicationStep2.replace(
@@ -297,7 +306,7 @@ export const useUpdateCIApplicationStep3 = (
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: unknown) => {
+    mutationFn: async (payload: CIApplicationStep3SavePayload) => {
       return (
         await client.put(
           apiRoutes.updateCIApplicationStep3.replace(
@@ -326,7 +335,7 @@ export const useUpdateCIApplicationStep4 = (
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: unknown) => {
+    mutationFn: async (payload: CIApplicationStep4SavePayload) => {
       return (
         await client.put(
           apiRoutes.updateCIApplicationStep4.replace(

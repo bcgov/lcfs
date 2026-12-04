@@ -84,6 +84,15 @@ export interface OptionsData {
   }
 }
 
+export type FinalSupplyEquipmentOptions = Pick<
+  OptionsData,
+  | 'organizationNames'
+  | 'levelsOfEquipment'
+  | 'ports'
+  | 'intendedUseTypes'
+  | 'intendedUserTypes'
+>
+
 export interface CompareReportColumn {
   id: string
   label: string
