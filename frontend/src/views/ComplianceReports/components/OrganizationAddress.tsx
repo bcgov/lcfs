@@ -4,10 +4,11 @@ import BCTypography from '@/components/BCTypography'
 import { useTranslation } from 'react-i18next'
 import { useUpdateOrganizationSnapshot } from '@/hooks/useOrganizationSnapshot.js'
 import { FormProvider, useForm } from 'react-hook-form'
+import type { DefaultValues, Resolver } from 'react-hook-form'
 import { BCFormText } from '@/components/BCForm/BCFormText'
 import { BCFormAddressAutocomplete } from '@/components/BCForm/BCFormAddressAutocomplete'
 import { yupResolver } from '@hookform/resolvers/yup'
-import { defaultValues } from '@/views/Users/AddEditUser/_schema.js'
+import { defaultValues } from '@/views/Users/AddEditUser/_schema'
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
 import List from '@mui/material/List'
@@ -130,9 +131,10 @@ export const OrganizationAddress = ({
 
   // Setting up the form
   const form = useForm<OrganizationFormValues>({
-    resolver: yupResolver(validationSchema),
+    resolver: yupResolver(validationSchema) as Resolver<OrganizationFormValues>,
     mode: 'onChange',
-    defaultValues
+    defaultValues:
+      defaultValues as unknown as DefaultValues<OrganizationFormValues>
   })
   const { handleSubmit, control, setValue, watch, reset } = form
 

@@ -7,6 +7,7 @@ from lcfs.web.api.allocation_agreement.schema import (
     AllocationAgreementCreateSchema,
 )
 from lcfs.web.api.allocation_agreement.services import AllocationAgreementServices
+from lcfs.web.api.base import PaginationRequestSchema
 from lcfs.web.api.compliance_report.repo import ComplianceReportRepository
 from lcfs.web.api.compliance_report.services import ComplianceReportServices
 from lcfs.web.api.compliance_report.dtos import ChangelogAllocationAgreementsDTO
@@ -144,6 +145,74 @@ async def test_create_allocation_agreement_with_quarterly_fields(
     assert result.q3_quantity == 20
     assert result.q4_quantity == 25
     mock_repo_full.create_allocation_agreement.assert_called_once()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("list_kind", ["all", "changelog", "paginated"])
+@pytest.mark.parametrize(
+    "quantities",
+    [
+        {
+            "quantity": None,
+            "q1_quantity": 25,
+            "q2_quantity": 30,
+            "q3_quantity": 20,
+            "q4_quantity": None,
+        },
+        {
+            "quantity": None,
+            "q1_quantity": 0,
+            "q2_quantity": 30,
+            "q3_quantity": 0,
+            "q4_quantity": None,
+        },
+        {
+            "quantity": 100,
+            "q1_quantity": None,
+            "q2_quantity": None,
+            "q3_quantity": None,
+            "q4_quantity": None,
+        },
+    ],
+)
+async def test_get_allocation_agreements_includes_quarterly_fields(
+    service,
+    mock_repo_full,
+    mock_allocation_agreement_full,
+    quantities,
+    list_kind,
+):
+    mock_agreement = mock_allocation_agreement_full(quantities)
+    mock_agreement.fuel_category_id = 1
+    mock_repo_full.get_allocation_agreements = AsyncMock(return_value=[mock_agreement])
+    mock_repo_full.get_allocation_agreements_paginated = AsyncMock(
+        return_value=([mock_agreement], 1)
+    )
+
+    if list_kind == "paginated":
+        result = await service.get_allocation_agreements_paginated(
+            PaginationRequestSchema(page=1, size=10), compliance_report_id=1
+        )
+        assert result.pagination.total == 1
+    else:
+        result = await service.get_allocation_agreements(
+            compliance_report_id=1, changelog=list_kind == "changelog"
+        )
+        mock_repo_full.get_allocation_agreements.assert_awaited_once_with(
+            compliance_report_id=1, changelog=list_kind == "changelog"
+        )
+
+    row = result.allocation_agreements[0].model_dump(by_alias=True)
+    assert row["quantity"] == quantities["quantity"]
+    for quarter in range(1, 5):
+        assert row[f"q{quarter}Quantity"] == quantities[f"q{quarter}_quantity"]
+    assert (
+        row["allocationTransactionType"]
+        == mock_agreement.allocation_transaction_type.type
+    )
+    assert row["fuelType"] == mock_agreement.fuel_type.fuel_type
+    assert row["fuelCategory"] == mock_agreement.fuel_category.category
+    assert row["provisionOfTheAct"]["name"] == mock_agreement.provision_of_the_act.name
 
 
 @pytest.mark.anyio
