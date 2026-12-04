@@ -11,12 +11,29 @@ import type {
 import type { QueryOptions, ExtMutationOptions } from './types'
 import type { AxiosResponse } from 'axios'
 import type { RenewableFuelSummaryRow } from '@/types/schema'
+import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
 
 export interface CompliancePeriod {
   compliancePeriodId: number
   compliance_period_id?: number
   description?: string | null
   effectiveDate?: string | null
+}
+
+export interface MissingReportOrganization extends Record<string, unknown> {
+  organizationId: number
+  organizationCode: string
+  name?: string | null
+  orgType?: { orgType: string; description?: string | null } | null
+  orgTypes: { orgType: string; description?: string | null }[]
+  submittedPeriods: CompliancePeriod[]
+}
+
+export interface MissingReportOrganizations extends Record<string, unknown> {
+  periods: CompliancePeriod[]
+  selectedPeriod: CompliancePeriod | null
+  pagination: BCPaginationOptions | null
+  organizations: MissingReportOrganization[]
 }
 
 export interface AvailableAnalyst {
@@ -90,7 +107,8 @@ const STATIC_DATA_STALE_TIME = 60 * 60 * 1000 // 1 hour (for periods, statuses)
 const DOCUMENT_STALE_TIME = 10 * 60 * 1000 // 10 minutes (documents change less frequently)
 
 export const useCompliancePeriod = (
-  options: QueryOptions<CompliancePeriod[] | { data: CompliancePeriod[] }> = {}
+  options: QueryOptions<CompliancePeriod[] | { data: CompliancePeriod[] }> = {},
+  overdueForMissingReports = false
 ) => {
   const client = useApiService()
 
@@ -102,9 +120,15 @@ export const useCompliancePeriod = (
   } = options
 
   return useQuery<CompliancePeriod[] | { data: CompliancePeriod[] }>({
-    queryKey: ['compliance-periods'],
+    queryKey: overdueForMissingReports
+      ? ['compliance-periods', 'overdue-for-missing-reports']
+      : ['compliance-periods'],
     queryFn: async () => {
-      const response = await client.get(apiRoutes.getCompliancePeriods)
+      const response = overdueForMissingReports
+        ? await client.get(apiRoutes.getCompliancePeriods, {
+            params: { overdue_for_missing_reports: true }
+          })
+        : await client.get(apiRoutes.getCompliancePeriods)
       return response.data
     },
     enabled,
@@ -113,6 +137,38 @@ export const useCompliancePeriod = (
     retry: 3,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
     ...restOptions
+  })
+}
+
+export const useGetOrganizationsMissingReports = (
+  selectedPeriodId: number | undefined,
+  organizationId: number | undefined,
+  pagination: BCPaginationOptions
+) => {
+  const client = useApiService()
+
+  return useQuery<MissingReportOrganizations>({
+    queryKey: [
+      'organizations-missing-reports',
+      selectedPeriodId,
+      organizationId,
+      pagination
+    ],
+    queryFn: async () => {
+      const response = await client.post(
+        apiRoutes.getOrganizationsMissingReports,
+        pagination,
+        {
+          params: {
+            selected_period_id: selectedPeriodId,
+            organization_id: organizationId
+          }
+        }
+      )
+      return response.data
+    },
+    staleTime: 0,
+    enabled: selectedPeriodId !== undefined || organizationId !== undefined
   })
 }
 

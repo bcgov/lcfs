@@ -2,7 +2,7 @@ import asyncio
 import structlog
 from datetime import datetime, timezone
 from time import perf_counter
-from fastapi import Depends
+from fastapi import Depends, HTTPException
 from sqlalchemy import (
     func,
     select,
@@ -25,6 +25,11 @@ from typing import List, Optional, TypedDict, Type, Sequence
 from lcfs.db.base import ActionTypeEnum
 from lcfs.db.dependencies import get_async_db_session
 from lcfs.db.models import CompliancePeriod
+from lcfs.db.models.organization.Organization import Organization
+from lcfs.db.models.organization.OrganizationType import OrganizationType
+from lcfs.db.models.organization.OrganizationTypeAssociation import (
+    OrganizationTypeAssociation,
+)
 from lcfs.db.models.comment import ComplianceReportInternalComment
 from lcfs.db.models.comment.InternalComment import InternalComment
 from lcfs.db.models.compliance import (
@@ -207,6 +212,184 @@ class ComplianceReportRepository:
             )
 
         return periods
+
+    @repo_handler
+    async def get_organizations_missing_report(
+        self,
+        selected_period_id: int | None,
+        pagination: PaginationRequestSchema,
+        organization_name: str | None = None,
+        organization_id: int | None = None,
+    ) -> tuple[list[dict], int]:
+        current_status_submitted = exists(
+            select(1)
+            .select_from(ComplianceReportStatus)
+            .where(
+                ComplianceReportStatus.compliance_report_status_id
+                == ComplianceReport.current_status_id,
+                ComplianceReportStatus.status == ComplianceReportStatusEnum.Submitted,
+            )
+        )
+        submitted_history = exists(
+            select(1)
+            .select_from(ComplianceReportHistory)
+            .join(
+                ComplianceReportStatus,
+                ComplianceReportStatus.compliance_report_status_id
+                == ComplianceReportHistory.status_id,
+            )
+            .where(
+                ComplianceReportHistory.compliance_report_id
+                == ComplianceReport.compliance_report_id,
+                ComplianceReportStatus.status == ComplianceReportStatusEnum.Submitted,
+            )
+        )
+        submitted = (
+            select(
+                ComplianceReport.organization_id,
+                CompliancePeriod.compliance_period_id,
+                CompliancePeriod.description,
+                CompliancePeriod.display_order,
+            )
+            .join(
+                CompliancePeriod,
+                ComplianceReport.compliance_period_id
+                == CompliancePeriod.compliance_period_id,
+            )
+            .where(or_(current_status_submitted, submitted_history))
+            .distinct()
+            .cte("submitted_periods")
+        )
+        allowed_fields = {"name", "organization_code", "org_type"}
+        if any(f.field not in allowed_fields for f in pagination.filters) or any(
+            s.field not in allowed_fields for s in pagination.sort_orders
+        ):
+            raise HTTPException(status_code=422, detail="Unsupported grid field")
+        builder = PaginatedQueryBuilder(
+            Organization,
+            custom_filters={
+                "org_type": lambda f: Organization.org_types.any(
+                    OrganizationType.org_type == f.filter
+                )
+            },
+            custom_sorts={"org_type": OrganizationType.description},
+        )
+        query = (
+            select(
+                Organization.organization_id,
+                Organization.organization_code,
+                Organization.name,
+                OrganizationType.organization_type_id.label("primary_type_id"),
+                OrganizationType.org_type.label("primary_type_key"),
+                OrganizationType.description.label("primary_type_description"),
+                OrganizationType.is_bceid_user.label("primary_type_is_bceid_user"),
+            )
+            .outerjoin(
+                OrganizationType,
+                Organization.organization_type_id
+                == OrganizationType.organization_type_id,
+            )
+        )
+        if selected_period_id is not None:
+            selected_order = (
+                select(CompliancePeriod.display_order)
+                .where(CompliancePeriod.compliance_period_id == selected_period_id)
+                .scalar_subquery()
+            )
+            previously_submitted = select(submitted.c.organization_id).where(
+                submitted.c.display_order < selected_order
+            )
+            submitted_selected = select(submitted.c.organization_id).where(
+                submitted.c.compliance_period_id == selected_period_id
+            )
+            query = query.where(
+                Organization.organization_id.in_(previously_submitted),
+                Organization.organization_id.notin_(submitted_selected),
+            )
+        if organization_name and organization_name.strip():
+            query = query.where(
+                apply_filter_conditions(
+                    Organization.name, organization_name.strip(), "contains", "text"
+                )
+            )
+        if organization_id is not None:
+            query = query.where(Organization.organization_id == organization_id)
+        query = builder.apply_filters(query, pagination.filters)
+        total = await self.db.scalar(select(func.count()).select_from(query.subquery()))
+        query = builder.apply_sorting(
+            query,
+            pagination.sort_orders,
+            default_field="name",
+            default_direction="asc",
+            secondary_field="organization_id",
+            secondary_direction="asc",
+        )
+        offset, limit = builder.offset_limit(pagination)
+        result = await self.db.execute(query.offset(offset).limit(limit))
+        organizations = [dict(row) for row in result.mappings().all()]
+        if organizations:
+            for org in organizations:
+                type_id = org.pop("primary_type_id")
+                type_key = org.pop("primary_type_key")
+                description = org.pop("primary_type_description")
+                is_bceid_user = org.pop("primary_type_is_bceid_user")
+                org["org_type"] = (
+                    {
+                        "organization_type_id": type_id,
+                        "org_type": type_key,
+                        "description": description,
+                        "is_bceid_user": is_bceid_user,
+                    }
+                    if type_id is not None
+                    else None
+                )
+                org["org_types"] = []
+                org["submitted_periods"] = []
+            by_id = {org["organization_id"]: org for org in organizations}
+            org_ids = list(by_id)
+            type_rows = await self.db.execute(
+                select(
+                    OrganizationTypeAssociation.organization_id,
+                    OrganizationType.organization_type_id,
+                    OrganizationType.org_type,
+                    OrganizationType.description,
+                    OrganizationType.is_bceid_user,
+                )
+                .join(
+                    OrganizationType,
+                    OrganizationTypeAssociation.organization_type_id
+                    == OrganizationType.organization_type_id,
+                )
+                .where(OrganizationTypeAssociation.organization_id.in_(org_ids))
+                .order_by(
+                    OrganizationTypeAssociation.organization_id,
+                    OrganizationType.display_order,
+                    OrganizationType.organization_type_id,
+                )
+            )
+            for row in type_rows.mappings():
+                by_id[row["organization_id"]]["org_types"].append(
+                    {key: value for key, value in row.items() if key != "organization_id"}
+                )
+            history = await self.db.execute(
+                select(
+                    submitted.c.organization_id,
+                    submitted.c.compliance_period_id,
+                    submitted.c.description,
+                )
+                .where(
+                    submitted.c.organization_id.in_(org_ids)
+                )
+                .order_by(submitted.c.organization_id, submitted.c.display_order)
+            )
+            for row in history.mappings():
+                by_id[row["organization_id"]]["submitted_periods"].append(
+                    {
+                        "compliance_period_id": row["compliance_period_id"],
+                        "description": row["description"],
+                    }
+                )
+        return organizations, total or 0
 
     @repo_handler
     async def get_compliance_period(self, period: str) -> CompliancePeriod:
