@@ -125,7 +125,7 @@ export const Dashboard = () => {
             <Role roles={nonGovRoles}>
               <OrgDetailsCard />
             </Role>
-            <Role roles={[...govRoles, roles.administrator]}>
+            <Role roles={[roles.administrator]}>
               <AdminLinksCard />
             </Role>
 

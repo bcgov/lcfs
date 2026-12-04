@@ -39,10 +39,7 @@ import type {
   CIApplicationStep4SavePayload
 } from './ciApplication.types'
 import type { ProposedFuelPathwaysSavePayload } from './components/ProposedFuelPathwaysStep'
-import type {
-  Step4AutoSaveState,
-  SubmitPayload
-} from './components/SignAndSubmitStep'
+import type { SubmitPayload } from './components/SignAndSubmitStep'
 import { getCIApplicationDisplayStatus } from './components/ciApplicationDisplayStatus'
 import { getCIResumeStep } from './ciResumeStep'
 import { ApplicationInformationStep } from './components/ApplicationInformationStep'
@@ -88,7 +85,6 @@ const STEP_KEYS = CI_APPLICATION_STEPS.map((s) => s.key)
 const EditViewCIApplicationBase = () => {
   const { t } = useTranslation(['common', 'carbonIntensity'])
   const navigate = useNavigate()
-  const step4AutoSaveState = useRef<Step4AutoSaveState>(new Map())
   const alertRef = useRef<FloatingAlertHandle | null>(null)
   const { ciApplicationId } = useParams()
   const isAdd = !ciApplicationId
@@ -249,7 +245,6 @@ const EditViewCIApplicationBase = () => {
           message: getApiError(err, 'Failed to save consultant details.'),
           severity: 'error'
         })
-        throw err
       }
     },
     [updateStep4, t]
@@ -483,7 +478,6 @@ const EditViewCIApplicationBase = () => {
         currentUser={currentUser}
         onSave={handleSubmitApplication}
         onAutoSave={handleStep4AutoSave}
-        autoSaveState={step4AutoSaveState.current}
         onDelete={canDelete ? openDeleteConfirmation : null}
         isSaving={isSaving || isDeleting}
         readOnly={!isDraft}

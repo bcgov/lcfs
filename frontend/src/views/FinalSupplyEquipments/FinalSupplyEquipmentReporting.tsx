@@ -38,6 +38,7 @@ import '@/routes/routes'
 import { useApiService } from '@/services/useApiService'
 import { apiRoutes } from '@/constants/routes'
 import ImportDialog from '@/components/ImportDialog'
+import type { ImportHookOptions } from '@/components/ImportDialog'
 import type { AgGridReact } from 'ag-grid-react'
 import type {
   BCGridRow,
@@ -50,13 +51,23 @@ import type { CellValueChangedEvent, GetRowIdParams } from 'ag-grid-community'
 import type { FinalSupplyEquipmentRow } from '@/hooks/useFinalSupplyEquipment'
 import type { GridErrors, GridWarnings } from '@/types/schema'
 import type { ScheduleSaveParams, ScheduleGridApi } from '@/utils/schedules'
-import { getSelectionResult, reconcileSelectionForData } from './selectionUtils'
 
 const inactiveRowsFilter = {
   field: 'isActive',
   type: 'equals',
   filterType: 'text',
   filter: 'false'
+}
+
+const useFSEReportingImportHook = (
+  complianceReportId: number | string | null | undefined,
+  options: ImportHookOptions
+) => {
+  const mutation = useImportFSEReportingUpdate(complianceReportId, {
+    onSuccess: options.onSuccess,
+    onError: options.onError
+  })
+  return { mutate: mutation.mutate }
 }
 
 type FSEGridAlertHandle = FloatingAlertHandle & {
@@ -79,15 +90,7 @@ const getSavedRecordId = (responseData: unknown) => {
 const getFSEGridRow = (
   row: BCGridRow | undefined
 ): FinalSupplyEquipmentRow | undefined => {
-  if (!row) return undefined
-  const chargingEquipmentId = row.chargingEquipmentId
-  if (
-    typeof chargingEquipmentId !== 'number' &&
-    typeof chargingEquipmentId !== 'string'
-  ) {
-    return undefined
-  }
-  return { ...row, chargingEquipmentId }
+  return row as FinalSupplyEquipmentRow | undefined
 }
 
 const getScheduleSaveParams = (
@@ -135,7 +138,6 @@ export const FinalSupplyEquipmentReporting = () => {
   const fseGridAlertRef = useRef<FSEGridAlertHandle | null>(null)
   const previousSelectionRef = useRef(new Set<number | string>())
   const globalSelectionRef = useRef(new Set<number | string>())
-  const selectionContextKeyRef = useRef<string | null>(null)
   const validationStatusCacheRef = useRef(new Map<number | string, unknown>())
   const isSyncingSelectionRef = useRef(false)
 
@@ -184,8 +186,8 @@ export const FinalSupplyEquipmentReporting = () => {
   )
   const { data } = queryData
   const gridQueryData: BCGridQueryData<BCGridRow> = {
-    ...queryData,
-    data
+    data,
+    isLoading: queryData.isLoading
   }
   const queryClient = useQueryClient()
 
@@ -204,43 +206,37 @@ export const FinalSupplyEquipmentReporting = () => {
   const { mutateAsync: setDefaults } =
     useSetFSEReportingDefaultDates(complianceReportId)
 
-  // Reset selection when the reporting scope changes, but preserve it across
-  // page changes and ordinary paginated data refreshes.
+  // Initialize global selection from all data when component loads
   useEffect(() => {
-    const contextKey = JSON.stringify({
-      complianceReportId: complianceReportId ?? null,
-      complianceReportGroupUuid: complianceReportGroupUuid ?? null,
-      filters: paginationOptions.filters ?? []
-    })
-
-    if (selectionContextKeyRef.current !== contextKey) {
-      selectionContextKeyRef.current = contextKey
-      globalSelectionRef.current = new Set()
-      previousSelectionRef.current = new Set()
-      validationStatusCacheRef.current.clear()
-      setHasSelectedRows(false)
-    }
-
     if (!data?.finalSupplyEquipments) return
 
+    const globalSelection = new Set<number | string>()
     const currentReportId = parseInt(complianceReportId ?? '')
-    if (!Number.isInteger(currentReportId)) return
+    const currentGroupUuid = complianceReportGroupUuid
 
-    const reconciledSelection = reconcileSelectionForData(
-      globalSelectionRef.current,
-      data.finalSupplyEquipments,
-      currentReportId,
-      complianceReportGroupUuid
-    )
+    data.finalSupplyEquipments.forEach((item) => {
+      const belongsToCurrentReport = item.complianceReportId === currentReportId
+      const belongsToCurrentGroup =
+        item.complianceReportGroupUuid &&
+        (!currentGroupUuid ||
+          item.complianceReportGroupUuid === currentGroupUuid)
 
-    globalSelectionRef.current = reconciledSelection
-    setHasSelectedRows(reconciledSelection.size > 0)
-  }, [
-    data,
-    complianceReportId,
-    complianceReportGroupUuid,
-    paginationOptions.filters
-  ])
+      if (
+        (belongsToCurrentReport || belongsToCurrentGroup) &&
+        item.isActive !== false
+      ) {
+        if (
+          typeof item.chargingEquipmentId === 'number' ||
+          typeof item.chargingEquipmentId === 'string'
+        ) {
+          globalSelection.add(item.chargingEquipmentId)
+        }
+      }
+    })
+
+    globalSelectionRef.current = globalSelection
+    setHasSelectedRows(globalSelection.size > 0)
+  }, [data, complianceReportId, complianceReportGroupUuid])
 
   // Set selected site option from cached pagination filters
   useEffect(() => {
@@ -265,7 +261,6 @@ export const FinalSupplyEquipmentReporting = () => {
     if (isGridReady && fseGridRef.current?.api && data) {
       const currentPageSelection = new Set<number | string>()
       const nodesToSelect: IRowNode<BCGridRow>[] = []
-      const nodesToDeselect: IRowNode<BCGridRow>[] = []
 
       fseGridRef.current.api.forEachNode((node) => {
         const row = getFSEGridRow(node.data)
@@ -290,25 +285,15 @@ export const FinalSupplyEquipmentReporting = () => {
         if (globalSelectionRef.current.has(equipmentId)) {
           nodesToSelect.push(node)
           currentPageSelection.add(equipmentId)
-        } else if (node.isSelected()) {
-          nodesToDeselect.push(node)
         }
       })
 
       isSyncingSelectionRef.current = true
       try {
-        if (nodesToSelect.length > 0) {
-          fseGridRef.current.api.setNodesSelected({
-            nodes: nodesToSelect,
-            newValue: true
-          })
-        }
-        if (nodesToDeselect.length > 0) {
-          fseGridRef.current.api.setNodesSelected({
-            nodes: nodesToDeselect,
-            newValue: false
-          })
-        }
+        fseGridRef.current.api.setNodesSelected({
+          nodes: nodesToSelect,
+          newValue: true
+        })
       } finally {
         isSyncingSelectionRef.current = false
       }
@@ -383,7 +368,9 @@ export const FinalSupplyEquipmentReporting = () => {
         row.chargingEquipmentComplianceId &&
         row.isActive !== false
       ) {
-        newlyUnselectedIds.push(Number(row.chargingEquipmentComplianceId))
+        newlyUnselectedIds.push(
+          parseInt(String(row.chargingEquipmentComplianceId))
+        )
         newlyUnselectedEquipmentIds.push(equipmentId)
         newlyUnselectedNodes.push(node)
       }
@@ -397,7 +384,7 @@ export const FinalSupplyEquipmentReporting = () => {
       return
     }
 
-    const selectionResult = getSelectionResult(globalSelectionRef.current)
+    const selectionResult = new Set(previousSelectionRef.current)
 
     const revertSelection = () => {
       syncGridSelection(selectionResult)
@@ -415,7 +402,7 @@ export const FinalSupplyEquipmentReporting = () => {
         await updateActiveStatus({
           reportingIds: nodesToReactivate.flatMap((node) => {
             const id = getFSEGridRow(node.data)?.chargingEquipmentComplianceId
-            return id === undefined || id === null ? [] : [Number(id)]
+            return id === undefined || id === null ? [] : [parseInt(String(id))]
           }),
           isActive: true
         })
@@ -461,10 +448,7 @@ export const FinalSupplyEquipmentReporting = () => {
               kwhUsage: row.kwhUsage,
               complianceNotes: row.complianceNotes || null,
               chargingEquipmentId,
-              chargingEquipmentVersion:
-                typeof row.chargingEquipmentVersion === 'number'
-                  ? row.chargingEquipmentVersion
-                  : undefined,
+              chargingEquipmentVersion: row.chargingEquipmentVersion,
               organizationId,
               complianceReportId,
               complianceReportGroupUuid
@@ -705,10 +689,14 @@ export const FinalSupplyEquipmentReporting = () => {
         )
       })
     } catch (error: unknown) {
+      const apiError = error as {
+        response?: { data?: { detail?: string } }
+        message?: string
+      } | null
       const detail =
-        error instanceof Error
-          ? error.message
-          : t('finalSupplyEquipment:bulkUpdate.downloadError')
+        apiError?.response?.data?.detail ||
+        apiError?.message ||
+        t('finalSupplyEquipment:bulkUpdate.downloadError')
       setDownloadError(detail)
     } finally {
       setIsDownloadingTemplate(false)
@@ -1115,7 +1103,7 @@ export const FinalSupplyEquipmentReporting = () => {
         title={t('finalSupplyEquipment:bulkUpdate.dialogTitle')}
         importedLabel={t('finalSupplyEquipment:bulkUpdate.updatedCount')}
         skippedLabel={t('finalSupplyEquipment:bulkUpdate.skippedCount')}
-        importHook={useImportFSEReportingUpdate}
+        importHook={useFSEReportingImportHook}
         getJobStatusHook={useGetFSEReportingUpdateJobStatus}
         onComplete={() => {
           // The upload can change any row, as seen from every report version.

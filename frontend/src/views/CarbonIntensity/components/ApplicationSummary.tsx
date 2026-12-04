@@ -24,7 +24,8 @@ import {
   ciApplicationPathwayChangelogColDefs,
   ciApplicationPathwaySummaryColDefs,
   normalizeTransportModeDistances,
-  normalizeTransportModes
+  normalizeTransportModes,
+  type PathwayLookupRow
 } from '@/views/CarbonIntensity/components/_step2Schema'
 import { ProposedFuelPathwaysStep } from './ProposedFuelPathwaysStep'
 import { CIApplicationAssignmentHistory } from './CIApplicationAssignmentHistory'
@@ -40,7 +41,6 @@ import type {
 import type { PathwayGridRow, PathwayOptions } from './_step2Schema'
 import type { ColDef, GridOptions } from 'ag-grid-community'
 import type { AgGridReact } from 'ag-grid-react'
-import type { BCGridRow } from '@/components/BCDataGrid/types'
 import type { DocumentMetadata } from '@/types/documents'
 
 type PathwaySnapshot = Partial<CIApplicationPathway> & {
@@ -76,7 +76,6 @@ type PathwayChangeGroup = {
   rows: PathwaySnapshot[]
   changes: Array<{ keys: string[]; rows: PathwaySnapshot[] }>
 }
-type PathwayChangelogRow = PathwaySnapshot & { id: string; actionType?: string }
 
 type ApplicationSummaryProps = {
   ciApplication?: CIApplication | null
@@ -175,14 +174,15 @@ const toPathwayChangelogRow = (snapshot: PathwaySnapshot = {}) => ({
 const toPlainPathwayChangelogRow = (
   pathway: PathwaySnapshot = {},
   index: number
-) => ({
+): PathwaySnapshot => ({
   ...pathway,
-  id:
+  id: String(
     pathway.pathwayId ||
-    pathway.pathway_id ||
-    pathway.groupUuid ||
-    pathway.group_uuid ||
-    `unchanged-pathway-${index}`,
+      pathway.pathway_id ||
+      pathway.groupUuid ||
+      pathway.group_uuid ||
+      `unchanged-pathway-${index}`
+  ),
   pathwayId: pathway.pathwayId || pathway.pathway_id,
   pathwayGroupUuid: pathway.groupUuid || pathway.group_uuid,
   applicationTypeId: pathway.applicationTypeId || pathway.application_type_id,
@@ -201,13 +201,11 @@ const toPlainPathwayChangelogRow = (
   feedstock: pathway.feedstock,
   feedstockRegion: pathway.feedstockRegion || pathway.feedstock_region,
   feedstockTransportMode: normalizeTransportModeDistances(
-    (pathway.feedstockTransportMode ??
-      pathway.feedstock_transport_mode) as PathwayGridRow['feedstockTransportMode']
+    pathway.feedstockTransportMode ?? pathway.feedstock_transport_mode
   ),
   coproducts: pathway.coproducts,
   finishedFuelTransportMode: normalizeTransportModeDistances(
-    (pathway.finishedFuelTransportMode ??
-      pathway.finished_fuel_transport_mode) as PathwayGridRow['finishedFuelTransportMode']
+    pathway.finishedFuelTransportMode ?? pathway.finished_fuel_transport_mode
   ),
   actionType: '',
   updated: false,
@@ -346,7 +344,7 @@ const ApplicationSummaryDetails = ({
   showOrgInfoConfirmation = false
 }: ApplicationSummaryProps & { ciApplication: CIApplication }) => {
   const { t } = useTranslation(['common', 'carbonIntensity'])
-  const pathwayGridRef = useRef<AgGridReact<BCGridRow> | null>(null)
+  const pathwayGridRef = useRef<AgGridReact<PathwayLookupRow> | null>(null)
   const [showPathwayChangelog, setShowPathwayChangelog] = useState(false)
   const [isEditingPathways, setIsEditingPathways] = useState(false)
   const downloadDocument = useDownloadDocument(
@@ -497,21 +495,21 @@ const ApplicationSummaryDetails = ({
     : ''
   const organizationAddress = getOrganizationAddress(org)
   const pathwayColumnDefs = useMemo(
-    (): ColDef<BCGridRow>[] =>
+    () =>
       ciApplicationPathwaySummaryColDefs({
         optionsData: ciApplication?.optionsData,
         proposedFuelCodeEffectiveDate:
           ciApplication?.proposedFuelCodeEffectiveDate
-      }) as ColDef<BCGridRow>[],
+      }),
     [ciApplication?.optionsData, ciApplication?.proposedFuelCodeEffectiveDate]
   )
   const pathwayChangelogColumnDefs = useMemo(
-    (): ColDef<BCGridRow>[] =>
+    (): ColDef<PathwayLookupRow>[] =>
       ciApplicationPathwayChangelogColDefs({
         optionsData: ciApplication?.optionsData,
         proposedFuelCodeEffectiveDate:
           ciApplication?.proposedFuelCodeEffectiveDate
-      }) as ColDef<BCGridRow>[],
+      }),
     [ciApplication?.optionsData, ciApplication?.proposedFuelCodeEffectiveDate]
   )
   const pathwayQueryData = useMemo(
@@ -534,7 +532,7 @@ const ApplicationSummaryDetails = ({
     }),
     []
   )
-  const pathwayGridOptions = useMemo<GridOptions<BCGridRow>>(
+  const pathwayGridOptions = useMemo<GridOptions<PathwayLookupRow>>(
     () => ({
       domLayout: 'autoHeight',
       headerHeight: 42,
@@ -543,7 +541,7 @@ const ApplicationSummaryDetails = ({
     }),
     []
   )
-  const pathwayChangelogGridOptions = useMemo<GridOptions<BCGridRow>>(
+  const pathwayChangelogGridOptions = useMemo<GridOptions<PathwayLookupRow>>(
     () => ({
       domLayout: 'autoHeight',
       headerHeight: 42,
@@ -568,30 +566,16 @@ const ApplicationSummaryDetails = ({
     [t]
   )
   const handleDownloadPathways = () => {
-    const rows: BCGridRow[] = []
+    const rows: PathwayLookupRow[] = []
     pathwayGridRef.current?.api?.forEachNodeAfterFilterAndSort((node) => {
       if (node.data) rows.push(node.data)
     })
 
     exportRowsToXlsx({
-      rows: rows.length ? rows : pathways,
-      columnDefs: pathwayColumnDefs.map((column) => ({
-        field: column.field,
-        headerName:
-          typeof column.headerName === 'string' ? column.headerName : undefined,
-        hide: column.hide,
-        minWidth: column.minWidth,
-        valueGetter:
-          typeof column.valueGetter === 'function'
-            ? (params) =>
-                (
-                  column.valueGetter as unknown as (params: {
-                    data: BCGridRow
-                    colDef: typeof column
-                  }) => unknown
-                )({ data: params.data, colDef: column })
-            : undefined
-      })),
+      rows: rows.length
+        ? rows
+        : pathways.map((pathway) => pathway as PathwayLookupRow),
+      columnDefs: pathwayColumnDefs,
       fileName: `ci_application_pathways_${ciApplication?.ciApplicationId || 'draft'}.xlsx`,
       sheetName: 'Pathways'
     })
@@ -704,13 +688,11 @@ const ApplicationSummaryDetails = ({
         <BCTypography variant="body2" color="text.secondary">
           {formatDate(d.createDate)}
         </BCTypography>
-        {parentID != null && (
-          <DocumentPreviewButton
-            parentType={parentType}
-            parentID={parentID}
-            document={d}
-          />
-        )}
+        <DocumentPreviewButton
+          parentType={parentType}
+          parentID={parentID}
+          document={d}
+        />
       </Box>
     )
   }
@@ -1113,7 +1095,7 @@ const ApplicationSummaryDetails = ({
               columnDefs={pathwayChangelogColumnDefs}
               queryData={{
                 data: {
-                  items: latestPathwayChangelog.rows as PathwayChangelogRow[]
+                  items: latestPathwayChangelog.rows
                 },
                 isLoading: false,
                 isError: false,

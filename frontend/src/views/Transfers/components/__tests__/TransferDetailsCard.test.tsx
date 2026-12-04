@@ -139,6 +139,18 @@ describe('TransferDetailsCard Component', () => {
       ).not.toThrow()
     })
 
+    it('passes missing values through without replacing them', () => {
+      vi.mocked(currencyFormatter).mockReturnValue(undefined)
+      render(<TransferDetailsCard />)
+
+      expect(calculateTotalValue).toHaveBeenCalledWith(undefined, undefined)
+      expect(screen.queryByText('undefined')).not.toBeInTheDocument()
+      for (const badge of screen.getAllByTestId('organization-badge')) {
+        expect(badge).not.toHaveAttribute('data-org-id')
+        expect(badge).not.toHaveAttribute('data-org-name')
+      }
+    })
+
     it('handles zero values', () => {
       const zeroProps = {
         ...defaultProps,

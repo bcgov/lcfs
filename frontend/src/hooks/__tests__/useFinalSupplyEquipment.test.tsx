@@ -353,7 +353,7 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['csv content'], 'equipment.csv', {
         type: 'text/csv'
       })
-      result.current.mutate({ file, isOverwrite: false })
+      result.current.mutate({ file })
 
       await waitFor(() => {
         expect(result.current.isSuccess).toBe(true)
@@ -382,7 +382,7 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['csv content'], 'equipment.csv', {
         type: 'text/csv'
       })
-      result.current.mutate({ file, isOverwrite: false })
+      result.current.mutate({ file })
 
       await waitFor(() => {
         expect(result.current.isError).toBe(true)
@@ -821,7 +821,7 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['xlsx'], 'update.xlsx', {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       })
-      result.current.mutate({ file, isOverwrite: false })
+      result.current.mutate({ file })
 
       await waitFor(() => {
         expect(result.current.isSuccess).toBe(true)
@@ -844,7 +844,7 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['xlsx'], 'update.xlsx', {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       })
-      result.current.mutate({ file, isOverwrite: false })
+      result.current.mutate({ file })
 
       await waitFor(() => {
         expect(result.current.isError).toBe(true)
@@ -867,7 +867,7 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['xlsx'], 'update.xlsx', {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       })
-      result.current.mutate({ file, isOverwrite: false })
+      result.current.mutate({ file })
 
       await waitFor(() => {
         // React Query v5 calls onSuccess(data, variables, context, mutation)
@@ -889,7 +889,7 @@ describe('useFinalSupplyEquipment', () => {
       const file = new File(['xlsx'], 'update.xlsx', {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       })
-      result.current.mutate({ file, isOverwrite: false })
+      result.current.mutate({ file })
 
       await waitFor(() => {
         // React Query v5 calls onError(error, variables, context, mutation)
