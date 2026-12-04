@@ -5,7 +5,7 @@
     "date": "2026-12-04",
     "releaseUrl": "https://github.com/bcgov/lcfs/releases/tag/v1.3.14",
     "fullChangelogUrl": "https://github.com/bcgov/lcfs/compare/v1.3.12...v1.3.14",
-    "summary": "This release includes 20 new features, 22 bug fixes, 1 security update, 3 dependency updates and 59 other changes. Highlights: LCJFIP security groups; Upload utility document deletion and restore; Add allocation agreements index page; Add comments and attachments to organization penalty log.",
+    "summary": "This release includes 21 new features, 25 bug fixes, 1 security update, 3 dependency updates and 83 other changes. Highlights: LCJFIP security groups; Upload utility document deletion and restore; Add allocation agreements index page; Add comments and attachments to organization penalty log.",
     "sections": {
       "features": [
         "LCFS - LCJFIP security groups",
@@ -27,7 +27,8 @@
         "set IA package to Underway",
         "lock IA package editing once Underway (#5554)",
         "change order drafts for initiative agreement packages",
-        "Relocate early issuance and add representative agreement - 5573, 5129"
+        "Relocate early issuance and add representative agreement - 5573, 5129",
+        "Add credit market data link to login page - 5617"
       ],
       "fixes": [
         "exclude release notes JSON from format check",
@@ -51,7 +52,10 @@
         "address supplier response security review (#5429)",
         "update transfer agreement date guidance",
         "Address security review finding LCFS-SEC-033 - 5442",
-        "preserve allocation agreement quarterly volumes (#5661)"
+        "preserve allocation agreement quarterly volumes (#5661)",
+        "hide draft fuel supply volumes from IDIR (#5641)",
+        "Organization select list filter - 5612",
+        "validate allocation agreement fuel category"
       ],
       "security": [
         "Address Security Tech Debt LCFS-SEC-025 - 5434"
@@ -121,7 +125,31 @@
         "TS Migration 19/44: Report comparisons",
         "TS Migration 20/44: Transaction foundations and supporting components",
         "TS Migration 21/44: Transaction screens and credit trading market",
-        "Show reporting month in credit market title"
+        "Show reporting month in credit market title",
+        "TS Migration 22/44: Transfer foundations and supporting components",
+        "TS Migration 23/44: Transfer screens and credit market view",
+        "TS Migration 24/44: Organization foundations and smaller components",
+        "TS Migration 25/44: Organization history, comments, penalties, charts, and ledgers",
+        "TS Migration 26/44: Organization screens, forms, and supply history",
+        "TS Migration 27/44: User forms and role fields",
+        "TS Migration 28/44: Fuel codes",
+        "TS Migration 29/44: Carbon intensity foundations and smaller components",
+        "TS Migration 30/44: Carbon intensity steps and screens",
+        "TS Migration 31/44: Initiative agreement foundations",
+        "TS Migration 32/44: Initiative agreement supporting components and document tree",
+        "TS Migration 33/44: Initiative agreement screens",
+        "TS Migration 34/44: Charging equipment",
+        "TS Migration 35/44: Charging sites",
+        "TS Migration 36/44: Final supply equipment foundations and components",
+        "TS Migration 37/44: Final supply equipment reporting and maps",
+        "TS Migration 38/44: FSE processing",
+        "TS Migration 39/44: Notifications",
+        "TS Migration 40/44: Dashboard",
+        "TS Migration 41/44: Admin",
+        "TS Migration 42/44: Remaining views and exports",
+        "TS Migration 43/44: Remaining tests for existing TypeScript modules",
+        "Align test organization seed data with team requirements - 5614",
+        "Refine organization address requirements"
       ]
     },
     "contributors": []
