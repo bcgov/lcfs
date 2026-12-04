@@ -314,7 +314,7 @@ export const AddEditFinalSupplyEquipments = () => {
       })
 
       // clean up any null or empty string values
-      const updatedData = Object.entries(rowData)
+      const updatedData = Object.entries(params.node.data!)
         .filter(([, value]) => value !== null && value !== '')
         .reduce<Record<string, unknown>>((acc, [key, value]) => {
           acc[key] = value

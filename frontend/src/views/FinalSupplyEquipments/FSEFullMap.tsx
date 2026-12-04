@@ -2364,12 +2364,12 @@ const FSEFullMap = ({
               center={BC_CENTER as LatLngExpression}
               zoom={DEFAULT_ZOOM}
               style={{ height: '100%', width: '100%' }}
-              whenReady={() => {
+              whenReady={((mapInstance: { target: LeafletMap }) => {
                 // Ensure map is properly sized when ready
                 setTimeout(() => {
-                  mapInstanceRef.current?.invalidateSize()
+                  mapInstance.target?.invalidateSize()
                 }, 100)
-              }}
+              }) as () => void}
             >
               {mapContent()}
             </MapContainer>

@@ -2,7 +2,6 @@ import { apiRoutes } from '@/constants/routes'
 import { useApiService } from '@/services/useApiService'
 import {
   type QueryClient,
-  type UseMutationOptions,
   useMutation,
   useQuery,
   useQueryClient
@@ -115,13 +114,6 @@ interface EquipmentPayload extends Record<string, unknown> {
   chargingEquipmentComplianceId?: number | string
 }
 
-type ImportHookCallbacks<TVariables> = Omit<
-  UseMutationOptions<unknown, Error, TVariables>,
-  'mutationFn'
-> & {
-  invalidateRelatedQueries?: boolean
-}
-
 interface ImportVariables {
   file: File
   isOverwrite?: boolean | string
@@ -162,7 +154,7 @@ export const useFinalSupplyEquipmentOptions = (
 
 export const useGetFinalSupplyEquipments = (
   complianceReportId: number | string | undefined | null,
-  pagination: PaginationParams = {},
+  pagination?: PaginationParams,
   options: QueryOptions<FinalSupplyEquipmentListResponse> = {}
 ) => {
   const client = useApiService()
@@ -418,7 +410,7 @@ export const useDeleteFinalSupplyEquipment = (
 
 export const useImportFinalSupplyEquipment = (
   complianceReportId: number | string | undefined | null,
-  options: ImportHookCallbacks<ImportVariables> = {}
+  options: ExtMutationOptions<unknown, unknown> = {}
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -462,7 +454,7 @@ export const useImportFinalSupplyEquipment = (
         }
       })
     },
-    onSuccess: (data, variables, onMutateResult, context) => {
+    onSuccess: (data, variables, context) => {
       // Invalidate all final supply equipment queries for this report
       queryClient.invalidateQueries({
         predicate: (query) => {
@@ -479,10 +471,10 @@ export const useImportFinalSupplyEquipment = (
           complianceReportId
         )
       }
-      onSuccess?.(data, variables, onMutateResult, context)
+      onSuccess?.(data, variables, context)
     },
-    onError: (error, variables, onMutateResult, context) => {
-      onError?.(error, variables, onMutateResult, context)
+    onError: (error, variables, context) => {
+      onError?.(error, variables, context)
     },
     ...restOptions
   })
@@ -1039,7 +1031,7 @@ export const useGetAllFSEForMap = (
  */
 export const useImportFSEReportingUpdate = (
   complianceReportId: number | string | undefined | null,
-  options: ImportHookCallbacks<ImportVariables> = {}
+  options: ExtMutationOptions<unknown, unknown> = {}
 ) => {
   const client = useApiService()
   const { onSuccess, onError, ...restOptions } = options
