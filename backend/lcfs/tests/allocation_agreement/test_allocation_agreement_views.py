@@ -205,7 +205,9 @@ async def test_save_allocation_agreement_delete_without_quantity(
     ) as mock_validate_organization_access:
         set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
         url = fastapi_app.url_path_for("save_allocation_agreements_row")
-        payload = create_mock_delete_schema({"quantity": None}).model_dump()
+        payload = create_mock_delete_schema(
+            {"quantity": None, "fuel_category": None}
+        ).model_dump()
 
         mock_allocation_agreement_service.delete_allocation_agreement.return_value = (
             create_mock_update_response_schema({})
@@ -233,7 +235,9 @@ async def test_export_allocation_agreements_view(
     with patch.object(
         ComplianceReportValidation,
         "validate_organization_access",
-        new=AsyncMock(return_value=True),
+        new=AsyncMock(return_value=MagicMock(
+            current_status=MagicMock(status="Submitted"), supplemental_initiator=None
+        )),
     ), patch.object(
         AllocationAgreementExporter,
         "export",
@@ -362,7 +366,9 @@ async def test_get_allocation_agreement_template(
     with patch.object(
         ComplianceReportValidation,
         "validate_organization_access",
-        new=AsyncMock(return_value=True),
+        new=AsyncMock(return_value=MagicMock(
+            current_status=MagicMock(status="Submitted"), supplemental_initiator=None
+        )),
     ), patch.object(
         AllocationAgreementExporter,
         "export",

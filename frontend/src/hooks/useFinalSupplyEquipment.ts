@@ -12,11 +12,111 @@ import type {
   PaginationParams,
   ExtMutationOptions
 } from './types'
+import type { FinalSupplyEquipmentOptions } from '@/types/schema'
+
+export interface FinalSupplyEquipmentRow extends Record<string, unknown> {
+  id?: number | string
+  chargingEquipmentId?: number | string
+  chargingEquipmentComplianceId?: number | string | null
+  complianceReportId?: number | string | null
+  complianceReportGroupUuid?: string | null
+  chargingEquipmentVersion?: number | null
+  complianceNotes?: string | null
+  organizationId?: number | string | null
+  isActive?: boolean
+  supplyFromDate?: string | null
+  supplyToDate?: string | null
+  kwhUsage?: number | null
+  powerOutput?: number | null
+  [key: string]: unknown
+}
+
+export interface FinalSupplyEquipmentListResponse extends Record<
+  string,
+  unknown
+> {
+  finalSupplyEquipments?: FinalSupplyEquipmentRow[] | null
+}
+
+export interface FinalSupplyEquipmentImportJobStatus {
+  progress: number
+  status: string
+  created: number
+  skipped?: number
+  rejected: number
+  errors: string[]
+}
+
+export interface FSEReportingListResponse extends Record<string, unknown> {
+  finalSupplyEquipments?: FinalSupplyEquipmentRow[] | null
+  pagination?: { total: number; page: number; size: number }
+  totalKwhUsage?: number | null
+  hasChargingEquipment?: boolean
+}
+
+export interface FSEImportJobStatus {
+  progress: number
+  status: string
+  created: number
+  skipped?: number
+  rejected: number
+  errors: string[]
+}
+
+interface FSEMapResponse extends Record<string, unknown> {
+  finalSupplyEquipments: Array<{
+    [key: string]: unknown
+    chargingEquipmentId?: string | number | null
+    chargingSiteId?: string | number | null
+    siteName?: string
+    organizationName?: string
+    latitude?: string | number | null
+    longitude?: string | number | null
+    siteLatitude?: string | number | null
+    siteLongitude?: string | number | null
+    registrationNumber?: string | number | null
+    serialNumber?: string | number | null
+    manufacturer?: string
+    model?: string
+    levelOfEquipmentName?: string
+    ports?: string | number | null
+    status?: string
+    intendedUses?: unknown[]
+    intendedUsers?: unknown[]
+    streetAddress?: string
+    city?: string
+    postalCode?: string
+  }>
+  pagination?: { total: number; page: number; size: number }
+  totalCount?: number
+}
+
+interface ChargingSitesMapResponse extends Record<string, unknown> {
+  chargingSites: Array<{
+    [key: string]: unknown
+    chargingSiteId?: string | number | null
+    siteName?: string
+    organizationName?: string
+    latitude?: string | number | null
+    longitude?: string | number | null
+    streetAddress?: string
+    city?: string
+    postalCode?: string
+    status?: string | { status?: string } | null
+  }>
+  pagination?: { total: number; page: number; size: number }
+  totalCount?: number
+}
 
 interface EquipmentPayload extends Record<string, unknown> {
   id?: number | string
-  levelOfEquipment?: { name: string }
-  chargingEquipmentComplianceId?: number | string
+  levelOfEquipment?: string | { name?: string } | null
+  chargingEquipmentComplianceId?: number | string | null
+}
+
+interface ImportVariables {
+  file: File
+  isOverwrite?: boolean | string
 }
 
 // Default cache configuration
@@ -26,7 +126,7 @@ const OPTIONS_STALE_TIME = 30 * 60 * 1000 // 30 minutes (options change less fre
 const JOB_STATUS_STALE_TIME = 0 // Real-time for job status
 
 export const useFinalSupplyEquipmentOptions = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<FinalSupplyEquipmentOptions> = {}
 ) => {
   const client = useApiService()
 
@@ -37,7 +137,7 @@ export const useFinalSupplyEquipmentOptions = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<FinalSupplyEquipmentOptions>({
     queryKey: ['final-supply-equipment-options'],
     queryFn: async () => {
       const response = await client.get(apiRoutes.finalSupplyEquipmentOptions)
@@ -54,8 +154,8 @@ export const useFinalSupplyEquipmentOptions = (
 
 export const useGetFinalSupplyEquipments = (
   complianceReportId: number | string | undefined | null,
-  pagination: PaginationParams,
-  options: QueryOptions<unknown> = {}
+  pagination?: PaginationParams,
+  options: QueryOptions<FinalSupplyEquipmentListResponse> = {}
 ) => {
   const client = useApiService()
 
@@ -66,7 +166,7 @@ export const useGetFinalSupplyEquipments = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<FinalSupplyEquipmentListResponse>({
     queryKey: ['final-supply-equipments', complianceReportId, pagination],
     queryFn: async () => {
       if (!complianceReportId) {
@@ -111,7 +211,10 @@ export const useSaveFinalSupplyEquipment = (
 
       const modifiedData = {
         ...data,
-        levelOfEquipment: data.levelOfEquipment?.name || data.levelOfEquipment,
+        levelOfEquipment:
+          typeof data.levelOfEquipment === 'string'
+            ? data.levelOfEquipment
+            : data.levelOfEquipment?.name || data.levelOfEquipment,
         complianceReportId
       }
 
@@ -189,7 +292,10 @@ export const useUpdateFinalSupplyEquipment = (
 
       const modifiedData = {
         ...data,
-        levelOfEquipment: data.levelOfEquipment?.name || data.levelOfEquipment,
+        levelOfEquipment:
+          typeof data.levelOfEquipment === 'string'
+            ? data.levelOfEquipment
+            : data.levelOfEquipment?.name || data.levelOfEquipment,
         complianceReportId
       }
 
@@ -322,7 +428,7 @@ export const useImportFinalSupplyEquipment = (
       isOverwrite
     }: {
       file: File
-      isOverwrite?: string
+      isOverwrite?: boolean | string
     }) => {
       if (!complianceReportId) {
         throw new Error('Compliance report ID is required')
@@ -365,7 +471,6 @@ export const useImportFinalSupplyEquipment = (
           complianceReportId
         )
       }
-
       onSuccess?.(data, variables, context)
     },
     onError: (error, variables, context) => {
@@ -376,8 +481,8 @@ export const useImportFinalSupplyEquipment = (
 }
 
 export const useGetFinalSupplyEquipmentImportJobStatus = (
-  jobID: string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  jobID: string | number | undefined | null,
+  options: QueryOptions<FinalSupplyEquipmentImportJobStatus> = {}
 ) => {
   const client = useApiService()
 
@@ -389,7 +494,7 @@ export const useGetFinalSupplyEquipmentImportJobStatus = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<FinalSupplyEquipmentImportJobStatus>({
     queryKey: ['import-job-status', 'final-supply-equipment', jobID],
     queryFn: async () => {
       if (!jobID) {
@@ -399,7 +504,7 @@ export const useGetFinalSupplyEquipmentImportJobStatus = (
       const response = await client.get(
         apiRoutes.getImportFinalSupplyEquipmentsJobStatus.replace(
           ':jobID',
-          jobID
+          String(jobID ?? '')
         )
       )
       return response.data
@@ -427,11 +532,16 @@ export const useGetFinalSupplyEquipmentImportJobStatus = (
 
 export const useGetFSEReportingList = (
   complianceReportId: number | string | undefined | null,
-  pagination = { page: 1, size: 10, filters: [], sort_orders: [] },
-  options: QueryOptions<unknown> = {},
+  pagination: PaginationParams = {
+    page: 1,
+    size: 10,
+    filters: [],
+    sort_orders: []
+  },
+  options: QueryOptions<FSEReportingListResponse> = {},
   organizationId: number | string | undefined | null = null,
-  mode = undefined,
-  source = undefined
+  mode?: string,
+  source?: string
 ) => {
   const client = useApiService()
 
@@ -442,7 +552,7 @@ export const useGetFSEReportingList = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<FSEReportingListResponse>({
     queryKey: [
       'fse-reporting-list',
       complianceReportId,
@@ -513,7 +623,9 @@ export const useSaveFSEReporting = (
   } = options
 
   return useMutation({
-    mutationFn: async (data: EquipmentPayload | EquipmentPayload[]) => {
+    mutationFn: async (
+      data: FinalSupplyEquipmentRow | FinalSupplyEquipmentRow[]
+    ) => {
       if (!organizationId) {
         throw new Error('Organization ID is required')
       }
@@ -729,7 +841,7 @@ export const useSetFSEReportingDefaultDates = (
  */
 export const useGetAllChargingSitesForMap = (
   organizationId: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<ChargingSitesMapResponse> = {}
 ) => {
   const client = useApiService()
 
@@ -740,7 +852,7 @@ export const useGetAllChargingSitesForMap = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<ChargingSitesMapResponse>({
     queryKey: ['charging-sites-map-data', organizationId],
     queryFn: async () => {
       const requestBody: PaginationParams & {
@@ -780,7 +892,7 @@ export const useGetAllChargingSitesForMap = (
 export const useGetAllFSEForMap = (
   complianceReportId: number | string | undefined | null,
   organizationId: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<FSEMapResponse> = {}
 ) => {
   const client = useApiService()
 
@@ -791,7 +903,7 @@ export const useGetAllFSEForMap = (
     ...restOptions
   } = options
 
-  return useQuery({
+  return useQuery<FSEMapResponse>({
     queryKey: ['fse-map-data', complianceReportId, organizationId],
     queryFn: async () => {
       // Organization is mandatory only when we're scoped to a specific report
@@ -925,7 +1037,7 @@ export const useImportFSEReportingUpdate = (
   const { onSuccess, onError, ...restOptions } = options
 
   return useMutation({
-    mutationFn: async ({ file }: { file: File; isOverwrite?: string }) => {
+    mutationFn: async ({ file }: ImportVariables) => {
       if (!complianceReportId) {
         throw new Error('Compliance report ID is required')
       }
@@ -953,13 +1065,13 @@ export const useImportFSEReportingUpdate = (
  * Automatically stops polling when progress reaches 100.
  */
 export const useGetFSEReportingUpdateJobStatus = (
-  jobId: string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  jobId: string | number | undefined | null,
+  options: QueryOptions<FSEImportJobStatus> = {}
 ) => {
   const client = useApiService()
   const { enabled = true, ...restOptions } = options
 
-  return useQuery({
+  return useQuery<FSEImportJobStatus>({
     queryKey: ['fse-reporting-bulk-update-status', jobId],
     queryFn: async () => {
       const url = apiRoutes.fseReportingBulkUpdateStatus.replace(

@@ -198,7 +198,7 @@ async def seed_test_compliance_reports(session):
             "reporting_frequency": "ANNUAL",
             "nickname": "Original Report",
         },
-        # New chain: Org 2, versions 0-2 in 2025 (all submitted for summary testing)
+        # New chain: TFS2, versions 0-2 in 2025 (all submitted for summary testing)
         {
             "compliance_report_id": 111,
             "organization_id": 2,

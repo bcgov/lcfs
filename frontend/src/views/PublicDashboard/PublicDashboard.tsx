@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CalculateOutlinedIcon from '@mui/icons-material/CalculateOutlined'
+import ShowChartOutlinedIcon from '@mui/icons-material/ShowChartOutlined'
 import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined'
 import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined'
 import ReactECharts from 'echarts-for-react'
@@ -282,6 +283,18 @@ export const PublicDashboard = () => {
   )
 
   const tools = [
+    // Shown first, and only when the public market data feature flag is on.
+    ...(publicMarketDataEnabled
+      ? [
+          {
+            key: 'creditMarketData',
+            icon: <ShowChartOutlinedIcon sx={{ fontSize: 30, color: NAVY }} />,
+            title: t('publicDashboard.links.creditMarketData'),
+            description: t('publicDashboard.tools.creditMarketDataDesc'),
+            route: ROUTES.PUBLIC_MARKET_DATA
+          }
+        ]
+      : []),
     {
       key: 'calculator',
       icon: <CalculateOutlinedIcon sx={{ fontSize: 30, color: NAVY }} />,
@@ -753,26 +766,6 @@ export const PublicDashboard = () => {
               </Box>
             ))}
           </BCBox>
-        </BCBox>
-      </BCBox>
-
-      {/* Login CTA band */}
-      <BCBox sx={{ ...fullBleed, backgroundColor: NAVY, mt: 'auto' }}>
-        <BCBox
-          sx={{
-            ...innerContainer,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 3,
-            py: 3.5,
-            flexWrap: 'wrap'
-          }}
-        >
-          <BCTypography sx={{ fontSize: 17, color: '#fff', maxWidth: 640 }}>
-            {t('publicDashboard.login.prompt')}
-          </BCTypography>
-          {renderLoginButtons()}
         </BCBox>
       </BCBox>
     </BCBox>

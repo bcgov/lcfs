@@ -9,6 +9,7 @@ from lcfs.db.models.ci_application import (
     CIApplicationStatus,
 )
 from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
+from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.base import (
     FilterModel,
     PaginationRequestSchema,
@@ -238,6 +239,59 @@ class TestFilterResolver:
         assert len(conds) == 1
         assert "priority_score" in str(conds[0]).lower()
         assert "verification_2_priority_score" in str(conds[0]).lower()
+
+    def test_supplier_filter_cannot_probe_hidden_review_values(self, repo):
+        pagination = PaginationRequestSchema(
+            page=1,
+            size=10,
+            filters=[
+                FilterModel(
+                    filter_type="number",
+                    type="equals",
+                    filter=511,
+                    field="priorityScore",
+                ),
+                FilterModel(
+                    filter_type="text",
+                    type="contains",
+                    filter="San",
+                    field="facilityCity",
+                ),
+            ],
+        )
+
+        supplier_conditions = repo._apply_filters(
+            pagination, include_internal_fields=False
+        )
+        government_conditions = repo._apply_filters(
+            pagination, include_internal_fields=True
+        )
+
+        assert len(supplier_conditions) == 1
+        assert "facility_city" in str(supplier_conditions[0]).lower()
+        assert len(government_conditions) == 2
+
+    def test_supplier_sort_cannot_probe_hidden_review_values(self, repo):
+        pagination = PaginationRequestSchema(
+            page=1,
+            size=10,
+            sort_orders=[
+                SortOrder(field="priorityScore", direction="asc"),
+                SortOrder(field="facilityCity", direction="desc"),
+            ],
+            filters=[],
+        )
+
+        supplier_orders = repo._apply_sorting(
+            pagination, include_internal_fields=False
+        )
+        government_orders = repo._apply_sorting(
+            pagination, include_internal_fields=True
+        )
+
+        assert len(supplier_orders) == 1
+        assert "facility_city" in str(supplier_orders[0]).lower()
+        assert len(government_orders) == 2
 
     def test_apply_filters_returns_clause_for_effective_date_field(self, repo):
         pagination = PaginationRequestSchema(
@@ -536,6 +590,29 @@ class TestToListItem:
         assert out.priority_score == 511
         assert out.verification_level == "VX2"
 
+    def test_supplier_list_projection_omits_internal_triage_fields(self):
+        ci = _application(
+            assigned_analyst=_user(user_profile_id=2, first="Internal", last="Analyst"),
+            priority_score=511,
+            verification_1_date=datetime(2026, 5, 19, tzinfo=timezone.utc),
+        )
+        ci.preliminary_risk_assessment = "High"
+
+        supplier_snapshot = _to_list_item(
+            ci, last_comment_entry=None, include_internal_fields=False
+        ).model_dump(by_alias=True)
+        government_snapshot = _to_list_item(
+            ci, last_comment_entry=None, include_internal_fields=True
+        ).model_dump(by_alias=True)
+
+        assert supplier_snapshot["preliminaryRiskAssessment"] is None
+        assert supplier_snapshot["priorityScore"] is None
+        assert supplier_snapshot["assignedAnalyst"] is None
+        assert supplier_snapshot["verificationLevel"] is None
+        assert government_snapshot["preliminaryRiskAssessment"] == "High"
+        assert government_snapshot["priorityScore"] == 511
+        assert government_snapshot["assignedAnalyst"]["firstName"] == "Internal"
+
     def test_priority_score_prefers_verification_2_score(self):
         ci = _application(
             priority_score=511,
@@ -588,6 +665,23 @@ class TestToListItem:
         assert out.last_comment is not None
         assert out.last_comment.full_name is None
 
+    def test_supplier_projection_omits_latest_internal_comment(self):
+        comment = _internal_comment(text="Internal review note")
+        supplier = _to_list_item(
+            _application(),
+            last_comment_entry=(comment, "Internal Reviewer"),
+            include_internal_fields=False,
+        )
+        government = _to_list_item(
+            _application(),
+            last_comment_entry=(comment, "Internal Reviewer"),
+            include_internal_fields=True,
+        )
+
+        assert supplier.last_comment is None
+        assert government.last_comment.comment == "Internal review note"
+        assert government.last_comment.full_name == "Internal Reviewer"
+
 
 class TestListCiApplications:
     @pytest.fixture
@@ -606,7 +700,11 @@ class TestListCiApplications:
         repo.list_paginated.return_value = ([], 0)
 
         pagination = PaginationRequestSchema(page=1, size=10, sort_orders=[], filters=[])
-        out = await service.list_ci_applications(pagination, organization_id=None)
+        out = await service.list_ci_applications(
+            pagination,
+            organization_id=None,
+            requesting_user=SimpleNamespace(role_names={RoleEnum.GOVERNMENT}),
+        )
 
         assert out.ci_applications == []
         repo.get_latest_comments_by_ci_application_ids.assert_not_awaited()
@@ -628,7 +726,11 @@ class TestListCiApplications:
         }
 
         pagination = PaginationRequestSchema(page=1, size=10, sort_orders=[], filters=[])
-        out = await service.list_ci_applications(pagination, organization_id=None)
+        out = await service.list_ci_applications(
+            pagination,
+            organization_id=None,
+            requesting_user=SimpleNamespace(role_names={RoleEnum.GOVERNMENT}),
+        )
 
         repo.get_latest_comments_by_ci_application_ids.assert_awaited_once_with(
             [100, 101]
@@ -642,7 +744,34 @@ class TestListCiApplications:
         repo.list_paginated.return_value = ([], 0)
 
         pagination = PaginationRequestSchema(page=1, size=10, sort_orders=[], filters=[])
-        await service.list_ci_applications(pagination, organization_id=42)
-        repo.list_paginated.assert_awaited_once_with(
-            pagination, 42, exclude_draft=False
+        await service.list_ci_applications(
+            pagination,
+            organization_id=42,
+            requesting_user=SimpleNamespace(role_names={RoleEnum.SUPPLIER}),
         )
+        repo.list_paginated.assert_awaited_once_with(
+            pagination,
+            42,
+            exclude_draft=False,
+            include_internal_fields=False,
+        )
+
+    @pytest.mark.anyio
+    async def test_supplier_list_skips_latest_internal_comments(self, service_with_mocks):
+        service, repo = service_with_mocks
+        row = _application(ci_application_id=100)
+        repo.list_paginated.return_value = ([row], 1)
+        repo.total_pages.return_value = 1
+        comment = _internal_comment(text="Internal review note")
+        repo.get_latest_comments_by_ci_application_ids.return_value = {
+            100: (comment, "Internal Reviewer")
+        }
+
+        out = await service.list_ci_applications(
+            PaginationRequestSchema(page=1, size=10, sort_orders=[], filters=[]),
+            organization_id=1,
+            requesting_user=SimpleNamespace(role_names={RoleEnum.SUPPLIER}),
+        )
+
+        repo.get_latest_comments_by_ci_application_ids.assert_not_awaited()
+        assert out.ci_applications[0].last_comment is None
