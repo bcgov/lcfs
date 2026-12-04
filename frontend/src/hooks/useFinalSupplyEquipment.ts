@@ -436,7 +436,7 @@ export const useImportFinalSupplyEquipment = (
       isOverwrite
     }: {
       file: File
-      isOverwrite?: boolean
+      isOverwrite?: boolean | string
     }) => {
       if (!complianceReportId) {
         throw new Error('Compliance report ID is required')
@@ -489,7 +489,7 @@ export const useImportFinalSupplyEquipment = (
 }
 
 export const useGetFinalSupplyEquipmentImportJobStatus = (
-  jobID: string | number | null,
+  jobID: string | number | undefined | null,
   options: QueryOptions<FinalSupplyEquipmentImportJobStatus> = {}
 ) => {
   const client = useApiService()
@@ -1073,7 +1073,7 @@ export const useImportFSEReportingUpdate = (
  * Automatically stops polling when progress reaches 100.
  */
 export const useGetFSEReportingUpdateJobStatus = (
-  jobId: string | number | null,
+  jobId: string | number | undefined | null,
   options: QueryOptions<FSEImportJobStatus> = {}
 ) => {
   const client = useApiService()

@@ -686,10 +686,14 @@ export const FinalSupplyEquipmentReporting = () => {
         )
       })
     } catch (error: unknown) {
+      const apiError = error as {
+        response?: { data?: { detail?: string } }
+        message?: string
+      } | null
       const detail =
-        error instanceof Error
-          ? error.message
-          : t('finalSupplyEquipment:bulkUpdate.downloadError')
+        apiError?.response?.data?.detail ||
+        apiError?.message ||
+        t('finalSupplyEquipment:bulkUpdate.downloadError')
       setDownloadError(detail)
     } finally {
       setIsDownloadingTemplate(false)

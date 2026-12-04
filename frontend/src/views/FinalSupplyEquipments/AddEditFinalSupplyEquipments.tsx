@@ -17,6 +17,7 @@ import {
 import { v4 as uuid } from 'uuid'
 import { ROUTES, buildPath } from '@/routes/routes'
 import { handleScheduleDelete, handleScheduleSave } from '@/utils/schedules'
+import { isArrayEmpty } from '@/utils/array'
 import { useApiService } from '@/services/useApiService'
 import { apiRoutes } from '@/constants/routes/index'
 import BCButton from '@/components/BCButton'
@@ -229,7 +230,7 @@ export const AddEditFinalSupplyEquipments = () => {
       const defaultOrgName = optionsData?.organizationNames?.[0] || ''
 
       const equipments = data.finalSupplyEquipments
-      if (equipments.length === 0) {
+      if (isArrayEmpty(data)) {
         setRowData([
           {
             id: uuid(),
