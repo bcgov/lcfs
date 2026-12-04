@@ -105,9 +105,11 @@ function DocumentUploadDialog({
         maxFiles={maxFiles}
         deleteToBin={deleteToBin}
       />
-      {open && showDeletedItems && DOCUMENT_BIN_PARENT_TYPES.has(parentType) && (
-        <DeletedItems parentType={parentType} parentID={parentID} />
-      )}
+      {open &&
+        showDeletedItems &&
+        DOCUMENT_BIN_PARENT_TYPES.has(parentType) && (
+          <DeletedItems parentType={parentType} parentID={parentID} />
+        )}
     </Box>
   )
 

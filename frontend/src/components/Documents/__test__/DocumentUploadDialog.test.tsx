@@ -12,9 +12,7 @@ vi.mock('@/components/Documents/DeletedItems', () => ({
   }: {
     parentType: string
     parentID: number | string
-  }) => (
-    <div data-test={`deleted-items-${parentType}-${parentID}`} />
-  )
+  }) => <div data-test={`deleted-items-${parentType}-${parentID}`} />
 }))
 
 // Mock dependencies
@@ -135,10 +133,7 @@ describe('DocumentUploadDialog', () => {
     router
   }) => {
     render(
-      <DocumentUploadDialog
-        {...defaultProps}
-        parentType="compliance_report"
-      />,
+      <DocumentUploadDialog {...defaultProps} parentType="compliance_report" />,
       [theme, router]
     )
 

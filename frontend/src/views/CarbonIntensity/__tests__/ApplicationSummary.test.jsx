@@ -84,7 +84,9 @@ describe('ApplicationSummary', () => {
       [query, theme, localization, router]
     )
 
-    expect(screen.getByTestId('deleted-items-ci_application-99')).toBeInTheDocument()
+    expect(
+      screen.getByTestId('deleted-items-ci_application-99')
+    ).toBeInTheDocument()
     expect(
       screen.getByTestId('deleted-items-fuel_production_facility-7')
     ).toBeInTheDocument()
