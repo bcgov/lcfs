@@ -262,6 +262,7 @@ export const AllocationAgreementChangelog = ({
                   shouldPaginate ? handlePaginationChange(i) : undefined
                 }
                 enablePageCaching={false}
+                enableMinWidthRelaxation={false}
               />
             </Box>
           </Box>
