@@ -1,4 +1,5 @@
 import type { AgGridReact } from 'ag-grid-react'
+import type { UseQueryResult } from '@tanstack/react-query'
 import type {
   CellEditingStoppedEvent,
   CellValueChangedEvent,
@@ -52,7 +53,13 @@ export interface BCGridQueryData<TData extends BCGridRow = BCGridRow> {
   [key: string]: unknown
 }
 
-export type BCGridRef = MutableRefObject<AgGridReact<BCGridRow> | null>
+export type BCGridQueryResult<TData extends BCGridRow = BCGridRow> = Pick<
+  UseQueryResult<NonNullable<BCGridQueryData<TData>['data']>>,
+  'data' | 'error' | 'isError' | 'isLoading'
+>
+
+export type BCGridRef<TData extends BCGridRow = BCGridRow> =
+  MutableRefObject<AgGridReact<TData> | null>
 
 export interface BCSaveButtonProps {
   enabled?: boolean
@@ -84,7 +91,7 @@ export interface BCGridBaseProps<
     | null
   onCellValueChanged?: ((params: CellValueChangedEvent<TData>) => void) | null
   paginationOptions?: BCPaginationOptions
-  queryData?: BCGridQueryData<TData>
+  queryData?: BCGridQueryData<TData> | BCGridQueryResult<TData>
   suppressMovableColumns?: boolean
 }
 
@@ -112,8 +119,9 @@ export interface BCGridEditorProps<
   defaultColDef?: ColDef<TData>
   gridOptions?: GridOptions<TData>
   enablePaste?: boolean
+  enableMinWidthRelaxation?: boolean
   getRowId?: (params: GetRowIdParams<TData>) => string
-  gridRef?: BCGridRef
+  gridRef?: BCGridRef<TData>
   handlePaste?: (event: ClipboardEvent, context?: unknown) => void
   loadingMessage?: string
   onAction?:
@@ -123,9 +131,10 @@ export interface BCGridEditorProps<
       ) =>
         | RowDataTransaction<TData>
         | void
-        | Promise<RowDataTransaction<TData> | void>)
+        | null
+        | Promise<RowDataTransaction<TData> | void | null>)
     | null
-  onAddRows?: (rows: TData[]) => void
+  onAddRows?: (numRows: number) => TData[]
   onCellEditingStopped?:
     | ((params: BCGridEditContext<TData>) => void | Promise<unknown>)
     | null
@@ -150,7 +159,7 @@ export interface BCGridEditorPaginatedProps<
   onPaginationChange?: ((pagination: BCPaginationOptions) => void) | null
   paginationOptions?: BCPaginationOptions
   paginationPageSizeSelector?: number[]
-  queryData?: BCGridQueryData<TData>
+  queryData?: BCGridQueryData<TData> | BCGridQueryResult<TData>
   suppressPagination?: boolean
 }
 
@@ -177,10 +186,12 @@ export interface BCGridViewerProps<
     additionalPills?: FilterToolbarPill[]
   }
   gridKey?: string | null
-  gridRef?: BCGridRef
+  gridRef?: BCGridRef<TData>
   loading?: boolean
   onClearFilters?: () => void
   onColumnStateChange?: (columnState: ColumnState[]) => void
   paginationPageSizeSelector?: number[]
   suppressPagination?: boolean
+  handleGridKey?: () => void
+  defaultSortModel?: BCSortOrder[]
 }

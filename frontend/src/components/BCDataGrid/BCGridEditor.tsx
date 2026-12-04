@@ -68,6 +68,7 @@ export const BCGridEditor = ({
   gridRef: suppliedGridRef,
   alertRef,
   enablePaste = true,
+  enableMinWidthRelaxation = true,
   handlePaste,
   onCellEditingStopped,
   onCellValueChanged,
@@ -125,7 +126,7 @@ export const BCGridEditor = ({
       const flexDefs = addFlexToColumns(columnDefs).columnDefs
       return flexDefs.map((col: ColDef<BCGridRow>) => ({
         ...col,
-        minWidth: 50
+        minWidth: enableMinWidthRelaxation ? 50 : (col.minWidth ?? 50)
       }))
     }
 
@@ -137,10 +138,10 @@ export const BCGridEditor = ({
       if (nextCol.minWidth && !nextCol.width) {
         nextCol.width = nextCol.minWidth
       }
-      nextCol.minWidth = 50
+      nextCol.minWidth = enableMinWidthRelaxation ? 50 : (col.minWidth ?? 50)
       return nextCol
     })
-  }, [columnDefs, shouldFitColumns])
+  }, [columnDefs, shouldFitColumns, enableMinWidthRelaxation])
 
   // Compute defaultMinWidth from columnDefs so autoSizeStrategy uses proper initial widths
   // This prevents the "squished then expand" visual effect on page load

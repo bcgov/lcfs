@@ -787,11 +787,177 @@ async def test_get_fuel_code_group_detail_orders_iterations_by_numeric_suffix(
             dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
         )
     )
-
     assert "ORDER BY" in stmt_sql
     assert "CAST(split_part" in stmt_sql
     assert "AS INTEGER) DESC" in stmt_sql
     assert "vw_fuel_code_base.fuel_suffix DESC" not in stmt_sql
+
+    volume_stmt = mock_db.execute.await_args_list[1].args[0]
+    volume_sql = str(
+        volume_stmt.compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+    assert "compliance_report_status.status != 'Draft'" in volume_sql
+
+
+@pytest.mark.anyio
+async def test_get_fuel_code_group_detail_excludes_draft_supply_volume(
+    dbsession, monkeypatch
+):
+    """Fuel-code volume history includes submitted supply and excludes Draft."""
+    from sqlalchemy import select
+
+    from lcfs.db.base import ActionTypeEnum
+    from lcfs.db.models.compliance import (
+        CompliancePeriod,
+        ComplianceReport,
+        ComplianceReportStatus,
+        FuelSupply,
+    )
+    from lcfs.db.models.compliance.ComplianceReport import (
+        QuantityUnitsEnum,
+        ReportingFrequency,
+    )
+    from lcfs.db.models.fuel import (
+        FuelCategory,
+        FuelCode,
+        FuelCodePrefix,
+        FuelCodeStatus,
+        FuelType,
+        ProvisionOfTheAct,
+    )
+    from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatusEnum
+    from lcfs.db.models.organization import Organization
+
+    period = (await dbsession.execute(select(CompliancePeriod).limit(1))).scalar_one()
+    organization = (await dbsession.execute(select(Organization).limit(1))).scalar_one()
+    submitted_status = (
+        await dbsession.execute(
+            select(ComplianceReportStatus).where(
+                ComplianceReportStatus.status == "Submitted"
+            )
+        )
+    ).scalar_one()
+    draft_status = (
+        await dbsession.execute(
+            select(ComplianceReportStatus).where(
+                ComplianceReportStatus.status == "Draft"
+            )
+        )
+    ).scalar_one()
+    approved_fuel_code_status = (
+        await dbsession.execute(
+            select(FuelCodeStatus).where(
+                FuelCodeStatus.status == FuelCodeStatusEnum.Approved
+            )
+        )
+    ).scalar_one()
+    prefix = (
+        await dbsession.execute(
+            select(FuelCodePrefix).where(FuelCodePrefix.prefix == "BCLCF")
+        )
+    ).scalar_one()
+    fuel_type = (await dbsession.execute(select(FuelType).limit(1))).scalar_one()
+    category = (
+        await dbsession.execute(select(FuelCategory).limit(1))
+    ).scalar_one()
+    provision = (
+        await dbsession.execute(select(ProvisionOfTheAct).limit(1))
+    ).scalar_one()
+
+    fuel_code = FuelCode(
+        prefix_id=prefix.fuel_code_prefix_id,
+        fuel_status_id=approved_fuel_code_status.fuel_code_status_id,
+        fuel_suffix="999998.0",
+        company="Draft visibility test",
+        carbon_intensity=10,
+        edrms="Draft visibility test",
+        application_date=date.today(),
+        fuel_type_id=fuel_type.fuel_type_id,
+        feedstock="Test feedstock",
+        feedstock_location="BC",
+        co_processed="No",
+    )
+    submitted_report = ComplianceReport(
+        compliance_period_id=period.compliance_period_id,
+        organization_id=organization.organization_id,
+        current_status_id=submitted_status.compliance_report_status_id,
+        version=0,
+        reporting_frequency=ReportingFrequency.ANNUAL,
+    )
+    draft_report = ComplianceReport(
+        compliance_period_id=period.compliance_period_id,
+        organization_id=organization.organization_id,
+        current_status_id=draft_status.compliance_report_status_id,
+        version=0,
+        reporting_frequency=ReportingFrequency.ANNUAL,
+    )
+    dbsession.add_all([fuel_code, submitted_report, draft_report])
+    await dbsession.flush()
+
+    dbsession.add_all(
+        [
+            FuelSupply(
+                compliance_report_id=submitted_report.compliance_report_id,
+                quantity=100,
+                units=QuantityUnitsEnum.Litres,
+                fuel_category_id=category.fuel_category_id,
+                fuel_code_id=fuel_code.fuel_code_id,
+                fuel_type_id=fuel_type.fuel_type_id,
+                provision_of_the_act_id=provision.provision_of_the_act_id,
+                group_uuid="fuel-code-draft-visibility-submitted",
+                version=0,
+                action_type=ActionTypeEnum.CREATE,
+            ),
+            FuelSupply(
+                compliance_report_id=draft_report.compliance_report_id,
+                quantity=900,
+                units=QuantityUnitsEnum.Litres,
+                fuel_category_id=category.fuel_category_id,
+                fuel_code_id=fuel_code.fuel_code_id,
+                fuel_type_id=fuel_type.fuel_type_id,
+                provision_of_the_act_id=provision.provision_of_the_act_id,
+                group_uuid="fuel-code-draft-visibility-draft",
+                version=0,
+                action_type=ActionTypeEnum.CREATE,
+            ),
+        ]
+    )
+    await dbsession.flush()
+
+    # The test database omits vw_fuel_code_base. Stub only the view-backed
+    # iteration lookup; keep the detail query and volume aggregation real.
+    real_execute = dbsession.execute
+    iteration_result = MagicMock()
+    iteration_result.unique.return_value.scalars.return_value.all.return_value = [
+        SimpleNamespace(
+            fuel_code_id=fuel_code.fuel_code_id,
+            status=FuelCodeStatusEnum.Approved.value,
+        )
+    ]
+
+    async def execute_with_fuel_code_view_stub(statement, *args, **kwargs):
+        if any(
+            description.get("entity") is FuelCodeListView
+            for description in statement.column_descriptions
+        ):
+            return iteration_result
+        return await real_execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(dbsession, "execute", execute_with_fuel_code_view_stub)
+
+    latest, iterations, volume_rows = (
+        await FuelCodeRepository(db=dbsession).get_fuel_code_group_detail(
+            fuel_code.fuel_code_id
+        )
+    )
+
+    assert latest.fuel_code_id == fuel_code.fuel_code_id
+    assert [row.fuel_code_id for row in iterations] == [fuel_code.fuel_code_id]
+    assert len(volume_rows) == 1
+    assert volume_rows[0].year == period.description
+    assert volume_rows[0].total_volume == 100
 
 
 @pytest.mark.anyio
