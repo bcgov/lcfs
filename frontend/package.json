@@ -41,11 +41,11 @@
     "cypress:run": "cypress run --headless --browser chrome",
     "cypress:dev": "cypress run --config baseUrl=https://lcfs-dev.apps.silver.devops.gov.bc.ca/",
     "cypress:clear": "cypress cache clear",
-    "typecheck": "vp lint --type-aware --type-check && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p cypress/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.vitest.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p cypress/tsconfig.json",
     "type-check": "npm run typecheck"
   },
   "lint-staged": {
-    "*.{js,jsx,ts,tsx}": [
+    "*.{ts,tsx}": [
       "vp lint --max-warnings 0",
       "vp fmt"
     ]

@@ -68,13 +68,13 @@ vi.mock('@/components/BCButton', () => ({
   )
 }))
 
-vi.mock('@/components/BCTypography/index.jsx', () => ({
+vi.mock('@/components/BCTypography/index', () => ({
   default: ({ children, ...props }: MockChildrenProps) => (
     <span {...props}>{children}</span>
   )
 }))
 
-vi.mock('@/components/BCBox/index.jsx', () => ({
+vi.mock('@/components/BCBox/index', () => ({
   default: ({ children, ...props }: MockChildrenProps) => (
     <div {...props}>{children}</div>
   )

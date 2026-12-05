@@ -376,6 +376,7 @@ jobs:
         run: |
           cd frontend
           npm run check
+          npm run typecheck
 
       - name: Cache node_modules for test shards
         # Save the checked dependencies for workers. Never restore a cache over

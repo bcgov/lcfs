@@ -1516,7 +1516,7 @@ describe('EditViewComplianceReport', () => {
 
     it('passes isNonAssessment flag to buttonClusterConfigFn context', () => {
       // This test verifies that the isNonAssessment property is included in the context
-      // The specific value testing is covered by the buttonConfigs.test.jsx file
+      // The specific value testing is covered by the buttonConfigs.test.tsx file
       render(<EditViewComplianceReport />)
 
       expect(buttonClusterConfigFn).toHaveBeenCalledWith(

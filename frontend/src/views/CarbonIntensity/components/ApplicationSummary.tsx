@@ -676,7 +676,7 @@ const ApplicationSummaryDetails = ({
           <DocumentScanStatus
             document={d}
             parentType={parentType}
-            parentID={parentID}
+            parentID={parentID ?? undefined}
           />
         </Box>
         <BCTypography variant="body2" color="text.secondary">

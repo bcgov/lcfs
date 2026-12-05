@@ -94,7 +94,7 @@ If you need to work primarily on the frontend or run it independently:
     ```bash
     npm install
     ```
-    This will also install Husky git hooks if configured (check `.husky/` directory).
+    Frontend lint-staged commands are configured in `package.json`.
 3.  **Run the frontend development server**:
     ```bash
     npm run dev
@@ -145,14 +145,14 @@ The ETL subsystem (Apache NiFi and related services) has its own Docker Compose 
 
 ## 7. IDE Setup
 
-*   **VS Code**: Recommended extensions for Python (Pylance, Python Test Explorer), JavaScript/React (ESLint, Prettier), Docker.
+*   **VS Code**: Recommended extensions for Python (Pylance, Python Test Explorer), TypeScript/React (ESLint, Prettier), Docker.
     *   Ensure your VS Code settings use the project's Python interpreter (managed by Poetry) and Node.js version.
 *   **Other IDEs**: Configure according to their specific instructions for Python/Poetry and Node.js/npm projects.
 
 ## 8. Environment Variables
 
 *   **Backend**: Core database and service connection details are often set via environment variables in `docker-compose.yml` for local development. For running the backend separately, you might need to set these in your shell or a `.env` file (check `backend/lcfs/settings.py` for how Pydantic settings loads them).
-*   **Frontend**: Environment variables for the frontend (e.g., API base URL if not relative, Keycloak settings) are typically managed via `.env` files (e.g., `.env`, `.env.development`) loaded by Vite. Check `frontend/vite.config.js` and the application code.
+*   **Frontend**: Environment variables for the frontend (e.g., API base URL if not relative, Keycloak settings) are typically managed via `.env` files (e.g., `.env`, `.env.development`) loaded by Vite. Check `frontend/vite.config.ts` and the application code.
 *   **Cypress**: E2E tests require `frontend/cypress.env.json` for test user credentials and other parameters. Create this by copying `frontend/cypress.env.example.json` and filling in the necessary values. **Do not commit `cypress.env.json`.**
 
 ---
