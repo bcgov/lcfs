@@ -63,7 +63,11 @@ vi.mock(
 )
 
 const mockProfile = vi.fn()
+const mockEoc = vi.fn<() => { data?: unknown }>(() => ({ data: undefined }))
+let mockRequirementChangeOrderState: string | null = null
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
+  useDesignatedActionEoc: () => mockEoc(),
+  useRequestEocInformation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDesignatedActionProfile: () => mockProfile(),
   useSetRecommendedCredits: () => ({ mutate: vi.fn() }),
   useRecordVersions: () => ({ data: [], isLoading: false }),
@@ -88,6 +92,10 @@ vi.mock('@/hooks/useDocuments', () => ({
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
   default: ({ open }: ComponentProps<typeof DocumentUploadDialog>) =>
     open ? <div data-test="upload-dialog" /> : null
+}))
+
+vi.mock('../components/ProponentEOC', () => ({
+  ProponentEOC: () => <div data-test="portal-eoc" />
 }))
 
 vi.mock('../components/DocumentTree', () => ({
@@ -117,13 +125,19 @@ vi.mock('../components/EvidenceOfCompletion', () => ({
     canEdit,
     canEditWording,
     missingInformationReadOnly,
-    renderRequestAction
+    renderRequestAction,
+    perEocRequests,
+    lockedMissingInformationIds
   }: ComponentProps<typeof EvidenceOfCompletion>) => (
     <div
       data-test="evidence-of-completion"
       data-can-edit={String(canEdit)}
       data-can-edit-wording={String(canEditWording)}
       data-missing-information-read-only={String(missingInformationReadOnly)}
+      data-per-eoc-requests={String(perEocRequests)}
+      data-locked-missing-information={JSON.stringify(
+        lockedMissingInformationIds
+      )}
     >
       {renderRequestAction?.(
         {
@@ -134,7 +148,8 @@ vi.mock('../components/EvidenceOfCompletion', () => ({
           reviewOutcome: 'Information requested',
           missingInformation: 'The signed stage two permit.',
           reviewNotes: null,
-          analystReview: null
+          analystReview: null,
+          changeOrderState: mockRequirementChangeOrderState
         },
         true,
         async () => {}
@@ -198,6 +213,8 @@ describe('DesignatedActionDetail', () => {
       error: null
     })
     mockDocuments.mockReturnValue({ data: [], refetch: vi.fn() })
+    mockEoc.mockReturnValue({ data: undefined })
+    mockRequirementChangeOrderState = null
   })
 
   test('renders the card with name, status, credits and dates', ({
@@ -397,6 +414,72 @@ describe('DesignatedActionDetail', () => {
         canRequestInformation: true,
         missingInformation: 'The signed stage two permit.'
       })
+    )
+  })
+
+  test('asks about one EOC while the DA/EOC submission is Submitted (#5545)', ({
+    render,
+    app
+  }) => {
+    mockEoc.mockReturnValue({
+      data: { informationRequestAvailable: true, informationRequests: [] }
+    })
+    render(<DesignatedActionDetail />, app)
+
+    expect(
+      screen.getByTestId('eoc-information-request-button-1')
+    ).toBeInTheDocument()
+    // The whole-action request is not offered beside the EOC.
+    expect(workflowProps).not.toHaveBeenCalledWith(
+      expect.objectContaining({ onlyAction: 'request_information' })
+    )
+    expect(screen.getByTestId('evidence-of-completion')).toHaveAttribute(
+      'data-per-eoc-requests',
+      'true'
+    )
+  })
+
+  for (const state of ['added', 'removed']) {
+    test(`offers no per-EOC request on an EOC a change order has ${state} (#5555)`, ({
+      render,
+      app
+    }) => {
+      mockRequirementChangeOrderState = state
+      mockEoc.mockReturnValue({
+        data: { informationRequestAvailable: true, informationRequests: [] }
+      })
+      render(<DesignatedActionDetail />, app)
+
+      expect(
+        screen.queryByTestId('eoc-information-request-button-1')
+      ).not.toBeInTheDocument()
+    })
+  }
+
+  test('keeps the sent Missing information while that request is open', ({
+    render,
+    app
+  }) => {
+    mockEoc.mockReturnValue({
+      data: {
+        informationRequestAvailable: true,
+        informationRequests: [
+          {
+            id: 41,
+            evidenceRequirementId: 1,
+            status: 'Requested',
+            requestedAt: '2026-11-20T18:00:00Z'
+          },
+          { id: 40, evidenceRequirementId: 2, status: 'Submitted' }
+        ]
+      }
+    })
+    render(<DesignatedActionDetail />, app)
+
+    expect(screen.getByTestId('eoc-information-open-1')).toBeInTheDocument()
+    expect(screen.getByTestId('evidence-of-completion')).toHaveAttribute(
+      'data-locked-missing-information',
+      '[1]'
     )
   })
 

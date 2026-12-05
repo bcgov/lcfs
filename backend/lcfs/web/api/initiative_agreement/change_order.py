@@ -724,6 +724,10 @@ class ChangeOrderService:
             for name, value in pending.values().items():
                 setattr(agreement, name, value)
 
+        # EOCs this change order removes, directly or with their action: an
+        # information request still open on one is withdrawn (#5545).
+        removed_action_ids = []
+        removed_requirement_ids = []
         for pending in pending_by_type[DESIGNATED_ACTION.key]:
             action = await self.db.get(DesignatedAction, pending.designated_action_id)
             await self._keep_original(DESIGNATED_ACTION, action, pending, username)
@@ -731,6 +735,7 @@ class ChangeOrderService:
             if pending.action_type == ActionTypeEnum.DELETE:
                 event["action"] = ActionTypeEnum.DELETE.value
                 action.action_type = ActionTypeEnum.DELETE
+                removed_action_ids.append(action.designated_action_id)
             else:
                 event["action"] = ActionTypeEnum.UPDATE.value
                 event["changed"] = _differences(
@@ -757,6 +762,7 @@ class ChangeOrderService:
             if pending.action_type == ActionTypeEnum.DELETE:
                 entry["action"] = ActionTypeEnum.DELETE.value
                 requirement.is_active = False
+                removed_requirement_ids.append(requirement.evidence_requirement_id)
             else:
                 entry["action"] = ActionTypeEnum.UPDATE.value
                 entry["changed"] = _differences(
@@ -766,6 +772,16 @@ class ChangeOrderService:
                     setattr(requirement, name, value)
             requirement.update_user = username
             action_event(requirement.designated_action_id)["requirements"].append(entry)
+
+        from lcfs.web.api.initiative_agreement.eoc_information_request import (
+            withdraw_open_requests,
+        )
+
+        await withdraw_open_requests(
+            self.db,
+            requirement_ids=removed_requirement_ids,
+            designated_action_ids=removed_action_ids,
+        )
 
         # Records the change order added join the accepted package, each
         # with a CREATE version recording it. One it added and then removed
