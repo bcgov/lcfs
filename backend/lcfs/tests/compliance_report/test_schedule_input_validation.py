@@ -158,6 +158,44 @@ def _other_use_body(report, ref, **overrides):
     return body
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize("category", [None, ""])
+async def test_allocation_agreement_missing_category_can_be_corrected(
+    client, fastapi_app, dbsession, report, ref, category
+):
+    report.reporting_frequency = ReportingFrequency.QUARTERLY
+    await dbsession.flush()
+    body = _allocation_agreement_body(
+        report, ref, quantity=None, q1Quantity=23, fuelCategory=category
+    )
+
+    response = await _save(client, fastapi_app, "save_allocation_agreements_row", body)
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"][0]["fields"] == ["fuelCategory"]
+    assert not await _rows(dbsession, AllocationAgreement, report.compliance_report_id)
+
+    body["fuelCategory"] = ref.fuel_category.category
+    response = await _save(client, fastapi_app, "save_allocation_agreements_row", body)
+    assert response.status_code == 200, response.text
+    assert response.json()["q1Quantity"] == 23
+
+    updated = {**response.json(), "fuelCategory": category, "q1Quantity": 30}
+    response = await _save(
+        client, fastapi_app, "save_allocation_agreements_row", updated
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"][0]["fields"] == ["fuelCategory"]
+    [stored] = await _rows(dbsession, AllocationAgreement, report.compliance_report_id)
+    assert stored.q1_quantity == 23
+
+    updated["fuelCategory"] = ref.fuel_category.category
+    response = await _save(
+        client, fastapi_app, "save_allocation_agreements_row", updated
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["q1Quantity"] == 30
+
+
 # The existing list-all schema defaults pagination to an empty dict.
 @pytest.mark.anyio
 @pytest.mark.filterwarnings(

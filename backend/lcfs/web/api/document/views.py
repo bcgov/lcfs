@@ -25,6 +25,7 @@ from lcfs.services.s3.schema import (
 from lcfs.web.api.compliance_report.validation import ComplianceReportValidation
 from lcfs.web.api.document_folder.constants import FOLDER_ENABLED_PARENT_TYPES
 from lcfs.web.api.initiative_agreement.validation import InitiativeAgreementValidation
+from lcfs.web.api.initiative_agreement.workflow import EOC_SUBMISSION_ROLES
 from lcfs.web.api.charging_site.validation import ChargingSiteValidation
 from lcfs.web.core.decorators import view_handler
 
@@ -91,28 +92,46 @@ DOCUMENT_WRITE_ROLES = [
     RoleEnum.DIRECTOR,
 ]
 COMMENT_DOCUMENT_ROLES = [RoleEnum.LCJFIP_APPLICANT, RoleEnum.LCJFIP_ADMINISTRATOR]
+# The parents of initiative agreement files.
+IA_DOCUMENT_PARENT_TYPES = ("initiativeAgreement", "designatedAction")
+# What the routes admit before validate_parent_access narrows it by parent
+# type (see document_roles).
+READ_ROUTE_ROLES = DOCUMENT_READ_ROLES + COMMENT_DOCUMENT_ROLES + [RoleEnum.IA_SIGNER]
+WRITE_ROUTE_ROLES = (
+    DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES + list(EOC_SUBMISSION_ROLES)
+)
+
+
+def document_roles(parent_type: str, write: bool) -> List[RoleEnum]:
+    """The roles that may read, or change, files on *parent_type*.
+
+    The BCeID evidence of completion submission (#5516) adds two grants,
+    both held to initiative agreement parents: an IA proponent or signer
+    may change files on a designated action (their evidence, see SEC-016's
+    exception in validate_parent_access), and an IA signer may read the
+    files of an agreement and its actions, as a proponent already may.
+    """
+    roles = list(DOCUMENT_WRITE_ROLES if write else DOCUMENT_READ_ROLES)
+    if parent_type == "internal_comment":
+        roles += COMMENT_DOCUMENT_ROLES
+    if write and parent_type == "designatedAction":
+        roles += EOC_SUBMISSION_ROLES
+    if not write and parent_type in IA_DOCUMENT_PARENT_TYPES:
+        roles.append(RoleEnum.IA_SIGNER)
+    return roles
 
 
 def validate_document_write_roles(request: Request, parent_type: str) -> None:
-    """The added IA roles authorize DA files only; legacy roles retain access."""
-    roles = request.user.role_names
-    if any(
-        role in roles
-        for role in (
-            RoleEnum.SUPPLIER,
-            RoleEnum.ANALYST,
-            RoleEnum.GOVERNMENT,
-            RoleEnum.CI_APPLICANT,
+    """The IA proponent and signer roles change designated action files
+    only; every other write role keeps the parents it had."""
+    if not any(
+        role in request.user.role_names
+        for role in document_roles(parent_type, write=True)
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Insufficient document permissions for this parent type",
         )
-    ):
-        return
-    if parent_type == "designatedAction" and any(
-        role in roles for role in (RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER)
-    ):
-        return
-    raise HTTPException(
-        status_code=403, detail="Insufficient document permissions for this parent type"
-    )
 
 
 async def _is_legacy_credit_award(
@@ -153,13 +172,14 @@ async def validate_parent_access(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Read-only users cannot modify documents.",
         )
-    if parent_type != "internal_comment":
-        allowed_roles = DOCUMENT_WRITE_ROLES if write else DOCUMENT_READ_ROLES
-        if not any(role in request.user.role_names for role in allowed_roles):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Insufficient permissions for this document type.",
-            )
+    # The routes admit every role any parent type takes; this narrows the
+    # caller to the ones this parent type takes.
+    allowed_roles = document_roles(parent_type, write)
+    if not any(role in request.user.role_names for role in allowed_roles):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions for this document type.",
+        )
     if parent_type == "compliance_report":
         compliance_report = await cr_validate.validate_organization_access(parent_id)
         await cr_validate.validate_compliance_report_access(compliance_report)
@@ -200,10 +220,20 @@ async def validate_parent_access(
             parent_id
         )
         await ia_validate.validate_organization_access(agreement_id)
-        # SEC-016 keeps generic designated action file writes government-only.
-        # A proponent's per-EOC files go through the initiative agreement
-        # routes instead (#5545), which authorize them on their own.
-        if write and RoleEnum.GOVERNMENT not in request.user.role_names:
+        # SEC-016 keeps designated action files government-only to change,
+        # except the evidence of completion (#5516): an IA proponent or
+        # signer of the agreement's organization (checked above) changes
+        # their own files here. The package lock lets only their evidence
+        # through (is_eoc_evidence_write), the EOC lock refuses it once the
+        # submission is locked, and rename_file admits only the file's
+        # creator.
+        if (
+            write
+            and RoleEnum.GOVERNMENT not in request.user.role_names
+            and not any(
+                role in request.user.role_names for role in EOC_SUBMISSION_ROLES
+            )
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only Government Staff can change files on designated actions.",
@@ -240,7 +270,7 @@ async def validate_parent_access(
     response_model=List[FileResponseSchema],
     status_code=status.HTTP_200_OK,
 )
-@view_handler(DOCUMENT_READ_ROLES + COMMENT_DOCUMENT_ROLES)
+@view_handler(READ_ROUTE_ROLES)
 async def get_all_documents(
     request: Request,
     parent_id: int,
@@ -290,9 +320,7 @@ async def get_all_documents(
     response_model=FileResponseSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler(
-    DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES
-)
+@view_handler(WRITE_ROUTE_ROLES)
 async def upload_file(
     request: Request,
     parent_id: int,
@@ -318,6 +346,7 @@ async def upload_file(
     cs_validate: ChargingSiteValidation = Depends(),
     ci_validate=Depends(ci_application_validator),
 ) -> FileResponseSchema:
+    validate_document_write_roles(request, parent_type)
     await validate_parent_access(
         parent_type,
         parent_id,
@@ -346,7 +375,7 @@ async def upload_file(
     "/{parent_type}/{parent_id}/{document_id}",
     status_code=status.HTTP_200_OK,
 )
-@view_handler(DOCUMENT_READ_ROLES + COMMENT_DOCUMENT_ROLES)
+@view_handler(READ_ROUTE_ROLES)
 async def stream_document(
     request: Request,
     parent_id: int,
@@ -405,7 +434,7 @@ async def stream_document(
     response_model=FileResponseSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler(DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES)
+@view_handler(WRITE_ROUTE_ROLES)
 async def rename_file(
     request: Request,
     parent_type: str,

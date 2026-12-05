@@ -7,6 +7,7 @@ import {
   type ScheduleGridNode,
   type ScheduleGridParams,
   type ScheduleRow,
+  type ScheduleSaveResponse,
   type ScheduleSaveParams
 } from '../schedules'
 
@@ -97,6 +98,121 @@ describe('handleScheduleSave', () => {
 
     expect(result.validationStatus).toBe('warning')
     expect(setWarnings).toHaveBeenCalled()
+    expect(alertRef.current.triggerAlert).toHaveBeenCalled()
+  })
+
+  it('keeps quarterly values and highlights a missing fuel category', async () => {
+    const updated = { id: 'temp', q1Quantity: 23 }
+    const result = await handleScheduleSave({
+      labelPrefix: 'labels',
+      idField: 'allocationAgreementId',
+      updatedData: updated,
+      params: { node: { data: updated } },
+      alertRef,
+      setErrors,
+      setWarnings,
+      saveRow: vi.fn().mockRejectedValue({
+        code: 'ERR_BAD_REQUEST',
+        response: {
+          data: {
+            errors: [{ fields: ['fuelCategory'], message: 'field required' }]
+          }
+        }
+      }),
+      t: () => 'Fuel category'
+    })
+
+    expect(result).toMatchObject({
+      q1Quantity: 23,
+      validationStatus: 'warning'
+    })
+    expect(setWarnings).toHaveBeenCalledWith({ temp: ['fuelCategory'] })
+    expect(alertRef.current.triggerAlert).toHaveBeenCalledWith({
+      message: 'Unable to save row: Fuel category field required',
+      severity: 'warning'
+    })
+  })
+
+  it('does not replace a corrected category or show an outdated validation error', async () => {
+    const updated: ScheduleRow = {
+      id: 'temp',
+      fuelType: 'Electricity',
+      q1Quantity: 23
+    }
+    const node = { data: updated }
+    let rejectSave!: (reason?: unknown) => void
+    const pendingSave = new Promise<ScheduleSaveResponse>(
+      (_resolve, reject) => {
+        rejectSave = reject
+      }
+    )
+    let current = true
+    const resultPromise = handleScheduleSave({
+      labelPrefix: 'labels',
+      idField: 'allocationAgreementId',
+      updatedData: updated,
+      params: { node },
+      alertRef,
+      setErrors,
+      setWarnings,
+      saveRow: () => pendingSave,
+      t,
+      isCurrent: () => current
+    })
+
+    node.data = { ...updated, fuelCategory: 'Diesel', q2Quantity: 17 }
+    current = false
+    rejectSave({
+      code: 'ERR_BAD_REQUEST',
+      response: {
+        status: 422,
+        data: {
+          errors: [{ fields: ['fuelCategory'], message: 'field required' }]
+        }
+      }
+    })
+
+    expect(await resultPromise).toMatchObject({
+      fuelCategory: 'Diesel',
+      q1Quantity: 23,
+      q2Quantity: 17
+    })
+    expect(setWarnings).not.toHaveBeenCalledWith({ temp: ['fuelCategory'] })
+    expect(alertRef.current.triggerAlert).not.toHaveBeenCalled()
+  })
+
+  it('flags an unchanged missing category without discarding newer edits', async () => {
+    const updated: ScheduleRow = { id: 'temp', q1Quantity: 23 }
+    const node = {
+      data: { ...updated, fuelCategory: null, quantity: 0 }
+    }
+    const result = await handleScheduleSave({
+      labelPrefix: 'labels',
+      idField: 'allocationAgreementId',
+      updatedData: updated,
+      params: { node },
+      alertRef,
+      setErrors,
+      setWarnings,
+      saveRow: vi.fn().mockRejectedValue({
+        code: 'ERR_BAD_REQUEST',
+        response: {
+          status: 422,
+          data: {
+            errors: [{ fields: ['fuelCategory'], message: 'field required' }]
+          }
+        }
+      }),
+      t,
+      isCurrent: () => false
+    })
+
+    expect(result).toMatchObject({
+      quantity: 0,
+      q1Quantity: 23,
+      validationStatus: 'warning'
+    })
+    expect(setWarnings).toHaveBeenCalledWith({ temp: ['fuelCategory'] })
     expect(alertRef.current.triggerAlert).toHaveBeenCalled()
   })
 })

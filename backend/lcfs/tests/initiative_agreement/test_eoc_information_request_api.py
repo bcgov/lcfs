@@ -529,9 +529,10 @@ async def test_request_files_add_rename_remove_and_freeze(scenario):
         ).status_code == 403
         assert (await s.client.delete(file_url)).status_code == 403
 
-        # The generic document routes stay closed to the proponent: SEC-016
-        # keeps designated action files government-only there, even for a
-        # BCeID user with the base Supplier role.
+        # The generic document routes stay closed to the proponent while one
+        # EOC is open: SEC-016 lets their evidence through (#5516), but the
+        # submission itself is still Submitted, so the EOC lock refuses it,
+        # even for a BCeID user with the base Supplier role.
         s.as_user(
             [RoleEnum.IA_PROPONENT, RoleEnum.SUPPLIER],
             organization_id=s.org,
@@ -547,7 +548,7 @@ async def test_request_files_add_rename_remove_and_freeze(scenario):
             ),
             files={"file": ("other.pdf", b"%PDF-1.4 test", "application/pdf")},
         )
-        assert generic.status_code == 403
+        assert generic.status_code == 409, generic.text
 
         # The per-EOC route still takes that same user's file.
         second = await s.client.post(
