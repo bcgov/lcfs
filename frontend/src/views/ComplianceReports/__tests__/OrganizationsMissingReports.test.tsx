@@ -1,10 +1,18 @@
-import { describe, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
+import {
+  describe,
+  expect,
+  vi,
+  beforeEach,
+  afterEach,
+  onTestFinished
+} from 'vite-plus/test'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import { test } from '@/tests/utils/fixtures'
 import { OrganizationsMissingReports } from '../OrganizationsMissingReports'
 import type { BCGridViewerProps } from '@/components/BCDataGrid/types'
 import { OrgTypeRenderer } from '@/utils/grid/cellRenderers'
+import reportTranslations from '@/assets/locales/en/reports.json'
 
 const { mockGet, mockPost, mockGrid } = vi.hoisted(() => ({
   mockGet: vi.fn(),
@@ -29,7 +37,7 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
     )?.cellRenderer
     const typeCol = props.columnDefs?.find((col) => col.field === 'orgType')
     return (
-      <div data-testid="results-grid">
+      <div data-test="results-grid">
         {row && createElement(nameRenderer, { data: row })}
         {row &&
           createElement(typeCol?.cellRenderer, {
@@ -128,6 +136,70 @@ describe('OrganizationsMissingReports', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  test('highlights the selected year comparison and hides it for all periods', async ({
+    render,
+    query,
+    theme,
+    localization,
+    router,
+    i18n
+  }) => {
+    i18n.instance.addResourceBundle(
+      'en',
+      'report',
+      reportTranslations,
+      true,
+      true
+    )
+    onTestFinished(() => {
+      i18n.instance.removeResourceBundle('en', 'report')
+    })
+    render(<OrganizationsMissingReports />, [
+      query,
+      theme,
+      localization,
+      router,
+      i18n
+    ])
+    const select = await screen.findByLabelText('Compliance period')
+    expect(select.closest('.MuiFormControl-root')?.parentElement).toHaveStyle({
+      paddingTop: '24px'
+    })
+    expect(select.closest('.MuiOutlinedInput-root')).toHaveStyle({
+      height: '48px'
+    })
+    const orgInput = screen.getByLabelText('Organization name')
+    expect(orgInput.closest('.MuiOutlinedInput-root')).toHaveStyle({
+      height: '48px'
+    })
+    expect(orgInput.closest('.MuiAutocomplete-root')).toHaveStyle({
+      width: '320px'
+    })
+    fireEvent.change(select, { target: { value: '2' } })
+    expect(
+      await screen.findByText(
+        'The organizations below did not submit for 2025, but submitted for 2024.'
+      )
+    ).toBeInTheDocument()
+    fireEvent.change(select, { target: { value: '1' } })
+    expect(
+      await screen.findByText(
+        'The organizations below did not submit for 2024, but submitted for 2023.'
+      )
+    ).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Organization name'), {
+      target: { value: 'Example Fuel Co' }
+    })
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Example Fuel Co' })
+    )
+    fireEvent.change(select, { target: { value: '' } })
+    expect(screen.getByTestId('results-grid')).toBeInTheDocument()
+    expect(
+      screen.queryByText(/The organizations below did not submit/)
+    ).not.toBeInTheDocument()
+  })
+
   test('shows submission history for an organization without a period', async ({
     render,
     query,
@@ -147,24 +219,12 @@ describe('OrganizationsMissingReports', () => {
     const select = await screen.findByLabelText(
       'missingReportOrganizations.selectPeriod'
     )
-    expect(select.closest('.MuiFormControl-root')?.parentElement).toHaveStyle({
-      paddingTop: '24px'
-    })
-    expect(select.closest('.MuiOutlinedInput-root')).toHaveStyle({
-      height: '48px'
-    })
     expect(select).toHaveValue('')
     expect(
       screen.getByText('missingReportOrganizations.selectPeriod', {
         selector: 'label'
       })
     ).toHaveAttribute('data-shrink', 'true')
-    expect(orgInput.closest('.MuiOutlinedInput-root')).toHaveStyle({
-      height: '48px'
-    })
-    expect(orgInput.closest('.MuiAutocomplete-root')).toHaveStyle({
-      width: '320px'
-    })
     fireEvent.change(orgInput, { target: { value: 'Example Fuel Co' } })
     fireEvent.click(
       await screen.findByRole('option', { name: 'Example Fuel Co' })

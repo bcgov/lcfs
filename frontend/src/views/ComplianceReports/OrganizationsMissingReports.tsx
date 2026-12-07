@@ -119,6 +119,20 @@ export const OrganizationsMissingReports = () => {
     ? periodData
     : (periodData?.data ?? [])
   const hasSelection = selectedPeriodId !== undefined || organization !== null
+  const selectedPeriod = periods.find(
+    (period) => period.compliancePeriodId === selectedPeriodId
+  )
+  const selectedYear = selectedPeriod?.description?.trim()
+  const comparisonMessage = selectedYear
+    ? /^\d{4}$/.test(selectedYear)
+      ? t('missingReportOrganizations.comparison', {
+          selectedPeriod: selectedYear,
+          previousPeriod: Number(selectedYear) - 1
+        })
+      : t('missingReportOrganizations.comparisonPreviousPeriod', {
+          selectedPeriod: selectedYear
+        })
+    : null
   const columnDefs = useMemo<ColDef<BCGridRow>[]>(
     () => [
       {
@@ -341,6 +355,11 @@ export const OrganizationsMissingReports = () => {
       )}
       {hasSelection && (
         <Box sx={{ display: resultsQuery.isError ? 'none' : 'block' }}>
+          {comparisonMessage && (
+            <Alert severity="info" sx={{ mb: 2, fontWeight: 600 }}>
+              {comparisonMessage}
+            </Alert>
+          )}
           <BCGridViewer
             gridRef={gridRef}
             gridKey="organizations-missing-reports-types-grid"
