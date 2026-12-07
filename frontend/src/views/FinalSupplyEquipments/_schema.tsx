@@ -3,7 +3,11 @@ import type {
   ValueSetterFunc,
   ValueSetterParams
 } from 'ag-grid-community'
-import type { GridErrors, GridWarnings, OptionsData } from '@/types/schema'
+import type {
+  FinalSupplyEquipmentOptions,
+  GridErrors,
+  GridWarnings
+} from '@/types/schema'
 import { suppressKeyboardEvent } from '@/utils/grid/eventHandlers'
 import BCTypography from '@/components/BCTypography'
 import { AsyncSuggestionEditor } from '@/components/BCDataGrid/components/Editors/AsyncSuggestionEditor'
@@ -122,9 +126,9 @@ const addressAutocompleteQuery = async ({
 }
 
 export const finalSupplyEquipmentColDefs = (
-  optionsData: OptionsData,
+  optionsData: FinalSupplyEquipmentOptions,
   compliancePeriod: string | number,
-  errors: GridErrors,
+  errors: Record<string, string | string[]>,
   warnings: GridWarnings,
   gridReady: boolean
 ): ColDef<FinalSupplyEquipmentGridRow>[] => {
@@ -728,7 +732,7 @@ export const getFSEReportingColDefs = (
   errors: GridErrors = {},
   warnings: GridWarnings = {},
   _complianceReportId: string | number,
-  complianceReportGroupUuid: string
+  complianceReportGroupUuid?: string
 ): ColDef<FinalSupplyEquipmentGridRow>[] => [
   validation,
   {
