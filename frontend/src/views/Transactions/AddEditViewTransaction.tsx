@@ -56,7 +56,7 @@ import {
   INITIATIVE_AGREEMENT
 } from '@/views/Transactions/constants'
 import DocumentUploadDialog from '@/components/Documents/DocumentUploadDialog'
-import '@/views/SupportingDocuments/SupportingDocumentSummary.jsx'
+import '@/views/SupportingDocuments/SupportingDocumentSummary'
 import { useTransactionDocuments } from '@/hooks/useTransactions'
 import TransactionDocuments from '@/views/Transactions/components/Documents'
 

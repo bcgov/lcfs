@@ -208,6 +208,17 @@ async def save_allocation_agreements_row(
             message="Allocation agreement deleted successfully"
         )
 
+    if not request_data.fuel_category:
+        raise RequestValidationError(
+            [
+                {
+                    "loc": ("fuelCategory",),
+                    "msg": "field required",
+                    "type": "value_error",
+                }
+            ]
+        )
+
     # provision_of_the_act drives the carbon intensity calculation; without it
     # the service would crash on a None lookup (500). Surface a clean field
     # validation error instead so the grid highlights the missing column.
