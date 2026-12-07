@@ -9,22 +9,25 @@ set -e
 # $3 = 'import' or 'export' (direction of data transfer)
 # $4 = local container name or id
 # $5 = (optional) table name to dump (e.g., compliance_report_history)
+# Optional: --allow-un-anonymized-prod to explicitly permit a production transfer
 #
 # Example commands:
 # . data-transfer-enhanced.sh lcfs dev export 398cd4661173 compliance_report_history
 # ./data-transfer-enhanced.sh lcfs lcfs-postgres-dev-3898-postgresql-0 export 74244337664e
 # . data-transfer-enhanced.sh tfrs prod import 398cd4661173
 # ./data-transfer-enhanced.sh lcfs prod import 20c56d49dd44
+# ./data-transfer-enhanced.sh lcfs prod import 20c56d49dd44 --allow-un-anonymized-prod
 
-if [ "$#" -lt 4 ] || [ "$#" -gt 5 ]; then
-    echo "Passed $# parameters. Expected 4 or 5."
-    echo "Usage: $0 <application> <environment_or_pod> <direction> <local_container> [<table>]"
+if [ "$#" -lt 4 ] || [ "$#" -gt 6 ]; then
+    echo "Passed $# parameters. Expected 4 to 6."
+    echo "Usage: $0 <application> <environment_or_pod> <direction> <local_container> [<table>] [--allow-un-anonymized-prod]"
     echo "Where:"
     echo "  <application> is 'tfrs' or 'lcfs'"
     echo "  <environment_or_pod> is 'test', 'prod', 'dev', or a specific pod name"
     echo "  <direction> is 'import' or 'export'"
     echo "  <local_container> is the name or id of your local Docker container"
     echo "  <table> (optional) is the table name to dump (e.g., compliance_report_history)"
+    echo "  --allow-un-anonymized-prod (optional) explicitly permits a production data transfer"
     exit 1
 fi
 
@@ -35,9 +38,21 @@ local_container=$4
 
 # Optional parameter: table name
 table=""
-if [ "$#" -eq 5 ]; then
-    table=$5
-fi
+allow_un_anonymized_prod=false
+for arg in "${@:5}"; do
+    case "$arg" in
+        --allow-un-anonymized-prod)
+            allow_un_anonymized_prod=true
+            ;;
+        *)
+            if [ -n "$table" ]; then
+                echo "Unexpected argument: $arg"
+                exit 1
+            fi
+            table="$arg"
+            ;;
+    esac
+done
 
 # Colors for output
 RED='\033[0;31m'
@@ -70,21 +85,15 @@ if [ "$application" = "tfrs" ] && [ "$direction" = "export" ]; then
     exit 1
 fi
 
-# Check if you are logged in to OpenShift
-print_status "Checking Openshift creds"
-oc whoami
-echo "logged in"
-echo
-
 # Check if this is a custom pod name (contains hyphens and doesn't match standard env names)
 if [[ "$env_or_pod" =~ ^[a-zA-Z0-9\-]+$ ]] && [[ "$env_or_pod" != "test" ]] && [[ "$env_or_pod" != "prod" ]] && [[ "$env_or_pod" != "dev" ]]; then
     # Custom pod name provided
     custom_pod_name="pod/$env_or_pod"
     
     # Determine project from current context or pod name
-    if [[ "$env_or_pod" == *"prod"* ]]; then
+    if [[ "${env_or_pod,,}" == *"prod"* ]]; then
         env="prod"
-    elif [[ "$env_or_pod" == *"dev"* ]]; then
+    elif [[ "${env_or_pod,,}" == *"dev"* ]]; then
         env="dev"
     else
         env="test"
@@ -94,6 +103,27 @@ else
     env="$env_or_pod"
     custom_pod_name=""
 fi
+
+if [[ "$env" == "prod" ]] && [[ "$allow_un_anonymized_prod" != "true" ]]; then
+    print_error "Production data transfer requires explicit opt-in."
+    print_error "Re-run with --allow-un-anonymized-prod only if an un-anonymized production copy is approved."
+    exit 1
+fi
+
+timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+printf '[LCFS data transfer audit] timestamp=%s application=%s source=%s direction=%s local_container=%s un_anonymized_override=%s\n' \
+    "$timestamp" "$application" "$env" "$direction" "$local_container" "$allow_un_anonymized_prod"
+
+if [[ "$env" == "prod" ]] && [[ "$allow_un_anonymized_prod" == "true" ]]; then
+    print_warning "UN-ANONYMIZED PRODUCTION DATA TRANSFER APPROVED"
+    print_warning "The resulting dump may contain production data and may remain on this workstation."
+fi
+
+# Check if you are logged in to OpenShift
+print_status "Checking Openshift creds"
+oc whoami
+echo "logged in"
+echo
 
 # Set project, app label, database name, and credentials
 case $application in
