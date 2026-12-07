@@ -197,9 +197,9 @@ The baseline was measured on `develop` with 376 test files / 6,187 tests, v8 pro
 **Where thresholds are enforced**
 
 *   Locally: `npm run test:coverage` runs the whole suite once, prints a coverage summary, writes the HTML report to `frontend/coverage/`, and exits non-zero if a floor is missed.
-*   In CI (`pr-test.yaml`): the test suite runs as 32 shards, each of which writes its coverage into a blob report. The "Publish Frontend Test Results" job merges the blobs with `vitest --merge-reports`; that merged map covers the whole suite and is where the thresholds are checked. A miss looks like `ERROR: Coverage for lines (58.1%) does not meet global threshold (60%)` in the "Merge reports" step, and the merged HTML report is uploaded as the `frontend-coverage-report` artifact.
+*   In CI (`pr-test.yaml`): the test suite runs as 32 shards, each of which writes its coverage into a blob report. The "Publish Frontend Test Results" job merges the blobs with `./node_modules/.bin/vp test --merge-reports=.vitest-reports`. The job checks the thresholds on the merged coverage when all 32 reports are present. A miss looks like `ERROR: Coverage for lines (58.1%) does not meet global threshold (60%)` in the "Merge reports" step, and the merged HTML report is uploaded as the `frontend-coverage-report` artifact.
 
-Thresholds are only applied when `ENFORCE_COVERAGE_THRESHOLDS=true` is set (the coverage script and the CI merge step both set it). Vitest checks thresholds against whatever was collected in the current process, so a filtered run such as `vitest run src/views/Transfers` or a single CI shard would otherwise always fail. Plain `npm run test:run` and other filtered runs are therefore never gated.
+Thresholds are only applied when `ENFORCE_COVERAGE_THRESHOLDS=true` is set (the coverage script and the CI merge step both set it). Vitest checks thresholds against whatever was collected in the current process, so a filtered run such as `npm run test:run -- src/views/Transfers` or a single CI shard would otherwise always fail. Plain `npm run test:run` and other filtered runs are therefore never gated.
 
 **What to do when a PR fails the threshold**
 
