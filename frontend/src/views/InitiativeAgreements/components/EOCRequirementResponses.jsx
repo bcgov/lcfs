@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import Box from '@mui/material/Box'
-import ReactQuill from 'react-quill'
+import ReactQuill from 'react-quill-new'
 import { useTranslation } from 'react-i18next'
 import BCTypography from '@/components/BCTypography'
 import { evidenceEditorHtml, evidencePlainText } from './evidenceRichText'

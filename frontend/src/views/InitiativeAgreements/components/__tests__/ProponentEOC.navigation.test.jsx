@@ -17,7 +17,7 @@ vi.mock('@/components/Comments', () => ({ default: () => null }))
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
   default: () => null
 }))
-vi.mock('react-quill', () => ({
+vi.mock('react-quill-new', () => ({
   default: ({ value, onChange }) => (
     <textarea
       aria-label="Evidence response"
