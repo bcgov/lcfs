@@ -15,6 +15,9 @@ export interface DocumentTreeDocument {
   createUser?: string | null
   displayName?: string | null
   uploadingOrganizationCode?: string | null
+  // False when the caller may only download the item (#5516): a BCeID
+  // user sees government folders and files without their controls.
+  canManage?: boolean
 }
 
 export interface DocumentTreeFolder {
@@ -27,6 +30,7 @@ export interface DocumentTreeFolder {
   documentCount: number
   documents: DocumentTreeDocument[]
   children: DocumentTreeFolder[]
+  canManage?: boolean
 }
 
 export interface DocumentTree {
