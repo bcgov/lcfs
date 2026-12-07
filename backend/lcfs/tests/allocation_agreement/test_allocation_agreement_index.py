@@ -203,7 +203,7 @@ async def test_index_view_is_idir_only(
 async def test_index_export_view_returns_all_matching_rows(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     service = MagicMock(spec=AllocationAgreementServices)
     service.get_allocation_agreements_index = AsyncMock(
         return_value=AllocationAgreementIndexResponseSchema(
