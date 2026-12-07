@@ -31,7 +31,7 @@ type Organization = {
   name?: string
   phone?: string
   email?: string
-  orgAddress?: OrganizationAddress
+  orgAddress?: OrganizationAddress | null
 }
 type OrganizationQuery = { data?: Organization | null; isLoading?: boolean }
 const mockUseOrganization = vi.hoisted(() => vi.fn<() => OrganizationQuery>())
@@ -176,6 +176,20 @@ describe('OrgDetailsCard', () => {
   test('renders phone and email', async ({ render, theme, router }) => {
     mockUseOrganization.mockReturnValue({
       data: mockOrgData,
+      isLoading: false
+    })
+    await renderCard(render, [theme, router])
+    expect(screen.getByText('250-555-0100')).toBeInTheDocument()
+    expect(screen.getByText('info@acme.ca')).toBeInTheDocument()
+  })
+
+  test('renders organization details without a service address', async ({
+    render,
+    theme,
+    router
+  }) => {
+    mockUseOrganization.mockReturnValue({
+      data: { ...mockOrgData, orgAddress: null },
       isLoading: false
     })
     await renderCard(render, [theme, router])

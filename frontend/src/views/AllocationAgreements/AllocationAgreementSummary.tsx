@@ -198,6 +198,7 @@ export const AllocationAgreementSummary = ({
           getRowId={getRowId}
           gridOptions={gridOptions}
           enableCopyButton={false}
+          enableMinWidthRelaxation={false}
           defaultColDef={defaultColDef}
           suppressPagination={(data?.allocationAgreements?.length || 0) <= 10}
           paginationOptions={paginationOptions}

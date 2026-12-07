@@ -51,6 +51,8 @@ const mockWatch = vi.fn()
 const mockTrigger = vi.fn()
 const mockReset = vi.fn()
 const mockSetError = vi.fn()
+const mockClearErrors = vi.fn()
+const mockMutate = vi.fn()
 const mockHandleSubmit = vi.fn(
   (fn: (data: Record<string, unknown>) => unknown) =>
     (event?: { preventDefault?: () => void }) => {
@@ -121,7 +123,7 @@ vi.mock('react-hook-form', () => ({
     trigger: mockTrigger,
     reset: mockReset,
     setError: mockSetError,
-    clearErrors: vi.fn(),
+    clearErrors: mockClearErrors,
     control: {}
   }),
   Controller: ({
@@ -160,7 +162,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
   return {
     ...actual,
     useMutation: vi.fn(() => ({
-      mutate: vi.fn(),
+      mutate: mockMutate,
       isPending: false,
       isError: false
     }))
@@ -519,6 +521,98 @@ describe('AddEditOrgForm Component', () => {
     mockSetError.mockClear()
   })
 
+  it('clears stale head office city errors when changing away from special types', () => {
+    let typeIds = ['3']
+    mockWatch.mockImplementation((field) => {
+      if (field === 'orgTypeIds') return typeIds
+      if (field === 'availableRoles') return []
+      return ''
+    })
+    const { rerender } = render(
+      <Wrapper>
+        <AddEditOrgForm handleCancelEdit={mockHandleCancelEdit} />
+      </Wrapper>
+    )
+    mockClearErrors.mockClear()
+    typeIds = ['1']
+    rerender(
+      <Wrapper>
+        <AddEditOrgForm handleCancelEdit={mockHandleCancelEdit} />
+      </Wrapper>
+    )
+    expect(mockClearErrors).toHaveBeenCalledWith(
+      expect.arrayContaining(['orgHeadOfficeCity'])
+    )
+  })
+
+  it('hydrates and submits unchanged legacy contact and postal values', async () => {
+    const orgAddress = {
+      streetAddress: '1 Test Street',
+      city: 'Test City',
+      postalcodeZipcode: 'old/postal'
+    }
+    const orgAttorneyAddress = {
+      streetAddress: '2 Test Street',
+      city: 'Test City',
+      postalcodeZipcode: 'legacy/postal'
+    }
+    hooks.useParams.mockReturnValue({ orgID: '1' })
+    hooks.useOrganization.mockReturnValue({
+      isFetched: true,
+      data: {
+        name: 'Test Org',
+        operatingName: 'Test Org',
+        email: 'test@example.com',
+        phone: 'legacy / phone',
+        organizationTypeId: 3,
+        orgStatus: { organizationStatusId: 1 },
+        orgAddress,
+        orgAttorneyAddress
+      }
+    })
+    const previousHandleSubmit = mockHandleSubmit.getMockImplementation()
+    mockHandleSubmit.mockImplementation((fn) => (event) => {
+      event?.preventDefault?.()
+      fn({
+        orgLegalName: 'Test Org',
+        orgOperatingName: 'Test Org',
+        orgEmailAddress: 'test@example.com',
+        orgPhoneNumber: 'legacy / phone',
+        orgTypeIds: ['3'],
+        orgRegForTransfers: '1',
+        orgStreetAddress: orgAddress.streetAddress,
+        orgCity: orgAddress.city,
+        orgPostalCodeZipCode: orgAddress.postalcodeZipcode,
+        orgHeadOfficeStreetAddress: orgAttorneyAddress.streetAddress,
+        orgHeadOfficeCity: orgAttorneyAddress.city,
+        orgHeadOfficePostalCodeZipCode: orgAttorneyAddress.postalcodeZipcode
+      })
+    })
+    render(
+      <Wrapper>
+        <AddEditOrgForm handleCancelEdit={mockHandleCancelEdit} />
+      </Wrapper>
+    )
+    expect(mockReset).toHaveBeenCalledWith(
+      expect.objectContaining({ orgPhoneNumber: 'legacy / phone' })
+    )
+    fireEvent.click(screen.getByTestId('saveOrganization'))
+    if (previousHandleSubmit) {
+      mockHandleSubmit.mockImplementation(previousHandleSubmit)
+    }
+    await waitFor(() =>
+      expect(mockMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          phone: 'legacy / phone',
+          address: expect.objectContaining({ postalcodeZipcode: 'old/postal' }),
+          attorneyAddress: expect.objectContaining({
+            postalcodeZipcode: 'legacy/postal'
+          })
+        })
+      )
+    )
+  })
+
   describe('Basic Rendering - Form Structure', () => {
     it('renders the main form container', () => {
       render(
@@ -612,6 +706,19 @@ describe('AddEditOrgForm Component', () => {
   })
 
   describe('Form Interactions - User Actions', () => {
+    it('submits without an early issuance setting', async () => {
+      render(
+        <Wrapper>
+          <AddEditOrgForm handleCancelEdit={mockHandleCancelEdit} />
+        </Wrapper>
+      )
+      fireEvent.click(screen.getByTestId('saveOrganization'))
+      await waitFor(() => expect(mockMutate).toHaveBeenCalled())
+      expect(mockMutate.mock.calls[0]?.[0]).not.toHaveProperty(
+        'hasEarlyIssuance'
+      )
+    })
+
     it('handles form submission correctly', () => {
       render(
         <Wrapper>

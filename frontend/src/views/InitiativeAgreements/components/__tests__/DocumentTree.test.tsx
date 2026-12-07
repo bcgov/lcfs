@@ -5,6 +5,7 @@ import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 
 import { DocumentTree } from '../DocumentTree'
+import type { DocumentTree as DocumentTreeData } from '../documentTreeDnd'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('@dnd-kit/core', async (importOriginal) => {
@@ -742,5 +743,31 @@ describe('DocumentTree', () => {
     expect(
       screen.getByText('initiativeAgreement:folders.empty')
     ).toBeInTheDocument()
+  })
+  test('protects government items while retaining downloads and owned controls', ({
+    render,
+    app
+  }) => {
+    const protectedTree: DocumentTreeData = structuredClone(tree)
+    protectedTree.folders[0].canManage = false
+    protectedTree.folders[0].documents[0].canManage = false
+    protectedTree.rootDocuments[0].canManage = true
+    mockTree.mockReturnValue({ data: protectedTree, isLoading: false })
+    render(
+      <DocumentTree
+        parentType="designatedAction"
+        parentID="9"
+        allowSubfolders
+      />,
+      app
+    )
+    expect(screen.queryByTestId('folder-menu-12')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('tree-file-delete-88')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('tree-file-rename-88')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('tree-file-handle-88')).not.toBeInTheDocument()
+    expect(screen.getByTestId('tree-file-download-88')).toBeInTheDocument()
+    expect(screen.getByTestId('tree-file-delete-90')).toBeInTheDocument()
+    fireEvent.doubleClick(screen.getByText('permit.pdf'))
+    expect(screen.queryByTestId('folder-name-input')).not.toBeInTheDocument()
   })
 })
