@@ -268,7 +268,7 @@ export const AssessmentCard = ({
                 reportID={complianceReportId}
               />
             )}
-            {!snapshotLoading && !isEditing && orgData && (
+            {/* {!snapshotLoading && !isEditing && orgData && (
               <Box data-test="report-representative-agreement" sx={{ pt: 1 }}>
                 <BCTypography variant="body4" component="div">
                   <strong>{t('org:representativeAgreementLabel')}:</strong>{' '}
@@ -283,7 +283,7 @@ export const AssessmentCard = ({
                     t('org:notApplicable')}
                 </BCTypography>
               </Box>
-            )}
+            )} */}
             {filteredChain &&
               filteredChain.length > 0 &&
               currentStatus !== COMPLIANCE_REPORT_STATUSES.DRAFT && (
