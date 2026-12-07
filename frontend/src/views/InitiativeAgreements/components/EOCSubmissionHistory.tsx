@@ -8,8 +8,17 @@ import { useTranslation } from 'react-i18next'
 import BCTypography from '@/components/BCTypography'
 import BCBox from '@/components/BCBox'
 import EOCRequirementSection from './EOCRequirementSection'
+import type { EOCSubmission, EOCSubmissionDownload } from './eocTypes'
 
-export const EOCSubmissionHistory = ({ submissions = [], onDownload }) => {
+interface EOCSubmissionHistoryProps {
+  submissions?: EOCSubmission[]
+  onDownload: EOCSubmissionDownload
+}
+
+export const EOCSubmissionHistory = ({
+  submissions = [],
+  onDownload
+}: EOCSubmissionHistoryProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const [expanded, setExpanded] = useState(() =>
     submissions.length ? [String(submissions[0].id ?? 0)] : []

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { AxiosError } from 'axios'
 import { useBlocker, useParams } from 'react-router-dom'
 import { Alert } from '@mui/material'
 import { useTranslation } from 'react-i18next'
@@ -9,17 +10,29 @@ import { apiRoutes } from '@/constants/routes'
 import { roles } from '@/constants/roles'
 import Loading from '@/components/Loading'
 import EOCSubmissionPage from './EOCSubmissionPage'
+import type {
+  EOCData,
+  EOCRequirement,
+  EOCResponse,
+  EOCResponseField,
+  EOCResponseMap,
+  EOCResponseSection,
+  EOCSubmissionDownload
+} from './eocTypes'
 
-const EMPTY_RESPONSE = {
+const EMPTY_RESPONSE: EOCResponse = {
   summaryOfWorkCompleted: '',
   howEvidenceMeetsAgreementRequirements: '',
   exceptionsLimitationsAndContext: ''
 }
 
-const requirementId = (requirement) =>
+const requirementId = (requirement: EOCRequirement) =>
   String(requirement.id ?? requirement.evidenceRequirementId)
 
-const evidenceResponsesFor = (payload, sections) => {
+const evidenceResponsesFor = (
+  payload: EOCData,
+  sections: EOCResponseSection[]
+): EOCResponseMap => {
   if (payload?.evidenceResponses) return payload.evidenceResponses
   const legacyContent = payload?.content
   if (!legacyContent) return {}
@@ -40,14 +53,22 @@ const evidenceResponsesFor = (payload, sections) => {
   return { [sections[0]?.id ?? 'completion']: fields }
 }
 
-export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
+interface ProponentEOCProps {
+  designatedActionId: number | string | undefined
+  readOnly?: boolean
+}
+
+export const ProponentEOC = ({
+  designatedActionId,
+  readOnly = false
+}: ProponentEOCProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement', 'report'])
   const api = useApiService()
   const queryClient = useQueryClient()
   const { hasRoles, data: currentUser } = useCurrentUser()
   const { initiativeAgreementId } = useParams()
   const url = apiRoutes.getDesignatedActionProfile
-    .replace(':designatedActionId', designatedActionId)
+    .replace(':designatedActionId', String(designatedActionId))
     .replace('/profile', '/eoc')
   const queryKey = useMemo(
     () => ['designated-action-eoc', String(designatedActionId)],
@@ -60,7 +81,7 @@ export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
     refetch
   } = useQuery({
     queryKey,
-    queryFn: async () => (await api.get(url)).data
+    queryFn: async () => (await api.get<EOCData>(url)).data
   })
   // IDIR reads the latest immutable submission while a revision is drafted.
   const data = useMemo(() => {
@@ -74,18 +95,18 @@ export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
         }
       : serverData
   }, [readOnly, serverData])
-  const [evidenceResponses, setEvidenceResponses] = useState({})
-  const [expanded, setExpanded] = useState([])
+  const [evidenceResponses, setEvidenceResponses] = useState<EOCResponseMap>({})
+  const [expanded, setExpanded] = useState<string[]>([])
   const [declaration, setDeclaration] = useState(false)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [failure, setFailure] = useState('')
   const [saving, setSaving] = useState(false)
-  const autoSaveTimer = useRef(null)
+  const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dirty = useRef(false)
-  const latest = useRef({})
+  const latest = useRef<EOCResponseMap>({})
   const queue = useRef(Promise.resolve())
-  const initializedAccordionForAction = useRef(null)
+  const initializedAccordionForAction = useRef<string | null>(null)
   const locked =
     readOnly || data?.canEdit === false || data?.status === 'Submitted'
   const blocker = useBlocker(() => !readOnly && dirty.current)
@@ -118,9 +139,12 @@ export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
     initializedAccordionForAction.current = String(designatedActionId)
     setExpanded([sections[0].id])
   }, [data, designatedActionId, sections])
-  const downloadSubmissionDocument = async (submissionId, document) => {
+  const downloadSubmissionDocument: EOCSubmissionDownload = async (
+    submissionId,
+    document
+  ) => {
     try {
-      const response = await api.get(
+      const response = await api.get<Blob>(
         `${url}/submissions/${submissionId}/documents/${document.documentId}`,
         { responseType: 'blob' }
       )
@@ -151,8 +175,8 @@ export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
             declarationAccepted: submit && declaration
           }
           const response = submit
-            ? await api.post(`${url}/submit`, body)
-            : await api.put(url, body)
+            ? await api.post<EOCData>(`${url}/submit`, body)
+            : await api.put<EOCData>(url, body)
           if (response.data?.evidenceResponses) {
             queryClient.setQueryData(queryKey, response.data)
           }
@@ -169,7 +193,7 @@ export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
         })
       queue.current = task
       task
-        .catch((e) =>
+        .catch((e: AxiosError<{ detail?: string }> | undefined) =>
           setFailure(
             e?.response?.data?.detail ||
               'Unable to save evidence. Your changes are still on this page.'
@@ -196,7 +220,7 @@ export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
     return cancelAutoSave
   }, [evidenceResponses, locked, save, cancelAutoSave])
   useEffect(() => {
-    const warn = (event) => {
+    const warn = (event: BeforeUnloadEvent) => {
       if (dirty.current) {
         event.preventDefault()
         event.returnValue = ''
@@ -207,7 +231,8 @@ export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
   }, [])
   if (isLoading) return <Loading />
   if (error) return <Alert severity="error">Unable to load evidence.</Alert>
-  if (!data || (readOnly && data.status !== 'Submitted')) return null
+  if (!serverData || !data || (readOnly && data.status !== 'Submitted'))
+    return null
   if (
     initiativeAgreementId &&
     Number(initiativeAgreementId) !== data.initiativeAgreementId
@@ -217,7 +242,11 @@ export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
         Designated action does not belong to this agreement.
       </Alert>
     )
-  const change = (requirementKey, fieldKey, value) => {
+  const change = (
+    requirementKey: string,
+    fieldKey: EOCResponseField,
+    value: string
+  ) => {
     dirty.current = true
     latest.current = {
       ...latest.current,
@@ -233,7 +262,7 @@ export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
   return (
     <EOCSubmissionPage
       data={data}
-      designatedActionId={designatedActionId}
+      designatedActionId={designatedActionId!}
       serverData={serverData}
       sections={sections}
       evidenceResponses={evidenceResponses}

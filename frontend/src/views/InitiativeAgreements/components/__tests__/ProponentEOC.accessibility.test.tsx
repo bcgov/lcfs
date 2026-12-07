@@ -9,7 +9,7 @@ vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ hasRoles: () => true })
 }))
 vi.mock('react-router-dom', async (original) => ({
-  ...(await original()),
+  ...(await original<typeof import('react-router-dom')>()),
   useParams: () => ({ initiativeAgreementId: '2' }),
   useBlocker: () => ({ state: 'unblocked' })
 }))
@@ -23,15 +23,15 @@ vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
 }))
 
 beforeEach(() => {
-  Range.prototype.getBoundingClientRect ??= () => ({
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: 0,
-    height: 0
-  })
-  Range.prototype.getClientRects ??= () => []
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect(0, 0, 0, 0)
+  Range.prototype.getClientRects ??= () => {
+    const rects: DOMRect[] = []
+    return {
+      length: rects.length,
+      item: (index: number) => rects[index] ?? null,
+      [Symbol.iterator]: () => rects[Symbol.iterator]()
+    }
+  }
   vi.clearAllMocks()
   api.get.mockResolvedValue({
     data: {

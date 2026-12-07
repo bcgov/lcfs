@@ -3,7 +3,31 @@ import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
 import ChevronLeft from '@mui/icons-material/ChevronLeft'
 import ChevronRight from '@mui/icons-material/ChevronRight'
+import type { IconButtonProps } from '@mui/material/IconButton'
+import type { SxProps, Theme } from '@mui/material/styles'
+import type { SystemStyleObject } from '@mui/system'
+import type { ComponentProps, ReactNode } from 'react'
 import BCTypography from '@/components/BCTypography'
+
+interface AdjacentItemNavigationProps {
+  currentLabel: ReactNode
+  onPrevious: IconButtonProps['onClick']
+  onNext: IconButtonProps['onClick']
+  previousDisabled?: boolean
+  nextDisabled?: boolean
+  previousTooltip?: ReactNode
+  nextTooltip?: ReactNode
+  previousAriaLabel?: string
+  nextAriaLabel?: string
+  testIdPrefix?: string
+  previousTestId?: string
+  nextTestId?: string
+  currentTestId?: string
+  currentLabelVariant?: ComponentProps<typeof BCTypography>['variant']
+  currentLabelSx?: SxProps<Theme>
+  gap?: number
+  containerSx?: SystemStyleObject<Theme>
+}
 
 const navButtonSx = {
   backgroundColor: '#003366',
@@ -46,7 +70,7 @@ export const AdjacentItemNavigation = ({
   currentLabelSx = {},
   gap = 1,
   containerSx = {}
-}) => (
+}: AdjacentItemNavigationProps) => (
   <Box
     data-test={testIdPrefix}
     sx={{ display: 'inline-flex', alignItems: 'center', gap, ...containerSx }}

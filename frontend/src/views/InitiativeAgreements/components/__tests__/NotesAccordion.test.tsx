@@ -239,6 +239,44 @@ describe('NotesAccordion', () => {
     expect(screen.getByTestId('add-note-form')).toBeInTheDocument()
   })
 
+  test('falls back to the exception message when the server detail is empty', async ({
+    render,
+    app
+  }) => {
+    mockCreate.mockRejectedValue({
+      response: { data: { detail: '' } },
+      message: 'Request failed'
+    })
+    const user = userEvent.setup()
+    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    await user.click(screen.getByTestId('add-note-button'))
+    await user.type(screen.getByTestId('mock-editor'), '<p>New</p>')
+    await user.click(screen.getByTestId('save-note-button'))
+
+    expect(await screen.findByTestId('note-form-error')).toHaveTextContent(
+      'Request failed'
+    )
+  })
+
+  test('uses the translated fallback when server detail and exception message are empty', async ({
+    render,
+    app
+  }) => {
+    mockCreate.mockRejectedValue({
+      response: { data: { detail: '' } },
+      message: ''
+    })
+    const user = userEvent.setup()
+    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    await user.click(screen.getByTestId('add-note-button'))
+    await user.type(screen.getByTestId('mock-editor'), '<p>New</p>')
+    await user.click(screen.getByTestId('save-note-button'))
+
+    expect(await screen.findByTestId('note-form-error')).toHaveTextContent(
+      'initiativeAgreement:notes.saveFailed'
+    )
+  })
+
   test('the pencil loads a note into the edit form and saves changes', async ({
     render,
     app

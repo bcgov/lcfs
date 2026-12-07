@@ -66,8 +66,9 @@ const errorMessage = (error: unknown, fallback: string) => {
     message?: unknown
   }
   const detail = candidate.response?.data?.detail
-  if (typeof detail === 'string') return detail
-  if (typeof candidate.message === 'string') return candidate.message
+  if (typeof detail === 'string' && detail) return detail
+  if (typeof candidate.message === 'string' && candidate.message)
+    return candidate.message
   return fallback
 }
 

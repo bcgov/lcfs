@@ -3,18 +3,17 @@ import { useNavigate } from 'react-router-dom'
 import AdjacentItemNavigation from '@/components/AdjacentItemNavigation'
 import { ROUTES, buildPath } from '@/routes/routes'
 
-/**
- * @param {{
- *   siblingActionIds?: number[],
- *   designatedActionId: number | string,
- *   initiativeAgreementId: number | string,
- *   actionNumber?: number,
- *   actionLabel?: string,
- *   previousTestId?: string,
- *   nextTestId?: string,
- *   currentTestId?: string
- * }} props
- */
+interface DesignatedActionNavigationProps {
+  siblingActionIds?: number[]
+  designatedActionId: number | string
+  initiativeAgreementId: number | string
+  actionNumber?: number
+  actionLabel?: string
+  previousTestId?: string
+  nextTestId?: string
+  currentTestId?: string
+}
+
 export const DesignatedActionNavigation = ({
   siblingActionIds = [],
   designatedActionId,
@@ -24,7 +23,7 @@ export const DesignatedActionNavigation = ({
   previousTestId = 'previous-action-button',
   nextTestId = 'next-action-button',
   currentTestId = 'designated-action-label'
-}) => {
+}: DesignatedActionNavigationProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const navigate = useNavigate()
   const currentIndex = siblingActionIds.findIndex(
@@ -38,7 +37,7 @@ export const DesignatedActionNavigation = ({
       : null
   const label = actionLabel || `DA${actionNumber}-IA${initiativeAgreementId}`
 
-  const goToSibling = (siblingId) => {
+  const goToSibling = (siblingId: number | null) => {
     if (!siblingId) return
     navigate(
       buildPath(ROUTES.INITIATIVE_AGREEMENTS.ACTION_VIEW, {

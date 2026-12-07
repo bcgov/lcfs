@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
+import type { Blocker } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -30,10 +32,28 @@ import EOCSubmissionHistory from './EOCSubmissionHistory'
 import DesignatedActionNavigation from './DesignatedActionNavigation'
 import { constructAddress } from '@/utils/constructAddress'
 import { dateFormatter } from '@/utils/formatters'
+import type {
+  EOCCurrentUser,
+  EOCData,
+  EOCResponseField,
+  EOCResponseMap,
+  EOCResponseSection,
+  EOCSubmissionDownload
+} from './eocTypes'
 
 const noValue = '—'
 
-const ApplicantSummary = ({ data, currentUser, readOnly }) => {
+interface ApplicantSummaryProps {
+  data: EOCData
+  currentUser?: EOCCurrentUser
+  readOnly: boolean
+}
+
+const ApplicantSummary = ({
+  data,
+  currentUser,
+  readOnly
+}: ApplicantSummaryProps) => {
   const applicant =
     data.applicant || data.submittedBy || (!readOnly ? currentUser : null) || {}
   const organization =
@@ -74,13 +94,19 @@ const ApplicantSummary = ({ data, currentUser, readOnly }) => {
   )
 }
 
-const SummaryValue = ({ label, value }) => (
+const SummaryValue = ({
+  label,
+  value
+}: {
+  label: string
+  value?: string | null
+}) => (
   <BCTypography variant="body4" component="p" sx={{ mb: 0.4 }}>
     <strong>{label}</strong> {value || noValue}
   </BCTypography>
 )
 
-const responseMapFor = (data) => {
+const responseMapFor = (data: EOCData): EOCResponseMap => {
   if (data.evidenceResponses) return data.evidenceResponses
   if (!data.content) return {}
   const firstId = String(data.requirements?.[0]?.id ?? 'completion')
@@ -99,6 +125,39 @@ const responseMapFor = (data) => {
         ''
     }
   }
+}
+
+type ResponseChange = (
+  requirementId: string,
+  field: EOCResponseField,
+  value: string
+) => void
+
+interface EOCSubmissionPageProps {
+  data: EOCData
+  designatedActionId: number | string
+  serverData: EOCData
+  sections: EOCResponseSection[]
+  evidenceResponses: EOCResponseMap
+  expanded: string[]
+  setExpanded: Dispatch<SetStateAction<string[]>>
+  onChange: ResponseChange
+  onSave: (submit: boolean) => Promise<void>
+  onDownload: EOCSubmissionDownload
+  readOnly?: boolean
+  locked?: boolean
+  saving?: boolean
+  message?: string
+  failure?: string
+  currentUser?: EOCCurrentUser
+  isSigner?: boolean
+  declaration?: boolean
+  onDeclarationChange?: (accepted: boolean) => void
+  uploadOpen?: boolean
+  onUploadOpen?: (open: boolean) => void
+  onUploadClose?: () => void
+  blocker?: Blocker
+  dirty?: MutableRefObject<boolean>
 }
 
 export const EOCSubmissionPage = ({
@@ -126,7 +185,7 @@ export const EOCSubmissionPage = ({
   onUploadClose = () => {},
   blocker,
   dirty
-}) => {
+}: EOCSubmissionPageProps) => {
   const { t } = useTranslation(['initiativeAgreement', 'report'])
   const actionLabel =
     data.actionLabel || `DA${data.actionNumber}-IA${data.initiativeAgreementId}`
@@ -142,9 +201,9 @@ export const EOCSubmissionPage = ({
   }, [data.daStatus, data.status])
 
   const renderResponseSections = (
-    responseData,
+    responseData: EOCResponseMap,
     isReadOnly = false,
-    responseChange = () => {}
+    responseChange: ResponseChange = () => {}
   ) => (
     <Stack spacing={1.5}>
       {sections.map((requirement, index) => {

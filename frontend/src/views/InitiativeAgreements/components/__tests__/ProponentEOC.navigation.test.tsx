@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, Link, RouterProvider } from 'react-router-dom'
 import { beforeEach, expect, vi } from 'vite-plus/test'
-import { test } from '@/tests/utils/fixtures'
+import { test, type ProviderValue } from '@/tests/utils/fixtures'
 import { ProponentEOC } from '../ProponentEOC'
+import type { EOCResponse } from '../eocTypes'
 
 const api = { get: vi.fn(), put: vi.fn(), post: vi.fn() }
 vi.mock('@/services/useApiService', () => ({ useApiService: () => api }))
@@ -18,7 +19,13 @@ vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
   default: () => null
 }))
 vi.mock('react-quill', () => ({
-  default: ({ value, onChange }) => (
+  default: ({
+    value,
+    onChange
+  }: {
+    value: string
+    onChange: (value: string) => void
+  }) => (
     <textarea
       aria-label="Evidence response"
       value={value}
@@ -42,24 +49,27 @@ beforeEach(() => {
       requirements: [{ id: 'summary_of_work_completed', title: 'Equipment' }]
     }
   })
-  api.put.mockImplementation(async (_url, body) => ({
-    data: {
-      initiativeAgreementId: 2,
-      iaCode: 'IA-2',
-      actionNumber: 1,
-      name: 'Install equipment',
-      organizationName: 'Example company',
-      status: 'Draft',
-      canEdit: true,
-      content: {
-        summary_of_work_completed: body.summaryOfWorkCompleted,
-        how_evidence_meets_agreement_requirements:
-          body.howEvidenceMeetsAgreementRequirements,
-        exceptions_limitations_and_context: body.exceptionsLimitationsAndContext
-      },
-      requirements: [{ id: 'summary_of_work_completed', title: 'Equipment' }]
-    }
-  }))
+  api.put.mockImplementation(
+    async (_url: string, body: Partial<EOCResponse>) => ({
+      data: {
+        initiativeAgreementId: 2,
+        iaCode: 'IA-2',
+        actionNumber: 1,
+        name: 'Install equipment',
+        organizationName: 'Example company',
+        status: 'Draft',
+        canEdit: true,
+        content: {
+          summary_of_work_completed: body.summaryOfWorkCompleted,
+          how_evidence_meets_agreement_requirements:
+            body.howEvidenceMeetsAgreementRequirements,
+          exceptions_limitations_and_context:
+            body.exceptionsLimitationsAndContext
+        },
+        requirements: [{ id: 'summary_of_work_completed', title: 'Equipment' }]
+      }
+    })
+  )
 })
 
 test('in-app navigation waits for the user to save or discard dirty evidence', async ({
@@ -81,7 +91,7 @@ test('in-app navigation waits for the user to save or discard dirty evidence', a
     ],
     { initialEntries: ['/eoc'] }
   )
-  const routerProvider = {
+  const routerProvider: ProviderValue = {
     kind: 'router',
     wrap: () => <RouterProvider router={router} />
   }

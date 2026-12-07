@@ -1,8 +1,11 @@
-import 'react'
+import type { ComponentProps } from 'react'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, vi } from 'vite-plus/test'
 import { test } from '@/tests/utils/fixtures'
 import { ProponentEOC } from '../ProponentEOC'
+import type Comments from '@/components/Comments'
+import type DocumentUploadDialog from '@/components/Documents/DocumentUploadDialog'
+import type DocumentTree from '../DocumentTree'
 
 let signer = false
 let submitted = false
@@ -18,38 +21,52 @@ vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ hasRoles: () => signer })
 }))
 vi.mock('react-router-dom', async (original) => ({
-  ...(await original()),
+  ...(await original<typeof import('react-router-dom')>()),
   useParams: () => ({ initiativeAgreementId: '2' }),
-  useBlocker: (shouldBlock) => {
+  useBlocker: (shouldBlock: () => boolean) => {
     navigationBlocker.shouldBlock = shouldBlock()
     return navigationBlocker
   }
 }))
 vi.mock('../DocumentTree', () => ({
-  default: ({ readOnly, headerAction }) => (
+  default: ({
+    readOnly,
+    headerAction
+  }: ComponentProps<typeof DocumentTree>) => (
     <div data-test="document-tree" data-read-only={String(readOnly)}>
       {headerAction}
     </div>
   ),
-  DocumentTree: ({ readOnly, headerAction }) => (
+  DocumentTree: ({
+    readOnly,
+    headerAction
+  }: ComponentProps<typeof DocumentTree>) => (
     <div data-test="document-tree" data-read-only={String(readOnly)}>
       {headerAction}
     </div>
   )
 }))
 vi.mock('@/components/Comments', () => ({
-  default: (props) => (
+  default: (props: ComponentProps<typeof Comments>) => (
     <div data-enable-attachments={String(props.enableAttachments)}>
       Shared comments
     </div>
   )
 }))
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
-  default: ({ open, close }) =>
+  default: ({ open, close }: ComponentProps<typeof DocumentUploadDialog>) =>
     open ? <button onClick={close}>Finish upload</button> : null
 }))
 vi.mock('react-quill', () => ({
-  default: ({ value, onChange, readOnly }) => (
+  default: ({
+    value,
+    onChange,
+    readOnly
+  }: {
+    value: string
+    onChange: (value: string) => void
+    readOnly?: boolean
+  }) => (
     <textarea
       aria-label="Evidence response"
       value={value}
@@ -255,7 +272,7 @@ test('submitting cancels a pending autosave while the submission is in flight', 
   app
 }) => {
   signer = true
-  let resolveSubmission
+  let resolveSubmission!: () => void
   api.post.mockImplementation(
     () =>
       new Promise((resolve) => {

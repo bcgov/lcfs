@@ -7,6 +7,23 @@ import BCButton from '@/components/BCButton'
 import BCBox from '@/components/BCBox'
 import { evidencePlainText } from './evidenceRichText'
 import { EOCRequirementResponses } from './EOCRequirementResponses'
+import type {
+  EOCResponse,
+  EOCResponseChange,
+  EOCResponseSection
+} from './eocTypes'
+
+interface EOCRequirementSectionProps {
+  requirement: EOCResponseSection
+  index: number
+  response?: Partial<EOCResponse>
+  expanded: boolean
+  setExpanded: (open: boolean) => void
+  readOnly?: boolean
+  saving?: boolean
+  onChange?: EOCResponseChange
+  onSave?: () => void
+}
 
 export const EOCRequirementSection = ({
   requirement,
@@ -18,7 +35,7 @@ export const EOCRequirementSection = ({
   saving = false,
   onChange,
   onSave
-}) => {
+}: EOCRequirementSectionProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const title =
     requirement.title ||

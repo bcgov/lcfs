@@ -5,8 +5,26 @@ import { useTranslation } from 'react-i18next'
 import BCTypography from '@/components/BCTypography'
 import { evidenceEditorHtml, evidencePlainText } from './evidenceRichText'
 import { EOC_RESPONSE_FIELDS } from './EOCResponseFields'
+import type {
+  EOCResponse,
+  EOCResponseChange,
+  EOCResponseField,
+  EOCResponseSection
+} from './eocTypes'
 
-const applyEditorAccessibility = (editorRef, fieldLabel, readOnly) => {
+interface EOCRequirementResponsesProps {
+  requirement: EOCResponseSection
+  response?: Partial<EOCResponse>
+  readOnly?: boolean
+  saving?: boolean
+  onChange?: EOCResponseChange
+}
+
+const applyEditorAccessibility = (
+  editorRef: ReactQuill | null | undefined,
+  fieldLabel: string,
+  readOnly: boolean
+) => {
   const editor = editorRef?.getEditor?.()
   if (!editor) return
   const root = editor.root
@@ -15,7 +33,10 @@ const applyEditorAccessibility = (editorRef, fieldLabel, readOnly) => {
   root.setAttribute('aria-multiline', 'true')
   root.setAttribute('aria-readonly', String(readOnly))
 
-  const toolbar = editor.getModule('toolbar')?.container
+  const toolbarModule = editor.getModule('toolbar') as
+    | { container?: HTMLElement }
+    | undefined
+  const toolbar = toolbarModule?.container
   if (!toolbar) return
   toolbar.setAttribute('role', 'toolbar')
   toolbar.setAttribute('aria-label', `${fieldLabel} formatting toolbar`)
@@ -24,7 +45,7 @@ const applyEditorAccessibility = (editorRef, fieldLabel, readOnly) => {
       .split(/\s+/)
       .find((className) => className.startsWith('ql-'))
       ?.slice(3)
-    const labels = {
+    const labels: Record<string, string> = {
       bold: 'Bold',
       italic: 'Italic',
       list: button.value === 'ordered' ? 'Numbered list' : 'Bulleted list',
@@ -42,9 +63,11 @@ export const EOCRequirementResponses = ({
   readOnly = false,
   saving = false,
   onChange = () => {}
-}) => {
+}: EOCRequirementResponsesProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
-  const editors = useRef({})
+  const editors = useRef<Partial<Record<EOCResponseField, ReactQuill | null>>>(
+    {}
+  )
 
   useEffect(() => {
     EOC_RESPONSE_FIELDS.forEach(({ key, labelKey }) => {
