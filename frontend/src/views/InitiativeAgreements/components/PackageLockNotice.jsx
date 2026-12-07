@@ -11,6 +11,7 @@ import AlertTitle from '@mui/material/AlertTitle'
 // `action` is where the change order starts. #5555 passes its "Start
 // change order" button here; until then nothing is passed and the notice
 // stands alone.
+/** @param {{ status?: string | null, action?: import('react').ReactNode }} props */
 export const PackageLockNotice = ({ status, action = null }) => {
   const { t } = useTranslation(['initiativeAgreement'])
   return (

@@ -1,9 +1,42 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiService } from '@/services/useApiService'
+import type { BCGridRow } from '@/components/BCDataGrid/types'
 
-export const useFSEProcessing = (
-  siteId: number | string | undefined | null
-) => {
+export interface FSEProcessingEquipment extends BCGridRow {
+  charging_equipment_id: number
+  status: string
+  registration_number?: string
+  version?: number
+  allocating_organization_name?: string
+  serial_number?: string
+  manufacturer?: string
+  model?: string
+  level_of_equipment_name?: string
+}
+
+export interface FSEProcessingSite {
+  site_name?: string
+  status?: string
+  version?: number
+  site_code?: string
+  organization?: string
+  site_address?: string
+  city?: string
+  postal_code?: string
+  intended_uses?: { type: string }[]
+  site_notes?: string
+}
+
+export interface FSEProcessingData {
+  site?: FSEProcessingSite
+  equipment?: { items?: FSEProcessingEquipment[]; total_count?: number }
+}
+
+interface FSEProcessingResponse {
+  message: string
+}
+
+export const useFSEProcessing = (siteId?: number | string | null) => {
   const queryClient = useQueryClient()
   const apiService = useApiService()
 
@@ -12,7 +45,7 @@ export const useFSEProcessing = (
   // Query for getting site and equipment data
   const fseProcessingQuery = useQuery({
     queryKey,
-    queryFn: async () => {
+    queryFn: async (): Promise<FSEProcessingData | null> => {
       if (!siteId) return null
       const response = await apiService.get(
         `/charging-equipment/charging-sites/${siteId}/equipment-processing`
@@ -25,7 +58,9 @@ export const useFSEProcessing = (
 
   // Mutation for bulk validating equipment
   const validateMutation = useMutation({
-    mutationFn: async (equipmentIds: unknown) => {
+    mutationFn: async (
+      equipmentIds: number[]
+    ): Promise<FSEProcessingResponse> => {
       const response = await apiService.post(
         '/charging-equipment/bulk/validate',
         { charging_equipment_ids: equipmentIds }
@@ -40,7 +75,9 @@ export const useFSEProcessing = (
 
   // Mutation for bulk returning to draft
   const returnToDraftMutation = useMutation({
-    mutationFn: async (equipmentIds: unknown) => {
+    mutationFn: async (
+      equipmentIds: number[]
+    ): Promise<FSEProcessingResponse> => {
       const response = await apiService.post(
         '/charging-equipment/bulk/return-to-draft',
         { charging_equipment_ids: equipmentIds }
@@ -61,6 +98,7 @@ export const useFSEProcessing = (
     // Query data
     data: fseProcessingQuery.data,
     isPending: fseProcessingQuery.isPending,
+    isLoading: fseProcessingQuery.isLoading,
     isError: fseProcessingQuery.isError,
     error: fseProcessingQuery.error,
     refetch: fseProcessingQuery.refetch,
