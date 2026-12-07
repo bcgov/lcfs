@@ -33,8 +33,8 @@ import { isQuarterEditable } from '@/utils/grid/cellEditables'
 export const PROVISION_APPROVED_FUEL_CODE = 'Fuel code - section 19 (b) (i)'
 
 export const allocationAgreementColDefs = (
-  optionsData: OptionsData,
-  orgName: string,
+  optionsData: OptionsData | undefined,
+  orgName: string | undefined,
   errors: GridErrors,
   warnings: GridWarnings,
   isSupplemental: boolean,
@@ -1094,6 +1094,7 @@ export const changelogColDefs = (
           },
           {
             field: 'q3Quantity',
+            minWidth: 150,
             headerName: i18n.t(
               'allocationAgreement:allocationAgreementColLabels.q3Quantity'
             ),
