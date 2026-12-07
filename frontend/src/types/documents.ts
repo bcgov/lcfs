@@ -6,6 +6,7 @@ export interface DocumentMetadata {
   createDate: string | null
   createUser?: string | null
   displayName?: string | null
+  documentCategory?: string | null
   scanStatus?: string | null
   scanning?: boolean
   deleting?: boolean

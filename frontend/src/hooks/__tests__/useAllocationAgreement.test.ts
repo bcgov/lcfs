@@ -16,6 +16,7 @@ import { useApiService } from '@/services/useApiService'
 import { test } from '@/tests/utils/fixtures'
 import axios from 'axios'
 import type { Filter, SortOrder } from '../types'
+import { apiRoutes } from '@/constants/routes'
 
 const createMockApiService = <TMethods extends object>(methods: TMethods) =>
   Object.assign(axios.create(), {
@@ -407,6 +408,60 @@ describe('useSaveAllocationAgreement', () => {
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(result.current.error?.message).toBe(
       'Allocation agreement data is required'
+    )
+  })
+
+  test('keeps unsaved quarterly edits after validation and retries with the selected category', async ({
+    renderHook,
+    query
+  }) => {
+    const validationError = {
+      isAxiosError: true,
+      response: {
+        status: 422,
+        data: {
+          errors: [{ fields: ['fuelCategory'], message: 'field required' }]
+        }
+      }
+    }
+    const onError = vi.fn()
+    mockPost.mockImplementation((url, data) => {
+      if (url === apiRoutes.saveAllocationAgreements) {
+        return data.fuelCategory
+          ? Promise.resolve({ data: { ...data, allocationAgreementId: 1 } })
+          : Promise.reject(validationError)
+      }
+      return Promise.resolve({ data: { allocationAgreements: [] } })
+    })
+
+    const { result } = renderHook(
+      () => ({
+        list: useGetAllocationAgreementsList({ complianceReportId: '123' }),
+        save: useSaveAllocationAgreement(
+          { complianceReportId: '123' },
+          { onError }
+        )
+      }),
+      [query]
+    )
+    await waitFor(() => expect(result.current.list.isSuccess).toBe(true))
+
+    const row = { fuelType: 'Electricity', q1Quantity: 23 }
+    result.current.save.mutate(row)
+    await waitFor(() => expect(result.current.save.isError).toBe(true))
+
+    expect(onError.mock.calls[0].slice(0, 2)).toEqual([validationError, row])
+    expect(
+      mockPost.mock.calls.filter(
+        ([url]) => url === apiRoutes.getAllAllocationAgreements
+      )
+    ).toHaveLength(1)
+
+    result.current.save.mutate({ ...row, fuelCategory: 'Diesel' })
+    await waitFor(() => expect(result.current.save.isSuccess).toBe(true))
+    expect(mockPost).toHaveBeenCalledWith(
+      apiRoutes.saveAllocationAgreements,
+      expect.objectContaining({ fuelCategory: 'Diesel', q1Quantity: 23 })
     )
   })
 })

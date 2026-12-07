@@ -9,7 +9,18 @@ import type {
 
 const JOB_STATUS_STALE_TIME = 0 // Keep import status real-time
 
-export const useChargingEquipment = (paginationOptions: PaginationParams) => {
+export interface ChargingEquipmentImportJobStatus {
+  progress: number
+  status: string
+  created?: number
+  skipped?: number
+  rejected?: number
+  errors?: string[]
+}
+
+export const useChargingEquipment = (
+  paginationOptions?: PaginationParams | null
+) => {
   const apiService = useApiService()
   const queryClient = useQueryClient()
 
@@ -332,8 +343,8 @@ export const useImportChargingEquipment = (
 }
 
 export const useChargingEquipmentImportJobStatus = (
-  jobId: string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  jobId: string | number | undefined | null,
+  options: QueryOptions<ChargingEquipmentImportJobStatus> = {}
 ) => {
   const apiService = useApiService()
   const queryClient = useQueryClient()

@@ -1,4 +1,5 @@
 import markerClusterGroupModule from 'react-leaflet-cluster'
+import type { ComponentProps, ComponentType } from 'react'
 
 // react-leaflet-cluster only ships a CommonJS build compiled from ES modules
 // (`exports.__esModule` + `exports.default`). Vite 8 applies Node's interop to
@@ -11,9 +12,11 @@ type MarkerClusterGroupModule =
   | { __esModule: true; default: typeof markerClusterGroupModule }
 
 const importedModule = markerClusterGroupModule as MarkerClusterGroupModule
-const MarkerClusterGroup =
+type MarkerClusterGroupProps = ComponentProps<typeof markerClusterGroupModule>
+
+const MarkerClusterGroup = (
   '__esModule' in importedModule && importedModule.__esModule
     ? importedModule.default
     : importedModule
-
+) as ComponentType<MarkerClusterGroupProps>
 export default MarkerClusterGroup
