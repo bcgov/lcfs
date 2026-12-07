@@ -458,6 +458,7 @@ def _restricted_fuel_code(status, organization_id):
     fuel_code.organization_id = organization_id
     fuel_code.edrms = "EDRMS-SECRET"
     fuel_code.notes = "internal analyst notes"
+    fuel_code.contact_name = "Jane Contact"
     fuel_code.contact_email = "contact@example.com"
     return fuel_code
 
@@ -534,6 +535,8 @@ async def test_get_fuel_code_for_user_own_approved_code_omits_internal_fields():
     assert result.company == "XYZ Corp"
     assert result.edrms == ""
     assert result.notes is None
+    assert result.contact_name is None
+    assert result.contact_email is None
     assert result.is_notes_required is False
     assert result.legacy_lock_reason is None
     assert result.open_ci_application_id is None
@@ -552,6 +555,7 @@ async def test_get_fuel_code_for_user_government_gets_full_record(status):
 
     assert result.edrms == "EDRMS-SECRET"
     assert result.notes == "internal analyst notes"
+    assert result.contact_name == "Jane Contact"
     assert result.contact_email == "contact@example.com"
 
 

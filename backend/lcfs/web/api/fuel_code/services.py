@@ -552,7 +552,8 @@ class FuelCodeServices:
 
         Government users get the full record. Everyone else only gets an
         Approved fuel code that belongs to their own organization, with the
-        internal fields (EDRMS number, notes, legacy lock/edit state) removed.
+        internal fields (EDRMS number, notes, contact details, legacy lock/edit
+        state) removed.
         Anything else is reported as not found so that the existence of other
         organizations' fuel codes isn't disclosed.
         """
@@ -579,6 +580,8 @@ class FuelCodeServices:
             update={
                 "edrms": "",
                 "notes": None,
+                "contact_name": None,
+                "contact_email": None,
                 "is_notes_required": False,
                 "can_edit_ci": False,
                 "legacy_lock_reason": None,
