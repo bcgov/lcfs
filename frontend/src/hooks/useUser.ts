@@ -16,64 +16,66 @@ export const useUsers = (options: QueryOptions<unknown>) => {
   })
 }
 
-export const useUsersList = (
+export const useUsersList = <T = unknown>(
   paginationOptions: PaginationParams,
-  options: QueryOptions<unknown>
+  options: QueryOptions<T>
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<T>({
     queryKey: ['users-list', paginationOptions],
     queryFn: async () =>
-      (await client.post(apiRoutes.listUsers, paginationOptions)).data,
+      (await client.post<T>(apiRoutes.listUsers, paginationOptions)).data,
     ...options
   })
 }
 
-export const useUserActivities = (
+export const useUserActivities = <T = unknown>(
   userID: number | string | undefined | null,
   paginationOptions: PaginationParams,
-  options: QueryOptions<unknown>
+  options: QueryOptions<T>
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<T>({
     queryKey: ['user-activities', userID, paginationOptions],
     queryFn: async () => {
       const endpoint = apiRoutes.getUserActivities.replace(
         ':userID',
         String(userID ?? '')
       )
-      return (await client.post(endpoint, paginationOptions)).data
+      return (await client.post<T>(endpoint, paginationOptions)).data
     },
     enabled: !!userID,
     ...options
   })
 }
 
+export type UserAssignedWork = {
+  complianceReports: Array<{
+    complianceReportId: number
+    organization: string
+    period: string
+    status: string
+  }>
+  ciApplications: Array<{
+    ciApplicationId: number
+    organization: string
+    status: string
+  }>
+}
+
 export const useUserAssignedWork = (
   userId: number | null | undefined,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<UserAssignedWork> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<UserAssignedWork>({
     queryKey: ['user-assigned-work-v2', userId],
     queryFn: async () => {
       const endpoint = apiRoutes.getUserAssignedWork.replace(
         ':userID',
         String(userId)
       )
-      return (await client.get(endpoint)).data as {
-        complianceReports: Array<{
-          complianceReportId: number
-          organization: string
-          period: string
-          status: string
-        }>
-        ciApplications: Array<{
-          ciApplicationId: number
-          organization: string
-          status: string
-        }>
-      }
+      return (await client.get<UserAssignedWork>(endpoint)).data
     },
     enabled: !!userId,
     staleTime: 0,
@@ -81,14 +83,14 @@ export const useUserAssignedWork = (
   })
 }
 
-export const useUser = (
+export const useUser = <T = unknown>(
   id: number | string | undefined | null,
-  options: QueryOptions<unknown>
+  options: QueryOptions<T>
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<T>({
     queryKey: ['user', id],
-    queryFn: async () => (await client.get(`/users/${id}`)).data,
+    queryFn: async () => (await client.get<T>(`/users/${id}`)).data,
     enabled: !!id,
     ...options
   })
@@ -120,21 +122,21 @@ export const useResolveOrgName = (
   })
 }
 
-export const useGetUserLoginHistory = (
+export const useGetUserLoginHistory = <T = unknown>(
   {
     page = 1,
     size = 10,
     sortOrders = [],
     filters = []
   }: Record<string, unknown> = {},
-  options: QueryOptions<unknown>
+  options: QueryOptions<T>
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<T>({
     queryKey: ['user-login-history', page, size, sortOrders, filters],
     queryFn: async () =>
       (
-        await client.post(apiRoutes.getUserLoginHistories, {
+        await client.post<T>(apiRoutes.getUserLoginHistories, {
           page,
           size,
           sortOrders,
@@ -145,21 +147,21 @@ export const useGetUserLoginHistory = (
   })
 }
 
-export const useGetUserActivities = (
+export const useGetUserActivities = <T = unknown>(
   {
     page = 1,
     size = 10,
     sortOrders = [],
     filters = []
   }: Record<string, unknown> = {},
-  options: QueryOptions<unknown>
+  options: QueryOptions<T>
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<T>({
     queryKey: ['/users/activities/all', page, size, sortOrders, filters],
     queryFn: async () =>
       (
-        await client.post(apiRoutes.getAllUserActivities, {
+        await client.post<T>(apiRoutes.getAllUserActivities, {
           page,
           size,
           sortOrders,
@@ -200,6 +202,7 @@ export const useUpdateUser = ({
     data: unknown,
     variables: {
       userID: number | string
+      payload: Record<string, unknown>
       meta?: { admin?: boolean; role?: string }
     }
   ) => void
@@ -207,6 +210,7 @@ export const useUpdateUser = ({
     error: Error,
     variables: {
       userID: number | string
+      payload: Record<string, unknown>
       meta?: { admin?: boolean; role?: string }
     }
   ) => void
