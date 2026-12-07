@@ -60,7 +60,7 @@ frontend/
 
 ### 2.3. Coding Style
 
-*   **TypeScript/TSX**: Use the strict project configurations in `tsconfig.json`, `tsconfig.vitest.json`, `tsconfig.node.json`, and `cypress/tsconfig.json`. Run `npm run lint`, `npm run format`, and `npm run typecheck` from `frontend/` for the corresponding checks.
+*   **TypeScript/TSX**: Use the strict project configurations in `tsconfig.json`, `tsconfig.vitest.json`, `tsconfig.node.json`, and `cypress/tsconfig.json`. Run `npm run check` from `frontend/` for formatting, lint, and TypeScript diagnostics through Vite+.
 *   **Named Exports**: Prefer named exports over default exports for explicitness and consistency.
     ```javascript
     // Preferred

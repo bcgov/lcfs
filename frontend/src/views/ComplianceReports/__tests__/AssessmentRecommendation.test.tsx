@@ -144,13 +144,8 @@ vi.mock('@mui/material/Checkbox', () => ({
 }))
 
 vi.mock('@mui/material/Fade', () => ({
-  default: ({
-    children,
-    in: fadeIn
-  }: {
-    children?: ReactNode
-    in?: boolean
-  }) => (fadeIn ? <div>{children}</div> : null)
+  default: ({ children, in: fadeIn }: { children?: ReactNode; in?: boolean }) =>
+    fadeIn ? <div>{children}</div> : null
 }))
 
 vi.mock('@mui/icons-material/Assignment', () => ({

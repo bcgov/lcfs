@@ -237,14 +237,18 @@ with measurements on hosted runners before changing the matrix.
 
 ### Lint and TypeScript comparison
 
-The measurements and commands in this section describe the historical Vite+
-benchmark revision; they are not the current TS44 gate. At that measured
-revision, Vite+ had `typeCheck` enabled, so `npm run lint`, `npm run check`,
-and its type-check command overlapped in their TypeScript coverage. TS44 now
-sets `typeCheck: false` in `frontend/vite.config.ts`.
-The PR, test, and production workflows run `npm run check` for formatting and
-lint, then `npm run typecheck` separately across the app, Vitest, Node, and
-Cypress TypeScript projects.
+The measurements and commands in the remainder of this section describe a
+historical Vite+ benchmark revision; they are not current TS44 metrics. That
+revision used Vite+'s TypeScript-Go-backed `tsgolint` checker. TS44 now pins
+Vite+ 1.9.0, which uses the Rust `tsrs` TypeScript 7.1 checker, with both
+`typeAware` and `typeCheck` enabled in `frontend/vite.config.ts`.
+
+`frontend/src/tsconfig.json` gives Vite+ a discoverable config for application
+and Vitest source files. It extends the Vitest config so test globals and setup
+types are available; the root Node project reference and Cypress-local config
+remain explicit. The PR, test, and production workflows run `npm run check`
+for formatting, lint, and TypeScript diagnostics together. The separate
+`tsc` validation command is no longer part of the package scripts or CI gate.
 
 Follow-up measurements used the same revisions, machine, and Node version, with
 three sequential runs of each command and alternating revision order. Unlike

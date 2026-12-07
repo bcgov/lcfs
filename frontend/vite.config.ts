@@ -106,9 +106,8 @@ export default defineConfig({
     categories: { correctness: 'error' },
     options: {
       typeAware: true,
-      // TypeScript diagnostics are run by the dedicated app, Vitest, Node, and
-      // Cypress projects in `npm run typecheck`.
-      typeCheck: false,
+      // TypeScript diagnostics are enabled in `vp check` through tsrs.
+      typeCheck: true,
       maxWarnings: 0,
       reportUnusedDisableDirectives: 'error'
     }
