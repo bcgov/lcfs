@@ -28,6 +28,7 @@ interface DeletedItemsProps {
   parentType: string
   parentID: number | string
   heading?: string
+  readOnly?: boolean
 }
 
 interface DeletedDocument {
@@ -84,7 +85,8 @@ const getErrorDetail = (error: unknown): ReactNode | undefined => {
 export const DeletedItems = ({
   parentType,
   parentID,
-  heading
+  heading,
+  readOnly = false
 }: DeletedItemsProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [expanded, setExpanded] = useState(false)
@@ -139,38 +141,35 @@ export const DeletedItems = ({
   const total = data?.total ?? 0
   const isEmpty = documents.length === 0 && folders.length === 0
 
-  const restoreControl = (
-    key: string,
-    label: string,
-    onRestore: () => void
-  ) => (
-    <BCTypography
-      component="button"
-      {...{ type: 'button' }}
-      variant="subtitle2"
-      color="link"
-      data-test={key}
-      aria-label={label}
-      onClick={onRestore}
-      sx={{
-        background: 'none',
-        border: 'none',
-        padding: 0,
-        font: 'inherit',
-        cursor: 'pointer',
-        textDecoration: 'underline',
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 0.5
-      }}
-    >
-      <RestoreIcon fontSize="inherit" />
-      {t('initiativeAgreement:folders.restore')}
-    </BCTypography>
-  )
+  const restoreControl = (key: string, label: string, onRestore: () => void) =>
+    !readOnly && (
+      <BCTypography
+        component="button"
+        {...{ type: 'button' }}
+        variant="subtitle2"
+        color="link"
+        data-test={key}
+        aria-label={label}
+        onClick={onRestore}
+        sx={{
+          background: 'none',
+          border: 'none',
+          padding: 0,
+          font: 'inherit',
+          cursor: 'pointer',
+          textDecoration: 'underline',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 0.5
+        }}
+      >
+        <RestoreIcon fontSize="inherit" />
+        {t('initiativeAgreement:folders.restore')}
+      </BCTypography>
+    )
 
   const hardDeleteControl = (document: DeletedDocument, key: string) =>
-    document.canHardDelete ? (
+    document.canHardDelete && !readOnly ? (
       <BCTypography
         component="button"
         {...{ type: 'button' }}
