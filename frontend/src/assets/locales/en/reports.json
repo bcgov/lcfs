@@ -389,7 +389,7 @@
   },
   "missingReportOrganizations": {
     "title": "Organizations with missing compliance reports",
-    "description": "Select a compliance period whose March 31 reporting deadline has passed to find organizations that submitted in an earlier period but not in the selected period. Select an organization without a period to see its submission history.",
+    "description": "Select a compliance period whose March 31 reporting deadline has passed to find organizations that submitted in the immediately preceding compliance period but not in the selected period (for example, 2024 submissions compared with missing 2025 reports). Select an organization without a period to see its submission history.",
     "organization": "Organization",
     "organizationType": "Organization type",
     "selectPeriod": "Compliance period",

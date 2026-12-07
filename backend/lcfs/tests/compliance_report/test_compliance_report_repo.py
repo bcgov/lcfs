@@ -126,12 +126,14 @@ async def test_get_organizations_missing_report_uses_submitted_history(
         status=ComplianceReportStatusEnum.Submitted,
     )
     compliance_periods[0].display_order = 1
+    compliance_periods[0].description = "2023"
     compliance_periods[1].display_order = 3
+    compliance_periods[1].description = "2025"
     intervening_period = CompliancePeriod(
-        compliance_period_id=997, description="997", display_order=2
+        compliance_period_id=997, description="2024", display_order=2
     )
     future_period = CompliancePeriod(
-        compliance_period_id=996, description="1000", display_order=4
+        compliance_period_id=996, description="2026", display_order=4
     )
     previous_report = compliance_reports[0]
     previous_supplemental = ComplianceReport(
@@ -199,14 +201,35 @@ async def test_get_organizations_missing_report_uses_submitted_history(
         compliance_periods[1].compliance_period_id,
         pagination,
     )
-    assert total == 1
-    assert [row["organization_id"] for row in missing] == [organizations[0].organization_id]
-    assert [p["description"] for p in missing[0]["submitted_periods"]] == ["998", "1000"]
+    assert missing == [] and total == 0
 
-    missing_intervening, _ = await compliance_report_repo.get_organizations_missing_report(
+    missing_intervening, total = await compliance_report_repo.get_organizations_missing_report(
         intervening_period.compliance_period_id, pagination
     )
-    assert [p["description"] for p in missing_intervening[0]["submitted_periods"]] == ["998", "1000"]
+    assert total == 1
+    assert [row["organization_id"] for row in missing_intervening] == [
+        organizations[0].organization_id
+    ]
+    assert [p["description"] for p in missing_intervening[0]["submitted_periods"]] == ["2023", "2026"]
+
+    intervening_report = ComplianceReport(
+        compliance_report_id=989,
+        compliance_period_id=intervening_period.compliance_period_id,
+        organization_id=organizations[0].organization_id,
+        reporting_frequency=ReportingFrequency.ANNUAL,
+        current_status_id=submitted_status.compliance_report_status_id,
+        compliance_report_group_uuid=str(uuid.uuid4()),
+        version=1,
+    )
+    dbsession.add(intervening_report)
+    await dbsession.flush()
+    missing, total = await compliance_report_repo.get_organizations_missing_report(
+        compliance_periods[1].compliance_period_id, pagination
+    )
+    assert total == 1
+    assert [p["description"] for p in missing[0]["submitted_periods"]] == [
+        "2023", "2024", "2026"
+    ]
 
     current_submission_history = ComplianceReportHistory(
         compliance_report_id=current_draft.compliance_report_id,
@@ -235,13 +258,13 @@ async def test_get_organizations_missing_report_uses_submitted_history(
     )
     assert total == 1
     assert [p["description"] for p in history[0]["submitted_periods"]] == [
-        "998", "999", "1000"
+        "2023", "2024", "2025", "2026"
     ]
     future_only, total = await compliance_report_repo.get_organizations_missing_report(
         None, pagination, organization_id=organizations[1].organization_id
     )
     assert total == 1
-    assert [p["description"] for p in future_only[0]["submitted_periods"]] == ["1000"]
+    assert [p["description"] for p in future_only[0]["submitted_periods"]] == ["2026"]
 
 
 @pytest.mark.anyio

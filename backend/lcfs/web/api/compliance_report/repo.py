@@ -296,8 +296,13 @@ class ComplianceReportRepository:
                 .where(CompliancePeriod.compliance_period_id == selected_period_id)
                 .scalar_subquery()
             )
+            previous_order = (
+                select(func.max(CompliancePeriod.display_order))
+                .where(CompliancePeriod.display_order < selected_order)
+                .scalar_subquery()
+            )
             previously_submitted = select(submitted.c.organization_id).where(
-                submitted.c.display_order < selected_order
+                submitted.c.display_order == previous_order
             )
             submitted_selected = select(submitted.c.organization_id).where(
                 submitted.c.compliance_period_id == selected_period_id
