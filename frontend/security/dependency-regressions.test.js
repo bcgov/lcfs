@@ -92,3 +92,13 @@ test('the root minimatch override and resolution are patched', () => {
     `Expected root minimatch resolution >= 11.0.10, received ${minimatch.version}`
   )
 })
+
+test('DOMPurify resolves to a release patched for the template bypass advisory', () => {
+  const version = lock.packages['node_modules/dompurify']?.version
+
+  assert.ok(version, 'Expected node_modules/dompurify in lockfile')
+  assert.ok(
+    isAtLeast(version, '3.5.0'),
+    `Expected DOMPurify >= 3.5.0, received ${version}`
+  )
+})
