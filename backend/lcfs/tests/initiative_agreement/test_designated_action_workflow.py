@@ -16,6 +16,7 @@ from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     EVENT_CREDITS_RECOMMENDED,
     EVENT_EVIDENCE_REVIEWED,
     EVENT_INFORMATION_REQUESTED,
+    EVENT_RETURNED_TO_MANAGER,
     EVENT_STATUS_CHANGE,
     DesignatedActionHistory,
 )
@@ -389,6 +390,34 @@ async def test_the_manager_returns_or_advances_to_the_director(
     )
     await dbsession.flush()
 
+    advanced = await client.put(
+        _workflow_url(fastapi_app, action), json={"action": "recommend_to_director"}
+    )
+    assert advanced.status_code == status.HTTP_200_OK
+    assert await _status_of(dbsession, action) == "Recommended to director"
+
+
+@pytest.mark.anyio
+async def test_director_returns_recommendation_to_manager(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
+):
+    action = await _seed_da(
+        dbsession, "IA-26WFRETURN", status_name="Recommended to director"
+    )
+    set_mock_user(fastapi_app, IDIR_DIRECTOR)
+    response = await client.put(
+        _workflow_url(fastapi_app, action),
+        json={"action": "return", "comment": "Please review again."},
+    )
+    assert response.status_code == status.HTTP_200_OK
+    assert await _status_of(dbsession, action) == "Recommended to manager"
+    entries = await _history(dbsession, action)
+    assert entries[-1].event == EVENT_RETURNED_TO_MANAGER
+    assert entries[-1].status_id == await _action_status_id(
+        dbsession, "Recommended to manager"
+    )
+    fastapi_app.middleware_stack = None
+    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
     advanced = await client.put(
         _workflow_url(fastapi_app, action), json={"action": "recommend_to_director"}
     )

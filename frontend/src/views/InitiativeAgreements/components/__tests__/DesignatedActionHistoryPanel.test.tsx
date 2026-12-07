@@ -62,7 +62,10 @@ describe('DesignatedActionHistoryPanel', () => {
           event: 'INFORMATION_REQUESTED',
           status: null,
           snapshot: {
-            requested_eocs: [{ requirement_number: 4 }],
+            requested_eocs: [
+              { requirement_number: 4 },
+              { requirement_number: null }
+            ],
             comment: 'Send the signed permit.'
           }
         })
@@ -76,6 +79,23 @@ describe('DesignatedActionHistoryPanel', () => {
     )
     expect(screen.getByTestId('history-comment')).toHaveTextContent(
       'Send the signed permit.'
+    )
+    expect(screen.getByTestId('history-entry-3')).not.toHaveTextContent(
+      'EOC null'
+    )
+    expect(screen.getByTestId('history-entry-3')).toHaveTextContent(
+      '"number":4'
+    )
+  })
+
+  test('uses Pacific time for winter timestamps', ({ render, app }) => {
+    mockHistory.mockReturnValue({
+      data: [entry({ createDate: '2026-12-01T12:00:00Z' })],
+      isLoading: false
+    })
+    render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
+    expect(screen.getByTestId('history-entry-1')).toHaveTextContent(
+      '4:00 AM PT'
     )
   })
 

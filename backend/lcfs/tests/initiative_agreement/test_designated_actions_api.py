@@ -391,6 +391,7 @@ async def test_under_review_openings_reset_after_returns_and_reassignment(
     org_id, _ = await _two_org_ids(dbsession)
     agreement = await _seed_agreement(dbsession, org_id, "IA-26UNDER")
     action = await _seed_action(dbsession, agreement, 1, "Commission station")
+    action.current_status_id = await _action_status_id(dbsession, "Submission received")
     previous_analyst = await _seed_ia_analyst(dbsession, "under1", "Under", "Review")
     analyst = await _seed_ia_analyst(dbsession, "under2", "Second", "Analyst")
     action.assigned_analyst_id = analyst.user_profile_id
@@ -434,6 +435,20 @@ async def test_under_review_openings_reset_after_returns_and_reassignment(
     second_open = await client.put(under_review_url)
     assert first_open.status_code == status.HTTP_200_OK
     assert second_open.status_code == status.HTTP_200_OK
+
+    action.current_status_id = await _action_status_id(dbsession, "Underway")
+    await dbsession.flush()
+    assert (await client.put(under_review_url)).status_code == status.HTTP_200_OK
+    action.current_status_id = await _action_status_id(
+        dbsession, "Information requested"
+    )
+    await dbsession.flush()
+    assert (await client.put(under_review_url)).status_code == status.HTTP_200_OK
+    action.current_status_id = await _action_status_id(dbsession, "Not started")
+    await dbsession.flush()
+    assert (await client.put(under_review_url)).status_code == status.HTTP_200_OK
+    action.current_status_id = await _action_status_id(dbsession, "Returned")
+    await dbsession.flush()
 
     for return_event, return_count in (
         (EVENT_RETURNED_TO_ANALYST, 3),

@@ -163,10 +163,8 @@ const formatHistoryTime = (value: string): string => {
     hour: 'numeric',
     minute: '2-digit',
     timeZone: PACIFIC_TIME_ZONE,
-    timeZoneName: 'short'
-  })
-    .format(date)
-    .replace(/\s(PDT|PST)$/, ' PT')
+    timeZoneName: 'shortGeneric'
+  }).format(date)
 }
 
 // Requirements recorded before titles existed carry none; the
@@ -270,16 +268,6 @@ const detailLines = (entry: HistoryEntryData, t: TFunction) => {
       translateCredits('initiativeAgreement:history.recommendedCredits', {
         count: credits.toLocaleString('en-CA')
       })
-    )
-  }
-  if (
-    Array.isArray(snapshot.requested_eocs) &&
-    snapshot.requested_eocs.length
-  ) {
-    lines.push(
-      snapshot.requested_eocs
-        .map((eoc) => `EOC ${eoc.requirement_number}`)
-        .join(', ')
     )
   }
   if (snapshot.changed) {
