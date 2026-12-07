@@ -223,7 +223,7 @@ class BCGeocoderService:
             success=False,
             error=f"No coordinates found for address: {address_string}"
         )
-        self._cache[cache_key] = result
+        await self._cache.set(cache_key, result)
         return result
 
     async def reverse_geocode(
