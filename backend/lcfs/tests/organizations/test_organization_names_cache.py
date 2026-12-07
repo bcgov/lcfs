@@ -44,9 +44,9 @@ def stable_service_repr():
 
 @pytest.fixture
 def switch_user(fastapi_app: FastAPI, set_mock_user):
-    def _switch(role):
+    def _switch(*roles):
         fastapi_app.middleware_stack = None
-        set_mock_user(fastapi_app, [role])
+        set_mock_user(fastapi_app, list(roles))
 
     return _switch
 
@@ -56,7 +56,7 @@ def switch_user(fastapi_app: FastAPI, set_mock_user):
 async def test_repeated_government_requests_are_served_from_cache(
     client: AsyncClient, switch_user, get_names, url
 ):
-    switch_user(RoleEnum.GOVERNMENT)
+    switch_user(RoleEnum.GOVERNMENT, RoleEnum.ANALYST)
 
     first = await client.get(url)
     second = await client.get(url)
@@ -78,7 +78,7 @@ async def test_role_check_runs_before_cache_hit(
     url,
     role,
 ):
-    switch_user(RoleEnum.GOVERNMENT)
+    switch_user(RoleEnum.GOVERNMENT, RoleEnum.ANALYST)
     assert (await client.get(url)).status_code == status.HTTP_200_OK
 
     switch_user(role)
@@ -96,7 +96,7 @@ async def test_cache_is_not_shared_between_different_requests(
     get_names.side_effect = lambda order_by, statuses, org_filter, org_filters: [
         _org(f"{org_filter}|{statuses}|{org_filters}")
     ]
-    switch_user(RoleEnum.GOVERNMENT)
+    switch_user(RoleEnum.GOVERNMENT, RoleEnum.ANALYST)
 
     urls = [
         "/api/organizations/names/",
@@ -116,7 +116,7 @@ async def test_cache_is_not_shared_between_different_requests(
 async def test_status_order_does_not_change_the_cache_key(
     client: AsyncClient, switch_user, get_names
 ):
-    switch_user(RoleEnum.GOVERNMENT)
+    switch_user(RoleEnum.GOVERNMENT, RoleEnum.ANALYST)
     base = "/api/organizations/names/"
 
     await client.get(f"{base}?statuses=Registered&statuses=Suspended")
@@ -129,7 +129,7 @@ async def test_status_order_does_not_change_the_cache_key(
 async def test_cache_entry_expires_after_configured_ttl(
     client: AsyncClient, cache_redis, switch_user, get_names
 ):
-    switch_user(RoleEnum.GOVERNMENT)
+    switch_user(RoleEnum.GOVERNMENT, RoleEnum.ANALYST)
     await client.get("/api/organizations/names/")
 
     keys = [key async for key in cache_redis.scan_iter("lcfs:*")]
