@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -127,11 +127,47 @@ export const EOCSubmissionPage = ({
   onUploadClose = () => {},
   blocker,
   dirty,
+  requestDrafts,
+  onRequestDraftChange = () => {},
   informationRequests = [],
   submissionInformationRequests = {},
   onAnnounce = () => {}
 }) => {
   const { t } = useTranslation(['initiativeAgreement', 'report'])
+  const [leaveFailure, setLeaveFailure] = useState('')
+  const [leaving, setLeaving] = useState(false)
+  const unsavedFailure = failure || leaveFailure
+  const stayOnPage = () => {
+    setLeaveFailure('')
+    blocker?.reset?.()
+  }
+  const discardAndLeave = () => {
+    if (dirty) dirty.current = false
+    requestDrafts?.current?.clear()
+    setLeaveFailure('')
+    blocker?.proceed?.()
+  }
+  const saveAndLeave = async () => {
+    setLeaveFailure('')
+    setLeaving(true)
+    try {
+      if (dirty?.current) await onSave(false)
+      // Answers to requests for additional information (#5545) save on
+      // their own route.
+      for (const saveDraft of [...(requestDrafts?.current?.values() ?? [])]) {
+        await saveDraft()
+      }
+      blocker?.proceed?.()
+    } catch (err) {
+      // Keep navigation blocked so the user can retry or discard.
+      setLeaveFailure(
+        err?.response?.data?.detail ||
+          t('initiativeAgreement:informationRequest.saveFailed')
+      )
+    } finally {
+      setLeaving(false)
+    }
+  }
   const actionLabel =
     data.actionLabel || `DA${data.actionNumber}-IA${data.initiativeAgreementId}`
   const summaryDate =
@@ -195,6 +231,7 @@ export const EOCSubmissionPage = ({
               expanded={expanded.includes(id)}
               setExpanded={(open) => setSectionExpanded(id, open)}
               onAnnounce={onAnnounce}
+              onDraftChange={onRequestDraftChange}
             />
           )
         }
@@ -569,7 +606,7 @@ export const EOCSubmissionPage = ({
 
       <Dialog
         open={blocker?.state === 'blocked'}
-        onClose={() => blocker?.reset?.()}
+        onClose={stayOnPage}
         aria-labelledby="eoc-navigation-dialog-title"
       >
         <DialogTitle id="eoc-navigation-dialog-title">
@@ -577,38 +614,25 @@ export const EOCSubmissionPage = ({
         </DialogTitle>
         <DialogContent>
           <BCTypography component="p">
-            {failure
+            {unsavedFailure
               ? t('initiativeAgreement:submission.unsavedFailed')
               : t('initiativeAgreement:submission.unsavedPrompt')}
           </BCTypography>
-          {failure && <Alert severity="error">{failure}</Alert>}
+          {unsavedFailure && <Alert severity="error">{unsavedFailure}</Alert>}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => blocker?.reset?.()}>
+          <Button onClick={stayOnPage}>
             {t('initiativeAgreement:submission.stayOnPage')}
           </Button>
-          <Button
-            color="error"
-            onClick={() => {
-              if (dirty) dirty.current = false
-              blocker?.proceed?.()
-            }}
-          >
+          <Button color="error" onClick={discardAndLeave}>
             {t('initiativeAgreement:submission.discardAndLeave')}
           </Button>
           <Button
             variant="contained"
-            disabled={saving}
-            onClick={async () => {
-              try {
-                if (dirty?.current) await onSave(false)
-                blocker?.proceed?.()
-              } catch {
-                // Keep navigation blocked so the user can retry or discard.
-              }
-            }}
+            disabled={saving || leaving}
+            onClick={saveAndLeave}
           >
-            {saving
+            {saving || leaving
               ? t('initiativeAgreement:submission.saving')
               : t('initiativeAgreement:submission.saveAndLeave')}
           </Button>

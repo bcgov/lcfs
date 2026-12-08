@@ -83,12 +83,21 @@ export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
   const [saving, setSaving] = useState(false)
   const autoSaveTimer = useRef(null)
   const dirty = useRef(false)
+  // Unsaved answers to requests for additional information (#5545), keyed by
+  // request id. Each value saves that EOC's answer.
+  const requestDrafts = useRef(new Map())
   const latest = useRef({})
   const queue = useRef(Promise.resolve())
   const initializedAccordionForAction = useRef(null)
   const locked =
     readOnly || data?.canEdit === false || data?.status === 'Submitted'
-  const blocker = useBlocker(() => !readOnly && dirty.current)
+  const blocker = useBlocker(
+    () => !readOnly && (dirty.current || requestDrafts.current.size > 0)
+  )
+  const trackRequestDraft = useCallback((requestId, saveDraft) => {
+    if (saveDraft) requestDrafts.current.set(requestId, saveDraft)
+    else requestDrafts.current.delete(requestId)
+  }, [])
   const sections = useMemo(() => {
     if (data?.requirements?.length) {
       return data.requirements.map((requirement) => ({
@@ -270,6 +279,8 @@ export const ProponentEOC = ({ designatedActionId, readOnly = false }) => {
       }}
       blocker={blocker}
       dirty={dirty}
+      requestDrafts={requestDrafts}
+      onRequestDraftChange={trackRequestDraft}
       informationRequests={readOnly ? [] : serverData?.informationRequests}
       submissionInformationRequests={serverData?.submissionInformationRequests}
       onAnnounce={setMessage}

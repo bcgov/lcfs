@@ -35,7 +35,8 @@ export const EOCInformationRequestSection = ({
   isSigner = false,
   expanded,
   setExpanded,
-  onAnnounce = () => {}
+  onAnnounce = () => {},
+  onDraftChange = () => {}
 }) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const number = requirement.requirementNumber ?? index + 1
@@ -66,6 +67,17 @@ export const EOCInformationRequestSection = ({
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
+
+  // The page's route blocker holds in-app navigation while this answer is
+  // unsaved, and its "Save and leave" saves the answer with this function.
+  useEffect(() => {
+    if (!dirty) return undefined
+    onDraftChange(request.id, async () => {
+      await save({ requestId: request.id, response })
+      setDirty(false)
+    })
+    return () => onDraftChange(request.id, null)
+  }, [dirty, onDraftChange, request.id, response, save])
 
   useEffect(() => {
     if (error) errorRef.current?.focus()
