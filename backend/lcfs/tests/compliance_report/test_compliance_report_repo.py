@@ -1,5 +1,6 @@
 import pytest
 import uuid
+from fastapi import HTTPException
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from sqlalchemy import select
@@ -35,7 +36,7 @@ from lcfs.web.exception.exceptions import DatabaseException
 
 
 # Fixtures
-def test_supplier_report_pagination_drops_hidden_analyst_filters_and_sorts():
+def test_supplier_report_pagination_drops_hidden_analyst_sorts():
     pagination = PaginationRequestSchema(
         page=1,
         size=10,
@@ -43,11 +44,7 @@ def test_supplier_report_pagination_drops_hidden_analyst_filters_and_sorts():
             SortOrder(field="assignedAnalyst", direction="asc"),
             SortOrder(field="updateDate", direction="desc"),
         ],
-        filters=[
-            FilterModel(field="assignedAnalystFirstName", filter="Alex"),
-            FilterModel(field="assignedAnalyst", filter="AZ"),
-            FilterModel(field="reportStatus", filter="Submitted"),
-        ],
+        filters=[FilterModel(field="reportStatus", filter="Submitted")],
     )
 
     supplier_pagination = _pagination_for_report_viewer(pagination, is_supplier=True)
@@ -57,8 +54,25 @@ def test_supplier_report_pagination_drops_hidden_analyst_filters_and_sorts():
 
     assert [item.field for item in supplier_pagination.filters] == ["report_status"]
     assert [item.field for item in supplier_pagination.sort_orders] == ["update_date"]
-    assert len(pagination.filters) == 3
     assert government_pagination is pagination
+
+
+@pytest.mark.parametrize("field", ["assignedAnalyst", "assignedAnalystFirstName"])
+def test_supplier_report_pagination_rejects_hidden_analyst_filters(field):
+    pagination = PaginationRequestSchema(
+        page=1,
+        size=10,
+        filters=[
+            FilterModel(field=field, filter="Alex"),
+            FilterModel(field="reportStatus", filter="Submitted"),
+        ],
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        _pagination_for_report_viewer(pagination, is_supplier=True)
+
+    assert exc_info.value.status_code == 400
+    assert _pagination_for_report_viewer(pagination, is_supplier=False) is pagination
 
 
 @pytest.fixture

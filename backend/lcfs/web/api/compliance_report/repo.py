@@ -58,6 +58,7 @@ from lcfs.web.api.base import (
     apply_filter_conditions,
     get_field_for_filter,
     paginate_with_window_count,
+    unsupported_filter_field,
 )
 from lcfs.web.api.compliance_report.schema import (
     ComplianceReportBaseSchema,
@@ -82,13 +83,12 @@ def _pagination_for_report_viewer(
     def is_hidden_analyst_field(field: str) -> bool:
         return field.startswith("assigned_analyst")
 
+    for item in pagination.filters:
+        if is_hidden_analyst_field(item.field):
+            raise unsupported_filter_field(item.field)
+
     return pagination.model_copy(
         update={
-            "filters": [
-                item
-                for item in pagination.filters
-                if not is_hidden_analyst_field(item.field)
-            ],
             "sort_orders": [
                 item
                 for item in pagination.sort_orders
@@ -841,18 +841,7 @@ class ComplianceReportRepository:
                 Date,
             )
         else:
-            logger.info(
-                f"Unknown filter field: {filter_model.field}, trying to get field from model"
-            )
-            try:
-                field = get_field_for_filter(
-                    ComplianceReportListView, filter_model.field
-                )
-            except Exception as e:
-                logger.error(
-                    f"Failed to get field '{filter_model.field}' from ComplianceReportListView: {e}"
-                )
-                return None  # Skip this filter if field doesn't exist
+            field = get_field_for_filter(ComplianceReportListView, filter_model.field)
 
         return apply_filter_conditions(field, filter_value, filter_option, filter_type)
 

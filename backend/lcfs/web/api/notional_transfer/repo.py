@@ -12,7 +12,7 @@ from lcfs.db.models.compliance.NotionalTransfer import (
     NotionalTransfer,
     ReceivedOrTransferredEnum,
 )
-from lcfs.web.api.base import PaginationRequestSchema
+from lcfs.web.api.base import PaginationRequestSchema, reject_unsupported_filters
 from lcfs.web.api.fuel_code.repo import FuelCodeRepository
 from lcfs.web.api.notional_transfer.schema import NotionalTransferSchema
 from lcfs.web.api.versioning_query_helper import VersioningQueryHelper
@@ -158,6 +158,7 @@ class NotionalTransferRepository:
         pagination: PaginationRequestSchema,
         compliance_report_id: int,
     ) -> Tuple[List[NotionalTransferSchema], int]:
+        reject_unsupported_filters(pagination.filters, set())
         # Retrieve the compliance report's group UUID
         report_group_query = await self.db.execute(
             select(ComplianceReport.compliance_report_group_uuid).where(

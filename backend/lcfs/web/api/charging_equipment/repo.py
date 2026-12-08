@@ -35,6 +35,8 @@ from lcfs.web.api.base import (
     PaginationRequestSchema,
     get_field_for_filter,
     apply_filter_conditions,
+    reject_unsupported_filters,
+    resolve_column,
 )
 from lcfs.web.api.versioning_query_helper import VersioningQueryHelper
 from lcfs.web.core.decorators import repo_handler
@@ -206,7 +208,22 @@ class ChargingEquipmentRepository:
             "model": ChargingEquipment.model,
             "level_of_equipment": LevelOfEquipment.name,
             "ports": ChargingEquipment.ports,
+            "allocating_organization_name": (
+                latest_site_alias.allocating_organization_name
+            ),
         }
+        reject_unsupported_filters(
+            pagination.filters,
+            set(filter_columns)
+            | {
+                "organization_name",
+                "organization",
+                "intended_use",
+                "intended_uses",
+                "intended_user",
+                "intended_users",
+            },
+        )
         if pagination.filters:
             for filter_condition in pagination.filters:
                 field_name = filter_condition.field
@@ -253,7 +270,7 @@ class ChargingEquipmentRepository:
                         query = query.where(condition)
                     continue
 
-                if field_name == "intended_use":
+                if field_name in ("intended_use", "intended_uses"):
                     end_use_field = get_field_for_filter(EndUseType, "type")
                     condition = apply_filter_conditions(
                         end_use_field,
@@ -288,10 +305,10 @@ class ChargingEquipmentRepository:
         }
         if pagination.sort_orders:
             for sort in pagination.sort_orders:
-                column = sort_field_map.get(
-                    sort.field, getattr(ChargingEquipment, sort.field, None)
-                )
-                if column is not None and hasattr(column, "asc"):
+                column = sort_field_map.get(sort.field)
+                if column is None:
+                    column = resolve_column(ChargingEquipment, sort.field)
+                if column is not None:
                     if sort.direction == "desc":
                         query = query.order_by(column.desc())
                     else:

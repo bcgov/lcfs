@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import HTTPException
 
 from lcfs.db.models.ci_application import (
     CIApplication,
@@ -260,16 +261,49 @@ class TestFilterResolver:
             ],
         )
 
-        supplier_conditions = repo._apply_filters(
-            pagination, include_internal_fields=False
-        )
+        with pytest.raises(HTTPException) as exc_info:
+            repo._apply_filters(pagination, include_internal_fields=False)
         government_conditions = repo._apply_filters(
             pagination, include_internal_fields=True
         )
 
-        assert len(supplier_conditions) == 1
-        assert "facility_city" in str(supplier_conditions[0]).lower()
+        assert exc_info.value.status_code == 400
         assert len(government_conditions) == 2
+
+    @pytest.mark.parametrize("field", ["assignedAnalyst", "lastComment"])
+    def test_unapplied_grid_filters_are_government_only(self, repo, field):
+        pagination = PaginationRequestSchema(
+            page=1,
+            size=10,
+            filters=[
+                FilterModel(
+                    filter_type="text", type="contains", filter="x", field=field
+                )
+            ],
+        )
+
+        assert repo._apply_filters(pagination, include_internal_fields=True) == []
+        with pytest.raises(HTTPException) as exc_info:
+            repo._apply_filters(pagination, include_internal_fields=False)
+        assert exc_info.value.status_code == 400
+
+    def test_unknown_filter_field_is_rejected(self, repo):
+        pagination = PaginationRequestSchema(
+            page=1,
+            size=10,
+            filters=[
+                FilterModel(
+                    filter_type="text",
+                    type="contains",
+                    filter="x",
+                    field="createUser",
+                )
+            ],
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            repo._apply_filters(pagination, include_internal_fields=True)
+        assert exc_info.value.status_code == 400
 
     def test_supplier_sort_cannot_probe_hidden_review_values(self, repo):
         pagination = PaginationRequestSchema(

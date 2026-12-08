@@ -38,7 +38,12 @@ from lcfs.db.models.fuel import (
 )
 from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
 from lcfs.utils.constants import LCFS_Constants
-from lcfs.web.api.base import PaginationRequestSchema, camel_to_snake
+from lcfs.web.api.base import (
+    PaginationRequestSchema,
+    apply_filter_conditions,
+    camel_to_snake,
+    reject_unsupported_filters,
+)
 from lcfs.web.api.fuel_supply.schema import FuelSupplyCreateUpdateSchema, ModeEnum
 from lcfs.web.api.versioning_query_helper import VersioningQueryHelper
 from lcfs.web.core.decorators import repo_handler
@@ -51,6 +56,17 @@ RENEWABLE_LIQUID_FUEL_CATEGORY_LABELS = {
     "Gasoline": "Renewable gasoline",
     "Diesel": "Renewable diesel",
     "Jet fuel": "Renewable jet fuel",
+}
+
+_ORG_HISTORY_FILTER_FIELDS = {
+    "compliance_period",
+    "fuel_type",
+    "fuel_category",
+    "provision_of_the_act",
+    "report_submission_date",
+    "fuel_code",
+    "fuel_quantity",
+    "units",
 }
 
 
@@ -493,6 +509,7 @@ class FuelSupplyRepository:
         """
         Retrieve a paginated list of effective fuel supplies for a given compliance report.
         """
+        reject_unsupported_filters(pagination.filters, set())
         # Retrieve the compliance report's group UUID and version
         report_query = await self.db.execute(
             select(
@@ -917,6 +934,7 @@ class FuelSupplyRepository:
         # Effective (latest-version) rows only, with eager-loaded relationships
         query = self._organization_effective_fuel_supply_query(organization_id)
 
+        reject_unsupported_filters(pagination.filters, _ORG_HISTORY_FILTER_FIELDS)
         # Apply filters if provided
         if pagination.filters:
             for filter_item in pagination.filters:
@@ -988,6 +1006,19 @@ class FuelSupplyRepository:
                             f"%{filter_value}%"
                         )
                     )
+                elif field == "fuel_quantity":
+                    condition = apply_filter_conditions(
+                        func.coalesce(FuelSupply.quantity, 0),
+                        filter_value,
+                        filter_item.type,
+                        filter_item.filter_type,
+                    )
+                    if condition is not None:
+                        query = query.where(condition)
+                elif field == "units":
+                    query = query.where(
+                        cast(FuelSupply.units, String).ilike(f"%{filter_value}%")
+                    )
 
         # Get total count before pagination
         count_query = select(func.count()).select_from(query.subquery())
@@ -1011,7 +1042,15 @@ class FuelSupplyRepository:
                 elif field == "provision_of_the_act":
                     sort_column = ProvisionOfTheAct.name
                 elif field == "fuel_code":
-                    sort_column = FuelCode.fuel_code
+                    sort_prefix = aliased(FuelCodePrefix)
+                    sort_column = func.concat(
+                        select(sort_prefix.prefix)
+                        .where(sort_prefix.fuel_code_prefix_id == FuelCode.prefix_id)
+                        .scalar_subquery(),
+                        FuelCode.fuel_suffix,
+                    )
+                elif field == "units":
+                    sort_column = cast(FuelSupply.units, String)
                 elif field == "fuel_quantity":
                     sort_column = func.coalesce(FuelSupply.quantity, 0)
                 else:

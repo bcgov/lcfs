@@ -713,6 +713,8 @@ class OrganizationsService:
         if pagination.filters and len(pagination.filters) > 0:
             try:
                 self.apply_organization_filters(pagination, conditions)
+            except HTTPException:
+                raise
             except Exception:
                 raise ValueError(f"Invalid filter provided: {pagination.filters}.")
 

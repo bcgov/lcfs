@@ -13,7 +13,7 @@ from lcfs.web.api.base import (
     PaginationRequestSchema,
     PaginationResponseSchema,
     apply_filter_conditions,
-    get_field_for_filter,
+    reject_unsupported_filters,
     validate_pagination,
 )
 from lcfs.web.api.notification.schema import (
@@ -202,6 +202,17 @@ class OrganizationCreditMarketService:
         """
         conditions = []
         pagination = validate_pagination(pagination)
+        filter_columns = {
+            "organization_name": Organization.name,
+            "action": CreditMarketAuditLog.action,
+            "credits_to_sell": CreditMarketAuditLog.credits_to_sell,
+            "contact_person": CreditMarketAuditLog.contact_person,
+            "phone": CreditMarketAuditLog.phone,
+            "email": CreditMarketAuditLog.email,
+            "changed_by": CreditMarketAuditLog.changed_by,
+            "uploaded_date": CreditMarketAuditLog.create_date,
+        }
+        reject_unsupported_filters(pagination.filters, filter_columns)
 
         if pagination.filters:
             for filter_model in pagination.filters:
@@ -218,15 +229,7 @@ class OrganizationCreditMarketService:
                     if not filter_value:
                         continue
 
-                if filter_model.field == "organization_name":
-                    field = get_field_for_filter(Organization, "name")
-                else:
-                    field = get_field_for_filter(
-                        CreditMarketAuditLog, filter_model.field
-                    )
-                if field is None:
-                    continue
-
+                field = filter_columns[filter_model.field]
                 condition = apply_filter_conditions(
                     field, filter_value, filter_option, filter_type
                 )

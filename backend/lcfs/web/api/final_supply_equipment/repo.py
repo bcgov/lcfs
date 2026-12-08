@@ -44,7 +44,11 @@ from lcfs.db.models.compliance.ChargingSite import (
     ChargingSite,
     latest_charging_site_version_subquery,
 )
-from lcfs.web.api.base import apply_filter_conditions, get_field_for_filter
+from lcfs.web.api.base import (
+    apply_filter_conditions,
+    get_field_for_filter,
+    reject_unsupported_filters,
+)
 from lcfs.web.api.versioning_query_helper import VersioningQueryHelper
 from lcfs.db.models.compliance.FinalSupplyEquipmentRegNumber import (
     FinalSupplyEquipmentRegNumber,
@@ -515,6 +519,7 @@ class FinalSupplyEquipmentRepository:
         """
         Retrieve a list of final supply equipment from the database with pagination
         """
+        reject_unsupported_filters(pagination.filters, set())
         conditions = [FinalSupplyEquipment.compliance_report_id == compliance_report_id]
         offset = 0 if pagination.page < 1 else (pagination.page - 1) * pagination.size
         limit = pagination.size
@@ -1531,11 +1536,10 @@ class FinalSupplyEquipmentRepository:
         )
 
         filter_field_map = self._fse_reporting_filter_field_map(vt)
+        reject_unsupported_filters(pagination.filters, filter_field_map)
         if pagination.filters:
             for f in pagination.filters:
-                field = filter_field_map.get(f.field)
-                if field is None:
-                    continue
+                field = filter_field_map[f.field]
                 condition = apply_filter_conditions(
                     field, f.filter, f.type, f.filter_type
                 )

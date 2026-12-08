@@ -30,7 +30,7 @@ from lcfs.db.models.fuel import (
     EndUseType,
 )
 from lcfs.utils.constants import LCFS_Constants
-from lcfs.web.api.base import PaginationRequestSchema
+from lcfs.web.api.base import PaginationRequestSchema, reject_unsupported_filters
 from lcfs.web.api.versioning_query_helper import VersioningQueryHelper
 from lcfs.web.core.decorators import repo_handler
 from lcfs.web.core.ownership import delete_one
@@ -283,6 +283,7 @@ class FuelExportRepository:
         """
         Retrieve a paginated list of effective fuel exports for a given compliance report.
         """
+        reject_unsupported_filters(pagination.filters, set())
         # Retrieve the compliance report's group UUID
         report_group_query = await self.db.execute(
             select(ComplianceReport.compliance_report_group_uuid).where(

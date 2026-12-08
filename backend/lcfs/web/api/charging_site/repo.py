@@ -31,11 +31,33 @@ from lcfs.web.core.decorators import repo_handler
 from lcfs.web.api.base import (
     PaginationRequestSchema,
     apply_filter_conditions,
+    reject_unsupported_filters,
+    resolve_column,
 )
 from lcfs.web.api.versioning_query_helper import VersioningQueryHelper
 
 
 logger = structlog.get_logger(__name__)
+
+_EQUIPMENT_FILTER_FIELDS = {
+    "status",
+    "serial_number",
+    "manufacturer",
+    "model",
+    "version",
+    "ports",
+    "notes",
+}
+_EQUIPMENT_HISTORY_FILTER_FIELDS = {
+    "status",
+    "allocating_organization",
+    "site_name",
+    "registration_number",
+    "serial_number",
+    "manufacturer",
+    "model",
+    "version",
+}
 
 
 def _organization_name_expression():
@@ -249,6 +271,7 @@ class ChargingSiteRepository:
         """
         Get charging equipment for a specific site with pagination, filtering, and sorting
         """
+        reject_unsupported_filters(pagination.filters, _EQUIPMENT_FILTER_FIELDS)
         site_group_uuid = await self._get_group_uuid_by_site_id(site_id)
         if not site_group_uuid:
             return [], 0
@@ -415,6 +438,8 @@ class ChargingSiteRepository:
                 # Map frontend field names to database field names
                 actual_field = field_mappings.get(sort_order.field, sort_order.field)
 
+                if resolve_column(ChargingEquipment, actual_field) is None:
+                    continue
                 # Use getattr on the aliased entity directly to preserve
                 # the subquery alias in ORDER BY (get_field_for_filter
                 # unwraps to the original table column which breaks here)
@@ -465,6 +490,7 @@ class ChargingSiteRepository:
         current version is followed by its historical versions in descending version order.
         Includes deleted equipment in changelog view.
         """
+        reject_unsupported_filters(pagination.filters, _EQUIPMENT_HISTORY_FILTER_FIELDS)
         site_group_uuid = await self._get_group_uuid_by_site_id(site_id)
         if not site_group_uuid:
             return [], 0
@@ -881,7 +907,7 @@ class ChargingSiteRepository:
                     direction(_allocating_organization_display_name_expression())
                 )
             else:
-                field = getattr(ChargingSite, field_name, None)
+                field = resolve_column(ChargingSite, field_name)
                 if field is not None:
                     stmt = stmt.order_by(direction(field))
 

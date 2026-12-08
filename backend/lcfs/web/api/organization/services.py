@@ -22,7 +22,10 @@ from lcfs.web.api.base import (
 from lcfs.web.exception.exceptions import DataNotFoundException
 from lcfs.db.models.transaction.TransactionView import TransactionView
 from lcfs.web.api.transaction.schema import TransactionViewSchema
-from lcfs.web.api.transaction.repo import TransactionRepository
+from lcfs.web.api.transaction.repo import (
+    TRANSACTION_LIST_FIELDS,
+    TransactionRepository,
+)
 from lcfs.web.api.user.schema import UsersSchema
 
 logger = structlog.get_logger(__name__)
@@ -56,6 +59,7 @@ class OrganizationService:
             TransactionView,
             custom_filters={"transaction_id": self._transaction_id_filter},
             default_filter=self._generic_transaction_filter,
+            allowed_fields=TRANSACTION_LIST_FIELDS,
         )
         conditions.extend(builder.build_conditions(pagination.filters))
 

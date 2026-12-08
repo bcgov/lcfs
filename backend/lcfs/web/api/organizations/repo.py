@@ -68,6 +68,8 @@ from lcfs.web.api.base import (
     apply_number_filter_conditions,
     validate_pagination,
     PaginatedQueryBuilder,
+    reject_unsupported_filters,
+    resolve_column,
 )
 from lcfs.web.api.versioning_query_helper import VersioningQueryHelper
 
@@ -668,7 +670,7 @@ class OrganizationsRepository:
                 if not values:
                     continue
 
-                column_attr = getattr(Organization, field, None)
+                column_attr = resolve_column(Organization, field)
                 if column_attr is None:
                     continue
 
@@ -1316,10 +1318,9 @@ class OrganizationsRepository:
                 return False
             return None
 
+        reject_unsupported_filters(pagination.filters, filter_field_map)
         for filter_model in pagination.filters:
-            column = filter_field_map.get(filter_model.field)
-            if not column:
-                continue
+            column = filter_field_map[filter_model.field]
 
             if filter_model.field in boolean_fields:
                 if filter_model.filter_type == "set":

@@ -64,6 +64,14 @@ from lcfs.web.core.decorators import repo_handler
 
 logger = structlog.get_logger(__name__)
 ORG_BOUND_TEST_USER_RE = re.compile(r"^(lcfs|tfs)\d+$", re.IGNORECASE)
+USER_LIST_FILTER_FIELDS = {
+    "first_name",
+    "role",
+    "email",
+    "phone",
+    "is_active",
+    "organization_id",
+}
 
 
 class UserRepository:
@@ -105,6 +113,7 @@ class UserRepository:
                 "is_active": _is_active_filter,
                 "first_name": _first_name_filter,
             },
+            allowed_fields=USER_LIST_FILTER_FIELDS,
         )
         conditions.extend(builder.build_conditions(pagination.filters))
         return any(f.field == "role" for f in pagination.filters)
@@ -289,6 +298,8 @@ class UserRepository:
                 role_filter_present = self.apply_filters(
                     pagination, conditions, full_name
                 )
+            except HTTPException:
+                raise
             except Exception as e:
                 raise ValueError(f"Invalid filter provided: {pagination.filters}.")
 
@@ -325,12 +336,21 @@ class UserRepository:
         )
         total_count = len(query_result)
         # Sort the query results
+        sort_columns = {
+            "first_name": UserProfile.first_name,
+            "email": UserProfile.email,
+            "phone": UserProfile.phone,
+            "is_active": UserProfile.is_active,
+            "organization_id": UserProfile.organization_id,
+            "role": Role.name,
+        }
         for order in pagination.sort_orders:
+            sort_column = sort_columns.get(order.field)
+            if sort_column is None:
+                continue
             sort_method = asc if order.direction == "asc" else desc
-            if order.field == "role":
-                order.field = get_field_for_filter(Role, "name")
-            unique_ids_query = unique_ids_query.order_by(sort_method(order.field))
-            query = query.order_by(sort_method(order.field))
+            unique_ids_query = unique_ids_query.order_by(sort_method(sort_column))
+            query = query.order_by(sort_method(sort_column))
         unique_ids = (
             (await self.db.execute(unique_ids_query.offset(offset).limit(limit)))
             .unique()
@@ -856,8 +876,8 @@ class UserRepository:
             .subquery("activities_with_user")
         )
 
-        # Apply filters from pagination, silently skipping any field not
-        # present on the activity response query.
+        # Only columns on the activity response query are filterable; the
+        # builder rejects anything else with a 400.
         displayed_transaction_id = case(
             (activities_with_user.c.transaction_type == "Transfer", "CT"),
             (activities_with_user.c.transaction_type == "AdminAdjustment", "AA"),
@@ -885,10 +905,7 @@ class UserRepository:
             custom_sorts={"transaction_id": displayed_transaction_id},
             custom_filters={"transaction_id": _transaction_id_filter},
         )
-        known_fields = set(activities_with_user.c.keys())
-        # FilterModel normalizes incoming camelCase grid fields to snake_case.
-        relevant_filters = [f for f in pagination.filters if f.field in known_fields]
-        filter_conditions = builder.build_conditions(relevant_filters)
+        filter_conditions = builder.build_conditions(pagination.filters)
 
         final_query = builder.apply_sorting(
             select(activities_with_user).where(and_(*filter_conditions)),

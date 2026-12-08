@@ -63,6 +63,7 @@ from lcfs.web.api.base import (
     PaginationRequestSchema,
     PaginatedQueryBuilder,
     apply_filter_conditions,
+    reject_unsupported_filters,
 )
 from lcfs.web.core.decorators import repo_handler
 
@@ -81,7 +82,8 @@ PRIORITY_SCORE_EXPR = func.coalesce(
 
 # Grid-facing filter / sort resolvers. Keys use the post-validation
 # snake_case form (FilterModel.field / SortOrder.field route incoming
-# values through camel_to_snake). Unknown fields are silently dropped.
+# values through camel_to_snake). Unknown filters are rejected with a 400;
+# unknown sorts are ignored.
 _DIRECT_FILTER_COLUMNS = {
     "ci_application_id": CIApplication.ci_application_id,
     "facility_city": CIApplication.facility_city,
@@ -149,6 +151,10 @@ _NESTED_FILTER_BUILDERS = {
     "organization.name": _build_organization_condition,
     "production_facility_location": _build_production_facility_location_condition,
 }
+
+# The government grid offers these filters but they are not applied server-side
+# yet; accept them so the grid keeps working rather than returning a 400.
+_UNAPPLIED_GRID_FILTERS = {"assigned_analyst", "last_comment"}
 
 
 class CIApplicationRepository:
@@ -599,15 +605,14 @@ class CIApplicationRepository:
         include_internal_fields: bool = True,
     ) -> list:
         # Only the allow-listed fields below are filterable; anything else is
-        # silently dropped rather than erroring on a stale/removed field name.
+        # rejected with a 400.
         known_fields = set(_DIRECT_FILTER_COLUMNS) | set(_NESTED_FILTER_BUILDERS)
-        hidden_fields = {"priority_score", "verification_level"}
-        relevant_filters = [
-            f
-            for f in pagination.filters
-            if f.field in known_fields
-            and (include_internal_fields or f.field not in hidden_fields)
-        ]
+        internal_fields = {"priority_score", "verification_level"}
+        allowed = known_fields | _UNAPPLIED_GRID_FILTERS
+        if not include_internal_fields:
+            allowed -= internal_fields | _UNAPPLIED_GRID_FILTERS
+        reject_unsupported_filters(pagination.filters, allowed)
+        relevant_filters = [f for f in pagination.filters if f.field in known_fields]
 
         def _direct_filter(column):
             return lambda f: apply_filter_conditions(

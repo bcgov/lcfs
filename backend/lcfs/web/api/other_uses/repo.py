@@ -17,7 +17,7 @@ from lcfs.db.models.fuel.FuelInstance import FuelInstance
 from lcfs.db.models.fuel.FuelType import FuelType, QuantityUnitsEnum
 from lcfs.db.models.fuel.ProvisionOfTheAct import ProvisionOfTheAct
 from lcfs.utils.constants import LCFS_Constants
-from lcfs.web.api.base import PaginationRequestSchema
+from lcfs.web.api.base import PaginationRequestSchema, reject_unsupported_filters
 from lcfs.web.api.fuel_code.repo import FuelCodeRepository
 from lcfs.web.api.other_uses.schema import OtherUsesSchema
 from lcfs.web.api.versioning_query_helper import VersioningQueryHelper
@@ -250,6 +250,7 @@ class OtherUsesRepository:
         pagination: PaginationRequestSchema,
         compliance_report_id: int,
     ) -> tuple[list[Any], int] | tuple[list[OtherUsesSchema], int]:
+        reject_unsupported_filters(pagination.filters, set())
         # Retrieve the compliance report's group UUID
         report_group_query = await self.db.execute(
             select(ComplianceReport.compliance_report_group_uuid).where(
