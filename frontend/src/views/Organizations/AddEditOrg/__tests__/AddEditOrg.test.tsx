@@ -117,14 +117,11 @@ describe('AddEditOrg', () => {
 
     vi.clearAllMocks()
     vi.mocked(useTranslation).mockReturnValue(
-      Object.assign(
-        [mockT, i18n, true] as [TranslationFunction, typeof i18n, boolean],
-        {
-          t: mockT,
-          i18n,
-          ready: true
-        }
-      )
+      Object.assign([mockT, i18n, true], {
+        t: mockT,
+        i18n,
+        ready: true
+      }) as unknown as ReturnType<typeof useTranslation>
     )
   })
 

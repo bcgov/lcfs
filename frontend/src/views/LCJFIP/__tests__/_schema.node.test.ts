@@ -20,7 +20,6 @@ vi.mock('@/constants/config', () => ({
 
 const i18n = createInstance()
 void i18n.init({
-  initImmediate: false,
   lng: 'en',
   nsSeparator: false,
   keySeparator: false,
