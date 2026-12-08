@@ -209,7 +209,7 @@ def _to_facility_schema(
         update={
             "documents": [
                 FileResponseSchema.model_validate(document)
-                for document in facility.documents
+                for document in (getattr(facility, "documents", None) or [])
                 if document.deleted_date is None
             ]
         }
