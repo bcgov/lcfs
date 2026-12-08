@@ -1,0 +1,186 @@
+name: Cypress Daily
+
+on:
+  schedule:
+    - cron: "0 16 * * *" # Runs daily at 16:00 UTC (8 AM PST)
+  workflow_dispatch: # Allows manual triggering of the workflow
+    inputs:
+      spec:
+        description: "Optional spec glob(s), comma-separated, relative to frontend/ (e.g. cypress/e2e/user_flow.cy.ts). Empty runs every spec."
+        required: false
+        default: ""
+
+jobs:
+  cypress:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lcfs
+          POSTGRES_USER: lcfs
+          POSTGRES_PASSWORD: development_only
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:8.2.1
+        command: redis-server --requirepass development_only
+        ports:
+          - 6379:6379
+    steps:
+      - uses: actions/checkout@v6.0.2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6.3.0
+        with:
+          node-version-file: frontend/.nvmrc
+
+      - name: Build Backend Service
+        run: docker build -t backend-service -f ./backend/Dockerfile ./backend
+
+      - name: Run Backend Service
+        run: docker run -d --name backend --network=host -e LCFS_DB_HOST=localhost -e LCFS_REDIS_HOST=localhost -e LCFS_CHES_ENABLED=False backend-service
+
+      # The backend's start.sh runs the migrations and the dev seed before the API starts
+      - name: Wait for Backend to be Ready
+        timeout-minutes: 10
+        run: |
+          until curl -sf --max-time 5 http://localhost:8000/api/health > /dev/null; do
+            if [ "$(docker inspect -f '{{.State.Running}}' backend)" != "true" ]; then
+              echo "Backend container stopped before it was ready"
+              exit 1
+            fi
+            sleep 5
+          done
+
+      - name: Build Frontend Service
+        run: docker build -t frontend-service -f ./frontend/Dockerfile.dev ./frontend
+
+      - name: Run Frontend Service
+        run: docker run -d --name frontend --network=host -e DB_CYPRESS_PASS=development_only -e DB_CYPRESS_USER=lcfs frontend-service
+
+      - name: Cypress run
+        uses: cypress-io/github-action@v7.1.8
+        with:
+          headed: false
+          browser: electron
+          wait-on: "http://localhost:3000"
+          wait-on-timeout: 60
+          record: false
+          config-file: cypress.config.ts
+          working-directory: frontend
+          spec: ${{ inputs.spec }}
+        env:
+          CYPRESS_IDIR_TEST_USER: ${{ secrets.ADMIN_IDIR_USERNAME }}
+          CYPRESS_IDIR_TEST_PASS: ${{ secrets.ADMIN_IDIR_PASSWORD }}
+          CYPRESS_BCEID_TEST_USER: ${{ secrets.BCEID_TEST_USER }}
+          CYPRESS_BCEID_TEST_PASS: ${{ secrets.BCEID_TEST_PASS }}
+          CYPRESS_ADMIN_IDIR_USERNAME: ${{ secrets.ADMIN_IDIR_USERNAME }}
+          CYPRESS_ADMIN_IDIR_PASSWORD: ${{ secrets.ADMIN_IDIR_PASSWORD }}
+          CYPRESS_ADMIN_IDIR_EMAIL: ${{ secrets.ADMIN_IDIR_EMAIL }}
+          CYPRESS_ORG1_BCEID_USERNAME: ${{ secrets.ORG1_BCEID_USERNAME }}
+          CYPRESS_ORG1_BCEID_PASSWORD: ${{ secrets.ORG1_BCEID_PASSWORD }}
+          CYPRESS_ORG2_BCEID_USERNAME: ${{ secrets.ORG2_BCEID_USERNAME }}
+          CYPRESS_ORG2_BCEID_PASSWORD: ${{ secrets.ORG2_BCEID_PASSWORD }}
+          DB_CYPRESS_USER: ${{ secrets.DB_CYPRESS_USER }}
+          DB_CYPRESS_PASSWORD: ${{ secrets.DB_CYPRESS_PASSWORD }}
+          CYPRESS_BROWSER_ARGS: --no-sandbox
+      - name: Upload Cypress Artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7.0.0
+        with:
+          name: cypress-artifacts
+          path: |
+            frontend/cypress/screenshots
+            frontend/cypress/videos
+            frontend/cypress/reports
+
+      # Print backend logs if something goes wrong
+      - name: Print backend logs
+        if: failure()
+        run: docker logs backend
+
+      # Print frontend logs if something goes wrong
+      - name: Print frontend logs
+        if: failure()
+        run: docker logs frontend
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker stop backend frontend
+          docker rm backend frontend
+  teams-notification:
+    needs: cypress
+    runs-on: ubuntu-latest
+    # Report develop runs only; manual runs on other branches stay out of the channel
+    if: always() && github.ref == 'refs/heads/develop'
+    steps:
+      - name: Determine Cypress Test Status
+        id: test_status
+        run: |
+          if [[ "${{ needs.cypress.result }}" == "cancelled" ]]; then
+            echo "status=cancelled" >> $GITHUB_OUTPUT
+            echo "theme_color=808080" >> $GITHUB_OUTPUT  # Gray
+          elif [[ "${{ needs.cypress.result }}" == "failure" ]]; then
+            echo "status=failure" >> $GITHUB_OUTPUT
+            echo "theme_color=FF0000" >> $GITHUB_OUTPUT  # Red
+          else
+            echo "status=success" >> $GITHUB_OUTPUT
+            echo "theme_color=00FF00" >> $GITHUB_OUTPUT  # Green
+          fi
+
+      - name: Send Teams notification
+        run: |
+          REPO="${{ github.repository }}"
+          WORKFLOW_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          COLOR="${{ steps.test_status.outputs.theme_color }}"
+          TIMESTAMP=$(date -u +"%Y-%m-%d %H:%M UTC")
+
+          STATUS="${{ steps.test_status.outputs.status }}"
+          if [[ "$STATUS" == "failure" ]]; then
+            STATUS_EMOJI="❌ Failed"
+          elif [[ "$STATUS" == "cancelled" ]]; then
+            STATUS_EMOJI="⚠️ Cancelled"
+          else
+            STATUS_EMOJI="✅ Passed"
+          fi
+
+          MESSAGE="**Cypress Daily Test Run**\n- **Status:** $STATUS_EMOJI\n- **Time:** $TIMESTAMP"
+
+
+          cat <<EOF > teams_card.json
+          {
+            "@type": "MessageCard",
+            "@context": "http://schema.org/extensions",
+            "themeColor": "$COLOR",
+            "summary": "Cypress Daily Test Result",
+            "sections": [
+              {
+                "activityTitle": "Cypress Daily Test Result",
+                "activitySubtitle": "Repository: $REPO",
+                "facts": [
+                  { "name": "Workflow", "value": "Cypress Daily" },
+                  { "name": "Status", "value": "$STATUS" },
+                  { "name": "Run Time", "value": "$TIMESTAMP" }
+                ],
+                "text": "$MESSAGE",
+                "markdown": true
+              }
+            ],
+            "potentialAction": [
+              {
+                "@type": "OpenUri",
+                "name": "View Workflow Run",
+                "targets": [
+                  {
+                    "os": "default",
+                    "uri": "$WORKFLOW_URL"
+                  }
+                ]
+              }
+            ]
+          }
+          EOF
+
+          curl -H "Content-Type: application/json" -d @teams_card.json "${{ secrets.TEAMS_WEBHOOK_URL }}"
