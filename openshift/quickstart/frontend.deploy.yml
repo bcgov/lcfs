@@ -166,22 +166,23 @@ objects:
       selector:
         deployment: ${NAME}-${ZONE}-frontend
 
-  - apiVersion: route.openshift.io/v1
-    kind: Route
-    metadata:
-      name: ${NAME}-${ZONE}-frontend
-      labels:
-        app: ${NAME}-${ZONE}
-        deployment: ${NAME}-${ZONE}-frontend
-    spec:
-      host: ${FRONTEND_HOST}
-      to:
-        kind: Service
-        name: ${NAME}-${ZONE}-frontend
-        weight: 100
-      port:
-        targetPort: http
-      tls:
-        termination: edge
-        insecureEdgeTerminationPolicy: Redirect
-      wildcardPolicy: None
+  # commented out Route for frontend, as it is not needed for Test and Prod deployments
+  # - apiVersion: route.openshift.io/v1
+  #   kind: Route
+  #   metadata:
+  #     name: ${NAME}-${ZONE}-frontend
+  #     labels:
+  #       app: ${NAME}-${ZONE}
+  #       deployment: ${NAME}-${ZONE}-frontend
+  #   spec:
+  #     host: ${FRONTEND_HOST}
+  #     to:
+  #       kind: Service
+  #       name: ${NAME}-${ZONE}-frontend
+  #       weight: 100
+  #     port:
+  #       targetPort: http
+  #     tls:
+  #       termination: edge
+  #       insecureEdgeTerminationPolicy: Redirect
+  #     wildcardPolicy: None
