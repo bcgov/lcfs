@@ -539,6 +539,7 @@ async def test_facility_replacement_moves_old_document_to_bin(
     )
 
     assert isinstance(result, Document)
+    assert result.create_user == user_supplier.keycloak_username
     s3_client_mock.upload_fileobj.assert_called_once()
     db_mock.get.assert_awaited_once_with(Document, 7)
     assert replaced_document.deleted_date is not None

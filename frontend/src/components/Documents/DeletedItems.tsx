@@ -28,6 +28,8 @@ interface DeletedItemsProps {
   parentType: string
   parentID: number | string
   heading?: string
+  readOnly?: boolean
+  embedded?: boolean
 }
 
 interface DeletedDocument {
@@ -84,7 +86,9 @@ const getErrorDetail = (error: unknown): ReactNode | undefined => {
 export const DeletedItems = ({
   parentType,
   parentID,
-  heading
+  heading,
+  readOnly = false,
+  embedded = false
 }: DeletedItemsProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [expanded, setExpanded] = useState(false)
@@ -95,6 +99,7 @@ export const DeletedItems = ({
   // would otherwise just sit in the bin with no explanation.
   const [hardDeleteError, setHardDeleteError] =
     useState<HardDeleteError | null>(null)
+  const [restoreError, setRestoreError] = useState<HardDeleteError | null>(null)
   // Folder rows can open to show what a restore would bring back.
   const [openFolders, setOpenFolders] = useState<Set<number>>(() => new Set())
   const toggleFolder = (folderId: number) =>
@@ -139,44 +144,45 @@ export const DeletedItems = ({
   const total = data?.total ?? 0
   const isEmpty = documents.length === 0 && folders.length === 0
 
-  const restoreControl = (
-    key: string,
-    label: string,
-    onRestore: () => void
-  ) => (
-    <BCTypography
-      component="button"
-      {...{ type: 'button' }}
-      variant="subtitle2"
-      color="link"
-      data-test={key}
-      aria-label={label}
-      onClick={onRestore}
-      sx={{
-        background: 'none',
-        border: 'none',
-        padding: 0,
-        font: 'inherit',
-        cursor: 'pointer',
-        textDecoration: 'underline',
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 0.5
-      }}
-    >
-      <RestoreIcon fontSize="inherit" />
-      {t('initiativeAgreement:folders.restore')}
-    </BCTypography>
-  )
-
-  const hardDeleteControl = (document: DeletedDocument, key: string) =>
-    document.canHardDelete ? (
+  const restoreControl = (key: string, label: string, onRestore: () => void) =>
+    !readOnly && (
       <BCTypography
         component="button"
         {...{ type: 'button' }}
-        variant="subtitle2"
-        color="error"
+        variant="body2"
+        color="link"
         data-test={key}
+        aria-label={label}
+        onClick={onRestore}
+        sx={{
+          background: 'none',
+          border: 'none',
+          padding: 0,
+          cursor: 'pointer',
+          textDecoration: 'underline',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 0.5
+        }}
+      >
+        <RestoreIcon fontSize="inherit" />
+        {t('initiativeAgreement:folders.restore')}
+      </BCTypography>
+    )
+
+  const hardDeleteControl = (document: DeletedDocument, key: string) =>
+    !readOnly ? (
+      <BCTypography
+        component="button"
+        {...{ type: 'button', disabled: !document.canHardDelete }}
+        variant="body2"
+        color={document.canHardDelete ? 'error' : 'text.secondary'}
+        data-test={key}
+        title={
+          document.canHardDelete
+            ? undefined
+            : t('initiativeAgreement:folders.hardDeleteUnavailable')
+        }
         aria-label={t('initiativeAgreement:folders.hardDeleteLabel', {
           name: document.fileName
         })}
@@ -190,8 +196,7 @@ export const DeletedItems = ({
           background: 'none',
           border: 'none',
           padding: 0,
-          font: 'inherit',
-          cursor: 'pointer',
+          cursor: document.canHardDelete ? 'pointer' : 'not-allowed',
           textDecoration: 'underline',
           display: 'inline-flex',
           alignItems: 'center',
@@ -206,65 +211,67 @@ export const DeletedItems = ({
   return (
     <Paper
       variant="outlined"
-      sx={{ mt: 2, p: 1.5 }}
+      sx={embedded ? { border: 0, boxShadow: 'none' } : { mt: 2, p: 1.5 }}
       data-test="deleted-items-section"
     >
       {/* The whole header toggles, not just the chevron — a small target
           in a full-width row is a needless miss. */}
-      <Box
-        role="button"
-        tabIndex={0}
-        aria-expanded={expanded}
-        data-test="deleted-items-header"
-        onClick={() => setExpanded((open) => !open)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            setExpanded((open) => !open)
-          }
-        }}
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 1,
-          cursor: 'pointer',
-          borderRadius: 1,
-          '&:hover': { bgcolor: 'action.hover' }
-        }}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <DeleteOutlineIcon fontSize="small" color="action" />
-          <BCTypography variant="body4" sx={{ fontWeight: 700 }}>
-            {heading ?? t('initiativeAgreement:folders.deletedItems')}
-          </BCTypography>
-          {/* The count shows while collapsed, so a full bin is visible
-              without opening it. */}
-          <BCBox
-            component="span"
-            data-test="deleted-items-count"
-            sx={{
-              px: 1,
-              py: 0.1,
-              borderRadius: 4,
-              bgcolor: 'action.selected',
-              fontSize: '0.8rem'
-            }}
-          >
-            {total}
-          </BCBox>
-        </Box>
-        {/* The row is the control; this is only its affordance. */}
+      {!embedded && (
         <Box
-          component="span"
-          aria-hidden="true"
-          sx={{ display: 'inline-flex', color: 'action.active', p: 0.5 }}
+          role="button"
+          tabIndex={0}
+          aria-expanded={expanded}
+          data-test="deleted-items-header"
+          onClick={() => setExpanded((open) => !open)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              setExpanded((open) => !open)
+            }
+          }}
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 1,
+            cursor: 'pointer',
+            borderRadius: 1,
+            '&:hover': { bgcolor: 'action.hover' }
+          }}
         >
-          {expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <DeleteOutlineIcon fontSize="small" color="action" />
+            <BCTypography variant="body4" sx={{ fontWeight: 700 }}>
+              {heading ?? t('initiativeAgreement:folders.deletedItems')}
+            </BCTypography>
+            {/* The count shows while collapsed, so a full bin is visible
+              without opening it. */}
+            <BCBox
+              component="span"
+              data-test="deleted-items-count"
+              sx={{
+                px: 1,
+                py: 0.1,
+                borderRadius: 4,
+                bgcolor: 'action.selected',
+                fontSize: '0.8rem'
+              }}
+            >
+              {total}
+            </BCBox>
+          </Box>
+          {/* The row is the control; this is only its affordance. */}
+          <Box
+            component="span"
+            aria-hidden="true"
+            sx={{ display: 'inline-flex', color: 'action.active', p: 0.5 }}
+          >
+            {expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+          </Box>
         </Box>
-      </Box>
+      )}
 
-      <Collapse in={expanded}>
+      <Collapse in={expanded || embedded}>
         <Box sx={{ mt: 1.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
           {hardDeleteError && (
             <BCAlert
@@ -276,6 +283,14 @@ export const DeletedItems = ({
               {t('initiativeAgreement:folders.hardDeleteError', {
                 name: hardDeleteError.fileName,
                 detail: hardDeleteError.message
+              })}
+            </BCAlert>
+          )}
+          {restoreError && (
+            <BCAlert severity="error" dismissible data-test="restore-error">
+              {t('initiativeAgreement:folders.restoreError', {
+                name: restoreError.fileName,
+                detail: restoreError.message
               })}
             </BCAlert>
           )}
@@ -396,7 +411,7 @@ export const DeletedItems = ({
               )}
             </Box>
           ))}
-          {isEmpty ? (
+          {isEmpty && !embedded ? (
             <BCTypography variant="body4" color="text.secondary">
               {t('initiativeAgreement:folders.binEmpty')}
             </BCTypography>
@@ -436,7 +451,18 @@ export const DeletedItems = ({
                   t('initiativeAgreement:folders.restoreFileLabel', {
                     name: document.fileName
                   }),
-                  () => restore(document.documentId)
+                  () => {
+                    setRestoreError(null)
+                    restore(document.documentId, {
+                      onError: (error) =>
+                        setRestoreError({
+                          fileName: document.fileName,
+                          message:
+                            getErrorDetail(error) ||
+                            t('initiativeAgreement:folders.hardDeleteFailed')
+                        })
+                    })
+                  }
                 )}
                 {hardDeleteControl(
                   document,
@@ -445,7 +471,7 @@ export const DeletedItems = ({
               </Box>
             ))
           )}
-          {isEmpty && (
+          {isEmpty && !embedded && (
             <BCTypography variant="body4" color="text.secondary" component="p">
               {t('initiativeAgreement:folders.binHelp')}
             </BCTypography>
@@ -469,6 +495,90 @@ export const DeletedItems = ({
           )
         }}
       />
+    </Paper>
+  )
+}
+
+export const CombinedDeletedItems = ({
+  first,
+  second
+}: {
+  first: Pick<DeletedItemsProps, 'parentType' | 'parentID'>
+  second: Pick<DeletedItemsProps, 'parentType' | 'parentID'>
+}) => {
+  const { t } = useTranslation('initiativeAgreement')
+  const [expanded, setExpanded] = useState(false)
+  const firstQuery = useDeletedDocuments(first.parentType, first.parentID)
+  const secondQuery = useDeletedDocuments(second.parentType, second.parentID)
+  const firstData = firstQuery.data as DeletedDocumentsResponse | undefined
+  const secondData = secondQuery.data as DeletedDocumentsResponse | undefined
+  const total = (firstData?.total ?? 0) + (secondData?.total ?? 0)
+
+  return (
+    <Paper
+      variant="outlined"
+      sx={{ mt: 2, p: 1.5 }}
+      data-test="deleted-items-section"
+    >
+      <Box
+        component="button"
+        type="button"
+        aria-expanded={expanded}
+        data-test="deleted-items-header"
+        onClick={() => setExpanded((open) => !open)}
+        sx={{
+          width: '100%',
+          border: 0,
+          background: 'none',
+          padding: 0,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          cursor: 'pointer'
+        }}
+      >
+        <DeleteOutlineIcon fontSize="small" color="action" />
+        <BCTypography variant="body4" sx={{ fontWeight: 700 }}>
+          {t('folders.deletedItems')}
+        </BCTypography>
+        <BCBox
+          component="span"
+          data-test="deleted-items-count"
+          sx={{
+            px: 1,
+            borderRadius: 4,
+            bgcolor: 'action.selected',
+            fontSize: '0.8rem'
+          }}
+        >
+          {total}
+        </BCBox>
+        <Box
+          sx={{
+            ml: 'auto',
+            display: 'inline-flex',
+            color: 'action.active',
+            p: 0.5
+          }}
+        >
+          {expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+        </Box>
+      </Box>
+      <Collapse in={expanded}>
+        {(firstQuery.isError || secondQuery.isError) && (
+          <BCAlert severity="error">{t('folders.binLoadFailed')}</BCAlert>
+        )}
+        {total === 0 && !firstQuery.isError && !secondQuery.isError ? (
+          <BCTypography variant="body4" color="text.secondary">
+            {t('folders.binEmpty')}
+          </BCTypography>
+        ) : (
+          <>
+            {!!firstData?.total && <DeletedItems {...first} embedded />}
+            {!!secondData?.total && <DeletedItems {...second} embedded />}
+          </>
+        )}
+      </Collapse>
     </Paper>
   )
 }

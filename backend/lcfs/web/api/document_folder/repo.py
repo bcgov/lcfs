@@ -141,6 +141,20 @@ class DocumentFolderRepository:
             raise DataNotFoundException(f"{label} {parent_id} not found")
 
     @repo_handler
+    async def facility_has_active_document(self, facility_id: int) -> bool:
+        association = fuel_production_facility_document_association
+        result = await self.db.scalar(
+            select(func.count())
+            .select_from(association)
+            .join(Document, Document.document_id == association.c.document_id)
+            .where(
+                association.c.fuel_production_facility_id == facility_id,
+                Document.deleted_date.is_(None),
+            )
+        )
+        return result > 0
+
+    @repo_handler
     async def get_folders(
         self, parent_type: str, parent_id: int
     ) -> List[DocumentFolder]:

@@ -4,7 +4,10 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 
 import axe from 'axe-core'
-import { DeletedItems } from '@/components/Documents/DeletedItems'
+import {
+  CombinedDeletedItems,
+  DeletedItems
+} from '@/components/Documents/DeletedItems'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
@@ -24,7 +27,8 @@ const mockRestore = vi.fn()
 const mockRestoreFolder = vi.fn()
 const mockHardDelete = vi.fn()
 vi.mock('@/hooks/useDocumentFolders', () => ({
-  useDeletedDocuments: () => mockDeleted(),
+  useDeletedDocuments: (parentType: string, parentID: string | number) =>
+    mockDeleted(parentType, parentID),
   useRestoreDocument: () => ({ mutate: mockRestore }),
   useRestoreFolder: () => ({ mutate: mockRestoreFolder }),
   useHardDeleteDocument: () => ({ mutateAsync: mockHardDelete })
@@ -45,6 +49,7 @@ const binned = (overrides = {}) => ({
 describe('DeletedItems', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockRestore.mockReset()
     mockHardDelete.mockResolvedValue(undefined)
     mockDeleted.mockReturnValue({
       data: { documents: [binned()], total: 1 }
@@ -61,6 +66,34 @@ describe('DeletedItems', () => {
     )
     // Collapsed by default: the bin is reference, not the main view.
     expect(screen.queryByTestId('deleted-item-88')).not.toBeVisible()
+  })
+
+  test('combines multiple parent bins without mixing their restore targets', ({
+    render,
+    app
+  }) => {
+    mockDeleted.mockImplementation((parentType: string) => ({
+      data: {
+        documents: [
+          parentType === 'ci_application'
+            ? binned({ documentId: 88 })
+            : binned({ documentId: 89 })
+        ],
+        total: 1
+      }
+    }))
+    render(
+      <CombinedDeletedItems
+        first={{ parentType: 'ci_application', parentID: 1 }}
+        second={{ parentType: 'fuel_production_facility', parentID: 2 }}
+      />,
+      app
+    )
+    expect(screen.getAllByTestId('deleted-items-header')).toHaveLength(1)
+    expect(screen.getByTestId('deleted-items-count')).toHaveTextContent('2')
+    fireEvent.click(screen.getByTestId('deleted-items-header'))
+    expect(screen.getByTestId('deleted-item-88')).toBeVisible()
+    expect(screen.getByTestId('deleted-item-89')).toBeVisible()
   })
 
   test('lists what was removed, by whom, and where it returns to', ({
@@ -100,7 +133,27 @@ describe('DeletedItems', () => {
     fireEvent.click(screen.getByTestId('deleted-items-header'))
     fireEvent.click(screen.getByTestId('restore-88'))
 
-    expect(mockRestore).toHaveBeenCalledWith(88)
+    expect(mockRestore).toHaveBeenCalledWith(
+      88,
+      expect.objectContaining({ onError: expect.any(Function) })
+    )
+  })
+
+  test('shows a restore failure from the server', ({ render, app }) => {
+    mockRestore.mockImplementation((_id, options) =>
+      options.onError({
+        response: { data: { detail: 'Remove the current document.' } }
+      })
+    )
+    render(
+      <DeletedItems parentType="fuel_production_facility" parentID="9" />,
+      app
+    )
+    fireEvent.click(screen.getByTestId('deleted-items-header'))
+    fireEvent.click(screen.getByTestId('restore-88'))
+    expect(screen.getByTestId('restore-error')).toHaveTextContent(
+      'Remove the current document.'
+    )
   })
 
   test('offers hard delete only when the user uploaded and deleted the file', async ({
@@ -183,14 +236,18 @@ describe('DeletedItems', () => {
     )
   })
 
-  test('does not offer hard delete for a file uploaded by another user', ({
+  test('explains why a file uploaded by another user cannot be permanently deleted', ({
     render,
     app
   }) => {
     render(<DeletedItems parentType="designatedAction" parentID="9" />, app)
     fireEvent.click(screen.getByTestId('deleted-items-header'))
 
-    expect(screen.queryByTestId('hard-delete-88')).not.toBeInTheDocument()
+    expect(screen.getByTestId('hard-delete-88')).toBeDisabled()
+    expect(screen.getByTestId('hard-delete-88')).toHaveAttribute(
+      'title',
+      'initiativeAgreement:folders.hardDeleteUnavailable'
+    )
   })
 
   test('falls back to the username when no name resolved', ({

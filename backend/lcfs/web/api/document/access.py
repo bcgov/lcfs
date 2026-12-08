@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import Depends, HTTPException, Request
 from starlette import status
@@ -15,6 +15,7 @@ from lcfs.web.api.compliance_report.validation import ComplianceReportValidation
 from lcfs.web.api.initiative_agreement.validation import (
     InitiativeAgreementValidation,
 )
+from lcfs.web.api.initiative_agreement.workflow import EOC_SUBMISSION_ROLES
 
 DOCUMENT_READ_ROLES = [
     RoleEnum.SUPPLIER,
@@ -39,6 +40,33 @@ DOCUMENT_WRITE_ROLES = [
     RoleEnum.DIRECTOR,
 ]
 COMMENT_DOCUMENT_ROLES = [RoleEnum.LCJFIP_APPLICANT, RoleEnum.LCJFIP_ADMINISTRATOR]
+IA_DOCUMENT_PARENT_TYPES = ("initiativeAgreement", "designatedAction")
+READ_ROUTE_ROLES = DOCUMENT_READ_ROLES + COMMENT_DOCUMENT_ROLES + [RoleEnum.IA_SIGNER]
+WRITE_ROUTE_ROLES = (
+    DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES + list(EOC_SUBMISSION_ROLES)
+)
+
+
+def document_roles(parent_type: str, write: bool) -> List[RoleEnum]:
+    roles = list(DOCUMENT_WRITE_ROLES if write else DOCUMENT_READ_ROLES)
+    if parent_type == "internal_comment":
+        roles += COMMENT_DOCUMENT_ROLES
+    if write and parent_type == "designatedAction":
+        roles += EOC_SUBMISSION_ROLES
+    if not write and parent_type in IA_DOCUMENT_PARENT_TYPES:
+        roles.append(RoleEnum.IA_SIGNER)
+    return roles
+
+
+def validate_document_write_roles(request: Request, parent_type: str) -> None:
+    if not any(
+        role in request.user.role_names
+        for role in document_roles(parent_type, write=True)
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Insufficient document permissions for this parent type",
+        )
 
 
 async def ci_application_validator(
@@ -71,13 +99,12 @@ async def validate_parent_access(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Read-only users cannot modify documents.",
         )
-    if parent_type != "internal_comment":
-        allowed_roles = DOCUMENT_WRITE_ROLES if write else DOCUMENT_READ_ROLES
-        if not any(role in request.user.role_names for role in allowed_roles):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Insufficient permissions for this document type.",
-            )
+    allowed_roles = document_roles(parent_type, write)
+    if not any(role in request.user.role_names for role in allowed_roles):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions for this document type.",
+        )
     if parent_type == "compliance_report":
         compliance_report = await cr_validate.validate_organization_access(parent_id)
         await cr_validate.validate_compliance_report_access(compliance_report)
@@ -115,7 +142,13 @@ async def validate_parent_access(
             parent_id
         )
         await ia_validate.validate_organization_access(agreement_id)
-        if write and RoleEnum.GOVERNMENT not in request.user.role_names:
+        if (
+            write
+            and RoleEnum.GOVERNMENT not in request.user.role_names
+            and not any(
+                role in request.user.role_names for role in EOC_SUBMISSION_ROLES
+            )
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only Government Staff can change files on designated actions.",
@@ -124,6 +157,7 @@ async def validate_parent_access(
             await ia_validate.validate_package_document_write(
                 parent_type, parent_id, document_id
             )
+            await ia_validate.service.validate_eoc_write(parent_id)
     elif parent_type == "charging_site":
         await cs_validate.validate_organization_access(parent_id)
     elif parent_type == "ci_application":

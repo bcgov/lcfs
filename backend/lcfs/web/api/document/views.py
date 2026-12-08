@@ -20,9 +20,11 @@ from lcfs.web.api.compliance_report.validation import ComplianceReportValidation
 from lcfs.web.api.document_folder.constants import DOCUMENT_BIN_PARENT_TYPES
 from lcfs.web.api.document.access import (
     COMMENT_DOCUMENT_ROLES,
-    DOCUMENT_READ_ROLES,
     DOCUMENT_WRITE_ROLES,
+    READ_ROUTE_ROLES,
+    WRITE_ROUTE_ROLES,
     ci_application_validator,
+    validate_document_write_roles,
     validate_parent_access,
 )
 from lcfs.web.api.initiative_agreement.validation import InitiativeAgreementValidation
@@ -55,7 +57,7 @@ logger = structlog.get_logger(__name__)
     response_model=List[FileResponseSchema],
     status_code=status.HTTP_200_OK,
 )
-@view_handler(DOCUMENT_READ_ROLES + COMMENT_DOCUMENT_ROLES)
+@view_handler(READ_ROUTE_ROLES)
 async def get_all_documents(
     request: Request,
     parent_id: int,
@@ -105,7 +107,7 @@ async def get_all_documents(
     response_model=FileResponseSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler(DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES)
+@view_handler(WRITE_ROUTE_ROLES)
 async def upload_file(
     request: Request,
     parent_id: int,
@@ -131,6 +133,7 @@ async def upload_file(
     cs_validate: ChargingSiteValidation = Depends(),
     ci_validate=Depends(ci_application_validator),
 ) -> FileResponseSchema:
+    validate_document_write_roles(request, parent_type)
     await validate_parent_access(
         parent_type,
         parent_id,
@@ -159,7 +162,7 @@ async def upload_file(
     "/{parent_type}/{parent_id}/{document_id}",
     status_code=status.HTTP_200_OK,
 )
-@view_handler(DOCUMENT_READ_ROLES + COMMENT_DOCUMENT_ROLES)
+@view_handler(READ_ROUTE_ROLES)
 async def stream_document(
     request: Request,
     parent_id: int,
@@ -218,7 +221,7 @@ async def stream_document(
     response_model=FileResponseSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler(DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES)
+@view_handler(WRITE_ROUTE_ROLES)
 async def rename_file(
     request: Request,
     parent_type: str,
@@ -235,6 +238,7 @@ async def rename_file(
     # The one dispatch, rather than a fourth copy of it: the inline
     # copies here had already drifted, and neither knew about
     # designatedAction.
+    validate_document_write_roles(request, parent_type)
     await validate_parent_access(
         parent_type,
         parent_id,
@@ -248,6 +252,22 @@ async def rename_file(
         write=True,
         document_id=document_id,
     )
+
+    if (
+        parent_type == "designatedAction"
+        and RoleEnum.GOVERNMENT not in request.user.role_names
+        and any(
+            role in request.user.role_names
+            for role in (RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER)
+        )
+    ):
+        document = await document_service._get_document_for_parent(
+            document_id, parent_id, parent_type
+        )
+        if document.create_user != request.user.keycloak_username:
+            raise HTTPException(
+                status_code=403, detail="Only the creator may rename this evidence item"
+            )
 
     document = await document_service.rename_file(
         document_id, parent_id, parent_type, data.display_name
@@ -330,6 +350,8 @@ async def delete_file(
                 "document bin."
             ),
         )
+
+    validate_document_write_roles(request, parent_type)
 
     # The one dispatch, rather than a fourth copy of it: the inline
     # copies here had already drifted, and neither knew about

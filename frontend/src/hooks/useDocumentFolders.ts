@@ -329,6 +329,14 @@ const useBinMutation = (
         queryClient.invalidateQueries({ queryKey: ['internal-comments'] })
         queryClient.invalidateQueries({ queryKey: ['organization-comments'] })
       }
+      if (parentType === 'ci_application') {
+        queryClient.invalidateQueries({ queryKey: ['ci-application'] })
+      } else if (parentType === 'fuel_production_facility') {
+        queryClient.invalidateQueries({ queryKey: ['ci-application'] })
+        queryClient.invalidateQueries({
+          queryKey: ['ci-application-facilities']
+        })
+      }
     }
   })
 }

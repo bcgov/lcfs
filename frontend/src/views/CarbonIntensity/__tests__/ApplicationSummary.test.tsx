@@ -43,6 +43,17 @@ vi.mock('@/components/Documents/DocumentScanStatus', () => ({
 
 vi.mock('@/components/Documents/DeletedItems', () => ({
   __esModule: true,
+  CombinedDeletedItems: ({
+    first,
+    second
+  }: {
+    first: { parentType: string; parentID: string | number }
+    second: { parentType: string; parentID: string | number }
+  }) => (
+    <div data-test="combined-deleted-items">
+      {`${first.parentType}-${first.parentID} ${second.parentType}-${second.parentID}`}
+    </div>
+  ),
   default: ({
     parentType,
     parentID
@@ -75,7 +86,7 @@ const baseApplication = {
 describe('ApplicationSummary', () => {
   afterEach(cleanup)
 
-  test('shows deleted-item bins for application and facility uploads', ({
+  test('combines application and facility deleted items in one bin', ({
     render,
     query,
     theme,
@@ -96,12 +107,12 @@ describe('ApplicationSummary', () => {
       [query, theme, localization, router]
     )
 
+    expect(screen.getByTestId('combined-deleted-items')).toHaveTextContent(
+      'ci_application-99 fuel_production_facility-7'
+    )
     expect(
-      screen.getByTestId('deleted-items-ci_application-99')
-    ).toBeInTheDocument()
-    expect(
-      screen.getByTestId('deleted-items-fuel_production_facility-7')
-    ).toBeInTheDocument()
+      screen.queryByTestId('deleted-items-ci_application-99')
+    ).not.toBeInTheDocument()
   })
 
   test('displays the facility name and contacts separately from organization contacts', ({

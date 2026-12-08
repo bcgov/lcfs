@@ -33,10 +33,16 @@ from lcfs.web.core.decorators import view_handler
 logger = structlog.get_logger(__name__)
 router = APIRouter()
 
-# On agreement and designated action pages, proponents can view and manage
-# their own document bin; folder organization remains an IDIR function.
-FOLDER_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER, RoleEnum.DIRECTOR]
-DOCUMENT_ROLES = FOLDER_ROLES + [RoleEnum.IA_PROPONENT]
+# BCeID users may organize DA evidence folders. On IA pages they can still
+# manage their own document bin, while folder organization remains IDIR-only.
+FOLDER_ROLES = [
+    RoleEnum.IA_ANALYST,
+    RoleEnum.IA_MANAGER,
+    RoleEnum.DIRECTOR,
+    RoleEnum.IA_PROPONENT,
+    RoleEnum.IA_SIGNER,
+]
+DOCUMENT_ROLES = FOLDER_ROLES
 DOCUMENT_BIN_READ_ROLES = DOCUMENT_READ_ROLES + COMMENT_DOCUMENT_ROLES + DOCUMENT_ROLES
 DOCUMENT_BIN_WRITE_ROLES = (
     DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES + DOCUMENT_ROLES
@@ -46,10 +52,12 @@ DOCUMENT_BIN_WRITE_ROLES = (
 async def _validate_parent_access(
     parent_type: str,
     parent_id: int,
+    request: Request,
     service: DocumentFolderServices,
     document_service: DocumentService,
     ia_validate: InitiativeAgreementValidation,
     write: bool = False,
+    folder_operation: bool = False,
     document_id: Optional[int] = None,
 ) -> None:
     """Allow-list first, then the same access resolution the shared
@@ -64,11 +72,20 @@ async def _validate_parent_access(
             parent_id
         )
         await ia_validate.validate_organization_access(agreement_id)
+        if write:
+            await ia_validate.service.validate_eoc_write(parent_id)
     elif parent_type == "initiativeAgreement":
         await ia_validate.validate_organization_access(parent_id)
+        if folder_operation and any(
+            role in request.user.role_names
+            for role in (RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only IDIR users can organize initiative agreement folders.",
+            )
         # Legacy credit awards share the table and the parent type, but
-        # their documents are managed on the transaction pages, which have
-        # no bin. A file binned through here would simply vanish there.
+        # their documents have a bin but no folders.
         agreement = await ia_validate.repo.get_initiative_agreement_by_id(parent_id)
         if agreement is None or agreement.record_kind != RECORD_KIND_AGREEMENT:
             raise HTTPException(
@@ -136,6 +153,7 @@ async def _validate_deleted_bin_parent_access(
         await _validate_parent_access(
             parent_type,
             parent_id,
+            request,
             service,
             document_service,
             ia_validate,
@@ -176,7 +194,7 @@ async def get_document_folder_tree(
     """The whole tree in one call: nested folders with documents inlined,
     plus the parent's unplaced documents at the root."""
     await _validate_parent_access(
-        parent_type, parent_id, service, document_service, ia_validate
+        parent_type, parent_id, request, service, document_service, ia_validate
     )
     return await service.get_tree(parent_type, parent_id)
 
@@ -352,7 +370,14 @@ async def create_document_folder(
     ia_validate: InitiativeAgreementValidation = Depends(),
 ) -> FolderSchema:
     await _validate_parent_access(
-        parent_type, parent_id, service, document_service, ia_validate, write=True
+        parent_type,
+        parent_id,
+        request,
+        service,
+        document_service,
+        ia_validate,
+        write=True,
+        folder_operation=True,
     )
     return await service.create_folder(parent_type, parent_id, data)
 
@@ -373,7 +398,14 @@ async def move_document_folder_items(
 ) -> None:
     """Bulk placement — one call per drag; a null folder moves to root."""
     await _validate_parent_access(
-        parent_type, parent_id, service, document_service, ia_validate, write=True
+        parent_type,
+        parent_id,
+        request,
+        service,
+        document_service,
+        ia_validate,
+        write=True,
+        folder_operation=True,
     )
     await service.move_items(parent_type, parent_id, data)
 
@@ -396,7 +428,14 @@ async def update_document_folder(
 ) -> FolderSchema:
     """Rename and move, one route."""
     await _validate_parent_access(
-        parent_type, parent_id, service, document_service, ia_validate, write=True
+        parent_type,
+        parent_id,
+        request,
+        service,
+        document_service,
+        ia_validate,
+        write=True,
+        folder_operation=True,
     )
     return await service.update_folder(parent_type, parent_id, folder_id, data)
 
@@ -416,7 +455,14 @@ async def delete_document_folder(
     ia_validate: InitiativeAgreementValidation = Depends(),
 ) -> None:
     await _validate_parent_access(
-        parent_type, parent_id, service, document_service, ia_validate, write=True
+        parent_type,
+        parent_id,
+        request,
+        service,
+        document_service,
+        ia_validate,
+        write=True,
+        folder_operation=True,
     )
     await service.delete_folder(parent_type, parent_id, folder_id, request.user)
 
@@ -437,6 +483,13 @@ async def restore_document_folder(
 ) -> None:
     """Bring a folder back where it was, with what was inside it."""
     await _validate_parent_access(
-        parent_type, parent_id, service, document_service, ia_validate, write=True
+        parent_type,
+        parent_id,
+        request,
+        service,
+        document_service,
+        ia_validate,
+        write=True,
+        folder_operation=True,
     )
     await service.restore_folder(parent_type, parent_id, folder_id, request.user)
