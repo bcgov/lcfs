@@ -660,3 +660,64 @@ async def test_deleted_facility_document_is_hidden_from_application_details(
         )
         == 1
     )
+
+
+@pytest.mark.anyio
+async def test_facility_replacer_can_restore_another_applicants_document(
+    client,
+    fastapi_app,
+    dbsession,
+    seed_application,
+    as_applicant,
+    facility,
+    monkeypatch,
+):
+    facility_id = facility.fuel_production_facility_id
+    await seed_application("Draft", fuel_production_facility_id=facility_id)
+    original = Document(
+        file_key="facility/original.pdf",
+        file_name="original.pdf",
+        file_size=20,
+        mime_type="application/pdf",
+        create_user="another_applicant",
+    )
+    dbsession.add(original)
+    await dbsession.flush()
+    await dbsession.execute(
+        fuel_production_facility_document_association.insert().values(
+            fuel_production_facility_id=facility_id, document_id=original.document_id
+        )
+    )
+    as_applicant()
+    fastapi_app.dependency_overrides[get_s3_client] = lambda: MagicMock()
+    monkeypatch.setattr(settings, "clamav_enabled", False)
+    uploaded = await client.post(
+        fastapi_app.url_path_for(
+            "upload_file", parent_type="fuel_production_facility", parent_id=facility_id
+        ),
+        params={"replace_document_id": original.document_id},
+        files={"file": ("new.pdf", b"%PDF-1.7\nnew", "application/pdf")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    address = {
+        "parent_type": "fuel_production_facility",
+        "parent_id": facility_id,
+        "document_id": original.document_id,
+    }
+    permanent = await client.delete(
+        fastapi_app.url_path_for("hard_delete_document", **address)
+    )
+    assert permanent.status_code == 404, permanent.text
+    blocked = await client.put(fastapi_app.url_path_for("restore_document", **address))
+    assert blocked.status_code == 409, blocked.text
+    removed = await client.delete(
+        fastapi_app.url_path_for(
+            "soft_delete_document",
+            **{**address, "document_id": uploaded.json()["documentId"]},
+        )
+    )
+    assert removed.status_code == 204, removed.text
+    restored = await client.put(fastapi_app.url_path_for("restore_document", **address))
+    assert restored.status_code == 204, restored.text
+    await dbsession.refresh(original)
+    assert original.deleted_date is None

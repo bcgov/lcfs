@@ -1,5 +1,6 @@
 import pytest
 import uuid
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from sqlalchemy import select
@@ -150,10 +151,12 @@ async def test_get_compliance_report_not_found(compliance_report_repo):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("deleted", [False, True])
 async def test_get_supporting_document_count_includes_report_chain_documents(
     dbsession,
     compliance_report_repo,
     compliance_reports,
+    deleted,
 ):
     original_report = compliance_reports[0]
     supplemental_report = ComplianceReport(
@@ -171,6 +174,7 @@ async def test_get_supporting_document_count_includes_report_chain_documents(
         file_name="supporting.pdf",
         file_size=2048,
         mime_type="application/pdf",
+        deleted_date=datetime.now(timezone.utc) if deleted else None,
     )
     dbsession.add_all([supplemental_report, document])
     await dbsession.flush()
@@ -186,7 +190,7 @@ async def test_get_supporting_document_count_includes_report_chain_documents(
         supplemental_report.compliance_report_id
     )
 
-    assert count == 1
+    assert count == (0 if deleted else 1)
 
 
 @pytest.mark.anyio

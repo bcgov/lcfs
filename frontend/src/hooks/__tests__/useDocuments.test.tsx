@@ -266,6 +266,12 @@ describe('useDocuments', () => {
           params: { replace_document_id: 7 }
         })
       )
+      const options =
+        mockUseMutation.mock.calls[mockUseMutation.mock.calls.length - 1][0]
+      options.onSuccess({}, { file, replaceDocumentId: 7 }, undefined)
+      expect(mockInvalidateQueries).toHaveBeenCalledWith({
+        queryKey: ['document-tree-deleted', 'fuel_production_facility', '123']
+      })
     })
   })
 

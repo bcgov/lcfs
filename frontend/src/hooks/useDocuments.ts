@@ -154,6 +154,12 @@ export const useUploadDocument = (
         })
       }
 
+      if (parentType === 'fuel_production_facility') {
+        queryClient.invalidateQueries({
+          queryKey: ['document-tree-deleted', parentType, String(parentID)]
+        })
+      }
+
       if (invalidateRelatedQueries) {
         // Invalidate any parent entity that might display document counts or status
         if (parentType === 'compliance_report') {

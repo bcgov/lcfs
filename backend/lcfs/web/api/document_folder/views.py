@@ -275,7 +275,7 @@ async def soft_delete_document(
         document_id=document_id,
     )
     await service.soft_delete_document(
-        parent_type, parent_id, document_id, request.user
+        parent_type, parent_id, document_id, request.user, document_service
     )
 
 

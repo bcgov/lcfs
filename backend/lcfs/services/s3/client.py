@@ -39,7 +39,7 @@ from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
 from lcfs.web.api.initiative_agreement.workflow import is_hidden_from
 from lcfs.web.api.internal_comment.repo import InternalCommentRepository
 from lcfs.web.api.fuel_supply.repo import FuelSupplyRepository
-from sqlalchemy import select, delete, and_, func
+from sqlalchemy import select, delete, update, and_, func
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 from lcfs.services.s3.dependency import get_s3_client
@@ -987,6 +987,49 @@ class DocumentService:
         return document
 
     @repo_handler
+    async def isolate_charging_site_document(
+        self, document: Document, parent_id: int
+    ) -> Document:
+        """Give a shared version's attachment independent metadata and storage."""
+        link_count = 0
+        for table, _ in DOCUMENT_PARENT_ASSOCIATIONS.values():
+            link_count += await self.db.scalar(
+                select(func.count())
+                .select_from(table)
+                .where(table.c.document_id == document.document_id)
+            )
+        if link_count <= 1:
+            return document
+
+        file_key = f"{settings.s3_docs_path}/charging_site/{parent_id}/{uuid.uuid4()}"
+        await run_in_threadpool(
+            self.s3_client.copy_object,
+            Bucket=BUCKET_NAME,
+            Key=file_key,
+            CopySource={"Bucket": BUCKET_NAME, "Key": document.file_key},
+        )
+        isolated = Document(
+            **{
+                column.key: getattr(document, column.key)
+                for column in Document.__table__.columns
+                if not column.primary_key and column.key != "file_key"
+            },
+            file_key=file_key,
+        )
+        self.db.add(isolated)
+        await self.db.flush()
+        await self.db.execute(
+            update(charging_site_document_association)
+            .where(
+                charging_site_document_association.c.charging_site_id == parent_id,
+                charging_site_document_association.c.document_id
+                == document.document_id,
+            )
+            .values(document_id=isolated.document_id)
+        )
+        return isolated
+
+    @repo_handler
     async def delete_file(
         self,
         document_id: int,
@@ -994,6 +1037,7 @@ class DocumentService:
         parent_type: str,
         require_physical_delete: bool = False,
         defer_storage_delete: bool = False,
+        include_deleted: bool = False,
     ) -> Union[bool, Optional[str]]:
         """Remove *parent_id*'s link to the document, and the document itself
         when that was its last link. Returns whether the file was physically
@@ -1004,6 +1048,9 @@ class DocumentService:
         is returned instead (``None`` when the file was not physically
         deleted), so the caller can remove it once the database change has
         been committed (see ``delete_storage_objects``).
+
+        Use *include_deleted* when removing a parent and all its attachments,
+        including files already in its bin.
         """
         # The caller was authorized for the parent, so the document must hang
         # off that parent; one linked elsewhere reads as missing.
@@ -1011,7 +1058,7 @@ class DocumentService:
             document_id,
             parent_id,
             parent_type,
-            include_deleted=require_physical_delete,
+            include_deleted=require_physical_delete or include_deleted,
         )
         association_table, parent_column = DOCUMENT_PARENT_ASSOCIATIONS[parent_type]
 

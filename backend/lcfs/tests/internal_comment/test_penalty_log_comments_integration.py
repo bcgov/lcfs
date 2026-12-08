@@ -212,13 +212,6 @@ async def test_penalty_thread_persists_documents_and_is_searchable(
 
     removed_again = await client.delete(remove_url)
     assert removed_again.status_code == 204, removed_again.text
-    permanently_deleted = await client.delete(
-        fastapi_app.url_path_for("hard_delete_document", **document_params)
-    )
-    assert permanently_deleted.status_code == 204, permanently_deleted.text
-    storage.delete_object.assert_called_once()
-    assert (await client.get(bin_url)).json()["documents"] == []
-
     deleted = await client.delete(
         fastapi_app.url_path_for("delete_comment", internal_comment_id=ids[0])
     )

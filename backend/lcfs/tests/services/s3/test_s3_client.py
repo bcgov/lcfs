@@ -40,7 +40,7 @@ from lcfs.tests.services.file_inspection.builders import (
     xlsm_bytes,
     xlsx_bytes,
 )
-from lcfs.web.exception.exceptions import DataNotFoundException
+from lcfs.web.exception.exceptions import DataNotFoundException, DatabaseException
 
 PDF_BYTES = b"%PDF-1.7\nfile-bytes"
 
@@ -176,6 +176,46 @@ def mock_file():
     file.file.seek = MagicMock()
     file.file.read = MagicMock(return_value=PDF_BYTES)
     return file
+
+
+@pytest.mark.anyio
+async def test_isolate_unshared_charging_site_document_keeps_original(
+    document_service, db_mock, s3_client_mock
+):
+    document = Document(document_id=10, file_key="charging_site/original.pdf")
+    db_mock.scalar.side_effect = [1] + [0] * (len(DOCUMENT_PARENT_ASSOCIATIONS) - 1)
+
+    isolated = await document_service.isolate_charging_site_document(document, 20)
+
+    assert isolated is document
+    s3_client_mock.copy_object.assert_not_called()
+    db_mock.add.assert_not_called()
+    db_mock.execute.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_charging_site_copy_failure_preserves_document_and_links(
+    document_service, db_mock, s3_client_mock
+):
+    document = Document(
+        document_id=10, file_key="charging_site/original.pdf", create_user="uploader"
+    )
+    db_mock.scalar.side_effect = [2] + [0] * (len(DOCUMENT_PARENT_ASSOCIATIONS) - 1)
+    failure = ClientError(
+        {"Error": {"Code": "InternalError", "Message": "Storage copy failed"}},
+        "CopyObject",
+    )
+    s3_client_mock.copy_object.side_effect = failure
+
+    with pytest.raises(DatabaseException) as exc_info:
+        await document_service.isolate_charging_site_document(document, 20)
+
+    assert exc_info.value.__cause__ is failure
+    assert document.file_key == "charging_site/original.pdf"
+    assert document.deleted_date is None
+    db_mock.add.assert_not_called()
+    db_mock.execute.assert_not_awaited()
+    s3_client_mock.delete_object.assert_not_called()
 
 
 @pytest.fixture

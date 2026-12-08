@@ -162,7 +162,7 @@ class DocumentFolderServices:
     # ------------------------------------------------------------------
     @service_handler
     async def soft_delete_document(
-        self, parent_type: str, parent_id: int, document_id: int, user
+        self, parent_type: str, parent_id: int, document_id: int, user, document_service
     ) -> None:
         await self.repo.lock_parent(parent_type, parent_id)
         document = await self.repo.get_document_for_parent(
@@ -175,6 +175,10 @@ class DocumentFolderServices:
             # Already in the bin; deleting twice is not an error, but it
             # must not overwrite who removed it or when.
             return
+        if parent_type == "charging_site":
+            document = await document_service.isolate_charging_site_document(
+                document, parent_id
+            )
         username = getattr(user, "keycloak_username", None)
         document.deleted_date = datetime.now(timezone.utc)
         document.deleted_by = username
@@ -183,7 +187,7 @@ class DocumentFolderServices:
         await self.repo.db.flush()
         logger.info(
             "document_soft_deleted",
-            document_id=document_id,
+            document_id=document.document_id,
             parent_type=parent_type,
             parent_id=parent_id,
             by=username,
@@ -204,7 +208,8 @@ class DocumentFolderServices:
             or username not in {document.create_user, document.deleted_by}
         ):
             raise DataNotFoundException(f"Document {document_id} not found")
-        self._require_owned(document, user)
+        if parent_type != "fuel_production_facility":
+            self._require_owned(document, user)
         if parent_type == "fuel_production_facility" and (
             await self.repo.facility_has_active_document(parent_id)
         ):
