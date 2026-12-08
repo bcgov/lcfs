@@ -10,7 +10,7 @@ const SELECTORS = {
   submittedStatus: ':contains("Submitted")'
 }
 
-// Step definitions load globally (cypress/e2e/Pages/**/*.test.js), even for
+// Step definitions load globally (cypress/e2e/Pages/**/*.test.ts), even for
 // skipped features. The shared steps this feature uses ("the user is on the
 // login page", "the supplier logs in with valid credentials", "they navigate to
 // the compliance reports page", "they click the report to view it") are defined
