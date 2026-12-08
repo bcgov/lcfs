@@ -1,9 +1,11 @@
 import { matchPath } from 'react-router-dom'
 import { bceidComplianceReportRoles, roles } from '@/constants/roles'
+import { ORGANIZATION_STATUSES } from '@/constants/statuses'
 import { ROUTES } from './routes'
 
 export type RouteAccessUser = {
   roles?: Array<{ name?: string | null }>
+  organization?: { orgStatus?: { status?: string | null } | null } | null
 }
 
 const idirGeneralRoles = [
@@ -51,6 +53,10 @@ export const canAccessApplicationRoute = (
   const isDirector = hasAnyRole(user, [roles.director])
   const canReadTransactions =
     isIdirGeneral || hasAnyRole(user, bceidTransactionRoles)
+  const canReadCreditMarket =
+    canReadTransactions ||
+    (isBceid &&
+      user.organization?.orgStatus?.status === ORGANIZATION_STATUSES.REGISTERED)
 
   if (pathname === ROUTES.DASHBOARD) return isBceid || isIdirGeneral
 
@@ -93,7 +99,7 @@ export const canAccessApplicationRoute = (
     return isIdirGeneral
   }
   if (pathname === ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET) {
-    return canReadTransactions
+    return canReadCreditMarket
   }
 
   if (
