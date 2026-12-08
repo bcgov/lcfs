@@ -1,7 +1,9 @@
 import json
+from typing import Any
 
 import httpx
 import jwt
+import structlog
 from fastapi import HTTPException
 from redis.asyncio import Redis
 from sqlalchemy import func
@@ -16,6 +18,12 @@ from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.user.UserRole import UserRole
 from lcfs.services.keycloak.dependencies import parse_external_username
 from lcfs.settings import Settings
+
+logger = structlog.get_logger(__name__)
+
+
+class LoginRejected(HTTPException):
+    """A rejected login attempt that is recorded in user_login_history."""
 
 
 class UserAuthentication(AuthenticationBackend):
@@ -184,6 +192,17 @@ class UserAuthentication(AuthenticationBackend):
             ),
         ).lower()
 
+        try:
+            return await self._authenticate_user(user_token, preferred_username, email)
+        except LoginRejected as exc:
+            # The authentication transaction has been rolled back by now, so the
+            # failure is persisted on its own session before the error propagates.
+            await self._record_failed_login(user_token, exc.detail)
+            raise
+
+    async def _authenticate_user(
+        self, user_token: dict[str, Any], preferred_username: str, email: str
+    ) -> tuple[AuthCredentials, UserProfile]:
         # Use a single session for all authentication database operations
         async with self.session_factory() as session:
             async with session.begin():
@@ -210,10 +229,7 @@ class UserAuthentication(AuthenticationBackend):
                             # Check if the user is active
                             if not user.is_active:
                                 error_text = "The account is currently inactive."
-                                await self._create_login_history_in_session(
-                                    session, user_token, False, error_text
-                                )
-                                raise HTTPException(status_code=403, detail=error_text)
+                                raise LoginRejected(status_code=403, detail=error_text)
                             else:
                                 # Already found by keycloak_user_id => return
                                 return AuthCredentials(["authenticated"]), user
@@ -223,6 +239,11 @@ class UserAuthentication(AuthenticationBackend):
 
                 # Attempt #2: if user was not found by keycloak_user_id, look up by email + username
                 if email and not user:
+                    identity_provider = user_token.get("identity_provider")
+                    if identity_provider not in ("idir", "bceidbusiness"):
+                        error_text = "Unknown identity provider."
+                        raise LoginRejected(status_code=401, detail=error_text)
+
                     user_query = (
                         select(UserProfile)
                         .options(
@@ -238,41 +259,32 @@ class UserAuthentication(AuthenticationBackend):
                         )
                     )
                     # Check for Government or Supplier affiliation
-                    if user_token["identity_provider"] == "idir":
+                    if identity_provider == "idir":
                         user_query = user_query.where(
                             UserProfile.organization_id.is_(None)
                         )
-                    elif user_token["identity_provider"] == "bceidbusiness":
+                    else:
                         user_query = user_query.where(
                             UserProfile.organization_id.isnot(None)
                         )
-                    else:
-                        error_text = "Unknown identity provider."
-                        raise HTTPException(status_code=401, detail=error_text)
 
                     user_result = await session.execute(user_query)
                     user = user_result.unique().scalar_one_or_none()
 
                     if user is None:
                         error_text = "No User with that configuration exists."
-                        await self._create_login_history_in_session(
-                            session, user_token, False, error_text
-                        )
-                        raise HTTPException(status_code=403, detail=error_text)
+                        raise LoginRejected(status_code=403, detail=error_text)
 
                     # Check if the user is active
                     if not user.is_active:
                         error_text = "The account is currently inactive."
-                        await self._create_login_history_in_session(
-                            session, user_token, False, error_text
-                        )
-                        raise HTTPException(status_code=403, detail=error_text)
+                        raise LoginRejected(status_code=403, detail=error_text)
                 else:
                     if not user:
                         error_text = (
                             "preferred_username or email is required in JWT payload."
                         )
-                        raise HTTPException(status_code=401, detail=error_text)
+                        raise LoginRejected(status_code=401, detail=error_text)
 
                 # Map the keycloak user id to the user for future login caching
                 if user and user.keycloak_user_id != user_token["preferred_username"]:
@@ -284,6 +296,26 @@ class UserAuthentication(AuthenticationBackend):
 
                 return AuthCredentials(["authenticated"]), user
 
+    async def _record_failed_login(
+        self, user_token: dict[str, Any], error_msg: str
+    ) -> None:
+        """
+        Persist a failed login attempt on its own session, which commits
+        independently of the authentication transaction that was rolled back.
+        """
+        try:
+            async with self.session_factory() as session:
+                async with session.begin():
+                    await self._create_login_history_in_session(
+                        session, user_token, False, error_msg
+                    )
+        except Exception:
+            # Never let a history write failure replace the 401/403 response.
+            logger.exception(
+                "Failed to persist failed login history",
+                login_error_message=error_msg,
+            )
+
     async def _create_login_history_in_session(
         self, session, user_token, is_success, error_msg=None
     ):
@@ -291,7 +323,11 @@ class UserAuthentication(AuthenticationBackend):
         Create login history within an existing session (used during authentication).
         """
         email = user_token.get("email", "").lower()
-        username = parse_external_username(user_token)
+        try:
+            username = parse_external_username(user_token)
+        except HTTPException:
+            # Unknown or missing identity provider: record the attempt without it
+            username = None
         preferred_username = user_token.get("preferred_username", "").lower()
 
         login_history = UserLoginHistory(
