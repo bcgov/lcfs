@@ -1,7 +1,11 @@
 import json
+import time
+from dataclasses import dataclass
+from typing import Optional
 
 import httpx
 import jwt
+import structlog
 from fastapi import HTTPException
 from redis.asyncio import Redis
 from sqlalchemy import func
@@ -16,6 +20,32 @@ from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.user.UserRole import UserRole
 from lcfs.services.keycloak.dependencies import parse_external_username
 from lcfs.settings import Settings
+
+logger = structlog.get_logger(__name__)
+
+# How long fetched signing keys are used before they are fetched again.
+JWKS_TTL_SECONDS = 24 * 60 * 60
+# A token signed with an unknown key fetches the keys again (key rotation), at
+# most this often.
+JWKS_MIN_REFRESH_SECONDS = 60
+
+
+@dataclass(frozen=True)
+class OidcSigningKeys:
+    jwks: dict
+    jwks_uri: str
+    issuer: Optional[str]
+    fetched_at: float
+
+
+# Signing keys fetched from the identity provider, by well-known endpoint. They
+# live only in this process's memory: nothing outside the process, a shared
+# cache included, can change which keys the API trusts.
+_signing_keys: dict[str, OidcSigningKeys] = {}
+
+
+def clear_signing_key_cache() -> None:
+    _signing_keys.clear()
 
 
 class UserAuthentication(AuthenticationBackend):
@@ -34,30 +64,38 @@ class UserAuthentication(AuthenticationBackend):
         self.redis_client = redis_client
         self.jwks = None
         self.jwks_uri = None
+        self.issuer = None
         self.test_keycloak_user = None
 
-    async def refresh_jwk(self):
+    def _use_signing_keys(self, keys: OidcSigningKeys) -> None:
+        self.jwks = keys.jwks
+        self.jwks_uri = keys.jwks_uri
+        self.issuer = keys.issuer
+
+    async def refresh_jwk(self, force: bool = False):
         """
-        Refreshes the JSON Web Key (JWK) used for token verification.
-        This method attempts to retrieve the JWK from Redis cache.
-        If not found, it fetches it from the well-known endpoint
-        and stores it in Redis for future use.
+        Load the identity provider's signing keys (JWKS).
+
+        Keys come from this process's cache while they are younger than
+        JWKS_TTL_SECONDS, otherwise from the well-known endpoint. With
+        force=True (a token signed with an unknown key) they are fetched again
+        unless the last fetch was under JWKS_MIN_REFRESH_SECONDS ago.
         """
+        endpoint = self.settings.well_known_endpoint
+        cached = _signing_keys.get(endpoint)
+        age = time.monotonic() - cached.fetched_at if cached else None
+        if cached and (
+            age < JWKS_MIN_REFRESH_SECONDS or (not force and age < JWKS_TTL_SECONDS)
+        ):
+            self._use_signing_keys(cached)
+            return
+
         try:
-            # Try to get the JWKS data from Redis cache
-            jwks_data = await self.redis_client.get("jwks_data")
-
-            if jwks_data:
-                jwks_data = json.loads(jwks_data)
-                self.jwks = jwks_data.get("jwks")
-                self.jwks_uri = jwks_data.get("jwks_uri")
-                return
-
-            # If not in cache, retrieve from the well-known endpoint
             async with httpx.AsyncClient() as client:
-                oidc_response = await client.get(self.settings.well_known_endpoint)
+                oidc_response = await client.get(endpoint)
                 oidc_response.raise_for_status()
-                jwks_uri = oidc_response.json().get("jwks_uri")
+                oidc_config = oidc_response.json()
+                jwks_uri = oidc_config.get("jwks_uri")
 
                 if not jwks_uri:
                     raise ValueError(
@@ -68,19 +106,29 @@ class UserAuthentication(AuthenticationBackend):
                 certs_response.raise_for_status()
                 jwks = certs_response.json()
 
-            # Composite object containing both JWKS and JWKS URI
-            jwks_data = {"jwks": jwks, "jwks_uri": jwks_uri}
-
-            # Cache the composite JWKS data with a TTL of 1 day (86400 seconds)
-            await self.redis_client.set("jwks_data", json.dumps(jwks_data), ex=86400)
-
-            self.jwks = jwks
-            self.jwks_uri = jwks_uri
-
+            if not isinstance(jwks, dict) or not isinstance(jwks.get("keys"), list):
+                raise ValueError("JWKS response has no keys.")
+            issuer = oidc_config.get("issuer")
+            if not issuer and not self.settings.keycloak_issuer:
+                raise ValueError(
+                    "Issuer not found in the well-known endpoint response."
+                )
         except Exception as e:
+            # Keep using keys that are still within their lifetime when a
+            # forced refresh fails.
+            if cached and age < JWKS_TTL_SECONDS:
+                logger.warning("Could not refresh signing keys", error=str(e))
+                self._use_signing_keys(cached)
+                return
             raise HTTPException(
                 status_code=500, detail=f"Error refreshing JWK: {str(e)}"
             )
+
+        keys = OidcSigningKeys(
+            jwks=jwks, jwks_uri=jwks_uri, issuer=issuer, fetched_at=time.monotonic()
+        )
+        _signing_keys[endpoint] = keys
+        self._use_signing_keys(keys)
 
     async def authenticate(self, request):
         # Extract the authorization header from the request
@@ -128,7 +176,7 @@ class UserAuthentication(AuthenticationBackend):
 
             if not signing_jwk:
                 # JWKS may have rotated. Refresh once and retry lookup before failing.
-                await self.refresh_jwk()
+                await self.refresh_jwk(force=True)
                 keys = self.jwks.get("keys", [])
                 signing_jwk = next((key for key in keys if key.get("kid") == kid), None)
 
@@ -151,7 +199,9 @@ class UserAuthentication(AuthenticationBackend):
                     signing_key,
                     algorithms=["RS256"],
                     audience=self.settings.keycloak_audience,
-                    issuer=self.settings.keycloak_issuer,
+                    # A configured issuer wins (local Keycloak is reached by
+                    # another host name); otherwise the provider's own.
+                    issuer=self.settings.keycloak_issuer or self.issuer,
                     options={"verify_exp": True},
                     leeway=5,  # Allows for 5 seconds of clock skew
                 )
