@@ -200,15 +200,25 @@ def upgrade():
             """)
 
 
-def downgrade():
+def _remove_notification_types():
+    """Delete the two types and the rows that reference them.
+
+    Neither notification_message nor notification_channel_subscription
+    cascades from notification_type, so their rows go first.
+    """
     for name, _ in _NOTIFICATION_TYPES:
-        op.execute(f"""
-            DELETE FROM notification_message
-            WHERE notification_type_id IN (
-                SELECT notification_type_id FROM notification_type WHERE name = '{name}'
-            );
-            """)
+        for table in ("notification_message", "notification_channel_subscription"):
+            op.execute(f"""
+                DELETE FROM {table}
+                WHERE notification_type_id IN (
+                    SELECT notification_type_id FROM notification_type WHERE name = '{name}'
+                );
+                """)
         op.execute(f"DELETE FROM notification_type WHERE name = '{name}';")
+
+
+def downgrade():
+    _remove_notification_types()
     for table in _TABLES:
         op.execute(
             f"DROP TRIGGER IF EXISTS audit_{table}_insert_update_delete ON {table};"
