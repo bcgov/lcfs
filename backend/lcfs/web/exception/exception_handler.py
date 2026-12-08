@@ -4,7 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from lcfs.web.exception.exceptions import ValidationErrorException
 from starlette.requests import Request
 from starlette.responses import JSONResponse
-from lcfs.logging_config import correlation_id_var
+from lcfs.logging_config import correlation_id_var, request_log_context
 
 
 def _reference_number() -> str | None:
@@ -92,9 +92,7 @@ async def global_exception_handler(request: Request, exc: Exception):
         "Unhandled exception",
         error=str(exc),
         exc_info=True,
-        request_url=str(request.url),
-        method=request.method,
-        headers=dict(request.headers),
+        request=request_log_context(request),
         correlation_id=correlation_id_var.get(),
     )
     ref = _reference_number()
