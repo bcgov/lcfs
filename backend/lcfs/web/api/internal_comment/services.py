@@ -87,10 +87,12 @@ def _extract_mentioned_user_ids(html: Optional[str]) -> List[int]:
 
 # A mention span as Quill serializes it: an inner span plus zero-width guard
 # characters around the visible "@Name". The alternatives and quantifiers are
-# written so no two parts can match the same characters (avoids ReDoS).
+# written so no two parts can match the same characters (avoids ReDoS). Tag
+# bodies exclude "<" as well as ">", so an opener that is never closed stops at
+# the next tag instead of scanning to the end of the comment.
 _MENTION_SPAN_RE = re.compile(
-    r'(<span class="mention" data-mention-id="(\d+)"[^>]*>)'
-    r"(?:[\ufeff\u200b]*<span[^>]*>[^<]*</span>[\ufeff\u200b]*|[^<]*)"
+    r'(<span class="mention" data-mention-id="(\d+)"[^<>]*>)'
+    r"(?:[\ufeff\u200b]*<span[^<>]*>[^<]*</span>[\ufeff\u200b]*|[^<]*)"
     r"(</span>)"
 )
 
