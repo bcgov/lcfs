@@ -140,7 +140,7 @@
     "restore": "Restore",
     "hardDelete": "Delete permanently",
     "hardDeleteLabel": "Permanently delete {{name}}",
-    "hardDeleteUnavailable": "Only the user who uploaded and deleted this file can permanently delete it.",
+    "hardDeleteUnavailable": "Only the user who uploaded this file can permanently delete it.",
     "binLoadFailed": "Some deleted items could not be loaded.",
     "confirmHardDeleteTitle": "Permanently delete this file?",
     "confirmHardDeleteBody": "{{name}} will be permanently removed from storage and cannot be restored.",
