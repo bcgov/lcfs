@@ -15,7 +15,7 @@ import { handleScheduleDelete, handleScheduleSave } from '@/utils/schedules'
 import { isArrayEmpty } from '@/utils/array'
 import { useApiService } from '@/services/useApiService'
 import { apiRoutes } from '@/constants/routes/index'
-import BCButton from '@/components/BCButton/index.jsx'
+import BCButton from '@/components/BCButton/index'
 import ImportDialog from '@/components/ImportDialog'
 import type {
   ImportHookOptions,
