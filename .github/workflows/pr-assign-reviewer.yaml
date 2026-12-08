@@ -5,12 +5,16 @@ name: Assign PR reviewer
 # pending review requests across open PRs, never the author; ties rotate by PR
 # number. Run manually to apply the same rule to existing open PRs.
 #
-# pull_request_target so fork and Dependabot PRs get a token that can request
-# reviewers. Safe here because PR code is never checked out or run.
+# Uses pull_request, not pull_request_target: since 2026-12-02 GitHub blocks
+# pull_request_target in public repositories unless an Actions event policy
+# allows it. On pull_request only PRs from branches in this repository, opened
+# by a person, get a token that can request reviewers. Fork and Dependabot PRs
+# get a read-only token, so they are skipped here; run this workflow manually
+# to cover them. The PR's base branch must have this version of the file.
 
 on:
   workflow_dispatch:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review]
 
 permissions:
@@ -23,7 +27,12 @@ env:
 
 jobs:
   assign-reviewer:
-    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        !github.event.pull_request.draft &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.actor != 'dependabot[bot]'
+      )
     runs-on: ubuntu-latest
     steps:
       - name: Request a reviewer and assign the same user
