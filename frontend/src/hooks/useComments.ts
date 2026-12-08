@@ -106,7 +106,7 @@ export const useComments = (
       for (const documentId of removedIds) {
         if (changes.removed.has(documentId)) continue
         await apiService.delete(
-          `/documents/internal_comment/${commentId}/${documentId}`
+          `/document-folders/internal_comment/${commentId}/documents/${documentId}`
         )
         changes.removed.add(documentId)
       }

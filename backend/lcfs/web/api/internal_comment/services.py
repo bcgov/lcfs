@@ -975,6 +975,7 @@ class InternalCommentService:
                 internal_comment_id,
                 "internal_comment",
                 defer_storage_delete=True,
+                include_deleted=True,
             )
             if file_key:
                 file_keys.append(file_key)
