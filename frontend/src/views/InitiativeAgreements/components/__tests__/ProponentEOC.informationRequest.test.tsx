@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { test } from '@/tests/utils/fixtures'
 import { ProponentEOC } from '../ProponentEOC'
+import type { EocInformationRequest } from '@/hooks/useInitiativeAgreements'
 
 // Requests for additional information on one EOC (#5545), as the BCeID
 // proponent and signer answer them, and as IDIR reads the history.
@@ -35,7 +36,15 @@ vi.mock('@/hooks/useDocuments', () => ({
   useDownloadDocument: () => vi.fn()
 }))
 vi.mock('react-quill', () => ({
-  default: ({ value, onChange, readOnly }) => (
+  default: ({
+    value,
+    onChange,
+    readOnly
+  }: {
+    value: string
+    onChange: (value: string) => void
+    readOnly?: boolean
+  }) => (
     <textarea
       aria-label="Evidence response"
       value={value}
@@ -46,7 +55,7 @@ vi.mock('react-quill', () => ({
 }))
 
 const URL = '/initiative-agreements/designated-actions/3/eoc'
-const response = (summary) => ({
+const response = (summary: string) => ({
   summaryOfWorkCompleted: summary,
   howEvidenceMeetsAgreementRequirements: 'How',
   exceptionsLimitationsAndContext: 'None'
@@ -81,7 +90,7 @@ const openRequest = (overrides = {}) => ({
   ...overrides
 })
 
-const page = (requests) => ({
+const page = (requests: EocInformationRequest[]) => ({
   designatedActionId: 3,
   initiativeAgreementId: 2,
   iaCode: 'IA-2',
@@ -149,12 +158,15 @@ describe('BCeID proponent', () => {
     // EOC 1 is open and editable; EOC 2 is read-only once expanded.
     fireEvent.click(screen.getByRole('button', { name: 'Expand all' }))
     const section = screen.getAllByTestId('eoc-response-section-11')[0]
-    const editable = within(section).getAllByLabelText('Evidence response')
+    const editable =
+      within(section).getAllByLabelText<HTMLTextAreaElement>(
+        'Evidence response'
+      )
     expect(editable.every((field) => !field.disabled)).toBe(true)
     const other = screen.getAllByTestId('eoc-response-section-12')[0]
     expect(
       within(other)
-        .getAllByLabelText('Evidence response')
+        .getAllByLabelText<HTMLTextAreaElement>('Evidence response')
         .every((field) => field.disabled)
     ).toBe(true)
     // A status chip names the open EOC for every user, not only by colour.

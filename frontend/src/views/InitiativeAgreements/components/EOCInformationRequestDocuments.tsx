@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -17,35 +18,56 @@ import { useDownloadDocument } from '@/hooks/useDocuments'
 import {
   useDeleteEocInformationDocument,
   useRenameEocInformationDocument,
-  useUploadEocInformationDocument
+  useUploadEocInformationDocument,
+  type EocInformationRequest,
+  type EocInformationRequestDocument
 } from '@/hooks/useInitiativeAgreements'
 import { validateFile } from '@/utils/fileValidation'
 
-const fileLabel = (document) => document.displayName || document.fileName
+const fileLabel = (document: EocInformationRequestDocument) =>
+  document.displayName || document.fileName
 
-const errorDetail = (err) => err?.response?.data?.detail || err?.message || ''
+const errorDetail = (error: unknown): string => {
+  const candidate = error as {
+    response?: { data?: { detail?: unknown } }
+    message?: unknown
+  } | null
+  const detail = candidate?.response?.data?.detail
+  if (typeof detail === 'string' && detail) return detail
+  return typeof candidate?.message === 'string' ? candidate.message : ''
+}
 
 /**
  * The files a proponent adds while answering one request for additional
  * information (#5545). Editable while the request is open: add, rename and
  * remove the files you added. Read-only, it lists what was submitted.
  */
+interface EOCInformationRequestDocumentsProps {
+  designatedActionId: number | string
+  request: Pick<EocInformationRequest, 'id' | 'documents'>
+  requirementNumber?: number
+  editable?: boolean
+  onAnnounce?: (message: string) => void
+}
+
 export const EOCInformationRequestDocuments = ({
   designatedActionId,
   request,
   requirementNumber,
   editable = false,
   onAnnounce = () => {}
-}) => {
+}: EOCInformationRequestDocumentsProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const headingId = useId()
-  const inputRef = useRef(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
-  const [renaming, setRenaming] = useState(null)
+  const [renaming, setRenaming] =
+    useState<EocInformationRequestDocument | null>(null)
   const [newName, setNewName] = useState('')
   const [renameError, setRenameError] = useState('')
-  const [removing, setRemoving] = useState(null)
+  const [removing, setRemoving] =
+    useState<EocInformationRequestDocument | null>(null)
   const download = useDownloadDocument('designatedAction', designatedActionId)
   const { mutateAsync: upload } =
     useUploadEocInformationDocument(designatedActionId)
@@ -55,13 +77,13 @@ export const EOCInformationRequestDocuments = ({
     useDeleteEocInformationDocument(designatedActionId)
   const documents = request.documents || []
 
-  const addFiles = async (event) => {
+  const addFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? [])
     event.target.value = ''
     if (!files.length) return
     setError('')
     setUploading(true)
-    const failures = []
+    const failures: string[] = []
     for (const file of files) {
       const check = validateFile(file, MAX_FILE_SIZE_BYTES, DOCUMENT_FILE_TYPES)
       if (!check.isValid) {
@@ -98,9 +120,9 @@ export const EOCInformationRequestDocuments = ({
     if (failures.length) setError(failures.join('\n'))
   }
 
-  const submitRename = async (event) => {
+  const submitRename = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!newName.trim()) {
+    if (!renaming || !newName.trim()) {
       setRenameError(t('initiativeAgreement:informationRequest.renameFailed'))
       return
     }
@@ -122,6 +144,7 @@ export const EOCInformationRequestDocuments = ({
 
   const confirmRemove = async () => {
     const target = removing
+    if (!target) return
     try {
       await remove({ requestId: request.id, documentId: target.documentId })
       setRemoving(null)

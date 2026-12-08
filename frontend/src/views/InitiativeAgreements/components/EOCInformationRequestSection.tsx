@@ -7,26 +7,49 @@ import BCButton from '@/components/BCButton'
 import BCTypography from '@/components/BCTypography'
 import {
   useSaveEocInformationResponse,
-  useSubmitEocInformationResponse
+  useSubmitEocInformationResponse,
+  type EocInformationRequest
 } from '@/hooks/useInitiativeAgreements'
 import { dateFormatter } from '@/utils/formatters'
 import EOCRequirementSection from './EOCRequirementSection'
 import EOCInformationRequestDocuments from './EOCInformationRequestDocuments'
 import { MissingInformationText } from './EOCInformationRequestHistory'
+import type { RequestDraftChange } from './EOCSubmissionPage'
+import type { EOCResponse, EOCResponseSection } from './eocTypes'
 
-const EMPTY_RESPONSE = {
+const EMPTY_RESPONSE: EOCResponse = {
   summaryOfWorkCompleted: '',
   howEvidenceMeetsAgreementRequirements: '',
   exceptionsLimitationsAndContext: ''
 }
 
-const errorDetail = (err) => err?.response?.data?.detail || err?.message || ''
+const errorDetail = (error: unknown): string => {
+  const candidate = error as {
+    response?: { data?: { detail?: unknown } }
+    message?: unknown
+  } | null
+  const detail = candidate?.response?.data?.detail
+  if (typeof detail === 'string' && detail) return detail
+  return typeof candidate?.message === 'string' ? candidate.message : ''
+}
 
 /**
  * The one EOC a request for additional information opened to the proponent
  * (#5545): what government asked, the EOC's response fields, its files, and
  * Submit additional information. Every other EOC on the page stays read-only.
  */
+interface EOCInformationRequestSectionProps {
+  designatedActionId: number | string
+  requirement: EOCResponseSection
+  index: number
+  request: EocInformationRequest
+  isSigner?: boolean
+  expanded: boolean
+  setExpanded: (open: boolean) => void
+  onAnnounce?: (message: string) => void
+  onDraftChange?: RequestDraftChange
+}
+
 export const EOCInformationRequestSection = ({
   designatedActionId,
   requirement,
@@ -37,17 +60,17 @@ export const EOCInformationRequestSection = ({
   setExpanded,
   onAnnounce = () => {},
   onDraftChange = () => {}
-}) => {
+}: EOCInformationRequestSectionProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const number = requirement.requirementNumber ?? index + 1
-  const [response, setResponse] = useState(() => ({
+  const [response, setResponse] = useState<EOCResponse>(() => ({
     ...EMPTY_RESPONSE,
     ...(request.response || {})
   }))
   const [dirty, setDirty] = useState(false)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
-  const errorRef = useRef(null)
+  const errorRef = useRef<HTMLDivElement>(null)
   const { mutateAsync: save, isPending: saving } =
     useSaveEocInformationResponse(designatedActionId)
   const { mutateAsync: submit, isPending: submitting } =
@@ -60,7 +83,7 @@ export const EOCInformationRequestSection = ({
 
   useEffect(() => {
     if (!dirty) return undefined
-    const warn = (event) => {
+    const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault()
       event.returnValue = ''
     }
@@ -83,7 +106,7 @@ export const EOCInformationRequestSection = ({
     if (error) errorRef.current?.focus()
   }, [error])
 
-  const announce = (text) => {
+  const announce = (text: string) => {
     setStatus(text)
     onAnnounce(text)
   }

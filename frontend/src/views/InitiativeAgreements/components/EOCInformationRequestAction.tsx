@@ -3,10 +3,22 @@ import { useTranslation } from 'react-i18next'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import BCButton from '@/components/BCButton'
-import { useRequestEocInformation } from '@/hooks/useInitiativeAgreements'
+import {
+  useRequestEocInformation,
+  type DesignatedActionEoc
+} from '@/hooks/useInitiativeAgreements'
 import { dateFormatter } from '@/utils/formatters'
+import type { EvidenceRequirement } from './EvidenceRequirementCard'
 
-const errorDetail = (err) => err?.response?.data?.detail || err?.message || ''
+const errorDetail = (error: unknown): string => {
+  const candidate = error as {
+    response?: { data?: { detail?: unknown } }
+    message?: unknown
+  } | null
+  const detail = candidate?.response?.data?.detail
+  if (typeof detail === 'string' && detail) return detail
+  return typeof candidate?.message === 'string' ? candidate.message : ''
+}
 
 /**
  * The IDIR evidence card's "Request additional information" for one EOC of a
@@ -14,13 +26,24 @@ const errorDetail = (err) => err?.response?.data?.detail || err?.message || ''
  * information; the server checks it is not empty. While the request is open
  * the card says so instead.
  */
+interface EOCInformationRequestActionProps {
+  designatedActionId: number | string
+  requirement: EvidenceRequirement
+  eoc?: Pick<
+    DesignatedActionEoc,
+    'informationRequests' | 'informationRequestAvailable'
+  >
+  canRequest?: boolean
+  beforeRequest?: () => Promise<void>
+}
+
 export const EOCInformationRequestAction = ({
   designatedActionId,
   requirement,
   eoc,
   canRequest = false,
   beforeRequest
-}) => {
+}: EOCInformationRequestActionProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const errorId = useId()
   const [error, setError] = useState('')

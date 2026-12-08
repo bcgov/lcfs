@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
 import Divider from '@mui/material/Divider'
@@ -6,13 +7,25 @@ import { dateFormatter } from '@/utils/formatters'
 import { EOCRequirementResponses } from './EOCRequirementResponses'
 import EOCInformationRequestDocuments from './EOCInformationRequestDocuments'
 import { evidenceEditorHtml } from './evidenceRichText'
+import type { EocInformationRequest } from '@/hooks/useInitiativeAgreements'
 
 const STATUS_REQUESTED = 'Requested'
 const STATUS_SUBMITTED = 'Submitted'
 const STATUS_WITHDRAWN = 'Withdrawn'
 
 /** The analyst's Missing information text, sanitized for display. */
-export const MissingInformationText = ({ value, ...props }) => (
+type MissingInformationTextProps = Omit<
+  ComponentProps<typeof Box>,
+  'children' | 'dangerouslySetInnerHTML'
+> & {
+  value?: string | null
+  'data-test'?: string
+}
+
+export const MissingInformationText = ({
+  value,
+  ...props
+}: MissingInformationTextProps) => (
   <Box
     {...props}
     sx={{
@@ -31,22 +44,29 @@ export const MissingInformationText = ({ value, ...props }) => (
   />
 )
 
-const formatDate = (value) => (value ? dateFormatter({ value }) : '')
+const formatDate = (value?: string | null) =>
+  value ? dateFormatter({ value }) : ''
 
 /**
  * Every request for additional information on one EOC, oldest first, with
  * what was asked and what came back (#5545). Read-only: the open request is
  * edited in EOCInformationRequestSection.
  */
+interface EOCInformationRequestHistoryProps {
+  designatedActionId: number | string
+  requests?: EocInformationRequest[]
+  requirementId: string
+}
+
 export const EOCInformationRequestHistory = ({
   designatedActionId,
   requests = [],
   requirementId
-}) => {
+}: EOCInformationRequestHistoryProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   if (!requests.length) return null
 
-  const statusText = (request) => {
+  const statusText = (request: EocInformationRequest) => {
     if (request.status === STATUS_SUBMITTED) {
       return t('initiativeAgreement:informationRequest.statusSubmitted', {
         date: formatDate(request.submittedAt),

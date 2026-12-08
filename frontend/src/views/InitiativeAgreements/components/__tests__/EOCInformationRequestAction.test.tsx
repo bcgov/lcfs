@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, vi } from 'vite-plus/test'
 import { test } from '@/tests/utils/fixtures'
 import { EOCInformationRequestAction } from '../EOCInformationRequestAction'
+import type { EvidenceRequirement } from '../EvidenceRequirementCard'
 
 // The IDIR evidence card's per-EOC request (#5545).
 
@@ -14,11 +15,15 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
   })
 }))
 
-const requirement = {
+const requirement: EvidenceRequirement = {
   evidenceRequirementId: 11,
   requirementNumber: 2,
+  title: null,
+  description: '',
   reviewOutcome: 'Information requested',
-  missingInformation: '<p>Invoices</p>'
+  missingInformation: '<p>Invoices</p>',
+  reviewNotes: null,
+  analystReview: null
 }
 
 beforeEach(() => {
@@ -30,8 +35,10 @@ test('requests this EOC only, after pending saves finish', async ({
   render,
   app
 }) => {
-  const order = []
-  const beforeRequest = vi.fn(async () => order.push('saved'))
+  const order: string[] = []
+  const beforeRequest = vi.fn(async () => {
+    order.push('saved')
+  })
   requestInformation.mockImplementation(async (payload) => {
     order.push('requested')
     return payload
@@ -103,8 +110,13 @@ test('an open request shows its state instead of the button', async ({
             id: 41,
             evidenceRequirementId: 11,
             status: 'Requested',
+            submissionId: 7,
+            missingInformation: '<p>Invoices</p>',
             requestedAt: '2026-11-20T18:00:00Z',
-            requestedBy: 'Ana Lyst'
+            requestedBy: 'Ana Lyst',
+            documents: [],
+            canEdit: false,
+            canSubmit: false
           }
         ]
       }}
