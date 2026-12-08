@@ -452,11 +452,12 @@ describe('InitiativeAgreementDetail', () => {
     expect(screen.getByTestId('set-underway-button')).toBeInTheDocument()
   })
 
-  test.for([
+  const roleStatusCases: [string, RoleName, string][] = [
     ['an IA analyst on a draft', roles.ia_analyst, 'Draft'],
     ['an IA manager on a draft', roles.ia_manager, 'Draft'],
     ['a director once underway', roles.director, 'Underway']
-  ] as Array<[string, RoleName, string]>)(
+  ]
+  test.for(roleStatusCases)(
     'does not offer Set to Underway to %s',
     ([, role, status], { render, app }) => {
       mockRoles = [{ name: role }]

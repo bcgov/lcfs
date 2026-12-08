@@ -19,7 +19,7 @@ type LedgerIntercept = {
  * These pages are government-only, so the suite logs in once as an IDIR admin
  * (real Keycloak) and stubs the per-page data endpoints with cy.intercept for
  * deterministic, seed-independent runs — matching the login+intercept pattern
- * already used by notifications.cy.ts / organization.cy.js.
+ * already used by notifications.cy.ts / organization.cy.ts.
  *
  * All API paths are served under CONFIG.API_BASE (".../api"); the `pathname`
  * regex matchers below ignore that prefix and any query string.

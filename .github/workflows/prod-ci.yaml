@@ -473,7 +473,7 @@ jobs:
             echo "✅ Tests completed successfully"
           elif [ $EXIT_CODE -eq 1 ]; then
             echo "Checking if shard ${{ matrix.shardIndex }} is empty..."
-            if SHARD_INDEX=${{ matrix.shardIndex }} SHARD_TOTAL=${{ matrix.shardTotal }} node --max-old-space-size=8192 ./node_modules/.bin/vitest run --reporter=verbose --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --run=false 2>&1 | grep -q "No test files found"; then
+            if SHARD_INDEX=${{ matrix.shardIndex }} SHARD_TOTAL=${{ matrix.shardTotal }} node --max-old-space-size=8192 ./node_modules/.bin/vp test run --reporter=verbose --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --run=false 2>&1 | grep -q "No test files found"; then
               echo "✅ Empty shard detected - letting merge step handle missing report"
             else
               echo "❌ Real test failure detected in shard ${{ matrix.shardIndex }}"
@@ -499,7 +499,7 @@ jobs:
           echo "Environment: CI=$CI"
           echo ""
           echo "Getting detailed error information..."
-          SHARD_INDEX=${{ matrix.shardIndex }} SHARD_TOTAL=${{ matrix.shardTotal }} node --max-old-space-size=8192 ./node_modules/.bin/vitest run --reporter=verbose --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} || true
+          SHARD_INDEX=${{ matrix.shardIndex }} SHARD_TOTAL=${{ matrix.shardTotal }} node --max-old-space-size=8192 ./node_modules/.bin/vp test run --reporter=verbose --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} || true
         env:
           CI: true
 
