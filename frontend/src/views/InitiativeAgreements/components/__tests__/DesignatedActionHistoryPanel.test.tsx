@@ -89,14 +89,30 @@ describe('DesignatedActionHistoryPanel', () => {
   })
 
   test('uses Pacific time for winter timestamps', ({ render, app }) => {
+    const timestamp = '2026-12-01T12:00:00Z'
+    const expectedTime = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: 'America/Vancouver',
+      timeZoneName: 'shortGeneric'
+    }).format(new Date(timestamp))
+    const dateTimeFormat = vi.spyOn(Intl, 'DateTimeFormat')
     mockHistory.mockReturnValue({
-      data: [entry({ createDate: '2026-12-01T12:00:00Z' })],
+      data: [entry({ createDate: timestamp })],
       isLoading: false
     })
     render(<DesignatedActionHistoryPanel designatedActionId="1" />, app)
     expect(screen.getByTestId('history-entry-1')).toHaveTextContent(
-      '4:00 AM PT'
+      expectedTime
     )
+    expect(dateTimeFormat).toHaveBeenCalledWith(
+      'en-US',
+      expect.objectContaining({
+        timeZone: 'America/Vancouver',
+        timeZoneName: 'shortGeneric'
+      })
+    )
+    dateTimeFormat.mockRestore()
   })
 
   test('uses a text label inside the accordion heading without a nested heading', ({
