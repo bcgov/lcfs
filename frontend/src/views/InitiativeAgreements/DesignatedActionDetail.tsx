@@ -514,6 +514,7 @@ const DesignatedActionDetailIDIR = () => {
           }}
           parentType={PARENT_TYPE}
           parentID={designatedActionId}
+          showDeletedItems={false}
         />
       )}
 

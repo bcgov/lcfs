@@ -14,6 +14,7 @@ import {
 } from '@/hooks/useComplianceReports'
 import { AssignedAnalystCell } from './AssignedAnalystCell'
 import { ComplianceReportTypeCell } from './ComplianceReportTypeCell'
+import type { TFunction } from 'i18next'
 
 const VANCOUVER_TIME_ZONE = 'America/Vancouver'
 
@@ -459,7 +460,7 @@ export const lowCarbonColumns = (
 ]
 
 export const nonComplianceColumns = (
-  t: (key: string, options?: { defaultValue: string }) => string,
+  t: TFunction,
   editable: boolean = false,
   statusEditable: boolean = editable,
   showStatusColumns: boolean = true,

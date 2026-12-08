@@ -44,6 +44,7 @@ from lcfs.db.models.ci_application import (
 from lcfs.db.models.ci_application.CIApplication import (
     ci_application_document_association,
 )
+from lcfs.db.models.document import Document
 from lcfs.db.models.comment.CIApplicationInternalComment import (
     CIApplicationInternalComment,
 )
@@ -548,8 +549,18 @@ class CIApplicationRepository:
         this CI application. Used by Step 3's required-uploads check; we
         deliberately don't pull Document rows so the validation stays cheap.
         """
-        stmt = select(ci_application_document_association.c.document_category).where(
-            ci_application_document_association.c.ci_application_id == ci_application_id
+        stmt = (
+            select(ci_application_document_association.c.document_category)
+            .join(
+                Document,
+                Document.document_id
+                == ci_application_document_association.c.document_id,
+            )
+            .where(
+                ci_application_document_association.c.ci_application_id
+                == ci_application_id,
+                Document.deleted_date.is_(None),
+            )
         )
         result = await self.db.execute(stmt)
         return [row[0] for row in result.all()]

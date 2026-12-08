@@ -19,14 +19,13 @@ vi.mock('react-i18next', async () => {
   await i18n.init({
     lng: 'en',
     resources: { en: { initiativeAgreement } },
-    interpolation: { escapeValue: false },
-    initImmediate: false
+    interpolation: { escapeValue: false }
   })
   return {
     useTranslation: () => ({
       t: (key: string, options?: import('i18next').TOptions) =>
         key === 'initiativeAgreement:actionDetail.upTo'
-          ? i18n.t(key, options)
+          ? i18n.t(key, options ?? {})
           : key
     })
   }
