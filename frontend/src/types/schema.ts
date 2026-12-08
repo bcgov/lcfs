@@ -43,6 +43,7 @@ export interface FuelType {
   defaultCarbonIntensity: number
   unrecognized?: boolean
   fossilDerived?: boolean
+  renewable?: boolean
   fuelCategories: FuelCategory[]
   fuelCodes: FuelCode[]
   provisions: Provision[]
@@ -83,6 +84,15 @@ export interface OptionsData {
   }
 }
 
+export type FinalSupplyEquipmentOptions = Pick<
+  OptionsData,
+  | 'organizationNames'
+  | 'levelsOfEquipment'
+  | 'ports'
+  | 'intendedUseTypes'
+  | 'intendedUserTypes'
+>
+
 export interface CompareReportColumn {
   id: string
   label: string
@@ -102,4 +112,15 @@ export interface SummaryColumn {
   editable?: boolean
   editableCells?: (string | number)[]
   cellConstraints?: Record<string | number, { min: number; max?: number }>
+}
+
+export interface RenewableFuelSummaryRow {
+  line?: number
+  gasoline: number
+  diesel: number
+  jetFuel: number
+  maxGasoline?: number
+  maxDiesel?: number
+  maxJetFuel?: number
+  [key: string]: string | number | undefined
 }

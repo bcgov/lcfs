@@ -6,7 +6,7 @@ on:
   workflow_dispatch: # Allows manual triggering of the workflow
     inputs:
       spec:
-        description: "Optional spec glob(s), comma-separated, relative to frontend/ (e.g. cypress/e2e/user_flow.cy.ts). Empty runs every spec."
+        description: "Optional spec glob(s), comma-separated, relative to frontend/ (e.g. cypress/e2e/user_flow.cy.js). Empty runs every spec."
         required: false
         default: ""
 

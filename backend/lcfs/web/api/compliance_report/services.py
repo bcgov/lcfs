@@ -45,7 +45,10 @@ from lcfs.web.api.compliance_report.schema import (
     ComplianceReportYearNavigationSchema,
     ChainedComplianceReportSchema,
 )
-from lcfs.web.api.compliance_report.workflow import ensure_report_transition
+from lcfs.web.api.compliance_report.workflow import (
+    ensure_report_transition,
+    can_access_report,
+)
 from lcfs.web.api.final_supply_equipment.services import FinalSupplyEquipmentServices
 from lcfs.web.api.organization_snapshot.services import OrganizationSnapshotService
 from lcfs.web.api.organizations.repo import OrganizationsRepository
@@ -660,6 +663,16 @@ class ComplianceReportServices:
                 "You do not have permission to delete a this report."
             )
 
+        if not user_has_roles(user, [RoleEnum.GOVERNMENT]) and (
+            current_report.current_status.status != ComplianceReportStatusEnum.Draft
+            or current_report.supplemental_initiator
+            not in (None, SupplementalInitiatorType.SUPPLIER_SUPPLEMENTAL)
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="You do not have permission to delete this report.",
+            )
+
         # Validate that the status of the current report is 'Draft'
         if current_report.current_status.status not in [
             ComplianceReportStatusEnum.Draft,
@@ -667,6 +680,18 @@ class ComplianceReportServices:
         ]:
             raise ServiceException(
                 "A supplemental report can only be deleted if the status is 'Draft/Analyst_adjustment'."
+            )
+
+        is_analyst = user_has_roles(user, [RoleEnum.ANALYST])
+        is_director = user_has_roles(user, [RoleEnum.DIRECTOR])
+        if current_report.current_status.status == ComplianceReportStatusEnum.Draft:
+            if user.organization_id is None and not is_analyst:
+                raise ServiceException(
+                    "Only an analyst can delete a supplier draft report."
+                )
+        elif not (is_analyst or is_director):
+            raise ServiceException(
+                "Only an analyst or director can delete an analyst adjustment report."
             )
 
         # Reinstate the previous report's transaction if we are deleting a superseding report
@@ -783,6 +808,19 @@ class ComplianceReportServices:
                             ComplianceReportStatusEnum.Submitted.value,
                             None,
                         )
+                    # Apply the same hidden-status mapping independently. The
+                    # latest report can have a different visible status from
+                    # the row's report status.
+                    if report.latest_status in (
+                        becid_only_statuses_regular | analyst_only_statuses_regular
+                    ):
+                        report.latest_status = ComplianceReportStatusEnum.Submitted.value
+                    report.assigned_analyst = None
+                    if report.report_status not in {
+                        ComplianceReportStatusEnum.Assessed.value,
+                        ComplianceReportStatusEnum.Exempted.value,
+                    }:
+                        report.assessment_statement = None
                 elif isinstance(report, ComplianceReportBaseSchema):
                     if (
                         is_supplier
@@ -807,6 +845,12 @@ class ComplianceReportServices:
                             ComplianceReportStatusEnum.Submitted.value,
                             None,
                         )
+                    report.assigned_analyst = None
+                    if report.current_status.status not in {
+                        ComplianceReportStatusEnum.Assessed.value,
+                        ComplianceReportStatusEnum.Exempted.value,
+                    }:
+                        report.assessment_statement = None
         return reports
 
     def is_supplemental_requested_by_gov_user(self, chained_report):
@@ -875,8 +919,11 @@ class ComplianceReportServices:
             chained_report
             for chained_report in compliance_report_chain
             if (
-                chained_report.version <= report.version
-                or self.is_supplemental_requested_by_gov_user(chained_report)
+                can_access_report(user, chained_report)
+                and (
+                    chained_report.version <= report.version
+                    or self.is_supplemental_requested_by_gov_user(chained_report)
+                )
             )
         ]
 
@@ -1085,13 +1132,15 @@ class ComplianceReportServices:
                         effective_creator_is_idir_for_masking = True
 
                 if effective_creator_is_idir_for_masking:
-                    # Create a copy or modify if mutable to avoid side effects
-                    # Assuming ComplianceReportHistorySchema allows modification or we create a new one
-                    # Let's assume we can modify display_name; adjust if schema is immutable
                     h.display_name = "Government of British Columbia"
-                    # We might also need to clear other PII like username/email if they exist on the schema
-                    # h.user_profile.username = None
-                    # h.user_profile.email = None
+                    # The nested profile is also serialized, so masking only
+                    # display_name still exposes IDIR first/last names.
+                    h.user_profile = h.user_profile.model_copy(
+                        update={
+                            "first_name": "Government",
+                            "last_name": "of British Columbia",
+                        }
+                    )
 
             filtered_history.append(h)
 

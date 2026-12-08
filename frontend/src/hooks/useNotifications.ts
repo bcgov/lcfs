@@ -12,8 +12,18 @@ type NotificationRecord = {
   relatedOrganization?: { name?: string }
 }
 
+type NotificationMessagesResponse = {
+  notifications: NotificationRecord[]
+  pagination?: {
+    page?: number
+    size?: number
+    total?: number
+    totalPages?: number
+  }
+}
+
 export const useNotificationsCount = (
-  options: QueryOptions<{ count: number }>
+  options?: QueryOptions<{ count: number }>
 ) => {
   const client = useApiService()
   return useQuery({
@@ -43,7 +53,7 @@ export const useGetNotificationMessages = (
     sortOrders?: Array<Record<string, unknown>>
     filters?: Array<Record<string, unknown>>
   } = {},
-  options: QueryOptions<{ notifications: NotificationRecord[] }>
+  options?: QueryOptions<NotificationMessagesResponse>
 ) => {
   const client = useApiService()
   return useQuery({
@@ -62,7 +72,7 @@ export const useGetNotificationMessages = (
 }
 
 export const useMarkNotificationAsRead = (
-  options: ExtMutationOptions<unknown, unknown>
+  options?: ExtMutationOptions<unknown, unknown>
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -78,7 +88,7 @@ export const useMarkNotificationAsRead = (
 }
 
 export const useDeleteNotificationMessages = (
-  options: ExtMutationOptions<unknown, unknown>
+  options?: ExtMutationOptions<unknown, unknown>
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -94,17 +104,27 @@ export const useDeleteNotificationMessages = (
   })
 }
 
+export type UserNotificationSubscription = {
+  isEnabled: boolean
+  notificationTypeName: string
+  notificationChannelName: string
+}
+
+export type NotificationSubscription = UserNotificationSubscription & {
+  notificationChannelSubscriptionId: number | string
+}
+
 export const useTargetUserNotificationSubscriptions = (
   userId: number | null | undefined,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<UserNotificationSubscription[]> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<UserNotificationSubscription[]>({
     queryKey: ['notification-subscriptions-user-v2', userId],
     queryFn: async () => {
       if (!userId) return []
       try {
-        const response = await client.get(
+        const response = await client.get<UserNotificationSubscription[]>(
           `${apiRoutes.getUserNotificationSubscriptions}/${userId}`
         )
         return response.data
@@ -123,14 +143,14 @@ export const useTargetUserNotificationSubscriptions = (
 }
 
 export const useNotificationSubscriptions = (
-  options: QueryOptions<unknown>
+  options?: QueryOptions<NotificationSubscription[]>
 ) => {
   const client = useApiService()
   return useQuery({
     queryKey: ['notification-subscriptions'],
     queryFn: async () => {
       try {
-        const response = await client.get(
+        const response = await client.get<NotificationSubscription[]>(
           apiRoutes.getNotificationSubscriptions
         )
         return response.data
@@ -150,7 +170,7 @@ export const useNotificationSubscriptions = (
 }
 
 export const useCreateSubscription = (
-  options: ExtMutationOptions<unknown, unknown>
+  options?: ExtMutationOptions<unknown, unknown>
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -167,7 +187,7 @@ export const useCreateSubscription = (
 }
 
 export const useDeleteSubscription = (
-  options: ExtMutationOptions<unknown, unknown>
+  options?: ExtMutationOptions<unknown, unknown>
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -187,7 +207,7 @@ export const useDeleteSubscription = (
 }
 
 export const useUpdateNotificationsEmail = (
-  options: ExtMutationOptions<unknown, unknown>
+  options?: ExtMutationOptions<unknown, unknown>
 ) => {
   const client = useApiService()
   return useMutation({
