@@ -821,12 +821,10 @@ async def test_bceid_evidence_on_a_designated_action_is_not_package_editing(
     roles,
 ):
     """Underway is what opens the BCeID evidence of completion submission.
-    A proponent's own files on their designated action are its evidence, so
-    the package lock leaves them to the submission's rules
-    (test_only_bceid_evidence_on_an_action_passes_an_underway_lock covers
-    uploads too). Until the submission (#5516) opens uploads, develop's
-    government-only rule for designated action files (SEC-016) refuses a
-    BCeID upload before the lock is reached."""
+    A proponent's upload to their designated action, and their own files
+    there, are its evidence: SEC-016 makes an exception for them (#5516),
+    and the package lock lets them through to the submission's own rules
+    (test_only_bceid_evidence_on_an_action_passes_an_underway_lock)."""
     pkg = await _package(dbsession, UNDERWAY, "IA-26LCKE")
     set_mock_user(fastapi_app, roles)
 
@@ -842,14 +840,94 @@ async def test_bceid_evidence_on_a_designated_action_is_not_package_editing(
         )
     )
 
-    # Refused by the role rule (403), not the package lock (409).
+    # The upload reached storage rather than being refused.
+    assert uploaded.status_code == status.HTTP_201_CREATED, uploaded.text
+    assert no_storage == [
+        ("upload", "designatedAction", pkg.action.designated_action_id)
+    ]
+    # Their own file goes to the bin; the lock does not refuse it.
+    assert binned.status_code == status.HTTP_204_NO_CONTENT, binned.text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "roles", [BCEID_PROPONENT, BCEID_SIGNER], ids=["proponent", "signer"]
+)
+async def test_bceid_evidence_needs_the_agreements_organization(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    dbsession,
+    no_storage,
+    roles,
+):
+    """SEC-016's exception is for the agreement's own organization: a
+    proponent or signer of another organization changes nothing."""
+    pkg = await _package(dbsession, UNDERWAY, "IA-26LCKO")
+    _, other_org_id = await _two_org_ids(dbsession)
+    set_mock_user(fastapi_app, roles, {"organization_id": other_org_id})
+
+    uploaded = await client.post(
+        fastapi_app.url_path_for("upload_file", **_parent(pkg, "designatedAction")),
+        files={"file": ("evidence.pdf", b"%PDF", "application/pdf")},
+    )
+    renamed = await client.put(
+        fastapi_app.url_path_for(
+            "rename_file",
+            **_parent(pkg, "designatedAction"),
+            document_id=pkg.designatedAction.live.document_id,
+        ),
+        json={"displayName": "Changed.pdf"},
+    )
+
     assert uploaded.status_code == status.HTTP_403_FORBIDDEN, uploaded.text
+    assert renamed.status_code == status.HTTP_403_FORBIDDEN, renamed.text
     assert no_storage == []
-    # Not refused by the lock. Develop's bin routes admit proponents but not
-    # signers yet; the evidence submission (#5516) decides that.
-    assert binned.status_code != status.HTTP_409_CONFLICT
-    if RoleEnum.IA_PROPONENT in roles:
-        assert binned.status_code == status.HTTP_204_NO_CONTENT
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "roles", [BCEID_PROPONENT, BCEID_SIGNER], ids=["proponent", "signer"]
+)
+async def test_bceid_evidence_stops_once_the_eoc_is_submitted(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    dbsession,
+    no_storage,
+    roles,
+):
+    """A submitted DA/EOC submission is read-only until government asks for
+    a revision, so its evidence cannot change through the document routes."""
+    from lcfs.db.models.initiative_agreement.DaEocSubmission import DaEocSubmission
+
+    pkg = await _package(dbsession, UNDERWAY, "IA-26LCKS")
+    dbsession.add(
+        DaEocSubmission(
+            designated_action_id=pkg.action.designated_action_id,
+            organization_id=pkg.agreement.to_organization_id,
+            status="Submitted",
+        )
+    )
+    await dbsession.flush()
+    set_mock_user(fastapi_app, roles)
+
+    uploaded = await client.post(
+        fastapi_app.url_path_for("upload_file", **_parent(pkg, "designatedAction")),
+        files={"file": ("evidence.pdf", b"%PDF", "application/pdf")},
+    )
+    renamed = await client.put(
+        fastapi_app.url_path_for(
+            "rename_file",
+            **_parent(pkg, "designatedAction"),
+            document_id=pkg.designatedAction.live.document_id,
+        ),
+        json={"displayName": "Changed.pdf"},
+    )
+
+    assert uploaded.status_code == status.HTTP_409_CONFLICT, uploaded.text
+    assert renamed.status_code == status.HTTP_409_CONFLICT, renamed.text
+    assert no_storage == []
 
 
 # ---------------------------------------------------------------------------
