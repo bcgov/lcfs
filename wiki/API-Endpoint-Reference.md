@@ -184,14 +184,14 @@ of a new EOC, does not delete an uploaded document; documents are managed in
 the Documents section.
 
 The EOC frontend separates list/data orchestration in
-[`EvidenceOfCompletion`](../frontend/src/views/InitiativeAgreements/components/EvidenceOfCompletion.jsx),
+[`EvidenceOfCompletion`](../frontend/src/views/InitiativeAgreements/components/EvidenceOfCompletion.tsx),
 per-requirement outcomes and field bindings in
-[`EvidenceRequirementCard`](../frontend/src/views/InitiativeAgreements/components/EvidenceRequirementCard.jsx),
+[`EvidenceRequirementCard`](../frontend/src/views/InitiativeAgreements/components/EvidenceRequirementCard.tsx),
 autosave, formatting, and attachments in
-[`EvidenceRichTextField`](../frontend/src/views/InitiativeAgreements/components/EvidenceRichTextField.jsx),
+[`EvidenceRichTextField`](../frontend/src/views/InitiativeAgreements/components/EvidenceRichTextField.tsx),
 and requirement creation in
-[`AddEvidenceRequirementModal`](../frontend/src/views/InitiativeAgreements/components/AddEvidenceRequirementModal.jsx).
-Outcome values are shared through `evidenceConstants.js`; field permissions
+[`AddEvidenceRequirementModal`](../frontend/src/views/InitiativeAgreements/components/AddEvidenceRequirementModal.tsx).
+Outcome values are shared through `evidenceConstants.ts`; field permissions
 and autosave behavior remain unchanged by this separation.
 
 ---

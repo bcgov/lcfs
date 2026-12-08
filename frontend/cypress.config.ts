@@ -11,7 +11,7 @@ export default defineConfig({
   e2e: {
     supportFile: 'cypress/support/e2e.ts',
     testIsolation: false,
-    specPattern: ['**/*.feature', '**/*.cy.js', '**/*.cy.ts'],
+    specPattern: ['**/*.feature', '**/*.cy.ts'],
     excludeSpecPattern: ['**/*.skip.feature'],
     screenshotsFolder: 'cypress/screenshots',
     videosFolder: 'cypress/videos',

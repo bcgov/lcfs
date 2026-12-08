@@ -117,18 +117,15 @@ describe('AddEditOrg', () => {
 
     vi.clearAllMocks()
     vi.mocked(useTranslation).mockReturnValue(
-      Object.assign(
-        [mockT, i18n, true] as [TranslationFunction, typeof i18n, boolean],
-        {
-          t: mockT,
-          i18n,
-          ready: true
-        }
-      )
+      Object.assign([mockT, i18n, true], {
+        t: mockT,
+        i18n,
+        ready: true
+      }) as unknown as ReturnType<typeof useTranslation>
     )
   })
 
-  // Note: Tests for AddEditOrgForm component rendering should be in AddEditOrgForm.test.jsx
+  // Note: Tests for AddEditOrgForm component rendering should be in AddEditOrgForm.test.tsx
   // This test suite tests the AddEditOrg container component only
 
   it('renders in edit mode when orgID is present', () => {
