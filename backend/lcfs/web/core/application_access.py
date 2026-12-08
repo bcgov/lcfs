@@ -106,7 +106,7 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         return TRANSACTION_ACCESS_ROLES
     if path == "/transfers" or path.startswith("/transfers/"):
         return TRANSACTION_ACCESS_ROLES
-    if path in {"/reports/compliance-periods", "/reports/statuses"}:
+    if path == "/reports/statuses":
         return COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES
     report_segments = path.split("/")
     if (

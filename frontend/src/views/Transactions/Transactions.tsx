@@ -108,6 +108,26 @@ export const Transactions = () => {
   const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
   const downloadButtonRef = useRef(null)
   const { data: currentUser, hasAnyRole, hasRoles } = useCurrentUser()
+  const canReadTransactions = hasAnyRole(
+    roles.director,
+    roles.analyst,
+    roles.compliance_manager,
+    roles.administrator,
+    roles.system_admin,
+    roles.compliance_reporting,
+    roles.ia_proponent,
+    roles.ia_signer,
+    roles.transfers
+  )
+  const normalizedPath = location.pathname.toLowerCase().replace(/\/+$/, '')
+  const currentTab =
+    normalizedPath === ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET
+      ? 'credit-trading-market'
+      : normalizedPath === ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET_AUDIT_LOG
+        ? 'credit-trading-market-audit-log'
+        : 'transactions'
+  const isMarketOnlyView =
+    currentTab === 'credit-trading-market' && !canReadTransactions
 
   const [tabsOrientation, setTabsOrientation] = useState<
     'horizontal' | 'vertical'
@@ -147,7 +167,8 @@ export const Transactions = () => {
     },
     {
       gcTime: 0,
-      staleTime: 0
+      staleTime: 0,
+      enabled: !isMarketOnlyView
     }
   )
   const queryData: BCGridQueryData<BCGridRow> = {
@@ -410,15 +431,9 @@ export const Transactions = () => {
   const showCreditTradingTab =
     hasRoles(roles.government) || (isBCeIDUser && isRegistered)
 
-  const normalizedPath = location.pathname.toLowerCase().replace(/\/+$/, '')
-  const currentTab =
-    normalizedPath === ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET
-      ? 'credit-trading-market'
-      : normalizedPath === ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET_AUDIT_LOG
-        ? 'credit-trading-market-audit-log'
-        : 'transactions'
-
-  const tabRoutes: string[] = [ROUTES.TRANSACTIONS.LIST]
+  const tabRoutes: string[] = !isMarketOnlyView
+    ? [ROUTES.TRANSACTIONS.LIST]
+    : []
   if (showCreditTradingTab) {
     tabRoutes.push(ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET)
   }
@@ -455,13 +470,15 @@ export const Transactions = () => {
 
   // Convert tab parameter to index
   const getTabIndex = (tab: string) => {
-    if (tab === 'credit-trading-market' && showCreditTradingTab) return 1
+    if (tab === 'credit-trading-market' && showCreditTradingTab) {
+      return isMarketOnlyView ? 0 : 1
+    }
     if (
       tab === 'credit-trading-market-audit-log' &&
       showCreditTradingTab &&
       hasRoles(roles.government)
     ) {
-      return 2
+      return isMarketOnlyView ? 1 : 2
     }
     return 0
   }
@@ -576,6 +593,7 @@ export const Transactions = () => {
       )
     }
   ]
+  if (isMarketOnlyView) tabs.shift()
 
   // Add credit trading market tab if eligible
   if (showCreditTradingTab) {
@@ -600,6 +618,13 @@ export const Transactions = () => {
     })
   }
 
+  const currentTabTitle =
+    currentTab === 'credit-trading-market'
+      ? t('txn:creditTradingMarketTitle')
+      : currentTab === 'credit-trading-market-audit-log'
+        ? t('creditMarket:auditLog', 'Audit log')
+        : t('txn:title')
+
   return (
     <BCBox>
       {alertMessage && (
@@ -611,7 +636,7 @@ export const Transactions = () => {
       {tabs.length === 1 ? (
         <BCBox>
           <BCTypography variant="h5" mb={2} color="primary">
-            {t('txn:title')}
+            {currentTabTitle}
           </BCTypography>
           <BCBox mt={3}>{tabs[0].content}</BCBox>
         </BCBox>
@@ -648,15 +673,11 @@ export const Transactions = () => {
 
           <BCTypography
             variant="h5"
-            mb={tabIndex === 1 ? 1.5 : 1}
+            mb={currentTab === 'credit-trading-market' ? 1.5 : 1}
             mt={3}
             color="primary"
           >
-            {tabIndex === 1
-              ? t('txn:creditTradingMarketTitle')
-              : tabIndex === 2
-                ? t('creditMarket:auditLog', 'Audit log')
-                : t('txn:title')}
+            {currentTabTitle}
           </BCTypography>
 
           {tabs.map((tab, idx) => (
