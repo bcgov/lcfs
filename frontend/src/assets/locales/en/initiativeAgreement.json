@@ -249,6 +249,8 @@
     "activity": "Activity",
     "on": "On",
     "off": "Off",
+    "activityHidden": "Activity is hidden. Turn Activity on to view the history.",
+    "noTransactionsShown": "No transactions shown",
     "expandAll": "expand all",
     "collapseAll": "collapse all",
     "transactionCount_one": "{{count}} transaction",

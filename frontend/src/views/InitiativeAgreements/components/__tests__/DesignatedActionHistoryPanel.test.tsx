@@ -421,9 +421,27 @@ describe('DesignatedActionHistoryPanel', () => {
       'initiativeAgreement:history.off'
     )
     expect(screen.queryByTestId('history-entry-1')).toBeNull()
+    expect(screen.queryByTestId('history-scroll-container')).toBeNull()
+    expect(
+      screen.getByText('initiativeAgreement:history.activityHidden')
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('initiativeAgreement:history.noTransactionsShown')
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('history-transaction-count')).toHaveTextContent(
+      '"count":0'
+    )
+    expect(screen.getByTestId('history-expand-all')).toBeInTheDocument()
+    expect(screen.getByTestId('history-collapse-all')).toBeInTheDocument()
 
     fireEvent.click(activitySwitch)
     expect(screen.getByTestId('history-entry-1')).toBeInTheDocument()
+    expect(
+      screen.queryByText('initiativeAgreement:history.activityHidden')
+    ).toBeNull()
+    expect(screen.getByTestId('history-transaction-count')).toHaveTextContent(
+      '"count":1'
+    )
   })
 
   test('lists each requirement by number and title, falling back to the description', ({

@@ -8,6 +8,7 @@ import AccordionDetails from '@mui/material/AccordionDetails'
 import Collapse from '@mui/material/Collapse'
 import IconButton from '@mui/material/IconButton'
 import Switch from '@mui/material/Switch'
+import Link from '@mui/material/Link'
 import type { SxProps, Theme } from '@mui/material/styles'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
@@ -655,7 +656,6 @@ export const DesignatedActionHistoryPanel = ({
               inputProps={{
                 'aria-label': t('initiativeAgreement:history.activity')
               }}
-              size="small"
               data-test="history-activity-switch"
             />
             <BCTypography variant="body4" data-test="history-activity-state">
@@ -665,15 +665,16 @@ export const DesignatedActionHistoryPanel = ({
                   : 'initiativeAgreement:history.off'
               )}
             </BCTypography>
-            <Box
+            <Link
               component="button"
               type="button"
+              variant="body2"
               data-test="history-expand-all"
               onClick={() => setExpandedDates(allDateKeys)}
               sx={textActionSx}
             >
               {t('initiativeAgreement:history.expandAll')}
-            </Box>
+            </Link>
             <BCTypography
               component="span"
               variant="body4"
@@ -681,15 +682,16 @@ export const DesignatedActionHistoryPanel = ({
             >
               |
             </BCTypography>
-            <Box
+            <Link
               component="button"
               type="button"
+              variant="body2"
               data-test="history-collapse-all"
               onClick={() => setExpandedDates([])}
               sx={textActionSx}
             >
               {t('initiativeAgreement:history.collapseAll')}
-            </Box>
+            </Link>
           </Box>
           <BCTypography
             variant="body4"
@@ -697,13 +699,22 @@ export const DesignatedActionHistoryPanel = ({
             data-test="history-transaction-count"
           >
             {t('initiativeAgreement:history.transactionCount', {
-              count: entries.length
+              count: activityOn ? entries.length : 0
             })}
             &nbsp;&nbsp; {t('initiativeAgreement:history.orderAndTimeZone')}
           </BCTypography>
         </Box>
 
-        {activityOn && (
+        {!activityOn ? (
+          <Box sx={{ py: 2 }}>
+            <BCTypography variant="body4" color="text.secondary">
+              {t('initiativeAgreement:history.activityHidden')}
+            </BCTypography>
+            <BCTypography variant="body4" color="text.secondary" sx={{ mt: 3 }}>
+              {t('initiativeAgreement:history.noTransactionsShown')}
+            </BCTypography>
+          </Box>
+        ) : (
           <Box
             data-test="history-scroll-container"
             sx={{
@@ -753,7 +764,6 @@ const textActionSx: SxProps<Theme> = {
   background: 'none',
   color: 'primary.main',
   cursor: 'pointer',
-  font: 'inherit',
   p: 0,
   textDecoration: 'underline',
   '&:focus-visible': {
