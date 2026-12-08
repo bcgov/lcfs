@@ -108,7 +108,7 @@ jobs:
         if: matrix.name == 'frontend'
         uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
         with:
-          file: openshift/quickstart/frontend.deploy.yml
+          file: openshift/quickstart/frontend.pr-deploy.yml
           oc_namespace: ${{ vars.OC_NAMESPACE }}
           oc_server: ${{ vars.OC_SERVER }}
           oc_token: ${{ secrets.OC_TOKEN }}
