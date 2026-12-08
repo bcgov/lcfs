@@ -106,6 +106,8 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         return TRANSACTION_ACCESS_ROLES
     if path == "/transfers" or path.startswith("/transfers/"):
         return TRANSACTION_ACCESS_ROLES
+    if path in {"/reports/compliance-periods", "/reports/statuses"}:
+        return COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES
     report_segments = path.split("/")
     if (
         len(report_segments) >= 3
@@ -169,9 +171,10 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         return LCJFIP_ACCESS_ROLES
     if path == "/credit-ledger" or path.startswith("/credit-ledger/"):
         return (RoleEnum.SUPPLIER,) + IDIR_GENERAL_ACCESS_ROLES
-    admin_adjustment_id = path.removeprefix("/admin-adjustments/").strip("/")
-    if admin_adjustment_id and "/" not in admin_adjustment_id:
-        return TRANSACTION_ACCESS_ROLES
+    if path.startswith("/admin-adjustments/"):
+        admin_adjustment_id = path.removeprefix("/admin-adjustments/").strip("/")
+        if admin_adjustment_id and "/" not in admin_adjustment_id:
+            return TRANSACTION_ACCESS_ROLES
     if path == "/admin-adjustments" or path == "/admin-adjustments/":
         return IDIR_GENERAL_ACCESS_ROLES
     return None
