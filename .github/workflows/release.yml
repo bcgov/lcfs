@@ -3,32 +3,21 @@ name: Release
 # Deploys to PROD, reusing the images merge.yml deployed (tagged with the
 # merged PR number by pr-open.yml); nothing is rebuilt.
 #
-# Manual-only until cutover: prod-ci.yaml still owns PROD, and LCFS already
-# publishes GitHub releases (release-notes.yaml), so a release trigger now would
-# deploy PROD twice. Defaults deploy a side-by-side rehearsal (lcfs-qs-prod
-# hosts, SUSPENDed scheduler).
-# At cutover (same PR that retires prod-ci.yaml): replace the trigger with
-#   release:
-#     types: [published]
-# switch the host defaults to the real hosts, POST_LOGOUT_URL to
-# https://lowcarbonfuels.gov.bc.ca/, and SUSPEND to "false".
+# Runs when a GitHub release is published, and can be re-run manually (e.g. to
+# redeploy a specific PR's images with the 'pr' input). Release runs have no
+# inputs, so the host fallbacks below must match the input defaults.
+# prod-ci.yaml must be retired before this reaches main, or PROD deploys twice.
+# At cutover: switch the host defaults/fallbacks to the real hosts, POST_LOGOUT_URL
+# to https://lowcarbonfuels.gov.bc.ca/, and SUSPEND to "false".
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       pr:
         description: "Image tag (PR number) to deploy; defaults to the PR that produced the commit"
         required: false
-        type: string
-      frontend_host:
-        description: Frontend route host prefix
-        required: false
-        default: lcfs-qs-prod
-        type: string
-      backend_host:
-        description: Backend route host prefix
-        required: false
-        default: lcfs-backend-qs-prod
         type: string
 
 # Same group as merge.yml (its workflow name), so the two never deploy at once
@@ -50,7 +39,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - id: pr
-        if: inputs.pr == ''
+        if: ${{ !inputs.pr }}
         uses: bcgov/action-get-pr@28b0adf8e4d40720d41f9c87356ce24b0a4bd6af # v0.3.1
 
       - name: Check images
@@ -80,8 +69,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
-      FRONTEND_HOST: ${{ inputs.frontend_host }}.apps.silver.devops.gov.bc.ca
-      BACKEND_HOST: ${{ inputs.backend_host }}.apps.silver.devops.gov.bc.ca
+      FRONTEND_HOST: lowcarbonfuels.gov.bc.ca
+      BACKEND_HOST: lcfs-backend-prod.apps.silver.devops.gov.bc.ca
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Derive settings from OpenShift namespace
