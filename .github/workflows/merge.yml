@@ -2,32 +2,25 @@ name: Merge
 
 # Deploys main to TEST using the images pr-open.yml built for the merged PR.
 #
-# Manual-only until cutover: test-ci.yaml/prod-ci.yaml still own TEST/PROD.
-# Defaults deploy a side-by-side rehearsal (lcfs-qs-test hosts, SUSPENDed scheduler).
-# At cutover: replace the trigger below with
-#   push:
-#     branches: [main]
-#     paths: ["backend/**", "frontend/**", "openshift/quickstart/**", ".github/workflows/**"]
-# and switch the host defaults to lcfs-test / lcfs-backend-test, SUSPEND to match values-test.
+# Runs on every push to main that touches the app or its deployment, and can be
+# re-run manually (e.g. to redeploy a specific PR's images with the 'pr' input).
+# Push runs have no inputs, so the host fallbacks below must match the input defaults.
 # Also restore pr-validate.yml (copy from zeva2, add `branches: [main]`) once the old
 # workflows are deleted; it lints every workflow, so it fails on them until then.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "openshift/quickstart/**"
+      - ".github/workflows/**"
   workflow_dispatch:
     inputs:
       pr:
         description: "Image tag (PR number) to deploy; defaults to the PR that produced main's HEAD"
         required: false
-        type: string
-      frontend_host:
-        description: Frontend route host prefix
-        required: false
-        default: lcfs-qs-test
-        type: string
-      backend_host:
-        description: Backend route host prefix
-        required: false
-        default: lcfs-backend-qs-test
         type: string
 
 concurrency:
@@ -50,7 +43,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - id: pr
-        if: inputs.pr == ''
+        if: ${{ !inputs.pr }}
         uses: bcgov/action-get-pr@28b0adf8e4d40720d41f9c87356ce24b0a4bd6af # v0.3.1
       - name: Check image tag
         env:
@@ -71,8 +64,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
-      FRONTEND_HOST: ${{ inputs.frontend_host }}.apps.silver.devops.gov.bc.ca
-      BACKEND_HOST: ${{ inputs.backend_host }}.apps.silver.devops.gov.bc.ca
+      FRONTEND_HOST: lcfs-test.apps.silver.devops.gov.bc.ca
+      BACKEND_HOST: lcfs-backend-test.apps.silver.devops.gov.bc.ca
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Derive settings from OpenShift namespace
