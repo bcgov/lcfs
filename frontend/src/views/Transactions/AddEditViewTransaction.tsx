@@ -140,7 +140,7 @@ export const AddEditViewTransaction = () => {
   let txnType = watch('txnType')
 
   useEffect(() => {
-    const path = window.location.pathname
+    const path = window.location.pathname.toLowerCase()
 
     // Set transactionType based on URL path if not in 'add' mode
     if (mode !== 'add') {
@@ -167,7 +167,7 @@ export const AddEditViewTransaction = () => {
   }, [location.state, mode, setValue])
 
   if (mode !== 'add') {
-    txnType = location.pathname.includes('admin-adjustment')
+    txnType = location.pathname.toLowerCase().includes('admin-adjustment')
       ? ADMIN_ADJUSTMENT
       : INITIATIVE_AGREEMENT
   }

@@ -1,4 +1,5 @@
-import { roles } from '@/constants/roles'
+import { matchPath } from 'react-router-dom'
+import { bceidComplianceReportRoles, roles } from '@/constants/roles'
 import { ROUTES } from './routes'
 
 export type RouteAccessUser = {
@@ -20,6 +21,8 @@ const bceidTransactionRoles = [
   roles.transfers
 ]
 
+const iaStaffRoles = [roles.ia_analyst, roles.ia_manager]
+
 const bceidFuelCodeRoles = [
   roles.compliance_reporting,
   roles.ci_applicant,
@@ -37,13 +40,17 @@ const isPathWithin = (pathname: string, route: string) =>
 
 /** Returns whether an authenticated user may open a private application route. */
 export const canAccessApplicationRoute = (
-  pathname: string,
+  rawPathname: string,
   user: RouteAccessUser
 ) => {
+  // Match React Router's treatment of case and trailing slashes.
+  const pathname = rawPathname.toLowerCase().replace(/\/+$/, '') || '/'
   const isBceid = hasAnyRole(user, [roles.supplier])
   const isIdirGeneral = hasAnyRole(user, idirGeneralRoles)
-  const isIaRole = hasAnyRole(user, [roles.ia_analyst, roles.ia_manager])
+  const isIaRole = hasAnyRole(user, iaStaffRoles)
   const isDirector = hasAnyRole(user, [roles.director])
+  const canReadTransactions =
+    isIdirGeneral || hasAnyRole(user, bceidTransactionRoles)
 
   if (pathname === ROUTES.DASHBOARD) return isBceid || isIdirGeneral
 
@@ -71,18 +78,22 @@ export const canAccessApplicationRoute = (
   if (isPathWithin(pathname, ROUTES.ORGANIZATION.ORG)) return isBceid
   if (isPathWithin(pathname, ROUTES.ORGANIZATIONS.LIST)) return isIdirGeneral
 
+  const adjustmentRoutes = ROUTES.TRANSACTIONS.ADMIN_ADJUSTMENT
+  if (matchPath(adjustmentRoutes.ORG_VIEW, pathname)) {
+    return canReadTransactions
+  }
   if (
-    pathname.startsWith('/admin-adjustment') ||
-    pathname.startsWith('/org-admin-adjustment')
+    matchPath(adjustmentRoutes.VIEW, pathname) ||
+    matchPath(adjustmentRoutes.EDIT, pathname)
   ) {
     return isIdirGeneral
   }
 
-  if (
-    pathname.startsWith(ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET) ||
-    pathname.startsWith(ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET_AUDIT_LOG)
-  ) {
+  if (pathname === ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET_AUDIT_LOG) {
     return isIdirGeneral
+  }
+  if (pathname === ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET) {
+    return canReadTransactions
   }
 
   if (
@@ -92,15 +103,15 @@ export const canAccessApplicationRoute = (
     return hasAnyRole(user, [roles.analyst])
   }
 
-  if (
-    pathname.startsWith('/initiative-agreement/') ||
-    pathname.startsWith('/org-initiative-agreement/')
-  ) {
-    return (
-      isDirector ||
-      isIaRole ||
-      hasAnyRole(user, [roles.ia_proponent, roles.ia_signer])
-    )
+  const legacyAwardRoutes = ROUTES.TRANSACTIONS.INITIATIVE_AGREEMENT
+  if (matchPath(legacyAwardRoutes.EDIT, pathname)) {
+    return isIaRole || isDirector || hasAnyRole(user, [roles.analyst])
+  }
+  if (matchPath(legacyAwardRoutes.VIEW, pathname)) {
+    return isIdirGeneral || isIaRole
+  }
+  if (matchPath(legacyAwardRoutes.ORG_VIEW, pathname)) {
+    return canReadTransactions || isIaRole
   }
 
   if (
@@ -114,18 +125,21 @@ export const canAccessApplicationRoute = (
     pathname === ROUTES.TRANSFERS.LIST ||
     /^\/transfers\/[^/]+$/.test(pathname)
   ) {
-    return isIdirGeneral || hasAnyRole(user, bceidTransactionRoles)
+    return canReadTransactions
   }
 
   if (
     isPathWithin(pathname, ROUTES.TRANSACTIONS.LIST) ||
     /^\/transactions\/[^/]+$/.test(pathname)
   ) {
-    return isIdirGeneral || hasAnyRole(user, bceidTransactionRoles)
+    return canReadTransactions
   }
 
+  if (matchPath(ROUTES.CHARGING_SITES.EQUIPMENT_PROCESSING, pathname)) {
+    return isIdirGeneral
+  }
   if (isPathWithin(pathname, ROUTES.REPORTS.LIST)) {
-    return isIdirGeneral || hasAnyRole(user, [roles.compliance_reporting])
+    return isIdirGeneral || hasAnyRole(user, bceidComplianceReportRoles)
   }
 
   if (isPathWithin(pathname, ROUTES.FUEL_CODES.MY_LIST)) {
@@ -160,7 +174,7 @@ export const canAccessApplicationRoute = (
 
   if (
     isPathWithin(pathname, ROUTES.NOTIFICATIONS.LIST) ||
-    isPathWithin(pathname, ROUTES.FORMS.VIEW_AUTHENTICATED) ||
+    matchPath(ROUTES.FORMS.VIEW_AUTHENTICATED, pathname) ||
     isPathWithin(pathname, ROUTES.RELEASE_NOTES)
   ) {
     return true
@@ -170,4 +184,18 @@ export const canAccessApplicationRoute = (
   }
 
   return false
+}
+
+export const getApplicationLandingRoute = (
+  user: RouteAccessUser,
+  enabled: { initiativeAgreements: boolean; lcjfip: boolean }
+) => {
+  if (canAccessApplicationRoute(ROUTES.DASHBOARD, user)) {
+    return ROUTES.DASHBOARD
+  }
+  if (hasAnyRole(user, iaStaffRoles)) {
+    if (enabled.initiativeAgreements) return ROUTES.INITIATIVE_AGREEMENTS.LIST
+    if (enabled.lcjfip) return ROUTES.LCJFIP.MAIN
+  }
+  return ROUTES.AUTH.UNAUTHORIZED
 }

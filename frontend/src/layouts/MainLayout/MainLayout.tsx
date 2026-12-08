@@ -23,7 +23,10 @@ import { useLoadingStore } from '@/stores/useLoadingStore'
 import Loading from '@/components/Loading'
 import { useAuthorization } from '@/contexts/AuthorizationContext'
 import { useAuth } from '@/hooks/useAuth'
-import { canAccessApplicationRoute } from '@/routes/routeAccess'
+import {
+  canAccessApplicationRoute,
+  getApplicationLandingRoute
+} from '@/routes/routeAccess'
 
 type RouteTitleResolver = (args: {
   params: Record<string, string | undefined>
@@ -89,6 +92,15 @@ export const MainLayout = () => {
   const routeIsAuthorized =
     !routeAccessPending &&
     canAccessApplicationRoute(location.pathname, currentUser)
+  const unauthorizedRedirect =
+    currentUser && location.pathname === ROUTES.DASHBOARD
+      ? getApplicationLandingRoute(currentUser, {
+          initiativeAgreements: isFeatureEnabled(
+            FEATURE_FLAGS.INITIATIVE_AGREEMENTS
+          ),
+          lcjfip: isFeatureEnabled(FEATURE_FLAGS.LCJFIP)
+        })
+      : ROUTES.AUTH.UNAUTHORIZED
 
   return (
     <RequireAuth redirectTo={unauthRedirect}>
@@ -98,7 +110,7 @@ export const MainLayout = () => {
         </BCTypography>
         <Navbar />
         {!routeAccessPending && !routeIsAuthorized ? (
-          <Navigate to={ROUTES.AUTH.UNAUTHORIZED} replace />
+          <Navigate to={unauthorizedRedirect} replace />
         ) : null}
         <Container
           maxWidth="lg"

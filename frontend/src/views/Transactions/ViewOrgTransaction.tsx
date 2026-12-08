@@ -33,7 +33,7 @@ export const ViewOrgTransaction = () => {
 
   // Effect to determine transaction type from URL
   useEffect(() => {
-    const path = window.location.pathname
+    const path = window.location.pathname.toLowerCase()
 
     // Determine the transaction type based on URL path
     if (path.includes('org-admin-adjustment')) {

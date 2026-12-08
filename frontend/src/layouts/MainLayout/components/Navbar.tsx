@@ -1,6 +1,11 @@
 import BCNavbar from '@/components/BCNavbar'
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/constants/config'
-import { lcjfipBceidRoles, lcjfipIdirRoles, roles } from '@/constants/roles'
+import {
+  bceidComplianceReportRoles,
+  lcjfipBceidRoles,
+  lcjfipIdirRoles,
+  roles
+} from '@/constants/roles'
 import { ROUTES } from '@/routes/routes'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useMemo } from 'react'
@@ -40,7 +45,7 @@ export const Navbar = () => {
         roles.transfers
       )
     const canSeeComplianceReports =
-      isIdirGeneral || hasAnyRole(roles.compliance_reporting)
+      isIdirGeneral || hasAnyRole(...bceidComplianceReportRoles)
     const canSeeFuelCodes =
       isIdirGeneral ||
       hasAnyRole(

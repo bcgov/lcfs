@@ -410,7 +410,7 @@ export const Transactions = () => {
   const showCreditTradingTab =
     hasRoles(roles.government) || (isBCeIDUser && isRegistered)
 
-  const normalizedPath = location.pathname.replace(/\/+$/, '')
+  const normalizedPath = location.pathname.toLowerCase().replace(/\/+$/, '')
   const currentTab =
     normalizedPath === ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET
       ? 'credit-trading-market'
