@@ -77,11 +77,19 @@ export const apiRoutes = {
   getInitiativeAgreementsList: '/initiative-agreements/list',
   createAgreement: '/initiative-agreements/agreements',
   updateAgreement: '/initiative-agreements/agreements/:initiativeAgreementId',
+  setAgreementUnderway:
+    '/initiative-agreements/agreements/:initiativeAgreementId/underway',
   getInitiativeAgreementStatuses: '/initiative-agreements/statuses',
   getInitiativeAgreement:
     '/initiative-agreements/:initiativeAgreementId/profile',
   getInitiativeAgreementDocumentRestoreTargets:
     '/initiative-agreements/:initiativeAgreementId/document-restore-targets',
+  initiativeAgreementNotes:
+    '/initiative-agreements/:initiativeAgreementId/notes',
+  initiativeAgreementNextNoteNumber:
+    '/initiative-agreements/:initiativeAgreementId/notes/next-number',
+  initiativeAgreementNote:
+    '/initiative-agreements/:initiativeAgreementId/notes/:noteId',
   getInitiativeAgreementAnalysts: '/initiative-agreements/analysts',
   getDesignatedActionsList:
     '/initiative-agreements/:initiativeAgreementId/designated-actions/list',
@@ -104,6 +112,16 @@ export const apiRoutes = {
     '/initiative-agreements/designated-actions/:designatedActionId/recommended-credits',
   designatedActionHistory:
     '/initiative-agreements/designated-actions/:designatedActionId/history',
+  // Change orders on an underway agreement (#5555).
+  startChangeOrder:
+    '/initiative-agreements/agreements/:initiativeAgreementId/change-order',
+  acceptChangeOrder:
+    '/initiative-agreements/agreements/:initiativeAgreementId/change-order/accept',
+  discardChangeOrder:
+    '/initiative-agreements/agreements/:initiativeAgreementId/change-order/discard',
+  changeOrders:
+    '/initiative-agreements/agreements/:initiativeAgreementId/change-orders',
+  recordVersions: '/initiative-agreements/versions/:recordType/:recordId',
   documentFolderTree: '/document-folders/:parentType/:parentID',
   documentFolderUpdate: '/document-folders/:parentType/:parentID/:folderId',
   documentFolderItems: '/document-folders/:parentType/:parentID/items',
@@ -135,6 +153,15 @@ export const apiRoutes = {
   governmentFuelCodeBulletins: '/fuel-codes/government/bulletins',
   exportFuelCodeBulletins: '/fuel-codes/bulletins/export',
   exportGovernmentFuelCodeBulletins: '/fuel-codes/government/bulletins/export',
+
+  // lcjfip (Low carbon jet fuel incentive program)
+  lcjfipReferenceData: '/lcjfip/reference-data',
+  lcjfipFuelCodes: '/lcjfip/fuel-codes',
+  lcjfipApplications: '/lcjfip/applications',
+  lcjfipApplicationsList: '/lcjfip/applications/list',
+  lcjfipStatuses: '/lcjfip/statuses',
+  lcjfipApplication: '/lcjfip/applications/:applicationId',
+  submitLcjfipApplication: '/lcjfip/applications/:applicationId/submit',
 
   // ci-applications (Carbon Intensity)
   ciApplicationOptions: '/ci-applications/table-options',
@@ -288,6 +315,7 @@ export const apiRoutes = {
   getAllAllocationAgreements: '/allocation-agreement/list-all',
   getAllocationAgreements: '/allocation-agreement/list',
   getAllocationAgreementsIndex: '/allocation-agreement/index',
+  exportAllocationAgreementsIndex: '/allocation-agreement/index/export',
   allocationAgreementOptions: '/allocation-agreement/table-options?',
   saveAllocationAgreements: '/allocation-agreement/save',
   allocationAgreementSearch: '/allocation-agreement/search?',

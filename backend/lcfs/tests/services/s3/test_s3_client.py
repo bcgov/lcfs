@@ -1,3 +1,4 @@
+import threading
 from datetime import datetime
 from unittest.mock import AsyncMock, patch, MagicMock
 import os
@@ -42,6 +43,32 @@ from lcfs.tests.services.file_inspection.builders import (
 from lcfs.web.exception.exceptions import DataNotFoundException
 
 PDF_BYTES = b"%PDF-1.7\nfile-bytes"
+
+
+@pytest.mark.anyio
+async def test_get_document_for_parent_excludes_soft_deleted_documents():
+    result = MagicMock()
+    result.scalar_one_or_none.return_value = None
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=result)
+    service = DocumentService.__new__(DocumentService)
+    service.db = db
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service._get_document_for_parent(
+            document_id=10,
+            parent_id=20,
+            parent_type="compliance_report",
+        )
+
+    assert exc_info.value.status_code == 404
+    statement = db.execute.await_args.args[0]
+    compiled = str(
+        statement.compile(
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+    )
+    assert "document.deleted_date IS NULL" in compiled
 
 
 @pytest.fixture
@@ -413,6 +440,36 @@ async def test_upload_file_scan_failure_stops_upload(
 
     document_service.clamav_service.scan_file_async.assert_awaited_once()
     document_service.s3_client.upload_fileobj.assert_not_called()
+
+
+@pytest.mark.anyio
+@patch("os.fstat")
+async def test_upload_file_runs_s3_upload_off_the_event_loop(
+    mock_fstat,
+    document_service,
+    mock_file,
+    user_supplier,
+    compliance_report_mock,
+    db_mock,
+):
+    mock_fstat.return_value = MagicMock(st_size=1024)
+    document_service.compliance_report_repo.get_compliance_report_by_id.return_value = (
+        compliance_report_mock
+    )
+    db_mock.get.return_value = compliance_report_mock
+    db_mock.refresh = AsyncMock(side_effect=lambda x: x)
+
+    event_loop_thread = threading.get_ident()
+    upload_threads = []
+    document_service.s3_client.upload_fileobj.side_effect = (
+        lambda **kwargs: upload_threads.append(threading.get_ident())
+    )
+
+    await document_service.upload_file(mock_file, 1, "compliance_report", user_supplier)
+
+    assert upload_threads
+    assert event_loop_thread not in upload_threads
+
 
 @pytest.mark.anyio
 @patch("os.fstat")

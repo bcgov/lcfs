@@ -68,6 +68,7 @@ export const BCGridEditor = ({
   gridRef: suppliedGridRef,
   alertRef,
   enablePaste = true,
+  enableMinWidthRelaxation = true,
   handlePaste,
   onCellEditingStopped,
   onCellValueChanged,
@@ -125,7 +126,7 @@ export const BCGridEditor = ({
       const flexDefs = addFlexToColumns(columnDefs).columnDefs
       return flexDefs.map((col: ColDef<BCGridRow>) => ({
         ...col,
-        minWidth: 50
+        minWidth: enableMinWidthRelaxation ? 50 : (col.minWidth ?? 50)
       }))
     }
 
@@ -137,10 +138,10 @@ export const BCGridEditor = ({
       if (nextCol.minWidth && !nextCol.width) {
         nextCol.width = nextCol.minWidth
       }
-      nextCol.minWidth = 50
+      nextCol.minWidth = enableMinWidthRelaxation ? 50 : (col.minWidth ?? 50)
       return nextCol
     })
-  }, [columnDefs, shouldFitColumns])
+  }, [columnDefs, shouldFitColumns, enableMinWidthRelaxation])
 
   // Compute defaultMinWidth from columnDefs so autoSizeStrategy uses proper initial widths
   // This prevents the "squished then expand" visual effect on page load
@@ -283,16 +284,18 @@ export const BCGridEditor = ({
 
       // Save rows sequentially so each save completes before the next starts.
       // This prevents cache invalidation from wiping unsaved rows.
-      for (const node of transactions!.add) {
-        await onCellEditingStopped!({
-          node,
-          data: node.data,
-          oldValue: '',
-          newValue: node.data![colDef.field as string],
-          colDef,
-          column: firstEditableCol || editableColumns[0],
-          api: gridApi
-        } as import('./types').BCGridEditContext<BCGridRow>)
+      if (onCellEditingStopped) {
+        for (const node of transactions!.add) {
+          await onCellEditingStopped({
+            node,
+            data: node.data,
+            oldValue: '',
+            newValue: node.data![colDef.field as string],
+            colDef,
+            column: firstEditableCol || editableColumns[0],
+            api: gridApi
+          } as import('./types').BCGridEditContext<BCGridRow>)
+        }
       }
     },
     [findFirstEditableColumn, onCellEditingStopped, ref]
