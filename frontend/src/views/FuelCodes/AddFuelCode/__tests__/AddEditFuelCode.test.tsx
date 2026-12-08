@@ -698,7 +698,7 @@ describe('AddEditFuelCode', () => {
         callback: (...args: unknown[]) => void,
         delay?: number,
         ...args: unknown[]
-      ) => ReturnType<typeof globalThis.setTimeout> | number
+      ) => ReturnType<typeof globalThis.setTimeout> | 0
     } = globalThis
     const realSetTimeout = timers.setTimeout
     const setTimeoutSpy = vi

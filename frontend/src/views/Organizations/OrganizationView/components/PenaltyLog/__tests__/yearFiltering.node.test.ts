@@ -11,7 +11,7 @@ describe('Year Filtering - PenaltyLogManage', () => {
     compliance_period_id?: number
     description?: string
   }
-  // This is the exact logic from PenaltyLogManage.jsx lines 88-109
+  // This is the exact logic from PenaltyLogManage.tsx lines 88-109
   const filterCompliancePeriods = (
     compliancePeriods: CompliancePeriodFixture[] | null | undefined,
     currentYear: number
