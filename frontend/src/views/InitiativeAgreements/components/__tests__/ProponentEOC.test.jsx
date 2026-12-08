@@ -48,7 +48,7 @@ vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
   default: ({ open, close }) =>
     open ? <button onClick={close}>Finish upload</button> : null
 }))
-vi.mock('react-quill', () => ({
+vi.mock('react-quill-new', () => ({
   default: ({ value, onChange, readOnly }) => (
     <textarea
       aria-label="Evidence response"
