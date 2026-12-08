@@ -1,9 +1,12 @@
 """Application area authorization shared by API route decorators."""
 
+import re
+
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.db.models.user.role_domains import (
     CI_APPLICATION_ACCESS_ROLES,
     COMPLIANCE_REPORT_ACCESS_ROLES,
+    COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES,
     FUEL_CODE_ACCESS_ROLES,
     IDIR_GENERAL_ACCESS_ROLES,
     INITIATIVE_AGREEMENT_ACCESS_ROLES,
@@ -75,12 +78,24 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         "/organization/transactions/"
     ):
         return TRANSACTION_ACCESS_ROLES
+    organization_segments = path.split("/")
+    if (
+        len(organization_segments) == 5
+        and organization_segments[1] == "organization"
+        and organization_segments[2].isdigit()
+        and organization_segments[3] == "reports"
+        and (
+            organization_segments[4] in {"list", "reported-years"}
+            or organization_segments[4].isdigit()
+        )
+    ):
+        return COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES
     if (
         path.startswith("/organization/")
         and path.endswith("/supplemental")
         and path.count("/") == 4
     ):
-        return COMPLIANCE_REPORT_ACCESS_ROLES
+        return COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES
     if path.startswith("/organization/") and "/reports" in path:
         return COMPLIANCE_REPORT_ACCESS_ROLES
     if path.startswith("/organization/") and "/transfers" in path:
@@ -91,6 +106,27 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         return TRANSACTION_ACCESS_ROLES
     if path == "/transfers" or path.startswith("/transfers/"):
         return TRANSACTION_ACCESS_ROLES
+    report_segments = path.split("/")
+    if (
+        len(report_segments) >= 3
+        and report_segments[1] == "reports"
+        and report_segments[2].isdigit()
+        and (
+            len(report_segments) == 3
+            or (
+                len(report_segments) == 4
+                and report_segments[3]
+                in {
+                    "schedule-overview",
+                    "navigation",
+                    "summary",
+                    "export",
+                    "supplemental",
+                }
+            )
+        )
+    ):
+        return COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES
     if path == "/reports" or path.startswith("/reports/"):
         return COMPLIANCE_REPORT_ACCESS_ROLES
     if path in {
@@ -125,7 +161,7 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
     if path in {"/initiative-agreements", "/initiative-agreements/"}:
         return LEGACY_AWARD_WRITE_ACCESS_ROLES
     legacy_award_id = path.removeprefix("/initiative-agreements/")
-    if legacy_award_id.isdigit():
+    if re.fullmatch(r"[+-]?\d+", legacy_award_id):
         return LEGACY_AWARD_READ_ACCESS_ROLES
     if path == "/initiative-agreements" or path.startswith("/initiative-agreements/"):
         return INITIATIVE_AGREEMENT_ACCESS_ROLES
@@ -133,8 +169,8 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         return LCJFIP_ACCESS_ROLES
     if path == "/credit-ledger" or path.startswith("/credit-ledger/"):
         return (RoleEnum.SUPPLIER,) + IDIR_GENERAL_ACCESS_ROLES
-    admin_adjustment_id = path.removeprefix("/admin-adjustments/")
-    if admin_adjustment_id.isdigit():
+    admin_adjustment_id = path.removeprefix("/admin-adjustments/").strip("/")
+    if admin_adjustment_id and "/" not in admin_adjustment_id:
         return TRANSACTION_ACCESS_ROLES
     if path == "/admin-adjustments" or path == "/admin-adjustments/":
         return IDIR_GENERAL_ACCESS_ROLES

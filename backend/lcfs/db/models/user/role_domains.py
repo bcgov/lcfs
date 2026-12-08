@@ -36,8 +36,10 @@ CI_APPLICATION_ACCESS_ROLES: tuple[RoleEnum, ...] = IDIR_GENERAL_ACCESS_ROLES + 
 )
 
 COMPLIANCE_REPORT_ACCESS_ROLES: tuple[RoleEnum, ...] = (
-    IDIR_GENERAL_ACCESS_ROLES
-    + (RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY)
+    IDIR_GENERAL_ACCESS_ROLES + (RoleEnum.COMPLIANCE_REPORTING,)
+)
+COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES: tuple[RoleEnum, ...] = (
+    COMPLIANCE_REPORT_ACCESS_ROLES + (RoleEnum.SIGNING_AUTHORITY,)
 )
 
 # Legacy award records appear in transaction history. Their detail endpoint is
