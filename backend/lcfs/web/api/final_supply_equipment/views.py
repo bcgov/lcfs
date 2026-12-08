@@ -478,7 +478,7 @@ async def get_fse_bulk_update_job_status(
     response_model=dict,
     status_code=status.HTTP_200_OK,
 )
-@view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT])
+@view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY])
 async def get_fse_reporting_list(
     request: Request,
     pagination: PaginationRequestSchema = Body(...),

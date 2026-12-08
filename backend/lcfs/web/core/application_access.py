@@ -6,7 +6,6 @@ from lcfs.db.models.user.Role import RoleEnum
 from lcfs.db.models.user.role_domains import (
     CI_APPLICATION_ACCESS_ROLES,
     COMPLIANCE_REPORT_ACCESS_ROLES,
-    COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES,
     FUEL_CODE_ACCESS_ROLES,
     IDIR_GENERAL_ACCESS_ROLES,
     INITIATIVE_AGREEMENT_ACCESS_ROLES,
@@ -78,24 +77,14 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         "/organization/transactions/"
     ):
         return TRANSACTION_ACCESS_ROLES
-    organization_segments = path.split("/")
-    if (
-        len(organization_segments) == 5
-        and organization_segments[1] == "organization"
-        and organization_segments[2].isdigit()
-        and organization_segments[3] == "reports"
-        and (
-            organization_segments[4] in {"list", "reported-years"}
-            or organization_segments[4].isdigit()
-        )
-    ):
-        return COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES
     if (
         path.startswith("/organization/")
         and path.endswith("/supplemental")
         and path.count("/") == 4
     ):
-        return COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES
+        organization_segments = path.split("/")
+        if organization_segments[2].isdigit() and organization_segments[3].isdigit():
+            return COMPLIANCE_REPORT_ACCESS_ROLES
     if path.startswith("/organization/") and "/reports" in path:
         return COMPLIANCE_REPORT_ACCESS_ROLES
     if path.startswith("/organization/") and "/transfers" in path:
@@ -107,28 +96,7 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
     if path == "/transfers" or path.startswith("/transfers/"):
         return TRANSACTION_ACCESS_ROLES
     if path == "/reports/statuses":
-        return COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES
-    report_segments = path.split("/")
-    if (
-        len(report_segments) >= 3
-        and report_segments[1] == "reports"
-        and report_segments[2].isdigit()
-        and (
-            len(report_segments) == 3
-            or (
-                len(report_segments) == 4
-                and report_segments[3]
-                in {
-                    "schedule-overview",
-                    "navigation",
-                    "summary",
-                    "export",
-                    "supplemental",
-                }
-            )
-        )
-    ):
-        return COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES
+        return COMPLIANCE_REPORT_ACCESS_ROLES + (RoleEnum.SIGNING_AUTHORITY,)
     if path == "/reports" or path.startswith("/reports/"):
         return COMPLIANCE_REPORT_ACCESS_ROLES
     if path in {
@@ -175,11 +143,36 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         admin_adjustment_id = path.removeprefix("/admin-adjustments/").strip("/")
         if admin_adjustment_id and "/" not in admin_adjustment_id:
             return TRANSACTION_ACCESS_ROLES
-    if path == "/admin-adjustments" or path == "/admin-adjustments/":
+    if path == "/admin-adjustments" or path.startswith("/admin-adjustments/"):
         return IDIR_GENERAL_ACCESS_ROLES
     return None
 
 
-def has_application_access(path: str, user_roles: list[RoleEnum]) -> bool:
+def has_application_access(
+    path: str,
+    user_roles: list[RoleEnum],
+    endpoint_roles: list[RoleEnum | str] | None = None,
+) -> bool:
     allowed_roles = allowed_application_roles(path)
-    return allowed_roles is None or any(role in user_roles for role in allowed_roles)
+    if allowed_roles is None or any(role in user_roles for role in allowed_roles):
+        return True
+
+    # Signing Authority is admitted only when a compliance endpoint explicitly
+    # includes it in its own action-level role list. This preserves those
+    # report workflows without granting the role to the entire reporting area.
+    path = _path_after_api_prefix(path).rstrip("/")
+    is_report_endpoint = (
+        path.startswith("/reports/")
+        or re.fullmatch(r"/organizations/\d+/reports(?:/.*)?", path) is not None
+        or re.fullmatch(r"/organization/\d+/reports(?:/.*)?", path) is not None
+        or re.fullmatch(r"/organization/\d+/\d+/supplemental", path) is not None
+        or path == "/final-supply-equipments/reporting/list"
+    )
+    return (
+        allowed_roles == COMPLIANCE_REPORT_ACCESS_ROLES
+        and is_report_endpoint
+        and endpoint_roles is not None
+        and "*" not in endpoint_roles
+        and RoleEnum.SIGNING_AUTHORITY in endpoint_roles
+        and RoleEnum.SIGNING_AUTHORITY in user_roles
+    )

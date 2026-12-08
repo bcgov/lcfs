@@ -13,7 +13,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Switch from '@mui/material/Switch'
 import { useGetFSEReportingList } from '@/hooks/useFinalSupplyEquipment'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
-import { govRoles } from '@/constants/roles'
+import { govRoles, roles } from '@/constants/roles'
 import { ComplianceUnitsTotal } from '@/views/ComplianceReports/components/ComplianceUnitsTotal'
 import type { AgGridReact } from 'ag-grid-react'
 import type {
@@ -51,6 +51,7 @@ export const FinalSupplyEquipmentSummary = ({
     status === COMPLIANCE_REPORT_STATUSES.DRAFT ? undefined : 'vw_fse_base'
   )
   const { data: fseData } = queryData
+  const canEditReporting = hasAnyRole(roles.compliance_reporting, roles.analyst)
 
   const gridQueryData: BCGridQueryData<BCGridRow> = {
     data: fseData,
@@ -82,12 +83,14 @@ export const FinalSupplyEquipmentSummary = ({
       floatingFilter: true,
       filter: false,
       cellRenderer:
-        status === COMPLIANCE_REPORT_STATUSES.DRAFT ? LinkRenderer : undefined,
+        status === COMPLIANCE_REPORT_STATUSES.DRAFT && canEditReporting
+          ? LinkRenderer
+          : undefined,
       cellRendererParams: {
         url: () => 'fse-reporting'
       }
     }),
-    [status]
+    [canEditReporting, status]
   )
   const columns = useMemo(() => {
     return finalSupplyEquipmentSummaryColDefs(t, status, isIDIR)

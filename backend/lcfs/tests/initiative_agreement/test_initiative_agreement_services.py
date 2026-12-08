@@ -5,7 +5,11 @@ import pytest
 from fastapi import HTTPException
 
 from lcfs.db.models import Organization
-from lcfs.db.models.initiative_agreement.InitiativeAgreement import InitiativeAgreement
+from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
+    RECORD_KIND_AGREEMENT,
+    RECORD_KIND_LEGACY_AWARD,
+    InitiativeAgreement,
+)
 from lcfs.db.models.initiative_agreement.InitiativeAgreementStatus import (
     InitiativeAgreementStatusEnum,
     InitiativeAgreementStatus,
@@ -20,6 +24,7 @@ from lcfs.web.api.initiative_agreement.services import (
     InitiativeAgreementServices,
 )
 from lcfs.web.api.internal_comment.services import InternalCommentService
+from lcfs.web.exception.exceptions import DataNotFoundException
 
 
 @pytest.fixture
@@ -71,6 +76,7 @@ def service(mock_repo, mock_org_service, mock_internal_comment_service, mock_req
 async def test_get_initiative_agreement(service, mock_repo):
     mock_agreement = InitiativeAgreement(
         initiative_agreement_id=1,
+        record_kind=RECORD_KIND_LEGACY_AWARD,
         compliance_units=150,
         to_organization_id=3,
         to_organization=Organization(name="name", organization_id=3),
@@ -131,6 +137,7 @@ async def test_create_initiative_agreement(service, mock_repo, mock_request):
 async def test_update_initiative_agreement(service, mock_repo, mock_request):
     mock_agreement = InitiativeAgreement(
         initiative_agreement_id=1,
+        record_kind=RECORD_KIND_LEGACY_AWARD,
         compliance_units=150,
         to_organization_id=3,
         to_organization=Organization(name="name", organization_id=3),
@@ -158,6 +165,25 @@ async def test_update_initiative_agreement(service, mock_repo, mock_request):
 
     assert isinstance(result, InitiativeAgreementSchema)
     mock_repo.update_initiative_agreement.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_update_initiative_agreement_rejects_management_records(
+    service, mock_repo
+):
+    mock_repo.get_initiative_agreement_by_id.return_value = MagicMock(
+        record_kind=RECORD_KIND_AGREEMENT
+    )
+    update_data = InitiativeAgreementUpdateSchema(
+        initiative_agreement_id=1,
+        compliance_units=150,
+        current_status="Draft",
+        to_organization_id=3,
+    )
+
+    with pytest.raises(DataNotFoundException):
+        await service.update_initiative_agreement(update_data)
+    mock_repo.update_initiative_agreement.assert_not_called()
 
 
 @pytest.mark.anyio

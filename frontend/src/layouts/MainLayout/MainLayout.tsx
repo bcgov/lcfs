@@ -67,6 +67,7 @@ export const MainLayout = () => {
         })
       : handleTitle
   const pageTitle = resolvedTitle || 'LCFS'
+  const routePathname = currentMatch?.pathname ?? location.pathname
 
   useEffect(() => {
     // If "forbidden" is set, go to unauthorized page (unless we're already there)
@@ -90,8 +91,7 @@ export const MainLayout = () => {
 
   const routeAccessPending = currentUserLoading || !currentUser
   const routeIsAuthorized =
-    !routeAccessPending &&
-    canAccessApplicationRoute(location.pathname, currentUser)
+    !routeAccessPending && canAccessApplicationRoute(routePathname, currentUser)
   const unauthorizedRedirect =
     currentUser && location.pathname === ROUTES.DASHBOARD
       ? getApplicationLandingRoute(currentUser, {

@@ -532,6 +532,27 @@ async def test_get_fse_reporting_list_success(
 
 
 @pytest.mark.anyio
+async def test_signing_authority_can_read_fse_reporting_list(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user
+):
+    with patch(
+        "lcfs.web.api.final_supply_equipment.services.FinalSupplyEquipmentServices.get_fse_reporting_list_paginated",
+        return_value={"finalSupplyEquipments": [], "pagination": {}},
+    ):
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
+            {"organization_id": 3},
+        )
+        url = fastapi_app.url_path_for("get_fse_reporting_list")
+        response = await client.post(
+            url, json={"page": 1, "size": 10, "filters": [], "sortOrders": []}
+        )
+
+    assert response.status_code == 200
+
+
+@pytest.mark.anyio
 async def test_get_fse_reporting_list_with_params(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):

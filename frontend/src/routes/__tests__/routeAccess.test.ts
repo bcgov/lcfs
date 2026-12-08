@@ -23,6 +23,21 @@ describe('application route access', () => {
     expect(
       canAccessApplicationRoute(ROUTES.ORGANIZATION.ADD_USER, baseSupplier)
     ).toBe(false)
+    expect(
+      canAccessApplicationRoute('/organization/add-user/', baseSupplier)
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        '/forms/fuel-supplier-declaration',
+        baseSupplier
+      )
+    ).toBe(true)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.CHARGING_SITES.EQUIPMENT_PROCESSING.replace(':siteId', '12'),
+        baseSupplier
+      )
+    ).toBe(false)
   })
 
   test('combines only explicitly assigned BCeID feature roles', () => {
@@ -57,6 +72,33 @@ describe('application route access', () => {
     expect(
       canAccessApplicationRoute(ROUTES.FUEL_CODES.BULLETINS, creditTransfer)
     ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.TRANSACTIONS.ADMIN_ADJUSTMENT.ORG_VIEW.replace(
+          ':transactionId',
+          '123'
+        ),
+        creditTransfer
+      )
+    ).toBe(true)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.TRANSACTIONS.ADMIN_ADJUSTMENT.EDIT.replace(
+          ':transactionId',
+          '123'
+        ),
+        creditTransfer
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.TRANSACTIONS.INITIATIVE_AGREEMENT.ORG_VIEW.replace(
+          ':transactionId',
+          '123'
+        ),
+        creditTransfer
+      )
+    ).toBe(true)
 
     const ciApplicant = user(roles.supplier, roles.ci_applicant)
     expect(
@@ -96,6 +138,97 @@ describe('application route access', () => {
     expect(canAccessApplicationRoute(ROUTES.REPORTS.LIST, combined)).toBe(false)
   })
 
+  test('limits the credit market to registered transaction roles', () => {
+    const registeredSupplier = {
+      ...user(roles.supplier),
+      organization: { orgStatus: { status: 'Registered' } }
+    }
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET,
+        registeredSupplier
+      )
+    ).toBe(false)
+
+    const registeredTransfer = {
+      ...user(roles.supplier, roles.transfers),
+      organization: { orgStatus: { status: 'Registered' } }
+    }
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET,
+        registeredTransfer
+      )
+    ).toBe(true)
+
+    const unregisteredTransfer = {
+      ...user(roles.supplier, roles.transfers),
+      organization: { orgStatus: { status: 'Unregistered' } }
+    }
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET,
+        unregisteredTransfer
+      )
+    ).toBe(false)
+  })
+
+  test('limits Signing Authority to compliance report pages and schedules', () => {
+    const signer = user(roles.supplier, roles.signing_authority)
+    expect(canAccessApplicationRoute(ROUTES.REPORTS.LIST, signer)).toBe(true)
+    expect(
+      canAccessApplicationRoute('/compliance-reporting/2024/123', signer)
+    ).toBe(true)
+    expect(
+      canAccessApplicationRoute(
+        '/compliance-reporting/2024/123/supply-of-fuel',
+        signer
+      )
+    ).toBe(true)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.REPORTS.ADD.FSE_REPORTING.replace(
+          ':compliancePeriod',
+          '2024'
+        ).replace(':complianceReportId', '123'),
+        signer
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        '/compliance-reporting/2024/123/fse-reporting',
+        signer
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(ROUTES.REPORTS.CHARGING_SITE.INDEX, signer)
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        '/compliance-reporting/charging-sites/add',
+        signer
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        '/compliance-reporting/charging-sites/123',
+        signer
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute('/compliance-reporting/fse/add', signer)
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.REPORTS.ALLOCATION_AGREEMENTS_INDEX,
+        signer
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(ROUTES.REPORTS.REPORT_OPENINGS, signer)
+    ).toBe(false)
+  })
+
   test('limits IDIR IA roles to IA and LCJFIP while preserving general roles', () => {
     const iaAnalyst = user(roles.government, roles.ia_analyst)
     expect(
@@ -133,6 +266,12 @@ describe('application route access', () => {
     expect(canAccessApplicationRoute(ROUTES.TRANSFERS.ADD, director)).toBe(
       false
     )
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.CHARGING_SITES.EQUIPMENT_PROCESSING.replace(':siteId', '12'),
+        director
+      )
+    ).toBe(true)
   })
 
   test('allows Manage Users into Administration but blocks IDIR admin pages', () => {

@@ -1,5 +1,9 @@
 import { matchPath } from 'react-router-dom'
-import { bceidComplianceReportRoles, roles } from '@/constants/roles'
+import {
+  bceidTransactionRoles,
+  idirGeneralRoles,
+  roles
+} from '@/constants/roles'
 import { ORGANIZATION_STATUSES } from '@/constants/statuses'
 import { ROUTES } from './routes'
 
@@ -7,21 +11,6 @@ export type RouteAccessUser = {
   roles?: Array<{ name?: string | null }>
   organization?: { orgStatus?: { status?: string | null } | null } | null
 }
-
-const idirGeneralRoles = [
-  roles.director,
-  roles.analyst,
-  roles.compliance_manager,
-  roles.administrator,
-  roles.system_admin
-]
-
-const bceidTransactionRoles = [
-  roles.compliance_reporting,
-  roles.ia_proponent,
-  roles.ia_signer,
-  roles.transfers
-]
 
 const iaStaffRoles = [roles.ia_analyst, roles.ia_manager]
 
@@ -51,12 +40,14 @@ export const canAccessApplicationRoute = (
   const isIdirGeneral = hasAnyRole(user, idirGeneralRoles)
   const isIaRole = hasAnyRole(user, iaStaffRoles)
   const isDirector = hasAnyRole(user, [roles.director])
-  const canReadTransactions =
-    isIdirGeneral || hasAnyRole(user, bceidTransactionRoles)
+  const isBceidTransactionReader = hasAnyRole(user, bceidTransactionRoles)
+  const canReadTransactions = isIdirGeneral || isBceidTransactionReader
   const canReadCreditMarket =
-    canReadTransactions ||
+    isIdirGeneral ||
     (isBceid &&
-      user.organization?.orgStatus?.status === ORGANIZATION_STATUSES.REGISTERED)
+      user.organization?.orgStatus?.status ===
+        ORGANIZATION_STATUSES.REGISTERED &&
+      isBceidTransactionReader)
 
   if (pathname === ROUTES.DASHBOARD) return isBceid || isIdirGeneral
 
@@ -144,8 +135,26 @@ export const canAccessApplicationRoute = (
   if (matchPath(ROUTES.CHARGING_SITES.EQUIPMENT_PROCESSING, pathname)) {
     return isIdirGeneral
   }
+  const reportViewMatch = matchPath(ROUTES.REPORTS.VIEW, pathname)
+  const isConcreteReportView =
+    reportViewMatch !== null &&
+    /^\d{4}$/.test(reportViewMatch.params.compliancePeriod ?? '') &&
+    /^\d+$/.test(reportViewMatch.params.complianceReportId ?? '')
+  const signingAuthorityScheduleRoutes = Object.values(
+    ROUTES.REPORTS.ADD
+  ).filter((route) => route !== ROUTES.REPORTS.ADD.FSE_REPORTING)
+  if (
+    hasAnyRole(user, [roles.signing_authority]) &&
+    (pathname === ROUTES.REPORTS.LIST ||
+      isConcreteReportView ||
+      signingAuthorityScheduleRoutes.some(
+        (route) => matchPath(route, pathname) !== null
+      ))
+  ) {
+    return true
+  }
   if (isPathWithin(pathname, ROUTES.REPORTS.LIST)) {
-    return isIdirGeneral || hasAnyRole(user, bceidComplianceReportRoles)
+    return isIdirGeneral || hasAnyRole(user, [roles.compliance_reporting])
   }
 
   if (isPathWithin(pathname, ROUTES.FUEL_CODES.MY_LIST)) {

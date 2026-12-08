@@ -73,6 +73,8 @@ export const AddEditViewTransaction = () => {
   const matches = useMatches()
   const navigate = useNavigate()
   const location = useLocation()
+  const matchedPathname = matches[matches.length - 1]?.pathname
+  const routePathname = matchedPathname ?? location.pathname
   const [modalData, setModalData] = useState<ModalData | null>(null)
   const routeHandle = matches[matches.length - 1]?.handle
   const mode =
@@ -140,7 +142,7 @@ export const AddEditViewTransaction = () => {
   let txnType = watch('txnType')
 
   useEffect(() => {
-    const path = window.location.pathname.toLowerCase()
+    const path = routePathname.toLowerCase()
 
     // Set transactionType based on URL path if not in 'add' mode
     if (mode !== 'add') {
@@ -164,10 +166,10 @@ export const AddEditViewTransaction = () => {
           : 'info'
       )
     }
-  }, [location.state, mode, setValue])
+  }, [location.state, mode, routePathname, setValue])
 
   if (mode !== 'add') {
-    txnType = location.pathname.toLowerCase().includes('admin-adjustment')
+    txnType = routePathname.toLowerCase().includes('admin-adjustment')
       ? ADMIN_ADJUSTMENT
       : INITIATIVE_AGREEMENT
   }

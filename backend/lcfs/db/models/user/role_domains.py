@@ -3,7 +3,6 @@ from typing import Any
 
 from lcfs.db.models.user.Role import RoleEnum
 
-
 # Application-area roles used to keep the tab surface and API boundaries in
 # sync. Government is intentionally excluded: every IDIR user has that base
 # role, including IA-only users.
@@ -35,18 +34,16 @@ CI_APPLICATION_ACCESS_ROLES: tuple[RoleEnum, ...] = IDIR_GENERAL_ACCESS_ROLES + 
     RoleEnum.CI_APPLICANT,
 )
 
-COMPLIANCE_REPORT_ACCESS_ROLES: tuple[RoleEnum, ...] = (
-    IDIR_GENERAL_ACCESS_ROLES + (RoleEnum.COMPLIANCE_REPORTING,)
-)
-COMPLIANCE_REPORT_SIGNING_ACCESS_ROLES: tuple[RoleEnum, ...] = (
-    COMPLIANCE_REPORT_ACCESS_ROLES + (RoleEnum.SIGNING_AUTHORITY,)
+COMPLIANCE_REPORT_ACCESS_ROLES: tuple[RoleEnum, ...] = IDIR_GENERAL_ACCESS_ROLES + (
+    RoleEnum.COMPLIANCE_REPORTING,
 )
 
 # Legacy award records appear in transaction history. Their detail endpoint is
 # organization-scoped, while the root create/update endpoints retain the
 # narrower staff role check in initiative_agreement.views.
-LEGACY_AWARD_READ_ACCESS_ROLES: tuple[RoleEnum, ...] = (
-    TRANSACTION_ACCESS_ROLES + (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
+LEGACY_AWARD_READ_ACCESS_ROLES: tuple[RoleEnum, ...] = TRANSACTION_ACCESS_ROLES + (
+    RoleEnum.IA_ANALYST,
+    RoleEnum.IA_MANAGER,
 )
 LEGACY_AWARD_WRITE_ACCESS_ROLES: tuple[RoleEnum, ...] = (
     RoleEnum.ANALYST,

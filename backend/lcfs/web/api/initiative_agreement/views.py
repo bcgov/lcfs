@@ -2,7 +2,16 @@ from typing import List
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 
+from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
+    RECORD_KIND_AGREEMENT,
+    RECORD_KIND_LEGACY_AWARD,
+)
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.role_domains import (
+    INITIATIVE_AGREEMENT_ACCESS_ROLES,
+    LEGACY_AWARD_READ_ACCESS_ROLES,
+    LEGACY_AWARD_WRITE_ACCESS_ROLES,
+)
 from lcfs.services.s3.dependency import get_s3_client
 from lcfs.web.api.base import PaginationRequestSchema
 from lcfs.web.api.initiative_agreement.schema import (
@@ -66,15 +75,6 @@ IA_REVIEW_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER]
 # managers edit at any time; the Director only inside a change order, which
 # the service enforces (#5555).
 IA_PACKAGE_EDIT_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER, RoleEnum.DIRECTOR]
-
-# Legacy award routes are not general Government endpoints. They are limited
-# to staff who work in the IA or analyst workflow.
-IA_LEGACY_ROLES = [
-    RoleEnum.ANALYST,
-    RoleEnum.IA_ANALYST,
-    RoleEnum.IA_MANAGER,
-    RoleEnum.DIRECTOR,
-]
 
 router = APIRouter()
 
@@ -622,14 +622,28 @@ async def get_initiative_agreement(
     validate: InitiativeAgreementValidation = Depends(),
 ):
     """Endpoint to fetch an initiative agreement by its ID."""
-    await validate.validate_organization_access(initiative_agreement_id)
+    agreement = await validate.validate_organization_access(initiative_agreement_id)
+    if agreement.record_kind == RECORD_KIND_LEGACY_AWARD:
+        allowed_roles = LEGACY_AWARD_READ_ACCESS_ROLES
+    elif agreement.record_kind == RECORD_KIND_AGREEMENT:
+        allowed_roles = INITIATIVE_AGREEMENT_ACCESS_ROLES
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Initiative agreement not found.",
+        )
+    if not any(role in request.user.role_names for role in allowed_roles):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions",
+        )
     return await service.get_initiative_agreement(initiative_agreement_id)
 
 
 @router.put(
     "/", response_model=InitiativeAgreementSchema, status_code=status.HTTP_200_OK
 )
-@view_handler(IA_LEGACY_ROLES)
+@view_handler(list(LEGACY_AWARD_WRITE_ACCESS_ROLES))
 async def update_initiative_agreement(
     request: Request,
     initiative_agreement_data: InitiativeAgreementUpdateSchema = ...,
@@ -640,7 +654,8 @@ async def update_initiative_agreement(
     # A draft is hidden from the organization (#5553), here as on every
     # other route.
     await validate.validate_organization_access(
-        initiative_agreement_data.initiative_agreement_id
+        initiative_agreement_data.initiative_agreement_id,
+        legacy_award_only=True,
     )
     await validate.validate_initiative_agreement_update(
         request, initiative_agreement_data
@@ -651,7 +666,7 @@ async def update_initiative_agreement(
 @router.post(
     "/", response_model=InitiativeAgreementSchema, status_code=status.HTTP_201_CREATED
 )
-@view_handler(IA_LEGACY_ROLES)
+@view_handler(list(LEGACY_AWARD_WRITE_ACCESS_ROLES))
 async def create_initiative_agreement(
     request: Request,
     initiative_agreement_create: InitiativeAgreementCreateSchema = ...,

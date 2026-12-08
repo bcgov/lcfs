@@ -146,10 +146,10 @@ def view_handler(required_roles: List[Union[RoleEnum, Literal["*"]]]):
             if not isinstance(user, UserProfile):
                 raise HTTPException(status_code=401, detail="User not authenticated")
 
-            if not has_application_access(request.url.path, user.role_names):
-                raise HTTPException(
-                    status_code=403, detail="Insufficient permissions"
-                )
+            if not has_application_access(
+                request.url.path, user.role_names, required_roles
+            ):
+                raise HTTPException(status_code=403, detail="Insufficient permissions")
 
             # check if the endpoint can be accessed
             if "*" in required_roles:
