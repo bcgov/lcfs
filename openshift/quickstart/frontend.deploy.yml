@@ -128,26 +128,26 @@ objects:
               configMap:
                 name: ${NAME}-${ZONE}-frontend
 
-  - apiVersion: autoscaling/v2
-    kind: HorizontalPodAutoscaler
-    metadata:
-      name: ${NAME}-${ZONE}-frontend
-      labels:
-        app: ${NAME}-${ZONE}
-    spec:
-      scaleTargetRef:
-        apiVersion: apps/v1
-        kind: Deployment
-        name: ${NAME}-${ZONE}-frontend
-      minReplicas: ${{HPA_MIN}}
-      maxReplicas: ${{HPA_MAX}}
-      metrics:
-        - type: Resource
-          resource:
-            name: cpu
-            target:
-              type: Utilization
-              averageUtilization: 80
+  # - apiVersion: autoscaling/v2
+  #   kind: HorizontalPodAutoscaler
+  #   metadata:
+  #     name: ${NAME}-${ZONE}-frontend
+  #     labels:
+  #       app: ${NAME}-${ZONE}
+  #   spec:
+  #     scaleTargetRef:
+  #       apiVersion: apps/v1
+  #       kind: Deployment
+  #       name: ${NAME}-${ZONE}-frontend
+  #     minReplicas: ${{HPA_MIN}}
+  #     maxReplicas: ${{HPA_MAX}}
+  #     metrics:
+  #       - type: Resource
+  #         resource:
+  #           name: cpu
+  #           target:
+  #             type: Utilization
+  #             averageUtilization: 80
 
   - apiVersion: v1
     kind: Service

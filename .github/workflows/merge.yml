@@ -106,8 +106,8 @@ jobs:
             -p ZONE="test"
             -p NAME="lcfs"
             -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
-            -p REPLICAS="1"
-            -p CPU_REQUEST="200m"
+            -p REPLICAS="2"
+            -p CPU_REQUEST="100m"
             -p MEMORY_REQUEST="1.2Gi"
             -p READINESS_DELAY="30"
             -p LIVENESS_DELAY="180"
@@ -135,8 +135,7 @@ jobs:
             -p ZONE="test"
             -p NAME="lcfs"
             -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
-            -p HPA_MIN="1"
-            -p HPA_MAX="2"
+            -p REPLICAS="2"
             -p FRONTEND_HOST="${{ env.FRONTEND_HOST }}"
             -p API_BASE="https://${{ env.BACKEND_HOST }}/api"
             -p ENVIRONMENT="test"
@@ -146,26 +145,26 @@ jobs:
             -p TFRS_BASE="https://tfrs-test.apps.silver.devops.gov.bc.ca"
             -p FEATURE_FLAGS="{ supplementalReporting: true, fullLegacyReports: true, fseImportExport: true, allocationAgreementImportExport: true, governmentAdjustment: true, reporting2025Enabled: true, obfuscatedLinks: true, roleSwitcher: true, creditMarketLoginPage: false, manageChargingSites: true, manageFse: true, legacySupplementalLock: true, ciApplications: true, internalCommentSearch: true }"
 
-      - name: Deploy dynamic scheduler
-        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
-        with:
-          file: openshift/quickstart/scheduler.deploy.yml
-          oc_namespace: ${{ vars.OC_NAMESPACE }}
-          oc_server: ${{ vars.OC_SERVER }}
-          oc_token: ${{ secrets.OC_TOKEN }}
-          parameters: >-
-            -p ZONE="test"
-            -p NAME="lcfs"
-            -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
-            -p SUSPEND="true"
-            -p VAULT_SECRET_PATH="${{ steps.ns.outputs.vault_secret_path }}"
-            -p VAULT_ROLE="${{ steps.ns.outputs.vault_role }}"
-            -p VAULT_ENV="test"
-            -p DB_HOST="${{ steps.ns.outputs.db_host }}"
-            -p REDIS_HOST="${{ steps.ns.outputs.redis_host }}"
-            -p CLAMAV_HOST="${{ steps.ns.outputs.clamav_host }}"
-            -p RABBITMQ_HOST="tfrs-rabbitmq.0ab226-test.svc.cluster.local"
-            -p WELL_KNOWN_ENDPOINT="https://test.loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
+      # - name: Deploy dynamic scheduler
+      #   uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+      #   with:
+      #     file: openshift/quickstart/scheduler.deploy.yml
+      #     oc_namespace: ${{ vars.OC_NAMESPACE }}
+      #     oc_server: ${{ vars.OC_SERVER }}
+      #     oc_token: ${{ secrets.OC_TOKEN }}
+      #     parameters: >-
+      #       -p ZONE="test"
+      #       -p NAME="lcfs"
+      #       -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
+      #       -p SUSPEND="true"
+      #       -p VAULT_SECRET_PATH="${{ steps.ns.outputs.vault_secret_path }}"
+      #       -p VAULT_ROLE="${{ steps.ns.outputs.vault_role }}"
+      #       -p VAULT_ENV="test"
+      #       -p DB_HOST="${{ steps.ns.outputs.db_host }}"
+      #       -p REDIS_HOST="${{ steps.ns.outputs.redis_host }}"
+      #       -p CLAMAV_HOST="${{ steps.ns.outputs.clamav_host }}"
+      #       -p RABBITMQ_HOST="tfrs-rabbitmq.0ab226-test.svc.cluster.local"
+      #       -p WELL_KNOWN_ENDPOINT="https://test.loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
 
   results:
     name: Merge Results
