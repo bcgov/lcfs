@@ -119,20 +119,17 @@ export const OrganizationsMissingReports = () => {
     ? periodData
     : (periodData?.data ?? [])
   const hasSelection = selectedPeriodId !== undefined || organization !== null
-  const selectedPeriod = periods.find(
-    (period) => period.compliancePeriodId === selectedPeriodId
-  )
-  const selectedYear = selectedPeriod?.description?.trim()
-  const comparisonMessage = selectedYear
-    ? /^\d{4}$/.test(selectedYear)
+  const comparison = resultsQuery.data
+  const comparisonMessage =
+    selectedPeriodId !== undefined &&
+    comparison?.selectedPeriod?.compliancePeriodId === selectedPeriodId &&
+    comparison.selectedPeriod.description &&
+    comparison.previousPeriod?.description
       ? t('missingReportOrganizations.comparison', {
-          selectedPeriod: selectedYear,
-          previousPeriod: Number(selectedYear) - 1
+          selectedPeriod: comparison.selectedPeriod.description,
+          previousPeriod: comparison.previousPeriod.description
         })
-      : t('missingReportOrganizations.comparisonPreviousPeriod', {
-          selectedPeriod: selectedYear
-        })
-    : null
+      : null
   const columnDefs = useMemo<ColDef<BCGridRow>[]>(
     () => [
       {

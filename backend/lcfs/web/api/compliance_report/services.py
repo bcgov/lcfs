@@ -189,6 +189,7 @@ class ComplianceReportServices:
         if selected_period_id is None and organization_id is None:
             return MissingReportOrganizationsSchema(periods=periods)
         selected_period = None
+        previous_period = None
         if selected_period_id is not None:
             selected_period = next(
                 (
@@ -200,6 +201,11 @@ class ComplianceReportServices:
             )
             if selected_period is None:
                 raise HTTPException(status_code=404, detail="Compliance period not found")
+            previous = await self.repo.get_previous_active_compliance_period(
+                selected_period_id
+            )
+            if previous is not None:
+                previous_period = CompliancePeriodBaseSchema.model_validate(previous)
         pagination = validate_pagination(pagination or PaginationRequestSchema())
         organizations, total = await self.repo.get_organizations_missing_report(
             selected_period_id, pagination, organization_name, organization_id
@@ -207,6 +213,7 @@ class ComplianceReportServices:
         return MissingReportOrganizationsSchema(
             periods=periods,
             selected_period=selected_period,
+            previous_period=previous_period,
             pagination=PaginationResponseSchema(
                 total=total,
                 page=pagination.page,

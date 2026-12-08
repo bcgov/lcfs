@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from time import perf_counter
 from fastapi import Depends, HTTPException
 from sqlalchemy import (
+    Select,
     func,
     select,
     and_,
@@ -213,6 +214,33 @@ class ComplianceReportRepository:
 
         return periods
 
+    def _previous_active_period_query(
+        self, selected_period_id: int
+    ) -> Select[tuple[CompliancePeriod]]:
+        selected_order = (
+            select(CompliancePeriod.display_order)
+            .where(CompliancePeriod.compliance_period_id == selected_period_id)
+            .scalar_subquery()
+        )
+        return (
+            select(CompliancePeriod)
+            .where(
+                CompliancePeriod.effective_status == True,
+                CompliancePeriod.display_order < selected_order,
+            )
+            .order_by(CompliancePeriod.display_order.desc())
+            .limit(1)
+        )
+
+    @repo_handler
+    async def get_previous_active_compliance_period(
+        self, selected_period_id: int
+    ) -> CompliancePeriod | None:
+        result = await self.db.execute(
+            self._previous_active_period_query(selected_period_id)
+        )
+        return result.scalar_one_or_none()
+
     @repo_handler
     async def get_organizations_missing_report(
         self,
@@ -291,18 +319,13 @@ class ComplianceReportRepository:
             )
         )
         if selected_period_id is not None:
-            selected_order = (
-                select(CompliancePeriod.display_order)
-                .where(CompliancePeriod.compliance_period_id == selected_period_id)
-                .scalar_subquery()
-            )
-            previous_order = (
-                select(func.max(CompliancePeriod.display_order))
-                .where(CompliancePeriod.display_order < selected_order)
+            previous_period_id = (
+                self._previous_active_period_query(selected_period_id)
+                .with_only_columns(CompliancePeriod.compliance_period_id)
                 .scalar_subquery()
             )
             previously_submitted = select(submitted.c.organization_id).where(
-                submitted.c.display_order == previous_order
+                submitted.c.compliance_period_id == previous_period_id
             )
             submitted_selected = select(submitted.c.organization_id).where(
                 submitted.c.compliance_period_id == selected_period_id

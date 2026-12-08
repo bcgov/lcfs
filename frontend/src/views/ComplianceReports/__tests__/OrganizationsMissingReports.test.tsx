@@ -101,10 +101,21 @@ describe('OrganizationsMissingReports', () => {
             : periods
       })
     )
-    mockPost.mockImplementation((_url, pagination) =>
+    mockPost.mockImplementation((_url, pagination, config) =>
       Promise.resolve({
         data: {
           periods,
+          selectedPeriod:
+            periods.find(
+              (period) =>
+                period.compliancePeriodId === config.params.selected_period_id
+            ) ?? null,
+          previousPeriod:
+            config.params.selected_period_id === 2
+              ? { compliancePeriodId: 4, description: '2023' }
+              : config.params.selected_period_id === 1
+                ? { compliancePeriodId: 3, description: '2018' }
+                : null,
           pagination: { ...pagination, total: 11 },
           organizations:
             pagination.page === 1
@@ -178,13 +189,13 @@ describe('OrganizationsMissingReports', () => {
     fireEvent.change(select, { target: { value: '2' } })
     expect(
       await screen.findByText(
-        'The organizations below did not submit for 2025, but submitted for 2024.'
+        'The organizations below did not submit for 2025, but submitted for 2023.'
       )
     ).toBeInTheDocument()
     fireEvent.change(select, { target: { value: '1' } })
     expect(
       await screen.findByText(
-        'The organizations below did not submit for 2024, but submitted for 2023.'
+        'The organizations below did not submit for 2024, but submitted for 2018.'
       )
     ).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Organization name'), {

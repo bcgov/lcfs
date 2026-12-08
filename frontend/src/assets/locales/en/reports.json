@@ -395,7 +395,6 @@
     "selectPeriod": "Compliance period",
     "allPeriods": "All periods",
     "comparison": "The organizations below did not submit for {{selectedPeriod}}, but submitted for {{previousPeriod}}.",
-    "comparisonPreviousPeriod": "The organizations below did not submit for {{selectedPeriod}}, but submitted for the immediately preceding compliance period.",
     "filterOrganization": "Organization name",
     "submittedPeriods": "Submitted reporting periods",
     "loading": "Loading organizations...",

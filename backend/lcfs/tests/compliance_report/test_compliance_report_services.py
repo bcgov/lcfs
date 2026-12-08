@@ -50,6 +50,9 @@ async def test_get_organizations_missing_report_uses_selected_period_and_groups_
         {"compliance_period_id": 2, "description": "2021"},
         {"compliance_period_id": 1, "description": "2020"},
     ]
+    mock_repo.get_previous_active_compliance_period.return_value = {
+        "compliance_period_id": 1, "description": "2020"
+    }
     compliance_report_service.repo.get_organizations_missing_report.return_value = ([
         {
             "organization_id": 10,
@@ -65,6 +68,7 @@ async def test_get_organizations_missing_report_uses_selected_period_and_groups_
     initial = await compliance_report_service.get_organizations_missing_report()
     assert len(initial.periods) == 3
     assert initial.selected_period is None
+    assert initial.previous_period is None
     compliance_report_service.repo.get_organizations_missing_report.assert_not_awaited()
 
     pagination = PaginationRequestSchema()
@@ -72,6 +76,8 @@ async def test_get_organizations_missing_report_uses_selected_period_and_groups_
         2, pagination, "Example", 10
     )
     assert result.selected_period.compliance_period_id == 2
+    assert result.previous_period.description == "2020"
+    mock_repo.get_previous_active_compliance_period.assert_awaited_once_with(2)
     assert result.organizations[0].organization_id == 10
     assert [p.description for p in result.organizations[0].submitted_periods] == [
         "2020",
@@ -85,12 +91,16 @@ async def test_get_organizations_missing_report_uses_selected_period_and_groups_
         None, pagination, organization_id=10
     )
     assert result.selected_period is None
+    assert result.previous_period is None
     assert [p.description for p in result.organizations[0].submitted_periods] == [
         "2020", "2022"
     ]
     mock_repo.get_organizations_missing_report.assert_awaited_with(
         None, pagination, None, 10
     )
+    mock_repo.get_previous_active_compliance_period.return_value = None
+    result = await compliance_report_service.get_organizations_missing_report(1)
+    assert result.previous_period is None
 
 
 @pytest.mark.anyio
@@ -199,6 +209,9 @@ async def test_get_all_compliance_periods_filters_disabled_years(
     assert result[0].description == "2024"
 
     mock_repo.get_organizations_missing_report.return_value = ([], 0)
+    mock_repo.get_previous_active_compliance_period.return_value = {
+        "compliance_period_id": 1, "description": "2024"
+    }
     with patch("lcfs.web.api.compliance_report.services.datetime") as clock:
         clock.now.return_value = datetime(2027, 4, 1)
         missing = await compliance_report_service.get_organizations_missing_report(2)

@@ -32,6 +32,7 @@ export interface MissingReportOrganization extends Record<string, unknown> {
 export interface MissingReportOrganizations extends Record<string, unknown> {
   periods: CompliancePeriod[]
   selectedPeriod: CompliancePeriod | null
+  previousPeriod: CompliancePeriod | null
   pagination: BCPaginationOptions | null
   organizations: MissingReportOrganization[]
 }

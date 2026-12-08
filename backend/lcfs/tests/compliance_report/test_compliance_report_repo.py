@@ -125,15 +125,15 @@ async def test_get_organizations_missing_report_uses_submitted_history(
         compliance_report_status_id=996,
         status=ComplianceReportStatusEnum.Submitted,
     )
-    compliance_periods[0].display_order = 1
+    compliance_periods[0].display_order = 10000
     compliance_periods[0].description = "2023"
-    compliance_periods[1].display_order = 3
+    compliance_periods[1].display_order = 10002
     compliance_periods[1].description = "2025"
     intervening_period = CompliancePeriod(
-        compliance_period_id=997, description="2024", display_order=2
+        compliance_period_id=997, description="2024", display_order=10001
     )
     future_period = CompliancePeriod(
-        compliance_period_id=996, description="2026", display_order=4
+        compliance_period_id=996, description="2026", display_order=10003
     )
     previous_report = compliance_reports[0]
     previous_supplemental = ComplianceReport(
@@ -203,6 +203,26 @@ async def test_get_organizations_missing_report_uses_submitted_history(
     )
     assert missing == [] and total == 0
 
+    intervening_period.effective_status = False
+    await dbsession.flush()
+    previous = await compliance_report_repo.get_previous_active_compliance_period(
+        compliance_periods[1].compliance_period_id
+    )
+    assert previous.compliance_period_id == compliance_periods[0].compliance_period_id
+    missing, total = await compliance_report_repo.get_organizations_missing_report(
+        compliance_periods[1].compliance_period_id, pagination
+    )
+    assert total == 1
+    assert [row["organization_id"] for row in missing] == [
+        organizations[0].organization_id
+    ]
+    assert (
+        await compliance_report_repo.get_previous_active_compliance_period(-1)
+        is None
+    )
+    intervening_period.effective_status = True
+    await dbsession.flush()
+
     missing_intervening, total = await compliance_report_repo.get_organizations_missing_report(
         intervening_period.compliance_period_id, pagination
     )
@@ -271,8 +291,8 @@ async def test_get_organizations_missing_report_uses_submitted_history(
 async def test_missing_reports_paginate_organizations_before_loading_history(
     dbsession, compliance_report_repo, compliance_periods, compliance_report_statuses
 ):
-    compliance_periods[0].display_order = 1
-    compliance_periods[1].display_order = 2
+    compliance_periods[0].display_order = 10000
+    compliance_periods[1].display_order = 10001
     submitted = ComplianceReportStatus(
         compliance_report_status_id=996, status=ComplianceReportStatusEnum.Submitted
     )
