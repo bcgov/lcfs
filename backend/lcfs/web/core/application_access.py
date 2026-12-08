@@ -7,6 +7,8 @@ from lcfs.db.models.user.role_domains import (
     FUEL_CODE_ACCESS_ROLES,
     IDIR_GENERAL_ACCESS_ROLES,
     INITIATIVE_AGREEMENT_ACCESS_ROLES,
+    LEGACY_AWARD_READ_ACCESS_ROLES,
+    LEGACY_AWARD_WRITE_ACCESS_ROLES,
     LCJFIP_ACCESS_ROLES,
     TRANSACTION_ACCESS_ROLES,
 )
@@ -27,6 +29,13 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
 
     if path == "/dashboard" or path.startswith("/dashboard/"):
         return (RoleEnum.SUPPLIER,) + IDIR_GENERAL_ACCESS_ROLES
+    if path == "/credit-market/overview":
+        return IDIR_GENERAL_ACCESS_ROLES
+    if path in {"/organizations/names/all", "/organizations/names/all/"}:
+        return IDIR_GENERAL_ACCESS_ROLES + (
+            RoleEnum.IA_ANALYST,
+            RoleEnum.IA_MANAGER,
+        )
     if path in {
         "/organizations/statuses/",
         "/organizations/types/",
@@ -66,6 +75,12 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         "/organization/transactions/"
     ):
         return TRANSACTION_ACCESS_ROLES
+    if (
+        path.startswith("/organization/")
+        and path.endswith("/supplemental")
+        and path.count("/") == 4
+    ):
+        return COMPLIANCE_REPORT_ACCESS_ROLES
     if path.startswith("/organization/") and "/reports" in path:
         return COMPLIANCE_REPORT_ACCESS_ROLES
     if path.startswith("/organization/") and "/transfers" in path:
@@ -107,13 +122,21 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         return FUEL_CODE_ACCESS_ROLES
     if path == "/ci-applications" or path.startswith("/ci-applications/"):
         return CI_APPLICATION_ACCESS_ROLES
+    if path in {"/initiative-agreements", "/initiative-agreements/"}:
+        return LEGACY_AWARD_WRITE_ACCESS_ROLES
+    legacy_award_id = path.removeprefix("/initiative-agreements/")
+    if legacy_award_id.isdigit():
+        return LEGACY_AWARD_READ_ACCESS_ROLES
     if path == "/initiative-agreements" or path.startswith("/initiative-agreements/"):
         return INITIATIVE_AGREEMENT_ACCESS_ROLES
     if path == "/lcjfip" or path.startswith("/lcjfip/"):
         return LCJFIP_ACCESS_ROLES
     if path == "/credit-ledger" or path.startswith("/credit-ledger/"):
         return (RoleEnum.SUPPLIER,) + IDIR_GENERAL_ACCESS_ROLES
-    if path == "/admin-adjustments" or path.startswith("/admin-adjustments/"):
+    admin_adjustment_id = path.removeprefix("/admin-adjustments/")
+    if admin_adjustment_id.isdigit():
+        return TRANSACTION_ACCESS_ROLES
+    if path == "/admin-adjustments" or path == "/admin-adjustments/":
         return IDIR_GENERAL_ACCESS_ROLES
     return None
 

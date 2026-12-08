@@ -37,7 +37,20 @@ CI_APPLICATION_ACCESS_ROLES: tuple[RoleEnum, ...] = IDIR_GENERAL_ACCESS_ROLES + 
 
 COMPLIANCE_REPORT_ACCESS_ROLES: tuple[RoleEnum, ...] = (
     IDIR_GENERAL_ACCESS_ROLES
-    + (RoleEnum.COMPLIANCE_REPORTING,)
+    + (RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY)
+)
+
+# Legacy award records appear in transaction history. Their detail endpoint is
+# organization-scoped, while the root create/update endpoints retain the
+# narrower staff role check in initiative_agreement.views.
+LEGACY_AWARD_READ_ACCESS_ROLES: tuple[RoleEnum, ...] = (
+    TRANSACTION_ACCESS_ROLES + (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
+)
+LEGACY_AWARD_WRITE_ACCESS_ROLES: tuple[RoleEnum, ...] = (
+    RoleEnum.ANALYST,
+    RoleEnum.IA_ANALYST,
+    RoleEnum.IA_MANAGER,
+    RoleEnum.DIRECTOR,
 )
 
 INITIATIVE_AGREEMENT_ACCESS_ROLES: tuple[RoleEnum, ...] = (
