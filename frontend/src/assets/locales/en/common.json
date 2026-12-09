@@ -118,9 +118,10 @@
         "agreementMonthly": "Recorded transfers by agreement month",
         "twoMonthAgreementDetails": "Summary of transfers agreed to in the last two months",
         "agreementMonths": "Agreement months",
-        "agreementNote": "The graph and table represent the average price of credit transfers by the month the two parties agreed on the selling price. Data for earlier months may change as future transfers are recorded."
+        "agreementNote": "The graph and table show Category A (including A1) and B transfers by the month the parties agreed on the selling price. Only transfers recorded through the end of the report month are included. Earlier months may change in later reports as transfers are recorded or recategorized."
       },
       "classifications": {
+        "historicalNote": "The remainder of the report contains similar information that was provided in the Ministry’s historical credit market reporting",
         "summary": "Transfer category definitions",
         "a": {
           "title": "Category A",
@@ -166,7 +167,7 @@
         "minimumPrice": "Min of Price Per Unit",
         "maximumPrice": "Max of Price Per Unit",
         "priceVolumeChartAriaDescription": "Interactive chart showing credit volume and weighted average, minimum, and maximum prices for the selected reporting periods.",
-        "a1ChartAriaDescription": "Interactive chart showing weighted average, minimum and maximum prices and credit volumes by agreement month for recorded Category A transfers, including A1. Months without data have no price or volume.",
+        "a1ChartAriaDescription": "Interactive chart showing weighted average, minimum and maximum prices and credit volumes by agreement month for recorded Category A transfers, including A1, and Category B transfers. Months without data have no price or volume.",
         "chartKeyboardInstructions": "Use the left and right arrow keys to explore data points. Press Escape to dismiss the tooltip.",
         "priceVolumeChartKeyboardAnnouncement": "{{period}}. Weighted average: {{weightedAverage}}. Minimum price: {{minimumPrice}}. Maximum price: {{maximumPrice}}. Volume: {{volume}} credits.",
         "a1ChartKeyboardAnnouncement": "{{period}}. Weighted average price: {{price}}. Minimum price: {{minimumPrice}}. Maximum price: {{maximumPrice}}. Volume: {{volume}} credits."

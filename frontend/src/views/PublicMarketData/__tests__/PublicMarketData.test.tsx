@@ -337,6 +337,9 @@ describe('PublicMarketData', () => {
     render(<PublicMarketData />, [theme])
     const section = screen.getByTestId('transfer-classifications')
     expect(section).toHaveClass('pdf-classifications-section')
+    expect(section.firstElementChild).toHaveTextContent(
+      'publicDashboard.marketData.classifications.historicalNote'
+    )
     for (const category of ['a', 'b', 'c']) {
       expect(
         within(section).getByText(
@@ -371,6 +374,9 @@ describe('PublicMarketData', () => {
     const quarterly = clone.querySelector('[data-pdf-table="quarterly"]')
     const annual = clone.querySelector('[data-pdf-table="annual"]')
     expect(classifications).toHaveClass('pdf-landscape')
+    expect(classifications?.firstElementChild).toHaveTextContent(
+      'publicDashboard.marketData.classifications.historicalNote'
+    )
     expect(monthly?.parentElement).toBe(classifications)
     expect(monthly).not.toHaveClass('pdf-landscape')
     expect(quarterly?.parentElement).toHaveClass('pdf-fit-page')

@@ -2235,32 +2235,38 @@ export const PublicMarketData = () => {
             </BCBox>
           </BCBox>
         </ReportSection>
-        <ReportSection
-          title={t(
-            'publicDashboard.marketData.sections.transferClassifications'
-          )}
+        <BCBox
           className="pdf-classifications-section"
-          dataTest="transfer-classifications"
+          data-test="transfer-classifications"
         >
-          <BCBox
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: {
-                xs: '1fr',
-                md: 'repeat(3, minmax(0, 1fr))'
-              },
-              gap: 1.5
-            }}
+          <BCTypography sx={{ fontSize: 14, color: DARK, mb: 2 }}>
+            {t('publicDashboard.marketData.classifications.historicalNote')}
+          </BCTypography>
+          <ReportSection
+            title={t(
+              'publicDashboard.marketData.sections.transferClassifications'
+            )}
           >
-            {classificationItems.map((item) => (
-              <DefinitionCard
-                key={item.key}
-                title={item.title}
-                body={item.body}
-              />
-            ))}
-          </BCBox>
-        </ReportSection>
+            <BCBox
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: '1fr',
+                  md: 'repeat(3, minmax(0, 1fr))'
+                },
+                gap: 1.5
+              }}
+            >
+              {classificationItems.map((item) => (
+                <DefinitionCard
+                  key={item.key}
+                  title={item.title}
+                  body={item.body}
+                />
+              ))}
+            </BCBox>
+          </ReportSection>
+        </BCBox>
 
         <ReportSection
           title={t('publicDashboard.marketData.sections.detailedReports')}
