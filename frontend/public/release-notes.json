@@ -1,5 +1,33 @@
 [
   {
+    "version": "1.3.15",
+    "tag": "v1.3.15",
+    "date": "2026-12-09",
+    "releaseUrl": "https://github.com/bcgov/lcfs/releases/tag/v1.3.15",
+    "fullChangelogUrl": "https://github.com/bcgov/lcfs/compare/v1.3.14...v1.3.15",
+    "summary": "This release includes 1 new feature, 1 bug fix, 1 dependency update and 4 other changes. Highlights: add BCeID DA EOC submission workflow.",
+    "sections": {
+      "features": [
+        "add BCeID DA EOC submission workflow"
+      ],
+      "fixes": [
+        "address compliance report security review (#5423)"
+      ],
+      "security": [],
+      "breaking": [],
+      "dependencies": [
+        "bump i18next from 24.2.3 to 27.2.11 in /frontend in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/bcgov/lcfs/pull/5562"
+      ],
+      "other": [
+        "Test Release v1.3.14",
+        "TS Migration 44/44: Final TypeScript enforcement and integration checks",
+        "Generalize document deletion and restore bins",
+        "merge back main into develop after v1.3.14"
+      ]
+    },
+    "contributors": []
+  },
+  {
     "version": "1.3.14",
     "tag": "v1.3.14",
     "date": "2026-12-08",
