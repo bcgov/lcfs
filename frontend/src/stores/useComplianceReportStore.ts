@@ -6,6 +6,7 @@ export interface ComplianceReportHistoryEntry {
   complianceReportId?: ReportId
   createDate: string | Date
   displayName?: string
+  isReturn?: boolean
   userProfile: { firstName: string; lastName: string }
   status: { status: string }
 }

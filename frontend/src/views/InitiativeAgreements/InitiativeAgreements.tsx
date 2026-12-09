@@ -12,7 +12,7 @@ import type { GetRowIdParams } from 'ag-grid-community'
 import type { AlertSeverity } from '@/components/BCAlert/BCAlertRoot'
 import { roles } from '@/constants/roles'
 import withRole from '@/utils/withRole'
-import { LinkRenderer } from '@/utils/grid/cellRenderers.jsx'
+import { LinkRenderer } from '@/utils/grid/cellRenderers'
 import { ROUTES } from '@/routes/routes'
 
 import { useGetInitiativeAgreements } from '@/hooks/useInitiativeAgreements'
@@ -159,7 +159,13 @@ const InitiativeAgreementsBase = () => {
 
 export const InitiativeAgreements = withRole(
   InitiativeAgreementsBase,
-  [roles.ia_proponent, roles.ia_analyst, roles.ia_manager, roles.director],
+  [
+    roles.ia_proponent,
+    roles.ia_signer,
+    roles.ia_analyst,
+    roles.ia_manager,
+    roles.director
+  ],
   ROUTES.DASHBOARD
 )
 InitiativeAgreements.displayName = 'InitiativeAgreements'

@@ -79,6 +79,13 @@ export interface InitiativeAgreementProfile {
   projectLocation?: string | null
   title?: string | null
   projectDescription?: string | null
+  // The agreement's designated actions; a proponent opens each one's
+  // EOC from the agreement page (#5516).
+  designatedActions?: Array<{
+    designatedActionId: number
+    actionNumber: number
+    name: string
+  }>
 }
 
 export interface DesignatedActionProfile {
@@ -667,6 +674,7 @@ export interface InitiativeAgreementNote {
   initiativeAgreementNoteId: number
   initiativeAgreementId: number
   noteNumber: number
+  changeOrderState?: ChangeOrderState
   noteText: string
   lastEditedBy?: {
     userProfileId: number
@@ -762,6 +770,7 @@ export const useUpdateNote = (initiativeAgreementId: number | string) =>
       }: {
         noteId: number
         noteNumber: number
+        changeOrderState?: ChangeOrderState
         noteText: string
       }) =>
         (

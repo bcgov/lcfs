@@ -24,7 +24,7 @@ const hookMocks = vi.hoisted(() => ({
     >()
 }))
 
-vi.mock('@/hooks/useDocuments.js', () => hookMocks)
+vi.mock('@/hooks/useDocuments', () => hookMocks)
 
 vi.mock('@/components/Documents/DocumentPreviewButton', () => ({
   __esModule: true,
