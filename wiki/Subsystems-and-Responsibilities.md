@@ -79,10 +79,10 @@ This document outlines the major subsystems of the LCFS application, their prima
     │   ├── themes
     │   ├── utils
     │   ├── pages/views # Page-level components
-    │   ├── App.jsx
-    │   └── main.jsx
+    │   ├── App.tsx
+    │   └── main.tsx
     ├── cypress     # Cypress E2E tests
-    └── ... (config files like vite.config.js, package.json)
+    └── ... (config files include vite.config.ts, tsconfig*.json, package.json)
     ```
 
 ## 3. Database (`db` service - LCFS Main)
@@ -147,4 +147,4 @@ This document outlines the major subsystems of the LCFS application, their prima
 *   **`clamav`**: Antivirus engine, likely for scanning file uploads if enabled.
 
 ---
-*This document provides an overview. For deeper dives into specific technologies or code structure, refer to the linked detailed pages or the codebase itself.* 
+*This document provides an overview. For deeper dives into specific technologies or code structure, refer to the linked detailed pages or the codebase itself.*

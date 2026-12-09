@@ -1,12 +1,9 @@
 {
   "e2e": {
-    "stepDefinitions": [
-      "cypress/e2e/Pages/**/*.test.js",
-      "cypress/e2e/Pages/**/*.test.ts"
-    ]
+    "stepDefinitions": ["cypress/e2e/Pages/**/*.test.ts"]
   },
   "component": {
-    "stepDefinitions": ["cypress/[filepath].cy.js", "cypress/[filepath].cy.ts"]
+    "stepDefinitions": ["cypress/[filepath].cy.ts"]
   },
   "html": {
     "enabled": true

@@ -139,6 +139,7 @@ export const useSaveChargingSite = (
     invalidateRelatedQueries: ignoredInvalidateRelatedQueries,
     ...restOptions
   } = options
+  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- Exclude this control flag from the React Query options.
   void ignoredInvalidateRelatedQueries
 
   return useMutation({

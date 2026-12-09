@@ -68,13 +68,13 @@ vi.mock('@/components/BCButton', () => ({
   )
 }))
 
-vi.mock('@/components/BCTypography/index.jsx', () => ({
+vi.mock('@/components/BCTypography/index', () => ({
   default: ({ children, ...props }: MockChildrenProps) => (
     <span {...props}>{children}</span>
   )
 }))
 
-vi.mock('@/components/BCBox/index.jsx', () => ({
+vi.mock('@/components/BCBox/index', () => ({
   default: ({ children, ...props }: MockChildrenProps) => (
     <div {...props}>{children}</div>
   )
@@ -144,13 +144,8 @@ vi.mock('@mui/material/Checkbox', () => ({
 }))
 
 vi.mock('@mui/material/Fade', () => ({
-  default: ({
-    children,
-    in: fadeIn
-  }: {
-    children?: ReactNode
-    in?: boolean
-  }) => (fadeIn ? <div>{children}</div> : null)
+  default: ({ children, in: fadeIn }: { children?: ReactNode; in?: boolean }) =>
+    fadeIn ? <div>{children}</div> : null
 }))
 
 vi.mock('@mui/icons-material/Assignment', () => ({
