@@ -55,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Credentials come from the shared dev Vault secrets, so nothing is generated per PR
-      - uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+      - uses: bcgov/actions-openshift/deployer@4f90febac02688f457ab02f1b596aa069a118280 # v0.13.0
         with:
           file: openshift/quickstart/${{ matrix.service }}.pr-deploy.yml
           oc_namespace: ${{ vars.OC_NAMESPACE }}
@@ -78,7 +78,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Deploy backend
         if: matrix.name == 'backend'
-        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+        uses: bcgov/actions-openshift/deployer@4f90febac02688f457ab02f1b596aa069a118280 # v0.13.0
         with:
           file: openshift/quickstart/backend.deploy.yml
           oc_namespace: ${{ vars.OC_NAMESPACE }}
@@ -106,7 +106,7 @@ jobs:
             -p BACKEND_HOST="${{ env.BACKEND_HOST }}"
       - name: Deploy frontend
         if: matrix.name == 'frontend'
-        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+        uses: bcgov/actions-openshift/deployer@4f90febac02688f457ab02f1b596aa069a118280 # v0.13.0
         with:
           file: openshift/quickstart/frontend.pr-deploy.yml
           oc_namespace: ${{ vars.OC_NAMESPACE }}
