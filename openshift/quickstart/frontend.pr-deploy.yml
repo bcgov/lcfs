@@ -1,0 +1,187 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: lcfs-frontend
+  annotations:
+    description: >-
+      LCFS frontend (nginx) for every zone (pr-<N>, test, prod), including the
+      runtime config.js ConfigMap mounted at /app/config.
+parameters:
+  - name: NAME
+    value: lcfs
+    required: true
+  - name: ZONE
+    description: Deployment zone, e.g. pr-123, test, or prod
+    required: true
+  - name: IMAGE_TAG
+    description: GHCR image tag or digest
+    required: true
+  - name: REGISTRY
+    value: ghcr.io
+  - name: ORG_NAME
+    value: bcgov
+  - name: REPLICAS
+    value: "1"
+  - name: HPA_MIN
+    value: "1"
+  - name: HPA_MAX
+    value: "1"
+  - name: CPU_REQUEST
+    value: 20m
+  - name: MEMORY_REQUEST
+    value: 50Mi
+  - name: FRONTEND_HOST
+    description: Route host, e.g. lcfs-test.apps.silver.devops.gov.bc.ca
+    required: true
+  - name: API_BASE
+    description: Backend API base URL, e.g. https://lcfs-backend-test.apps.silver.devops.gov.bc.ca/api
+    required: true
+  - name: ENVIRONMENT
+    description: development, test, or production
+    required: true
+  - name: KEYCLOAK_AUTH_URL
+    required: true
+  - name: POST_LOGOUT_URL
+    required: true
+  - name: SM_LOGOUT_URL
+    required: true
+  - name: TFRS_BASE
+    value: tbd
+  - name: FEATURE_FLAGS
+    description: JavaScript object literal with the feature flags for this environment
+    required: true
+
+objects:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: ${NAME}-${ZONE}-frontend
+      labels:
+        app: ${NAME}-${ZONE}
+    data:
+      config.js: |
+        export const config = {
+          api_base: '${API_BASE}',
+          environment: '${ENVIRONMENT}',
+          keycloak: {
+            REALM: 'standard',
+            CLIENT_ID: 'low-carbon-fuel-standard-5147',
+            AUTH_URL: '${KEYCLOAK_AUTH_URL}',
+            POST_LOGOUT_URL: '${POST_LOGOUT_URL}',
+            SM_LOGOUT_URL: '${SM_LOGOUT_URL}'
+          },
+          feature_flags: ${FEATURE_FLAGS},
+          tfrs_base: '${TFRS_BASE}'
+        }
+
+        export default window.lcfs_config = config
+
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: ${NAME}-${ZONE}-frontend
+      labels:
+        app: ${NAME}-${ZONE}
+        deployment: ${NAME}-${ZONE}-frontend
+    spec:
+      replicas: ${{REPLICAS}}
+      selector:
+        matchLabels:
+          deployment: ${NAME}-${ZONE}-frontend
+      strategy:
+        type: RollingUpdate
+        rollingUpdate:
+          maxUnavailable: 0
+          maxSurge: 1
+      template:
+        metadata:
+          labels:
+            app: ${NAME}-${ZONE}
+            deployment: ${NAME}-${ZONE}-frontend
+        spec:
+          containers:
+            - name: frontend
+              image: ${REGISTRY}/${ORG_NAME}/${NAME}/frontend:${IMAGE_TAG}
+              imagePullPolicy: Always
+              ports:
+                - name: http
+                  containerPort: 8080
+                  protocol: TCP
+              livenessProbe:
+                httpGet:
+                  path: /
+                  port: http
+              readinessProbe:
+                httpGet:
+                  path: /
+                  port: http
+              resources:
+                requests:
+                  cpu: ${CPU_REQUEST}
+                  memory: ${MEMORY_REQUEST}
+              volumeMounts:
+                - name: config
+                  mountPath: /app/config
+                  readOnly: true
+          volumes:
+            - name: config
+              configMap:
+                name: ${NAME}-${ZONE}-frontend
+
+  # - apiVersion: autoscaling/v2
+  #   kind: HorizontalPodAutoscaler
+  #   metadata:
+  #     name: ${NAME}-${ZONE}-frontend
+  #     labels:
+  #       app: ${NAME}-${ZONE}
+  #   spec:
+  #     scaleTargetRef:
+  #       apiVersion: apps/v1
+  #       kind: Deployment
+  #       name: ${NAME}-${ZONE}-frontend
+  #     minReplicas: ${{HPA_MIN}}
+  #     maxReplicas: ${{HPA_MAX}}
+  #     metrics:
+  #       - type: Resource
+  #         resource:
+  #           name: cpu
+  #           target:
+  #             type: Utilization
+  #             averageUtilization: 80
+
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: ${NAME}-${ZONE}-frontend
+      labels:
+        app: ${NAME}-${ZONE}
+        deployment: ${NAME}-${ZONE}-frontend
+    spec:
+      type: ClusterIP
+      ports:
+        - name: http
+          port: 8080
+          targetPort: http
+          protocol: TCP
+      selector:
+        deployment: ${NAME}-${ZONE}-frontend
+
+  - apiVersion: route.openshift.io/v1
+    kind: Route
+    metadata:
+      name: ${NAME}-${ZONE}-frontend
+      labels:
+        app: ${NAME}-${ZONE}
+        deployment: ${NAME}-${ZONE}-frontend
+    spec:
+      host: ${FRONTEND_HOST}
+      to:
+        kind: Service
+        name: ${NAME}-${ZONE}-frontend
+        weight: 100
+      port:
+        targetPort: http
+      tls:
+        termination: edge
+        insecureEdgeTerminationPolicy: Redirect
+      wildcardPolicy: None
