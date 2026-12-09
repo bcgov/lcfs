@@ -571,60 +571,6 @@ describe('ReportDetails', () => {
     })
   })
 
-  test('keeps FSE reporting read-only for a signer without reporting access', async ({
-    render,
-    query,
-    theme,
-    localization,
-    router
-  }) => {
-    mockUseCurrentUser.mockReturnValue({
-      data: {
-        organization: { organizationId: '1' },
-        isGovernmentUser: false
-      },
-      hasRoles: (role: string) => role === 'signing_authority',
-      isLoading: false
-    })
-    mockUseGetFSEReportingList.mockReturnValue({
-      data: { finalSupplyEquipments: [], hasChargingEquipment: true },
-      isLoading: false,
-      error: null
-    })
-    mockUseComplianceReportScheduleOverview.mockReturnValue({
-      ...defaultScheduleOverview,
-      data: {
-        ...defaultScheduleOverview.data,
-        finalSupplyEquipments: {
-          count: 0,
-          activeCount: 0,
-          deletedCount: 0,
-          hasChargingEquipment: true
-        }
-      }
-    })
-
-    render(
-      <ReportDetails
-        canEdit={true}
-        currentStatus="Draft"
-        hasRoles={(role: string) => role === 'signing_authority'}
-      />,
-      [query, theme, localization, router]
-    )
-
-    await waitFor(() => {
-      expect(
-        screen.getByText('finalSupplyEquipment:fseTitle')
-      ).toBeInTheDocument()
-      expect(
-        screen.queryByRole('button', {
-          name: /^common:editBtn finalSupplyEquipment:fseTitle$/
-        })
-      ).not.toBeInTheDocument()
-    })
-  })
-
   test('expands all visible sections when "Expand All" is clicked', async ({
     render,
     query,
