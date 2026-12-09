@@ -98,8 +98,8 @@ class Document(BaseModel, Auditable):
     )
 
     # --- Soft deletion; authorized hard deletes remove the document row ---
-    # Only folder-enabled parents have a route that sets these; for every
-    # other surface they stay NULL and the read filter is inert.
+    # Bin-enabled document surfaces use these; on every other surface they
+    # stay NULL and the read filter is inert.
     deleted_date = Column(
         TIMESTAMP(timezone=True),
         nullable=True,
@@ -110,7 +110,7 @@ class Document(BaseModel, Auditable):
     deleted_by = Column(
         String(500),
         nullable=True,
-        comment="Username of whoever removed it, matching create_user",
+        comment="Username of whoever removed it",
     )
     deleted_group_uuid = Column(
         String(36),
@@ -140,7 +140,8 @@ class Document(BaseModel, Auditable):
         back_populates="documents",
     )
     da_eoc_submissions = relationship(
-        "DaEocSubmission", secondary=da_eoc_submission_document_association,
+        "DaEocSubmission",
+        secondary=da_eoc_submission_document_association,
         back_populates="documents",
     )
     admin_adjustments = relationship(

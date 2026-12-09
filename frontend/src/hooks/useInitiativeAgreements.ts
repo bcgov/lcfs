@@ -694,6 +694,7 @@ export interface InitiativeAgreementNote {
   initiativeAgreementNoteId: number
   initiativeAgreementId: number
   noteNumber: number
+  changeOrderState?: ChangeOrderState
   noteText: string
   lastEditedBy?: {
     userProfileId: number
@@ -789,6 +790,7 @@ export const useUpdateNote = (initiativeAgreementId: number | string) =>
       }: {
         noteId: number
         noteNumber: number
+        changeOrderState?: ChangeOrderState
         noteText: string
       }) =>
         (

@@ -43,7 +43,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 // ── Hook mocks ───────────────────────────────────────────────────────────────
-// Following the established pattern (see LoginScreenBackground.test.jsx) of
+// Following the established pattern (see LoginScreenBackground.test.tsx) of
 // mocking the data hooks directly rather than the underlying auth/HTTP
 // context, which isn't wired up in the test render providers.
 const mockUseReleaseNotes = vi.fn()

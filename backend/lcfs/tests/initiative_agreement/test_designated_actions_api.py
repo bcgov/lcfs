@@ -1851,7 +1851,7 @@ async def test_attachments_on_a_drafts_comments_read_as_missing(
     )
     removed = await client.delete(
         fastapi_app.url_path_for(
-            "delete_file", document_id=document.document_id, **address
+            "soft_delete_document", document_id=document.document_id, **address
         )
     )
 
@@ -1866,6 +1866,8 @@ async def test_attachments_on_a_drafts_comments_read_as_missing(
         )
     )
     assert attached.scalars().all() == [document.document_id]
+    await dbsession.refresh(document)
+    assert document.deleted_date is None
 
 
 @pytest.mark.anyio
