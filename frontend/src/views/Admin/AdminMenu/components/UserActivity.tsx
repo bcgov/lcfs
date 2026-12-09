@@ -14,7 +14,7 @@ import { useGetUserActivities } from '@/hooks/useUser'
 import { LinkRenderer } from '@/utils/grid/cellRenderers'
 import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
 import '@/constants/schedules'
-import ROUTES, { buildPath } from '@/routes/routes.js'
+import ROUTES, { buildPath } from '@/routes/routes'
 
 const initialPaginationOptions = {
   page: 1,

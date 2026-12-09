@@ -91,7 +91,7 @@ vi.mock('react-i18next', () => ({
   })
 }))
 
-vi.mock('@/services/useApiService.js', () => ({
+vi.mock('@/services/useApiService', () => ({
   useApiService: () => ({
     download: mockApiServiceDownload
   })
@@ -103,7 +103,7 @@ vi.mock('@/hooks/useCurrentUser', () => ({
   })
 }))
 
-vi.mock('@/hooks/useOrganizationSnapshot.js', () => ({
+vi.mock('@/hooks/useOrganizationSnapshot', () => ({
   useOrganizationSnapshot: mockUseOrganizationSnapshot
 }))
 

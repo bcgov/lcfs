@@ -384,17 +384,18 @@ async def test_stream_document_admin_adjustment(fastapi_app, client):
         ("compliance_report", [RoleEnum.SUPPLIER]),
         ("initiativeAgreement", [RoleEnum.GOVERNMENT]),
         ("administrativeAdjustment", [RoleEnum.GOVERNMENT]),
+        ("ci_application", [RoleEnum.ANALYST]),
     ],
 )
-async def test_delete_file_valid(fastapi_app, client, set_mock_user, parent_type, roles):
+async def test_delete_file_routes_bin_enabled_types_to_the_bin(
+    fastapi_app, client, set_mock_user, parent_type, roles
+):
     set_mock_user(fastapi_app, roles)
     url = fastapi_app.url_path_for(
         "delete_file", parent_type=parent_type, parent_id=1, document_id=100
     )
     response = await client.delete(url)
-    assert response.status_code == status.HTTP_200_OK
-    data = response.json()
-    assert data["message"] == "File and metadata deleted successfully"
+    assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
 @pytest.mark.anyio
@@ -467,9 +468,7 @@ async def test_delete_file_supplier_requires_draft_compliance_report(
         async def delete_file(self, *args, **kwargs):
             pytest.fail("delete_file must not run when the report is not editable")
 
-    fastapi_app.dependency_overrides[DocumentService] = (
-        lambda: FailingDocumentService()
-    )
+    fastapi_app.dependency_overrides[DocumentService] = lambda: FailingDocumentService()
     url = fastapi_app.url_path_for(
         "delete_file", parent_type="compliance_report", parent_id=1, document_id=100
     )
@@ -521,17 +520,11 @@ async def test_delete_file_refuses_folder_enabled_parent_type(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "record_kind,expected_status,deleted",
+    "record_kind",
     [
-        # An agreement has a bin (#5337), so this route must refuse it.
-        (RECORD_KIND_AGREEMENT, status.HTTP_403_FORBIDDEN, []),
-        # A legacy credit award has no bin; the transaction pages delete
-        # its files here.
-        (
-            RECORD_KIND_LEGACY_AWARD,
-            status.HTTP_200_OK,
-            [("initiativeAgreement", 1, 100)],
-        ),
+        RECORD_KIND_AGREEMENT,
+        # Legacy awards share the parent type and now use the same bin.
+        RECORD_KIND_LEGACY_AWARD,
     ],
 )
 async def test_delete_file_initiative_agreement_by_record_kind(
@@ -540,8 +533,6 @@ async def test_delete_file_initiative_agreement_by_record_kind(
     set_mock_user,
     monkeypatch,
     record_kind,
-    expected_status,
-    deleted,
 ):
     set_mock_user(fastapi_app, [RoleEnum.IA_ANALYST, RoleEnum.GOVERNMENT])
     monkeypatch.setattr(FakeInitiativeAgreementRepo, "record_kind", record_kind)
@@ -555,8 +546,8 @@ async def test_delete_file_initiative_agreement_by_record_kind(
     )
     response = await client.delete(url)
 
-    assert response.status_code == expected_status
-    assert FakeRecordingDocumentService.deleted == deleted
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert FakeRecordingDocumentService.deleted == []
 
 
 # --- internal_comment attachments (issue #4514) ------------------------------
@@ -619,18 +610,15 @@ async def test_upload_file_internal_comment(fastapi_app, client):
 
 
 @pytest.mark.anyio
-async def test_delete_file_internal_comment(fastapi_app, client):
+async def test_delete_file_internal_comment_must_use_the_bin(fastapi_app, client):
     FakeDocumentService.last_internal_comment_access = None
     url = fastapi_app.url_path_for(
         "delete_file", parent_type="internal_comment", parent_id=7, document_id=100
     )
     response = await client.delete(url)
-    assert response.status_code == status.HTTP_200_OK
-    # Deletion is a write operation and must pass the author check.
-    assert FakeDocumentService.last_internal_comment_access == {
-        "parent_id": 7,
-        "write": True,
-    }
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    # The direct route refuses bin-enabled types before parent authorization.
+    assert FakeDocumentService.last_internal_comment_access is None
 
 
 @pytest.mark.anyio
@@ -647,9 +635,7 @@ async def test_get_internal_comment_documents_forbidden(fastapi_app, client):
 
 
 @pytest.mark.anyio
-async def test_rename_file_for_designated_action(
-    fastapi_app, client, set_mock_user
-):
+async def test_rename_file_for_designated_action(fastapi_app, client, set_mock_user):
     """
     Renaming a designated action's document is allowed.
 
@@ -1036,7 +1022,7 @@ async def test_ia_only_roles_cannot_delete_documents_of_other_parents(
     "parent_type",
     ["compliance_report", "initiativeAgreement", "administrativeAdjustment"],
 )
-async def test_document_deletion_access_by_role_and_parent(
+async def test_bin_enabled_parent_documents_reject_direct_delete_for_all_roles(
     fastapi_app, client, set_mock_user, user_roles, parent_type
 ):
     _set_exact_document_roles(fastapi_app, set_mock_user, user_roles)
@@ -1048,11 +1034,5 @@ async def test_document_deletion_access_by_role_and_parent(
         "delete_file", parent_type=parent_type, parent_id=1, document_id=88
     )
     response = await client.delete(url)
-    # SEC-016: agreement and administrative adjustment files are
-    # government-only to change; compliance report files keep their roles.
-    if parent_type == "compliance_report" or RoleEnum.GOVERNMENT in user_roles:
-        assert response.status_code == status.HTTP_200_OK
-        assert FakeRecordingDocumentService.deleted == [(parent_type, 1, 88)]
-    else:
-        assert response.status_code == status.HTTP_403_FORBIDDEN
-        assert FakeRecordingDocumentService.deleted == []
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert FakeRecordingDocumentService.deleted == []

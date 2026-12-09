@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useGetComplianceReport } from '@/hooks/useComplianceReports.js'
-import { useCurrentUser } from '@/hooks/useCurrentUser.js'
+import { useGetComplianceReport } from '@/hooks/useComplianceReports'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 import Loading from '@/components/Loading'
 import { useLocation, useParams } from 'react-router-dom'
 import { EditViewComplianceReport } from '@/views/ComplianceReports/EditViewComplianceReport'
