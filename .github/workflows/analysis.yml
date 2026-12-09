@@ -1,0 +1,138 @@
+name: Analysis
+
+# Quickstart-style analysis. The full sharded test suites still live in
+# pr-test.yaml (the blocking PR gate until cutover); these jobs are lightweight
+# build checks so this workflow stays fast and informational.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  trivy:
+    name: Trivy Security Scan
+    permissions:
+      contents: read
+      security-events: write
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Cache Trivy DB
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .trivycache
+          key: ${{ runner.os }}-trivy-${{ hashFiles('.github/workflows/analysis.yml') }}
+
+      - name: Run Trivy vulnerability scanner in repo mode
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          format: "sarif"
+          output: "trivy-results.sarif"
+          ignore-unfixed: true
+          scan-type: "fs"
+          scanners: "vuln,secret,misconfig"
+          severity: "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL"
+          cache-dir: .trivycache
+          skip-dirs: "**/node_modules,**/coverage,**/dist,.git"
+          exit-code: "0"
+
+      - name: Upload Trivy scan results to GitHub Security tab (PR)
+        if: always() && github.event_name == 'pull_request'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "trivy"
+          sarif_file: "trivy-results.sarif"
+          ref: refs/pull/${{ github.event.pull_request.number }}/head
+          sha: ${{ github.event.pull_request.head.sha }}
+
+      - name: Upload Trivy scan results to GitHub Security tab
+        if: always() && github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "trivy"
+          sarif_file: "trivy-results.sarif"
+
+  frontend-checks:
+    name: Frontend Checks
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up frontend toolchain and dependencies
+        uses: voidzero-dev/setup-vp@68f39c78aaf39be468cabd2afb09c162574c84af # v1.21.2
+        with:
+          working-directory: frontend
+          version-file: package.json
+          node-version-file: .nvmrc
+          cache: true
+          run-install: |
+            args: ['--frozen-lockfile', '--prefer-offline']
+
+      - name: Check
+        working-directory: frontend
+        run: npm run check
+        continue-on-error: true
+
+      - name: Production build
+        working-directory: frontend
+        run: npm run build
+        continue-on-error: true
+
+  backend-checks:
+    name: Backend Checks
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version-file: backend/.python-version
+
+      - name: Install dependencies
+        run: |
+          pip install poetry==2.5.1
+          poetry install
+
+      - name: Single Alembic head
+        run: |
+          heads=$(poetry run alembic heads | wc -l)
+          echo "Alembic heads: ${heads}"
+          [ "${heads}" -eq 1 ]
+        continue-on-error: true
+
+      - name: Compile sources
+        run: poetry run python -m compileall -q lcfs
+        continue-on-error: true
+
+  results:
+    name: Analysis Results
+    needs: [trivy, frontend-checks, backend-checks]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    steps:
+      - uses: bcgov/actions/workflow-results@acc058abf85bb183dad21b839a92a40a4ff47af3 # v0.14.0
+        with:
+          needs: ${{ toJson(needs) }}

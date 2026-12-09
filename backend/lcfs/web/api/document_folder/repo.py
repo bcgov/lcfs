@@ -5,7 +5,31 @@ from sqlalchemy import Column, Table, delete, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lcfs.db.dependencies import get_async_db_session
+from lcfs.db.models.admin_adjustment.AdminAdjustment import (
+    AdminAdjustment,
+    admin_adjustment_document_association,
+)
+from lcfs.db.models.ci_application.CIApplication import (
+    CIApplication,
+    ci_application_document_association,
+)
+from lcfs.db.models.comment.InternalComment import (
+    InternalComment,
+    internal_comment_document_association,
+)
+from lcfs.db.models.compliance.ChargingSite import (
+    ChargingSite,
+    charging_site_document_association,
+)
+from lcfs.db.models.compliance.ComplianceReport import (
+    ComplianceReport,
+    compliance_report_document_association,
+)
 from lcfs.db.models.document import Document, DocumentFolder, DocumentFolderItem
+from lcfs.db.models.fuel.FuelProductionFacility import (
+    FuelProductionFacility,
+    fuel_production_facility_document_association,
+)
 from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.initiative_agreement.DesignatedAction import (
@@ -19,11 +43,16 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
 from lcfs.web.core.decorators import repo_handler
 from lcfs.web.exception.exceptions import DataNotFoundException
 
-# How each folder-enabled parent links to its documents. Keyed like
-# FOLDER_ENABLED_PARENT_TYPES, which the views check before any of this
-# runs, so a missing entry is a programming error rather than a request
-# to refuse.
-FOLDER_PARENT_ASSOCIATIONS: Dict[str, Tuple[Table, str]] = {
+# How each bin-enabled parent links to its documents.
+BIN_PARENT_ASSOCIATIONS: Dict[str, Tuple[Table, str]] = {
+    "compliance_report": (
+        compliance_report_document_association,
+        "compliance_report_id",
+    ),
+    "administrativeAdjustment": (
+        admin_adjustment_document_association,
+        "admin_adjustment_id",
+    ),
     "designatedAction": (
         designated_action_document_association,
         "designated_action_id",
@@ -32,12 +61,31 @@ FOLDER_PARENT_ASSOCIATIONS: Dict[str, Tuple[Table, str]] = {
         initiative_agreement_document_association,
         "initiative_agreement_id",
     ),
+    "charging_site": (charging_site_document_association, "charging_site_id"),
+    "ci_application": (ci_application_document_association, "ci_application_id"),
+    "fuel_production_facility": (
+        fuel_production_facility_document_association,
+        "fuel_production_facility_id",
+    ),
+    "internal_comment": (
+        internal_comment_document_association,
+        "internal_comment_id",
+    ),
 }
 
 
-# The row each parent type locks to serialize its folder mutations, and the
-# name its not-found error uses. Keyed like FOLDER_PARENT_ASSOCIATIONS.
-FOLDER_PARENT_ROWS: Dict[str, Tuple[type, Column, str]] = {
+# The row each parent type locks to serialize bin mutations.
+BIN_PARENT_ROWS: Dict[str, Tuple[type, Column, str]] = {
+    "compliance_report": (
+        ComplianceReport,
+        ComplianceReport.compliance_report_id,
+        "Compliance report",
+    ),
+    "administrativeAdjustment": (
+        AdminAdjustment,
+        AdminAdjustment.admin_adjustment_id,
+        "Administrative adjustment",
+    ),
     "designatedAction": (
         DesignatedAction,
         DesignatedAction.designated_action_id,
@@ -48,11 +96,31 @@ FOLDER_PARENT_ROWS: Dict[str, Tuple[type, Column, str]] = {
         InitiativeAgreement.initiative_agreement_id,
         "Initiative agreement",
     ),
+    "charging_site": (
+        ChargingSite,
+        ChargingSite.charging_site_id,
+        "Charging site",
+    ),
+    "ci_application": (
+        CIApplication,
+        CIApplication.ci_application_id,
+        "CI application",
+    ),
+    "fuel_production_facility": (
+        FuelProductionFacility,
+        FuelProductionFacility.fuel_production_facility_id,
+        "Fuel production facility",
+    ),
+    "internal_comment": (
+        InternalComment,
+        InternalComment.internal_comment_id,
+        "Internal comment",
+    ),
 }
 
 
 def _association(parent_type: str) -> Tuple[Table, Column]:
-    table, column_name = FOLDER_PARENT_ASSOCIATIONS[parent_type]
+    table, column_name = BIN_PARENT_ASSOCIATIONS[parent_type]
     return table, table.c[column_name]
 
 
@@ -65,12 +133,26 @@ class DocumentFolderRepository:
     @repo_handler
     async def lock_parent(self, parent_type: str, parent_id: int) -> None:
         """Serialize folder mutations until the shared request transaction ends."""
-        model, key, label = FOLDER_PARENT_ROWS[parent_type]
+        model, key, label = BIN_PARENT_ROWS[parent_type]
         result = await self.db.execute(
             select(key).where(key == parent_id).with_for_update(of=model)
         )
         if result.scalar_one_or_none() is None:
             raise DataNotFoundException(f"{label} {parent_id} not found")
+
+    @repo_handler
+    async def facility_has_active_document(self, facility_id: int) -> bool:
+        association = fuel_production_facility_document_association
+        result = await self.db.scalar(
+            select(func.count())
+            .select_from(association)
+            .join(Document, Document.document_id == association.c.document_id)
+            .where(
+                association.c.fuel_production_facility_id == facility_id,
+                Document.deleted_date.is_(None),
+            )
+        )
+        return result > 0
 
     @repo_handler
     async def get_folders(

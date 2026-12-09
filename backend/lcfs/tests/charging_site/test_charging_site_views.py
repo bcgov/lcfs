@@ -1,11 +1,17 @@
 import pytest
 import json
+import uuid
+from io import BytesIO
+from sqlalchemy import select
 from fastapi import FastAPI
 from httpx import AsyncClient
 from unittest.mock import patch, MagicMock
 from starlette.responses import StreamingResponse
 from lcfs.db.models import Organization, ChargingSite, ChargingSiteStatus
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.document import Document
+from lcfs.db.models.compliance.ChargingSite import charging_site_document_association
+from lcfs.services.s3.dependency import get_s3_client
 from lcfs.web.api.base import PaginationResponseSchema
 from lcfs.web.api.charging_site.schema import (
     ChargingSiteCreateSchema,
@@ -19,6 +25,129 @@ from lcfs.web.api.charging_site.schema import (
     BulkEquipmentStatusUpdateSchema,
 )
 from lcfs.web.api.fuel_code.schema import EndUserTypeSchema
+
+
+@pytest.mark.anyio
+async def test_binning_shared_attachment_preserves_previous_site_version(
+    client, fastapi_app, set_mock_user, dbsession
+):
+    organization_id = await dbsession.scalar(
+        select(Organization.organization_id)
+        .order_by(Organization.organization_id)
+        .limit(1)
+    )
+    statuses = {
+        row.status: row.charging_site_status_id
+        for row in (await dbsession.scalars(select(ChargingSiteStatus))).all()
+    }
+    group = str(uuid.uuid4())
+    sites = [
+        ChargingSite(
+            organization_id=organization_id,
+            status_id=statuses[status_name],
+            group_uuid=group,
+            version=version,
+            site_code="BIN01",
+            site_name="Example bin site",
+            street_address="123 Example Street",
+            city="Example City",
+            postal_code="V1A 2B3",
+            latitude=49,
+            longitude=-123,
+        )
+        for version, status_name in enumerate(["Validated", "Updated"])
+    ]
+    document = Document(
+        file_key="charging_site/shared.pdf",
+        file_name="shared.pdf",
+        file_size=20,
+        mime_type="application/pdf",
+        create_user="mockuser",
+    )
+    dbsession.add_all([*sites, document])
+    await dbsession.flush()
+    for site in sites:
+        await dbsession.execute(
+            charging_site_document_association.insert().values(
+                charging_site_id=site.charging_site_id, document_id=document.document_id
+            )
+        )
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+        {"organization_id": organization_id},
+    )
+    storage = MagicMock()
+    storage.get_object.side_effect = lambda **kwargs: {
+        "Body": BytesIO(b"%PDF-1.7\nshared"),
+        "ContentLength": 15,
+        "ContentType": "application/pdf",
+    }
+    fastapi_app.dependency_overrides[get_s3_client] = lambda: storage
+    address = {"parent_type": "charging_site", "parent_id": sites[1].charging_site_id}
+    removed = await client.delete(
+        fastapi_app.url_path_for(
+            "soft_delete_document", **address, document_id=document.document_id
+        )
+    )
+    assert removed.status_code == 204, removed.text
+    storage.copy_object.assert_called_once()
+    copied_key = storage.copy_object.call_args.kwargs["Key"]
+    assert copied_key != document.file_key
+    storage.delete_object.assert_not_called()
+    bin_response = await client.get(
+        fastapi_app.url_path_for("get_deleted_documents", **address)
+    )
+    assert bin_response.status_code == 200, bin_response.text
+    binned = bin_response.json()["documents"]
+    assert len(binned) == 1
+    assert binned[0]["documentId"] != document.document_id
+    # Requests share this fixture session; reload the SQL-updated association.
+    dbsession.expire(sites[1], ["documents"])
+    detail_url = fastapi_app.url_path_for(
+        "get_charging_site", site_id=sites[1].charging_site_id
+    )
+    detail = await client.get(detail_url, params={"history_mode": True})
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["documents"] == []
+    assert detail.json()["history"][0]["documents"] == []
+    historical = next(
+        row
+        for row in detail.json()["history"]
+        if row["chargingSiteId"] == sites[0].charging_site_id
+    )
+    assert [d["documentId"] for d in historical["documents"]] == [document.document_id]
+    restored = await client.put(
+        fastapi_app.url_path_for(
+            "restore_document", **address, document_id=binned[0]["documentId"]
+        )
+    )
+    assert restored.status_code == 204, restored.text
+    assert len((await client.get(detail_url)).json()["documents"]) == 1
+    removed_again = await client.delete(
+        fastapi_app.url_path_for(
+            "soft_delete_document", **address, document_id=binned[0]["documentId"]
+        )
+    )
+    assert removed_again.status_code == 204, removed_again.text
+    permanent = await client.delete(
+        fastapi_app.url_path_for(
+            "hard_delete_document", **address, document_id=binned[0]["documentId"]
+        )
+    )
+    assert permanent.status_code == 204, permanent.text
+    assert storage.delete_object.call_args.kwargs["Key"] == copied_key
+    previous_download = await client.get(
+        fastapi_app.url_path_for(
+            "stream_document",
+            parent_type="charging_site",
+            parent_id=sites[0].charging_site_id,
+            document_id=document.document_id,
+        )
+    )
+    assert previous_download.status_code == 200, previous_download.text
+    await dbsession.refresh(document)
+    assert document.deleted_date is None
 
 
 @pytest.fixture
