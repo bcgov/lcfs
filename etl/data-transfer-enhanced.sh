@@ -406,6 +406,37 @@ stream_with_progress() (
     return "$status"
 )
 
+run_with_activity() (
+    local label=$1
+    shift
+    local started_at=$SECONDS
+    local command_pid status
+
+    "$@" &
+    command_pid=$!
+    trap 'kill "$command_pid" 2>/dev/null || true; wait "$command_pid" 2>/dev/null || true; printf "\n" >&2' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    while kill -0 "$command_pid" 2>/dev/null; do
+        printf '\r\033[K%s running | %ss elapsed' "$label" "$((SECONDS - started_at))" >&2
+        sleep 2
+    done
+    if wait "$command_pid"; then
+        status=0
+    else
+        status=$?
+    fi
+    trap - EXIT INT TERM
+    if ((status == 0)); then
+        printf '\r\033[K%s completed | %ss elapsed\n' "$label" "$((SECONDS - started_at))" >&2
+    else
+        printf '\r\033[K%s failed | %ss elapsed | exit status %s\n' \
+            "$label" "$((SECONDS - started_at))" "$status" >&2
+    fi
+    return "$status"
+)
+
 # Function to perform database dump with retry logic
 dump_with_retry() {
     local max_retries=3
@@ -556,7 +587,7 @@ if [ "$direction" = "import" ]; then
     print_warning "You may see some errors during restoration - this is normal when importing into an existing database"
     
     # Run restore with detailed error logging
-    docker exec $local_container bash -c "
+    run_with_activity "Database restoration" docker exec $local_container bash -c "
         pg_restore -U $local_db_user --dbname=$db_name --no-owner --clean --if-exists --verbose /tmp/${file_suffix}.tar 2>&1 | 
         tee /tmp/restore_log.txt | 
         grep -E '(ERROR|WARNING|restored|processing|creating)' || true
@@ -570,7 +601,7 @@ if [ "$direction" = "import" ]; then
     if [[ "$should_anonymize_prod" == "true" ]]; then
         print_status "Anonymizing the production import in the local database..."
         if ! LCFS_DB_PASSWORD="$local_db_password" \
-            bash "$SCRIPT_DIR/anonymize-nonprod.sh" \
+            run_with_activity "Anonymization" bash "$SCRIPT_DIR/anonymize-nonprod.sh" \
                 --env local \
                 --db-container "$local_container" \
                 --db-name "$db_name" \
