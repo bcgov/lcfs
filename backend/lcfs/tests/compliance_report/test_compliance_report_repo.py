@@ -1,7 +1,8 @@
 import pytest
 import uuid
+from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from sqlalchemy import select
 
 from lcfs.db.models.compliance import (
@@ -20,9 +21,11 @@ from lcfs.db.models.comment.InternalComment import InternalComment
 from lcfs.db.models.document.Document import Document
 from lcfs.db.models.user import UserProfile
 from lcfs.web.api.base import (
+    FilterModel,
     PaginationRequestSchema,
     SortOrder,
 )
+from lcfs.web.api.compliance_report.repo import _pagination_for_report_viewer
 from lcfs.db.models.compliance.ComplianceReportStatus import ComplianceReportStatusEnum
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.compliance_report.schema import ComplianceReportBaseSchema
@@ -30,9 +33,57 @@ from lcfs.web.api.compliance_report.schema import (
     ComplianceReportViewSchema,
 )
 from lcfs.web.exception.exceptions import DatabaseException
+from lcfs.web.api.compliance_report.repo import ComplianceReportRepository
 
 
 # Fixtures
+@pytest.mark.anyio
+async def test_history_repository_appends_repeated_status_events():
+    db = AsyncMock()
+    db.add = MagicMock()
+    repo = ComplianceReportRepository(db=db)
+    report = SimpleNamespace(compliance_report_id=10, current_status_id=2)
+    original = SimpleNamespace(user_profile_id=1, first_name="First", last_name="User")
+    returning = SimpleNamespace(user_profile_id=2, first_name="Second", last_name="User")
+
+    first = await repo.add_compliance_report_history(report, original)
+    second = await repo.add_compliance_report_history(report, returning, is_return=True)
+
+    assert first is not second
+    assert (first.user_profile_id, first.display_name) == (1, "First User")
+    assert (second.user_profile_id, second.display_name) == (2, "Second User")
+    assert first.is_return is False
+    assert second.is_return is True
+    assert db.add.call_count == 2
+    assert db.flush.await_count == 2
+
+
+def test_supplier_report_pagination_drops_hidden_analyst_filters_and_sorts():
+    pagination = PaginationRequestSchema(
+        page=1,
+        size=10,
+        sort_orders=[
+            SortOrder(field="assignedAnalyst", direction="asc"),
+            SortOrder(field="updateDate", direction="desc"),
+        ],
+        filters=[
+            FilterModel(field="assignedAnalystFirstName", filter="Alex"),
+            FilterModel(field="assignedAnalyst", filter="AZ"),
+            FilterModel(field="reportStatus", filter="Submitted"),
+        ],
+    )
+
+    supplier_pagination = _pagination_for_report_viewer(pagination, is_supplier=True)
+    government_pagination = _pagination_for_report_viewer(
+        pagination, is_supplier=False
+    )
+
+    assert [item.field for item in supplier_pagination.filters] == ["report_status"]
+    assert [item.field for item in supplier_pagination.sort_orders] == ["update_date"]
+    assert len(pagination.filters) == 3
+    assert government_pagination is pagination
+
+
 @pytest.fixture
 async def users(dbsession):
     users = [
@@ -122,10 +173,12 @@ async def test_get_compliance_report_not_found(compliance_report_repo):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("deleted", [False, True])
 async def test_get_supporting_document_count_includes_report_chain_documents(
     dbsession,
     compliance_report_repo,
     compliance_reports,
+    deleted,
 ):
     original_report = compliance_reports[0]
     supplemental_report = ComplianceReport(
@@ -143,6 +196,7 @@ async def test_get_supporting_document_count_includes_report_chain_documents(
         file_name="supporting.pdf",
         file_size=2048,
         mime_type="application/pdf",
+        deleted_date=datetime.now(timezone.utc) if deleted else None,
     )
     dbsession.add_all([supplemental_report, document])
     await dbsession.flush()
@@ -158,7 +212,7 @@ async def test_get_supporting_document_count_includes_report_chain_documents(
         supplemental_report.compliance_report_id
     )
 
-    assert count == 1
+    assert count == (0 if deleted else 1)
 
 
 @pytest.mark.anyio
@@ -238,6 +292,26 @@ async def test_add_compliance_report_history_success(
     assert history.compliance_report_id == compliance_reports[0].compliance_report_id
     assert history.user_profile_id == users[0].user_profile_id
     assert history.status_id == compliance_reports[0].current_status_id
+
+
+@pytest.mark.anyio
+async def test_history_preserves_repeated_destination_events(
+    compliance_report_repo, users, compliance_reports, dbsession
+):
+    report = compliance_reports[0]
+    first = await compliance_report_repo.add_compliance_report_history(report, users[0])
+    first_name = first.display_name
+    second = await compliance_report_repo.add_compliance_report_history(
+        report, users[1], is_return=True
+    )
+
+    assert first.compliance_report_history_id != second.compliance_report_history_id
+    assert first.status_id == second.status_id
+    await dbsession.refresh(first)
+    assert first.display_name == first_name
+    assert first.user_profile_id == users[0].user_profile_id
+    assert not first.is_return
+    assert second.is_return
 
 
 @pytest.mark.anyio

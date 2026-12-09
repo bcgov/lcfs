@@ -308,7 +308,9 @@ class ComplianceReportServices:
         Analyst adjustments are only allowed if the status of the current report is 'Submitted' or 'Assessed'
         """
         # Fetch the current report using the provided report_id
-        current_report = await self.repo.get_compliance_report_by_id(existing_report_id)
+        await self.repo.lock_compliance_report_group(existing_report_id)
+        await self.repo.lock_compliance_report_row(existing_report_id)
+        current_report = await self.repo.get_compliance_report_by_id(existing_report_id, refresh=True)
         if not current_report:
             raise DataNotFoundException("Compliance report not found.")
 
@@ -399,7 +401,9 @@ class ComplianceReportServices:
         Supplemental reports are only allowed if the status of the current report is 'Assessed'.
         """
         # Fetch the current report using the provided report_id
-        current_report = await self.repo.get_compliance_report_by_id(original_report_id)
+        await self.repo.lock_compliance_report_group(original_report_id)
+        await self.repo.lock_compliance_report_row(original_report_id)
+        current_report = await self.repo.get_compliance_report_by_id(original_report_id, refresh=True)
         if not current_report:
             raise DataNotFoundException("Compliance report not found.")
         # Get the group_uuid from the current report
@@ -515,7 +519,9 @@ class ComplianceReportServices:
         This new report starts in 'Draft' status for the supplier to edit.
         """
         # 1. Fetch the current report the Analyst is viewing
-        current_report = await self.repo.get_compliance_report_by_id(existing_report_id)
+        await self.repo.lock_compliance_report_group(existing_report_id)
+        await self.repo.lock_compliance_report_row(existing_report_id)
+        current_report = await self.repo.get_compliance_report_by_id(existing_report_id, refresh=True)
         if not current_report:
             raise DataNotFoundException("Compliance report not found.")
 
@@ -647,7 +653,9 @@ class ComplianceReportServices:
           status then allow Gov users to delete the report.
         """
         # Fetch the current report using the provided report_id
-        current_report = await self.repo.get_compliance_report_by_id(report_id)
+        await self.repo.lock_compliance_report_group(report_id)
+        await self.repo.lock_compliance_report_row(report_id)
+        current_report = await self.repo.get_compliance_report_by_id(report_id, refresh=True)
         if not current_report:
             raise DataNotFoundException("Compliance report not found.")
 
@@ -723,20 +731,7 @@ class ComplianceReportServices:
         if not report.transaction_id:
             return
 
-        transaction = await self.transaction_repo.get_transaction_by_id(
-            report.transaction_id
-        )
-        if transaction is None:
-            return
-        if transaction.transaction_action == TransactionActionEnum.Adjustment:
-            logger.warning(
-                "compliance_report.delete.adjustment_transaction_kept",
-                report_id=report.compliance_report_id,
-                transaction_id=report.transaction_id,
-            )
-            return
-
-        await self.transaction_repo.delete_transaction(
+        await self.transaction_repo.delete_reserved_transaction(
             report.transaction_id, report.compliance_report_id
         )
 
@@ -808,6 +803,19 @@ class ComplianceReportServices:
                             ComplianceReportStatusEnum.Submitted.value,
                             None,
                         )
+                    # Apply the same hidden-status mapping independently. The
+                    # latest report can have a different visible status from
+                    # the row's report status.
+                    if report.latest_status in (
+                        becid_only_statuses_regular | analyst_only_statuses_regular
+                    ):
+                        report.latest_status = ComplianceReportStatusEnum.Submitted.value
+                    report.assigned_analyst = None
+                    if report.report_status not in {
+                        ComplianceReportStatusEnum.Assessed.value,
+                        ComplianceReportStatusEnum.Exempted.value,
+                    }:
+                        report.assessment_statement = None
                 elif isinstance(report, ComplianceReportBaseSchema):
                     if (
                         is_supplier
@@ -832,16 +840,28 @@ class ComplianceReportServices:
                             ComplianceReportStatusEnum.Submitted.value,
                             None,
                         )
+                    report.assigned_analyst = None
+                    if report.current_status.status not in {
+                        ComplianceReportStatusEnum.Assessed.value,
+                        ComplianceReportStatusEnum.Exempted.value,
+                    }:
+                        report.assessment_statement = None
         return reports
 
     def is_supplemental_requested_by_gov_user(self, chained_report):
         """
         Check if the supplemental report was requested by gov user:
         """
+        initiator = getattr(chained_report, "supplemental_initiator", None)
+        if initiator is not None:
+            return initiator in (
+                SupplementalInitiatorType.GOVERNMENT_INITIATED,
+                SupplementalInitiatorType.GOVERNMENT_INITIATED.value,
+            )
         if not hasattr(chained_report, "history") or not chained_report.history:
             return False
 
-        for history_item in chained_report.history:
+        for history_item in sorted(chained_report.history, key=lambda h: h.create_date):
             if (
                 hasattr(history_item, "status")
                 and hasattr(history_item.status, "status")
@@ -851,6 +871,8 @@ class ComplianceReportServices:
                 and history_item.user_profile.organization is None
             ):
                 return True
+            if hasattr(history_item, "status") and getattr(history_item.status, "status", None) == ComplianceReportStatusEnum.Draft.value:
+                return False
 
         return False
 
@@ -1113,13 +1135,15 @@ class ComplianceReportServices:
                         effective_creator_is_idir_for_masking = True
 
                 if effective_creator_is_idir_for_masking:
-                    # Create a copy or modify if mutable to avoid side effects
-                    # Assuming ComplianceReportHistorySchema allows modification or we create a new one
-                    # Let's assume we can modify display_name; adjust if schema is immutable
                     h.display_name = "Government of British Columbia"
-                    # We might also need to clear other PII like username/email if they exist on the schema
-                    # h.user_profile.username = None
-                    # h.user_profile.email = None
+                    # The nested profile is also serialized, so masking only
+                    # display_name still exposes IDIR first/last names.
+                    h.user_profile = h.user_profile.model_copy(
+                        update={
+                            "first_name": "Government",
+                            "last_name": "of British Columbia",
+                        }
+                    )
 
             filtered_history.append(h)
 

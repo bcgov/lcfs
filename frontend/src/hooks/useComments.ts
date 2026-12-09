@@ -40,8 +40,8 @@ const DEFAULT_STALE_TIME = 5 * 60 * 1000
 const DEFAULT_CACHE_TIME = 15 * 60 * 1000
 
 export const useComments = (
-  entityType: string,
-  entityId: number | string,
+  entityType: string | null | undefined,
+  entityId: number | string | null | undefined,
   options: CommentOptions = {}
 ) => {
   const apiService = useApiService()
@@ -106,7 +106,7 @@ export const useComments = (
       for (const documentId of removedIds) {
         if (changes.removed.has(documentId)) continue
         await apiService.delete(
-          `/documents/internal_comment/${commentId}/${documentId}`
+          `/document-folders/internal_comment/${commentId}/documents/${documentId}`
         )
         changes.removed.add(documentId)
       }
@@ -156,7 +156,7 @@ export const useComments = (
   const isDualMode = commentMode === 'dual'
 
   // Visibility state for dual mode (gov users can toggle, BCeID forced to Public)
-  const [visibility, setVisibility] = useState(
+  const [visibility, setVisibility] = useState<string>(
     isDualMode && !isGov ? 'Public' : 'Internal'
   )
 
@@ -466,18 +466,17 @@ export const useComments = (
       ]) as CommentRecord[] | undefined
 
       if (previousComments) {
-        const updatedComments = previousComments.map(
-          (comment: CommentRecord) =>
-            comment.internalCommentId === commentId
-              ? {
-                  ...comment,
-                  comment: commentText.trim(),
-                  ...(typeof editVisibility === 'string'
-                    ? { visibility: editVisibility }
-                    : {}),
-                  isOptimistic: true
-                }
-              : comment
+        const updatedComments = previousComments.map((comment: CommentRecord) =>
+          comment.internalCommentId === commentId
+            ? {
+                ...comment,
+                comment: commentText.trim(),
+                ...(typeof editVisibility === 'string'
+                  ? { visibility: editVisibility }
+                  : {}),
+                isOptimistic: true
+              }
+            : comment
         )
 
         queryClient.setQueryData(

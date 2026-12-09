@@ -1,5 +1,5 @@
 import type { ICellRendererParams, ColDef } from 'ag-grid-community'
-import type { SummaryColumn } from '@/types/schema'
+import type { RenewableFuelSummaryRow, SummaryColumn } from '@/types/schema'
 import { BCDateFloatingFilter } from '@/components/BCDataGrid/components/Filters/BCDateFloatingFilter'
 import { BCSelectFloatingFilter } from '@/components/BCDataGrid/components/Filters/BCSelectFloatingFilter'
 import { SUMMARY } from '@/constants/common'
@@ -14,6 +14,7 @@ import {
 } from '@/hooks/useComplianceReports'
 import { AssignedAnalystCell } from './AssignedAnalystCell'
 import { ComplianceReportTypeCell } from './ComplianceReportTypeCell'
+import type { TFunction } from 'i18next'
 
 const VANCOUVER_TIME_ZONE = 'America/Vancouver'
 
@@ -218,16 +219,7 @@ export const reportsColDefs = (
   }
 ]
 
-type RenewableFuelLine = {
-  gasoline: number
-  diesel: number
-  jetFuel: number
-  maxGasoline?: number
-  maxDiesel?: number
-  maxJetFuel?: number
-}
-
-type RenewableFuelData = Record<string, RenewableFuelLine>
+type RenewableFuelData = RenewableFuelSummaryRow[]
 
 export const renewableFuelColumns = (
   t: (key: string) => string,
@@ -468,7 +460,7 @@ export const lowCarbonColumns = (
 ]
 
 export const nonComplianceColumns = (
-  t: (key: string, options?: { defaultValue: string }) => string,
+  t: TFunction,
   editable: boolean = false,
   statusEditable: boolean = editable,
   showStatusColumns: boolean = true,

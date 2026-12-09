@@ -1,4 +1,5 @@
 import { apiRoutes } from '@/constants/routes'
+import { DOCUMENT_BIN_PARENT_TYPES } from '@/constants/documentTypes'
 import { useApiService } from '@/services/useApiService'
 import {
   useMutation,
@@ -9,6 +10,7 @@ import {
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 import { invalidateComplianceReportRelatedQueries } from './reportQueryInvalidation'
 import type { QueryOptions, ExtMutationOptions } from './types'
+import type { DocumentMetadata } from '@/types/documents'
 
 // Facility documents are embedded in the CI facility list and application
 // detail responses, so those caches must refresh alongside the documents.
@@ -24,7 +26,7 @@ const DOCUMENT_STALE_TIME = 10 * 60 * 1000 // 10 minutes (documents don't change
 export const useDocuments = (
   parentType: string,
   parentID: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<DocumentMetadata[]> = {}
 ) => {
   const client = useApiService()
 
@@ -68,7 +70,7 @@ export const useUploadDocument = (
     | {
         file: File | Blob
         documentCategory?: string
-        replaceDocumentId?: number
+        replaceDocumentId?: number | string
       }
   > = {}
 ) => {
@@ -92,7 +94,7 @@ export const useUploadDocument = (
         | {
             file: File | Blob
             documentCategory?: string
-            replaceDocumentId?: number
+            replaceDocumentId?: number | string
           }
     ) => {
       // Backwards compatible: callers can either pass a File directly
@@ -152,6 +154,12 @@ export const useUploadDocument = (
         })
       }
 
+      if (parentType === 'fuel_production_facility') {
+        queryClient.invalidateQueries({
+          queryKey: ['document-tree-deleted', parentType, String(parentID)]
+        })
+      }
+
       if (invalidateRelatedQueries) {
         // Invalidate any parent entity that might display document counts or status
         if (parentType === 'compliance_report') {
@@ -186,10 +194,10 @@ export const useDeleteDocument = (
     onSuccess,
     onError,
     invalidateRelatedQueries = true,
-    // Parents with a document bin delete through it; the shared route
-    // refuses them. Initiative agreements opt in from their own page,
-    // because legacy credit awards share the parent type and have no bin.
-    deleteToBin = parentType === 'designatedAction',
+    // Shared upload surfaces use the bin by default. Callers may opt out
+    // for specialized flows, while Initiative Agreements pass their
+    // supported state explicitly.
+    deleteToBin = DOCUMENT_BIN_PARENT_TYPES.has(parentType),
     ...restOptions
   } = options
 
@@ -314,7 +322,10 @@ export const useDownloadDocument = (
 
   const { onSuccess, onError, ...requestOptions } = options
 
-  return async (documentID: number | string, customFilename?: string) => {
+  return async (
+    documentID: number | string | null | undefined,
+    customFilename?: string
+  ) => {
     try {
       if (!documentID) {
         throw new Error('Document ID is required for download')
@@ -384,7 +395,7 @@ export const useFetchDocument = (
 
   const { onSuccess, onError, ...requestOptions } = options
 
-  return async (documentID: number | string) => {
+  return async (documentID: number | string | null | undefined) => {
     try {
       if (!documentID) {
         throw new Error('Document ID is required for preview')

@@ -24,7 +24,7 @@ vi.mock('@/contexts/AuthorizationContext', () => ({
   })
 }))
 
-describe('Role.jsx', () => {
+describe('Role', () => {
   test.beforeEach(() => {
     mockUseCurrentUser.mockReset()
   })
