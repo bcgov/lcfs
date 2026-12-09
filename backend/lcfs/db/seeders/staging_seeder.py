@@ -117,7 +117,8 @@ async def update_sequences(session: AsyncSession):
 
 async def seed_staging(session: AsyncSession):
     """
-    Function to seed the database with staging data.
+    Function to seed the database with test-environment data
+    (APP_ENVIRONMENT=test).
     """
     # Seed addresses first (organizations will reference these)
     await seed_test_organization_addresses(session)
@@ -165,7 +166,7 @@ async def seed_staging(session: AsyncSession):
     # Update sequences after all seeders have run
     await update_sequences(session)
 
-    logger.info("Staging database seeding completed successfully.")
+    logger.info("Test database seeding completed successfully.")
 
 
 if __name__ == "__main__":
