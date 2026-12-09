@@ -46,16 +46,16 @@ This document provides an overview of common development tools and utility scrip
     *   `npm ci`: Install the pinned dependencies from the lockfile (Node.js 24.21.0; see `.nvmrc`).
     *   `npm run dev`: Start the Vite development server.
     *   `npm run build`: Create a production build.
-    *   `npm run check`: Run Oxfmt, Oxlint, and TypeScript type checks through tsgolint with zero warnings and errors.
+    *   `npm run check`: Run Oxfmt, Oxlint, and TypeScript type checks through tsrs with zero warnings and errors.
     *   `npm run test:run`: Run frontend unit tests once.
-    *   `npm run test.coverage`: Run unit tests with coverage thresholds enforced.
+    *   `npm run test:coverage`: Run unit tests with coverage thresholds enforced.
     *   `npm run cypress:run`: Run Cypress tests headlessly.
 *   **Reference**: [Node.js Documentation](https://nodejs.org/), [npm Documentation](https://docs.npmjs.com/)
 
 ### 2.2. Vite+
 *   **Purpose**: Unified frontend toolchain for development, production builds, tests, formatting, linting, and type checks.
 *   **Configuration**: `frontend/vite.config.ts`.
-*   **Usage**: `npm run check` runs Oxfmt, Oxlint, and tsgolint. `npm run dev`, `npm run build`, and the test scripts use the Vite+ `vp` command.
+*   **Usage**: `npm run check` runs Oxfmt, Oxlint, and tsrs. `npm run dev`, `npm run build`, and the test scripts use the Vite+ `vp` command.
 *   **Reference**: [Vite+ Documentation](https://viteplus.dev/)
 
 ### 2.3. Husky

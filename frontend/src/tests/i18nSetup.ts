@@ -20,8 +20,7 @@ if (hasCreateInstance) {
     resources: { en: {} },
     defaultNS: 'common',
     lng: 'en',
-    interpolation: { escapeValue: false },
-    initImmediate: false
+    interpolation: { escapeValue: false }
   })
   configureLazyI18n(testI18n)
 }
