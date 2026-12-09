@@ -312,6 +312,39 @@ get_db_size_estimate() {
     echo $size_bytes
 }
 
+stream_with_progress() (
+    local output_file=$1
+    shift
+    local started_at=$SECONDS
+    local bytes elapsed transfer_pid status
+
+    : > "$output_file"
+    "$@" > "$output_file" &
+    transfer_pid=$!
+    trap 'kill "$transfer_pid" 2>/dev/null || true; wait "$transfer_pid" 2>/dev/null || true' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    while kill -0 "$transfer_pid" 2>/dev/null; do
+        bytes=$(stat -c%s "$output_file" 2>/dev/null || stat -f%z "$output_file")
+        elapsed=$((SECONDS - started_at))
+        printf 'Transfer progress: %s bytes received | %ss elapsed | %s bytes/s average\n' \
+            "$bytes" "$elapsed" "$((bytes / (elapsed > 0 ? elapsed : 1)))" >&2
+        sleep 2
+    done
+
+    if wait "$transfer_pid"; then
+        status=0
+    else
+        status=$?
+    fi
+    trap - EXIT INT TERM
+    bytes=$(stat -c%s "$output_file" 2>/dev/null || stat -f%z "$output_file")
+    printf 'Transfer finished: %s bytes received | %ss elapsed | exit status %s\n' \
+        "$bytes" "$((SECONDS - started_at))" "$status" >&2
+    return "$status"
+)
+
 # Function to perform database dump with retry logic
 dump_with_retry() {
     local max_retries=3
@@ -331,7 +364,7 @@ dump_with_retry() {
         # Method 1: Direct streaming with progress monitoring
         if [ $retry_count -eq 1 ]; then
             print_status "Using direct streaming method..."
-            oc exec $pod_name -- bash -c "pg_dump -U $remote_db_user $table_option -F t --no-privileges --no-owner -c -d $db_name" > "$dump_file"
+            stream_with_progress "$dump_file" oc exec "$pod_name" -- bash -c "pg_dump -U $remote_db_user $table_option -F t --no-privileges --no-owner -c -d $db_name"
         
         # Method 2: Dump to pod first, then download
         elif [ $retry_count -eq 2 ]; then
@@ -343,7 +376,7 @@ dump_with_retry() {
             print_status "Remote file size: $(numfmt --to=iec-i --suffix=B $remote_size 2>/dev/null || echo "$remote_size bytes")"
             
             # Download with oc exec cat
-            oc exec $pod_name -- cat /tmp/${file_suffix}.tar > "$dump_file"
+            stream_with_progress "$dump_file" oc exec "$pod_name" -- cat "/tmp/${file_suffix}.tar"
             
             # Clean up remote file
             oc exec $pod_name -- rm -f /tmp/${file_suffix}.tar
