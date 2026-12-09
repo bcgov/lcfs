@@ -56,6 +56,7 @@ from .schema import (
     PenaltyLogEntrySchema,
 )
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.role_domains import IDIR_GENERAL_ACCESS_ROLES
 
 logger = structlog.get_logger(__name__)
 router = APIRouter()
@@ -171,26 +172,13 @@ async def get_credit_market_audit_logs(
     response_model=OrganizationResponseSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler(["*"])
+@view_handler([RoleEnum.SUPPLIER, *IDIR_GENERAL_ACCESS_ROLES])
 async def get_organization(
     request: Request, organization_id: int, service: OrganizationsService = Depends()
 ):
     """Fetch a single organization by id"""
     org = await service.get_organization(organization_id)
-
-    # Serialize to Pydantic schema, then strip compliance unit balances for
-    # users who are not government and not accessing their own organization.
-    response = OrganizationResponseSchema.model_validate(org)
-    user = request.user
-    is_own_org = (
-        user.organization is not None
-        and user.organization.organization_id == organization_id
-    )
-    if not user.is_government and not is_own_org:
-        response.total_balance = None
-        response.reserved_balance = None
-
-    return response
+    return OrganizationResponseSchema.model_validate(org)
 
 
 @router.get(

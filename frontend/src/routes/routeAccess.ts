@@ -1,7 +1,6 @@
 import { matchPath } from 'react-router-dom'
 import {
   bceidTransactionRoles,
-  govRoles,
   idirGeneralRoles,
   roles
 } from '@/constants/roles'
@@ -46,18 +45,17 @@ export const canAccessApplicationRoute = (
   const pathname = rawPathname.toLowerCase().replace(/\/+$/, '') || '/'
   const isBceid = hasAnyRole(user, [roles.supplier])
   const isIdirGeneral = hasAnyRole(user, idirGeneralRoles)
-  const isIdir = hasAnyRole(user, govRoles)
   const isIaRole = hasAnyRole(user, iaStaffRoles)
   const isDirector = hasAnyRole(user, [roles.director])
   const isBceidTransactionReader = hasAnyRole(user, bceidTransactionRoles)
   const canReadTransactions = isIdirGeneral || isBceidTransactionReader
   const canManageChargingSites =
-    isIdir ||
+    isIdirGeneral ||
     (hasAnyRole(user, [roles.compliance_reporting]) &&
       (featureFlags.manageChargingSites ??
         isFeatureEnabled(FEATURE_FLAGS.MANAGE_CHARGING_SITES)))
   const canManageFse =
-    isIdir ||
+    isIdirGeneral ||
     (hasAnyRole(user, [roles.compliance_reporting]) &&
       (featureFlags.manageFse ?? isFeatureEnabled(FEATURE_FLAGS.MANAGE_FSE)))
   const canReadCreditMarket =

@@ -918,6 +918,18 @@ class ComplianceReportServices:
             for chained_report in compliance_report_chain
         )
 
+        create_supplemental_enabled = None
+        if getattr(user, "is_government", None) is False:
+            compliance_year = self._extract_compliance_year(
+                report.compliance_period.description
+            )
+            if compliance_year is not None:
+                year_config = await self.report_opening_repo.get_year(compliance_year)
+                if year_config is not None:
+                    create_supplemental_enabled = (
+                        year_config.create_supplemental_enabled
+                    )
+
         filtered_chain = [
             chained_report
             for chained_report in compliance_report_chain
@@ -943,6 +955,7 @@ class ComplianceReportServices:
             is_newest=is_newest,
             had_been_assessed=had_been_assessed,
             has_government_reassessment_in_progress=has_government_reassessment_in_progress,
+            create_supplemental_enabled=create_supplemental_enabled,
         )
 
     @service_handler

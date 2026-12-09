@@ -58,6 +58,7 @@ export interface ComplianceReport {
   isNewest?: boolean
   hadBeenAssessed?: boolean
   isNonAssessment?: boolean
+  createSupplementalEnabled?: boolean | null
   isRenewableFuelExempted?: boolean
   isLowCarbonFuelExempted?: boolean
   [key: string]: unknown

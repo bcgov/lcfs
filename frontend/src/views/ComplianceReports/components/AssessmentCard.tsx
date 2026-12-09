@@ -10,7 +10,6 @@ import { COMPLIANCE_REPORT_STATUSES } from '@/constants/statuses'
 import { useCreateSupplementalReport } from '@/hooks/useComplianceReports'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { useOrganizationSnapshot } from '@/hooks/useOrganizationSnapshot.js'
-import { useReportOpenings } from '@/hooks/useReportOpenings'
 import { useApiService } from '@/services/useApiService.js'
 import { buildPath, ROUTES } from '@/routes/routes.js'
 import { HistoryCard } from '@/views/ComplianceReports/components/HistoryCard.tsx'
@@ -44,6 +43,7 @@ interface AssessmentCardProps {
     representativeOrganizationName?: string | null
   } | null
   hasSupplemental?: boolean
+  createSupplementalEnabled?: boolean | null
   isGovernmentUser: boolean
   currentStatus: string
   complianceReportId: number | string
@@ -58,6 +58,7 @@ export const AssessmentCard = ({
   reportData,
   orgData,
   hasSupplemental,
+  createSupplementalEnabled,
   isGovernmentUser,
   currentStatus,
   complianceReportId,
@@ -80,10 +81,6 @@ export const AssessmentCard = ({
 
   const { data: snapshotData, isLoading: snapshotLoading } =
     useOrganizationSnapshot(complianceReportId)
-
-  const { data: reportOpenings } = useReportOpenings({
-    enabled: !isGovernmentUser
-  })
 
   const [isDownloading, setIsDownloading] = useState(false)
   const onDownloadReport = async () => {
@@ -172,21 +169,9 @@ export const AssessmentCard = ({
     return parseInt(derivedCompliancePeriod, 10)
   }, [derivedCompliancePeriod])
 
-  // Per-year IDIR configuration (Report openings) for this report's year, if the
-  // year is one the administrator can configure at all.
-  const yearConfig = useMemo(() => {
-    if (
-      !Array.isArray(reportOpenings) ||
-      Number.isNaN(compliancePeriodNumber)
-    ) {
-      return null
-    }
-    return (
-      reportOpenings.find(
-        (opening) => opening.complianceYear === compliancePeriodNumber
-      ) ?? null
-    )
-  }, [reportOpenings, compliancePeriodNumber])
+  const isSupplementalSettingConfigured =
+    createSupplementalEnabled !== undefined &&
+    createSupplementalEnabled !== null
 
   // The per-year IDIR configuration is authoritative wherever it exists, so an
   // administrator enabling "Create supplemental" for 2023 or earlier makes the
@@ -199,12 +184,11 @@ export const AssessmentCard = ({
     isFeatureEnabled(FEATURE_FLAGS.LEGACY_SUPPLEMENTAL_LOCK) &&
     !Number.isNaN(compliancePeriodNumber) &&
     compliancePeriodNumber <= 2023 &&
-    !yearConfig
+    !isSupplementalSettingConfigured
 
-  // Show/hide Create Supplemental button for BCeID by IDIR config per year.
-  const isCreateSupplementalAllowedForYear = yearConfig
-    ? yearConfig.createSupplementalEnabled !== false
-    : true
+  // Show/hide the Create Supplemental button using the setting attached to
+  // this already-authorized report detail response.
+  const isCreateSupplementalAllowedForYear = createSupplementalEnabled !== false
 
   return (
     <BCWidgetCard

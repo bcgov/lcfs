@@ -61,7 +61,7 @@ async def test_get_organization_not_found(
 async def test_get_organization_by_id_bceid_user(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], {"organization_id": 1})
     url = fastapi_app.url_path_for("get_organization", organization_id=1)
     response = await client.get(url)
 

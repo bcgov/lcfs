@@ -282,6 +282,12 @@ describe('application route access', () => {
       canAccessApplicationRoute(ROUTES.REPORTS.MANAGE_FSE, iaAnalyst, {
         manageFse: false
       })
+    ).toBe(false)
+    const analyst = user(roles.government, roles.analyst)
+    expect(
+      canAccessApplicationRoute(ROUTES.REPORTS.MANAGE_FSE, analyst, {
+        manageFse: false
+      })
     ).toBe(true)
   })
 

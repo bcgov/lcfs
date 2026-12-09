@@ -3455,6 +3455,36 @@ async def test_has_gov_reassessment_false_when_newer_assessed(
 
 
 @pytest.mark.anyio
+async def test_get_report_chain_includes_supplemental_setting_for_supplier(
+    compliance_report_service,
+    mock_repo,
+    mock_report_opening_repo,
+    compliance_report_base_schema,
+):
+    report = compliance_report_base_schema(
+        compliance_report_id=100,
+        compliance_report_group_uuid="group-100",
+        compliance_period=CompliancePeriodBaseSchema(
+            compliance_period_id=15, description="2024"
+        ),
+    )
+    report.history = []
+    mock_repo.get_compliance_report_chain = AsyncMock(return_value=[report])
+    compliance_report_service.get_compliance_report_by_id = AsyncMock(
+        return_value=report
+    )
+    mock_report_opening_repo.get_year.return_value = SimpleNamespace(
+        create_supplemental_enabled=False
+    )
+    user = SimpleNamespace(is_government=False, role_names=[RoleEnum.SUPPLIER])
+
+    result = await compliance_report_service.get_compliance_report_chain(100, user)
+
+    assert result.create_supplemental_enabled is False
+    mock_report_opening_repo.get_year.assert_awaited_once_with(2024)
+
+
+@pytest.mark.anyio
 async def test_get_changelog_data_handles_missing_status_gracefully(
     compliance_report_service, mock_repo
 ):

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Role } from '@/components/Role'
-import { roles, govRoles } from '@/constants/roles'
+import { idirGeneralRoles, roles } from '@/constants/roles'
 import { ComplianceReports } from './ComplianceReports'
 import { FloatingAlert } from '@/components/BCAlert'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
@@ -55,7 +55,7 @@ export function ReportsMenu() {
   const navigate = useNavigate()
   const location = useLocation()
   const { hasAnyRole, hasRoles } = useCurrentUser()
-  const isIDIR = hasAnyRole(...govRoles)
+  const isIDIR = hasAnyRole(...idirGeneralRoles)
   const hasComplianceReporting = hasRoles(roles.compliance_reporting)
   const canAccessChargingSitesTab =
     isIDIR ||
@@ -142,7 +142,7 @@ export function ReportsMenu() {
       location.pathname.startsWith(ROUTES.REPORTS.ALLOCATION_AGREEMENTS_INDEX)
     ) {
       return (
-        <Role roles={govRoles}>
+        <Role roles={idirGeneralRoles}>
           <Outlet />
         </Role>
       )
@@ -150,7 +150,7 @@ export function ReportsMenu() {
 
     if (location.pathname.includes('/charging-sites')) {
       return (
-        <Role roles={[...govRoles, roles.compliance_reporting]}>
+        <Role roles={[...idirGeneralRoles, roles.compliance_reporting]}>
           <Outlet context={{ alertRef }} />
         </Role>
       )
@@ -158,7 +158,7 @@ export function ReportsMenu() {
 
     if (location.pathname.includes('/fse')) {
       return (
-        <Role roles={[...govRoles, roles.compliance_reporting]}>
+        <Role roles={[...idirGeneralRoles, roles.compliance_reporting]}>
           <Outlet context={{ alertRef }} />
         </Role>
       )

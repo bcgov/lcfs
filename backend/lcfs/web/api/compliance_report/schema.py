@@ -288,6 +288,7 @@ class ChainedComplianceReportSchema(BaseSchema):
     is_newest: bool
     had_been_assessed: Optional[bool] = False
     has_government_reassessment_in_progress: Optional[bool] = False
+    create_supplemental_enabled: Optional[bool] = None
 
 
 class ComplianceReportScheduleOverviewItemSchema(BaseSchema):

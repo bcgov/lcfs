@@ -64,6 +64,13 @@ class ReportOpeningRepository:
         return result.scalars().all()
 
     @repo_handler
+    async def get_year(self, year: int) -> ReportOpening | None:
+        result = await self.db.execute(
+            select(ReportOpening).where(ReportOpening.compliance_year == year)
+        )
+        return result.scalars().first()
+
+    @repo_handler
     async def ensure_year(self, year: int) -> ReportOpening:
         result = await self.db.execute(
             select(ReportOpening).where(ReportOpening.compliance_year == year)
