@@ -10,6 +10,7 @@ from sqlalchemy import func
 
 from lcfs.web.core.decorators import service_handler
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.role_domains import IDIR_GENERAL_ACCESS_ROLES
 from lcfs.db.models.comment.InternalComment import InternalComment
 from lcfs.services.comment_permissions import can_manage_penalty_comment
 from lcfs.db.models.comment.ComplianceReportInternalComment import (
@@ -231,8 +232,25 @@ class InternalCommentService:
         self.repo = repo
         self.notification_service = notification_service
 
-    def _is_government_user(self) -> bool:
-        return RoleEnum.GOVERNMENT in self.request.user.role_names
+    def _is_government_user(self, entity_type: Optional[EntityTypeEnum] = None) -> bool:
+        role_names = self.request.user.role_names
+        if any(role in role_names for role in IDIR_GENERAL_ACCESS_ROLES):
+            return True
+
+        ia_staff = any(
+            role in role_names for role in (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
+        )
+        ia_feature_entity = entity_type in (
+            EntityTypeEnum.INITIATIVE_AGREEMENT,
+            EntityTypeEnum.DESIGNATED_ACTION,
+            EntityTypeEnum.LCJFIP_APPLICATION,
+        )
+        if ia_staff and ia_feature_entity:
+            return True
+
+        # Preserve the base Government behavior for legacy profiles without a
+        # feature-specific IDIR role. IA-only staff are scoped above.
+        return RoleEnum.GOVERNMENT in role_names and not ia_staff
 
     def _user_organization_id(self) -> Optional[int]:
         """The caller's organization id, however the user object carries it."""
@@ -244,7 +262,7 @@ class InternalCommentService:
 
     def _require_comment_entity_role(self, entity_type: EntityTypeEnum) -> None:
         """Keep portal comment roles scoped to the entity types they serve."""
-        if self._is_government_user():
+        if self._is_government_user(entity_type):
             return
         role_names = self.request.user.role_names
         has_ia_role = any(
@@ -345,7 +363,7 @@ class InternalCommentService:
         """
         if (
             entity_type != EntityTypeEnum.LCJFIP_APPLICATION
-            or not self._is_government_user()
+            or not self._is_government_user(entity_type)
         ):
             return
         if await self.repo.is_draft_lcjfip_application(entity_id):
@@ -361,11 +379,19 @@ class InternalCommentService:
         agreement = await self.repo.get_parent_initiative_agreement_of_comment(
             internal_comment_id
         )
-        if not self._is_government_user():
-            entity = await self.repo.get_comment_entity(internal_comment_id)
+        entity = await self.repo.get_comment_entity(internal_comment_id)
+        entity_type = None
+        if entity is not None:
+            try:
+                entity_type = EntityTypeEnum(entity[0])
+            except ValueError:
+                raise HTTPException(status_code=403, detail="Forbidden resource")
+        is_government_user = self._is_government_user(entity_type)
+
+        if not is_government_user:
             if entity is None:
                 raise HTTPException(status_code=403, detail="Forbidden resource")
-            await self._require_own_organization(*entity)
+            await self._require_own_organization(entity_type, entity[1])
             if entity[0] in (
                 EntityTypeEnum.COMPLIANCE_REPORT,
                 EntityTypeEnum.CI_APPLICATION,
@@ -379,10 +405,8 @@ class InternalCommentService:
                     raise HTTPException(status_code=403, detail="Forbidden resource")
         if agreement is not None and is_hidden_from(agreement, self.request.user):
             raise HTTPException(status_code=404, detail="Internal comment not found.")
-        if self._is_government_user():
-            entity = await self.repo.get_comment_entity(internal_comment_id)
-            if entity is not None:
-                await self._require_visible_lcjfip_application(*entity)
+        if is_government_user and entity is not None:
+            await self._require_visible_lcjfip_application(entity_type, entity[1])
 
     async def _send_ci_comment_notification(
         self,
@@ -548,7 +572,10 @@ class InternalCommentService:
         self, query: Optional[str]
     ) -> List[MentionableUserSchema]:
         """Active IDIR users matching *query*, for the @mention lookup."""
-        if not self._is_government_user():
+        if not self._is_government_user() and not any(
+            role in self.request.user.role_names
+            for role in (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
+        ):
             raise HTTPException(status_code=403, detail="Forbidden resource")
         users = await self.repo.search_mentionable_users(query)
         return [MentionableUserSchema.model_validate(user) for user in users]
@@ -619,7 +646,9 @@ class InternalCommentService:
         Returns:
             InternalCommentResponseSchema: The created internal comment as a data transfer object.
         """
-        is_government_user = self._is_government_user()
+        is_government_user = self._is_government_user(data.entity_type)
+        if is_government_user:
+            self._require_comment_entity_role(data.entity_type)
 
         if data.entity_type == EntityTypeEnum.PENALTY_LOG:
             if not is_government_user:
@@ -782,19 +811,25 @@ class InternalCommentService:
         Returns:
             List[InternalCommentResponseSchema]: A list of internal comments as data transfer objects.
         """
-        is_government_user = self._is_government_user()
+        try:
+            comment_entity_type = EntityTypeEnum(entity_type)
+        except ValueError:
+            comment_entity_type = None
+        is_government_user = self._is_government_user(comment_entity_type)
         if not is_government_user:
-            if entity_type not in (
+            if comment_entity_type not in (
                 EntityTypeEnum.COMPLIANCE_REPORT,
                 EntityTypeEnum.CI_APPLICATION,
                 EntityTypeEnum.DESIGNATED_ACTION,
                 EntityTypeEnum.LCJFIP_APPLICATION,
             ):
                 raise HTTPException(status_code=403, detail="Forbidden resource")
-            await self._require_own_organization(entity_type, entity_id)
+            await self._require_own_organization(comment_entity_type, entity_id)
             visibility_filter = CommentVisibilityEnum.PUBLIC.value
-        await self._require_visible_initiative_agreement(entity_type, entity_id)
-        await self._require_visible_lcjfip_application(entity_type, entity_id)
+        else:
+            self._require_comment_entity_role(comment_entity_type)
+        await self._require_visible_initiative_agreement(comment_entity_type, entity_id)
+        await self._require_visible_lcjfip_application(comment_entity_type, entity_id)
 
         comments = await self.repo.get_internal_comments(
             entity_type, entity_id, visibility_filter
@@ -841,7 +876,16 @@ class InternalCommentService:
         Returns:
             InternalCommentResponseSchema: The updated internal comment as a data transfer object.
         """
-        is_government_user = self._is_government_user()
+        entity = await self.repo.get_comment_entity(internal_comment_id)
+        entity_type = None
+        if entity is not None:
+            try:
+                entity_type = EntityTypeEnum(entity[0])
+            except ValueError:
+                raise HTTPException(status_code=403, detail="Forbidden resource")
+        is_government_user = self._is_government_user(entity_type)
+        if is_government_user and entity_type is not None:
+            self._require_comment_entity_role(entity_type)
 
         existing_comment = await self.repo.get_internal_comment_by_id(
             internal_comment_id

@@ -166,3 +166,56 @@ def test_report_openings_are_system_admin_only():
     assert not has_application_access(
         "/api/report-openings", [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING]
     )
+
+
+def test_unknown_government_endpoint_does_not_admit_ia_only_idir_users():
+    endpoint_roles = [RoleEnum.GOVERNMENT]
+    assert not has_application_access(
+        "/api/unmapped-government-endpoint",
+        [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
+        endpoint_roles,
+    )
+    assert has_application_access(
+        "/api/unmapped-government-endpoint",
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
+        endpoint_roles,
+    )
+
+
+def test_internal_comment_access_is_scoped_to_the_entity_feature():
+    ia_only = [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST]
+    endpoint_roles = [
+        RoleEnum.GOVERNMENT,
+        RoleEnum.SUPPLIER,
+        RoleEnum.IA_PROPONENT,
+        RoleEnum.IA_SIGNER,
+    ]
+    assert not has_application_access(
+        "/api/internal_comments/complianceReport/42", ia_only, endpoint_roles
+    )
+    assert has_application_access(
+        "/api/internal_comments/designatedAction/42", ia_only, endpoint_roles
+    )
+
+
+def test_organization_snapshot_is_compliance_scoped_with_signer_read_access():
+    assert not has_application_access(
+        "/api/organization_snapshot/42",
+        [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
+        [RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY],
+    )
+    assert has_application_access(
+        "/api/organization_snapshot/42",
+        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
+        [RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY],
+    )
+
+
+def test_global_search_requires_general_idir_or_an_explicit_portal_role():
+    assert not has_application_access(
+        "/api/search/", [RoleEnum.GOVERNMENT, RoleEnum.IA_MANAGER], ["*"]
+    )
+    assert has_application_access(
+        "/api/search/", [RoleEnum.GOVERNMENT, RoleEnum.ANALYST], ["*"]
+    )
+    assert has_application_access("/api/search/", [RoleEnum.SUPPLIER], ["*"])

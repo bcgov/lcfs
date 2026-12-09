@@ -22,7 +22,7 @@ router = APIRouter()
     response_model=OrganizationSnapshotSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT])
+@view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY])
 async def get_snapshot_by_compliance_report_id(
     request: Request,
     compliance_report_id: int,
@@ -47,7 +47,7 @@ async def get_snapshot_by_compliance_report_id(
     response_model=OrganizationSnapshotSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT])
+@view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY])
 async def update_compliance_report_snapshot(
     request: Request,
     compliance_report_id: int,

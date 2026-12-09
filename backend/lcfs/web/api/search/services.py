@@ -5,8 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lcfs.db.dependencies import get_async_db_session
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.role_domains import IDIR_GENERAL_ACCESS_ROLES
 from lcfs.db.models.user.UserProfile import UserProfile
-from lcfs.web.api.role.schema import is_government_user, user_has_roles
+from lcfs.web.api.role.schema import user_has_roles
 from lcfs.web.api.search.entities import SEARCH_ENTITIES
 from lcfs.web.api.search.entities.base import SearchContext
 from lcfs.web.api.search.query import parse_query
@@ -27,7 +28,9 @@ class SearchService:
         if query.is_empty:
             return SearchResponse(query=raw_query, groups=[], total=0)
 
-        government_user = is_government_user(user)
+        government_user = any(
+            role in user.role_names for role in IDIR_GENERAL_ACCESS_ROLES
+        )
         context = SearchContext(
             query=query,
             organization_id=(

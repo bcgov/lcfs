@@ -189,6 +189,27 @@ async def test_bceid_cannot_read_another_orgs_compliance_report_comments(
 
 
 @pytest.mark.anyio
+async def test_ia_only_staff_cannot_read_compliance_report_comments(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+):
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
+    )
+    url = fastapi_app.url_path_for(
+        "get_comments",
+        entity_type=EntityTypeEnum.COMPLIANCE_REPORT.value,
+        entity_id=8805,
+    )
+
+    response = await client.get(url)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
 async def test_bceid_cannot_read_another_orgs_ci_application_comments(
     client: AsyncClient,
     fastapi_app: FastAPI,

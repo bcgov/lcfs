@@ -15,6 +15,23 @@ from lcfs.db.models.user.role_domains import (
     TRANSACTION_ACCESS_ROLES,
 )
 
+INTERNAL_COMMENT_PORTAL_ROLES = (
+    RoleEnum.SUPPLIER,
+    RoleEnum.TRANSFER,
+    RoleEnum.COMPLIANCE_REPORTING,
+    RoleEnum.IA_PROPONENT,
+    RoleEnum.IA_SIGNER,
+    RoleEnum.CI_APPLICANT,
+    RoleEnum.LCJFIP_APPLICANT,
+    RoleEnum.LCJFIP_ADMINISTRATOR,
+)
+INTERNAL_COMMENT_IA_ROLES = (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
+INTERNAL_COMMENT_ACCESS_ROLES = (
+    IDIR_GENERAL_ACCESS_ROLES
+    + INTERNAL_COMMENT_PORTAL_ROLES
+    + INTERNAL_COMMENT_IA_ROLES
+)
+
 
 def _path_after_api_prefix(path: str) -> str:
     return path[4:] if path.startswith("/api/") else path
@@ -47,7 +64,64 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
     }:
         return None
     if path == "/charging-sites/intended-users":
-        return (RoleEnum.GOVERNMENT, RoleEnum.SUPPLIER)
+        return (RoleEnum.SUPPLIER,) + IDIR_GENERAL_ACCESS_ROLES
+    if path == "/search" or path == "/search/":
+        return IDIR_GENERAL_ACCESS_ROLES + INTERNAL_COMMENT_PORTAL_ROLES
+    if re.fullmatch(r"/organization_snapshot/\d+", path):
+        return COMPLIANCE_REPORT_ACCESS_ROLES
+    if path in {"/internal_comments", "/internal_comments/"}:
+        return INTERNAL_COMMENT_ACCESS_ROLES
+    if path == "/internal_comments/categories":
+        return INTERNAL_COMMENT_ACCESS_ROLES
+    if path == "/internal_comments/mentionable-users":
+        return IDIR_GENERAL_ACCESS_ROLES + INTERNAL_COMMENT_IA_ROLES
+    if path.startswith("/internal_comments/"):
+        segments = path.strip("/").split("/")
+        if len(segments) == 3 and segments[2].isdigit():
+            entity_type = segments[1].lower()
+            if entity_type == "compliancereport":
+                return (
+                    COMPLIANCE_REPORT_ACCESS_ROLES
+                    + INTERNAL_COMMENT_PORTAL_ROLES
+                    + (RoleEnum.GOVERNMENT,)
+                )
+            if entity_type == "ciapplication":
+                return (
+                    CI_APPLICATION_ACCESS_ROLES
+                    + INTERNAL_COMMENT_PORTAL_ROLES
+                    + (RoleEnum.GOVERNMENT,)
+                )
+            if entity_type in {"initiativeagreement", "designatedaction"}:
+                return INITIATIVE_AGREEMENT_ACCESS_ROLES
+            if entity_type == "lcjfipapplication":
+                return LCJFIP_ACCESS_ROLES
+            if entity_type in {"transfer", "administrativeadjustment"}:
+                return TRANSACTION_ACCESS_ROLES
+            return IDIR_GENERAL_ACCESS_ROLES
+        if len(segments) == 2 and segments[1].isdigit():
+            return INTERNAL_COMMENT_ACCESS_ROLES
+        return IDIR_GENERAL_ACCESS_ROLES
+    if path.startswith("/documents/internal_comment/"):
+        return (
+            IDIR_GENERAL_ACCESS_ROLES
+            + INTERNAL_COMMENT_PORTAL_ROLES
+            + INTERNAL_COMMENT_IA_ROLES
+        )
+    if path.startswith("/documents/"):
+        document_segments = path.strip("/").split("/")
+        if len(document_segments) >= 2:
+            parent_type = document_segments[1].lower()
+            if parent_type in {"compliance_report", "compliance-report"}:
+                return COMPLIANCE_REPORT_ACCESS_ROLES
+            if parent_type in {"initiativeagreement", "designatedaction"}:
+                return INITIATIVE_AGREEMENT_ACCESS_ROLES
+            if parent_type in {"adminadjustment", "administrativeadjustment"}:
+                return TRANSACTION_ACCESS_ROLES
+            if parent_type in {"charging_site", "charging-site"}:
+                return COMPLIANCE_REPORT_ACCESS_ROLES
+            if parent_type in {"ci_application", "fuel_production_facility"}:
+                return CI_APPLICATION_ACCESS_ROLES
+        return IDIR_GENERAL_ACCESS_ROLES
     if path == "/organizations/registered/external":
         return TRANSACTION_ACCESS_ROLES + LCJFIP_ACCESS_ROLES
     if path == "/organizations/search":
@@ -61,9 +135,9 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
     if path.startswith("/organizations/"):
         # Organization scoped reports and transactions use distinct roles.
         if "/penalties/logs" in path:
-            return (RoleEnum.GOVERNMENT,)
+            return IDIR_GENERAL_ACCESS_ROLES
         if path.startswith("/organizations/") and "/comments" in path:
-            return (RoleEnum.GOVERNMENT, RoleEnum.SUPPLIER)
+            return IDIR_GENERAL_ACCESS_ROLES + (RoleEnum.SUPPLIER,)
         if path.startswith("/organizations/") and "/reports" in path:
             return COMPLIANCE_REPORT_ACCESS_ROLES
         if path.startswith("/organizations/") and "/transactions" in path:
@@ -156,7 +230,47 @@ def has_application_access(
     endpoint_roles: list[RoleEnum | str] | None = None,
 ) -> bool:
     allowed_roles = allowed_application_roles(path)
-    if allowed_roles is None or any(role in user_roles for role in allowed_roles):
+    if allowed_roles is None:
+        # Shared endpoints may use a wildcard, but an unmapped endpoint that
+        # names Government must not inherit the base role of an IA-only user.
+        if (
+            endpoint_roles is not None
+            and "*" not in endpoint_roles
+            and RoleEnum.GOVERNMENT in endpoint_roles
+        ):
+            return any(role in user_roles for role in IDIR_GENERAL_ACCESS_ROLES) or any(
+                role in user_roles
+                for role in endpoint_roles
+                if role != RoleEnum.GOVERNMENT
+            )
+        return True
+    if (
+        path_matches_non_ia_comment_entity(path)
+        and any(
+            role in user_roles
+            for role in (
+                RoleEnum.IA_ANALYST,
+                RoleEnum.IA_MANAGER,
+                RoleEnum.IA_PROPONENT,
+                RoleEnum.IA_SIGNER,
+            )
+        )
+        and not any(
+            role in user_roles
+            for role in (
+                IDIR_GENERAL_ACCESS_ROLES
+                + (
+                    RoleEnum.COMPLIANCE_REPORTING,
+                    RoleEnum.CI_APPLICANT,
+                    RoleEnum.TRANSFER,
+                    RoleEnum.SIGNING_AUTHORITY,
+                    RoleEnum.MANAGE_USERS,
+                )
+            )
+        )
+    ):
+        return False
+    if any(role in user_roles for role in allowed_roles):
         return True
 
     # Signing Authority is admitted only when a compliance endpoint explicitly
@@ -169,6 +283,9 @@ def has_application_access(
         or re.fullmatch(r"/organization/\d+/reports(?:/.*)?", path) is not None
         or re.fullmatch(r"/organization/\d+/\d+/supplemental", path) is not None
         or path == "/final-supply-equipments/reporting/list"
+        or re.fullmatch(r"/organization_snapshot/\d+", path) is not None
+        or path.startswith("/documents/compliance_report/")
+        or path.startswith("/documents/internal_comment/")
     )
     return (
         allowed_roles == COMPLIANCE_REPORT_ACCESS_ROLES
@@ -177,4 +294,15 @@ def has_application_access(
         and "*" not in endpoint_roles
         and RoleEnum.SIGNING_AUTHORITY in endpoint_roles
         and RoleEnum.SIGNING_AUTHORITY in user_roles
+    )
+
+
+def path_matches_non_ia_comment_entity(path: str) -> bool:
+    path = _path_after_api_prefix(path)
+    segments = path.strip("/").split("/")
+    return (
+        path.startswith("/internal_comments/")
+        and len(segments) == 3
+        and segments[1].lower() in {"compliancereport", "ciapplication"}
+        and segments[2].isdigit()
     )

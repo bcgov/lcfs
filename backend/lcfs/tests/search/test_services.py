@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lcfs.db.models.user.Role import RoleEnum
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.web.api.search.entities.base import EntitySearch, SearchContext
 from lcfs.web.api.search.schema import SearchResultItem
@@ -20,9 +21,13 @@ def _result(entity_type: str, entity_id: int) -> SearchResultItem:
     )
 
 
-def _user(organization_id: Optional[int] = None) -> UserProfile:
+def _user(
+    organization_id: Optional[int] = None,
+    role_names: Optional[list[RoleEnum]] = None,
+) -> UserProfile:
     user = MagicMock(spec=UserProfile)
     user.organization_id = organization_id
+    user.role_names = role_names or []
     return cast(UserProfile, user)
 
 
@@ -57,13 +62,13 @@ async def test_search_preserves_registry_order_and_omits_empty_groups(monkeypatc
             EntitySearch("user", "Users", last_handler),
         ),
     )
-    monkeypatch.setattr(
-        "lcfs.web.api.search.services.is_government_user", lambda _user: True
-    )
     db = AsyncMock(spec=AsyncSession)
     service = SearchService(db)
 
-    response = await service.search("parkland active", _user(42))
+    response = await service.search(
+        "parkland active",
+        _user(42, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]),
+    )
 
     assert [group.entity_type for group in response.groups] == [
         "organization",
@@ -95,12 +100,9 @@ async def test_supplier_organization_is_propagated_to_every_entity(monkeypatch):
         "lcfs.web.api.search.services.SEARCH_ENTITIES",
         (EntitySearch("transfer", "Transfers", capture_context),),
     )
-    monkeypatch.setattr(
-        "lcfs.web.api.search.services.is_government_user", lambda _user: False
-    )
     service = SearchService(AsyncMock(spec=AsyncSession))
 
-    await service.search("transfers", _user(17))
+    await service.search("transfers", _user(17, [RoleEnum.SUPPLIER]))
 
     assert len(contexts) == 1
     assert not contexts[0].is_government
