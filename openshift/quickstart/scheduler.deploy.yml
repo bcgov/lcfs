@@ -57,6 +57,7 @@ objects:
       name: ${NAME}-${ZONE}-scheduler
       labels:
         app: ${NAME}-${ZONE}
+        deployment: ${NAME}-${ZONE}-scheduler
     spec:
       schedule: ${SCHEDULE}
       startingDeadlineSeconds: 300
@@ -72,7 +73,7 @@ objects:
             metadata:
               labels:
                 app: ${NAME}-${ZONE}
-                component: dynamic-scheduler
+                deployment: ${NAME}-${ZONE}-scheduler
               annotations:
                 vault.hashicorp.com/agent-inject: "true"
                 vault.hashicorp.com/agent-inject-token: "true"
