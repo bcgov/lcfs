@@ -332,9 +332,9 @@ stream_with_progress() (
         elapsed=$((SECONDS - started_at))
         received_display=$(numfmt --to=iec-i --suffix=B "$bytes" 2>/dev/null || echo "$bytes bytes")
         if ((expected_bytes > 0)); then
-            percentage="$((bytes * 100 / expected_bytes))% estimated"
+            percentage="$((bytes * 100 / expected_bytes))%"
         fi
-        printf '\r\033[KTransfer %s: %s / ~%s (%s) | %ss elapsed | %s bytes/s average' \
+        printf '\r\033[KTransfer %s: %s / %s (%s) | %ss elapsed | %s bytes/s average' \
             "$label" "$received_display" "$expected_display" "$percentage" \
             "$elapsed" "$((bytes / (elapsed > 0 ? elapsed : 1)))" >&2
     }
@@ -378,14 +378,10 @@ dump_with_retry() {
         retry_count=$((retry_count + 1))
         print_status "Dump attempt $retry_count of $max_retries"
         
-        # Method 1: Direct streaming with progress monitoring
+        # Stage the dump first so download progress uses its actual size.
         if [ $retry_count -eq 1 ]; then
-            print_status "Using direct streaming method..."
-            stream_with_progress "$dump_file" "$expected_size" oc exec "$pod_name" -- bash -c "pg_dump -U $remote_db_user $table_option -F t --no-privileges --no-owner -c -d $db_name"
-        
-        # Method 2: Dump to pod first, then download
-        elif [ $retry_count -eq 2 ]; then
             print_status "Using two-stage method (dump to pod, then download)..."
+            print_status "Creating remote dump; download percentage will be available when it finishes."
             oc exec $pod_name -- bash -c "pg_dump -U $remote_db_user $table_option -F t --no-privileges --no-owner -c -d $db_name > /tmp/${file_suffix}.tar"
             
             # Check file size on pod
@@ -393,10 +389,15 @@ dump_with_retry() {
             print_status "Remote file size: $(numfmt --to=iec-i --suffix=B $remote_size 2>/dev/null || echo "$remote_size bytes")"
             
             # Download with oc exec cat
-            stream_with_progress "$dump_file" "$expected_size" oc exec "$pod_name" -- cat "/tmp/${file_suffix}.tar"
+            stream_with_progress "$dump_file" "$remote_size" oc exec "$pod_name" -- cat "/tmp/${file_suffix}.tar"
             
             # Clean up remote file
             oc exec $pod_name -- rm -f /tmp/${file_suffix}.tar
+
+        # A direct stream has no known total until the dump finishes.
+        elif [ $retry_count -eq 2 ]; then
+            print_status "Using direct streaming method (total size unknown)..."
+            stream_with_progress "$dump_file" 0 oc exec "$pod_name" -- bash -c "pg_dump -U $remote_db_user $table_option -F t --no-privileges --no-owner -c -d $db_name"
         
         # Method 3: Use base64 encoding for more reliable transfer
         else
