@@ -3,6 +3,8 @@ set -e
 
 # Enhanced PostgreSQL data transfer script with verification and reliability features
 #
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # Expected parameters:
 # $1 = 'tfrs' or 'lcfs' (application)
 # $2 = 'test', 'prod', 'dev', or custom pod name (environment/pod)
@@ -104,17 +106,50 @@ else
     custom_pod_name=""
 fi
 
-if [[ "$env" == "prod" ]] && [[ "$allow_un_anonymized_prod" != "true" ]]; then
-    print_error "Production data transfer requires explicit opt-in."
-    print_error "Re-run with --allow-un-anonymized-prod only if an un-anonymized production copy is approved."
-    exit 1
+should_anonymize_prod=false
+un_anonymized_prod_transfer=false
+local_db_password=""
+if [[ "$env" == "prod" ]] && [[ "$direction" == "import" ]]; then
+    if [[ "$allow_un_anonymized_prod" == "true" ]]; then
+        un_anonymized_prod_transfer=true
+    elif [[ "$application" == "lcfs" ]]; then
+        should_anonymize_prod=true
+    else
+        print_error "Automatic production anonymization is only supported for LCFS."
+        print_error "Re-run with --allow-un-anonymized-prod only if an un-anonymized TFRS copy is approved."
+        exit 1
+    fi
+fi
+
+if [[ "$should_anonymize_prod" == "true" ]]; then
+    if [[ ! -f "$SCRIPT_DIR/anonymize-nonprod.sh" ]] || \
+       [[ ! -f "$SCRIPT_DIR/anonymize_nonprod.sql" ]] || \
+       [[ ! -f "$SCRIPT_DIR/anonymizer_dictionary.json" ]]; then
+        print_error "The LCFS anonymizer or its required files are missing."
+        exit 1
+    fi
+    if ! command -v python3 >/dev/null 2>&1; then
+        print_error "python3 is required to anonymize a production import."
+        exit 1
+    fi
+
+    local_db_password="${LCFS_DB_PASSWORD:-${LCFS_DB_PASS:-}}"
+    if [[ -z "$local_db_password" ]]; then
+        local_db_password="$(docker exec "$local_container" sh -c \
+            'printf "%s" "${POSTGRES_PASSWORD:-${POSTGRES_POSTGRES_PASSWORD:-}}"' 2>/dev/null || true)"
+    fi
+    if [[ -z "$local_db_password" ]]; then
+        print_error "Could not determine the local database password required by the anonymizer."
+        print_error "Set LCFS_DB_PASSWORD or LCFS_DB_PASS and retry."
+        exit 1
+    fi
 fi
 
 timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 printf '[LCFS data transfer audit] timestamp=%s application=%s source=%s direction=%s local_container=%s un_anonymized_override=%s\n' \
-    "$timestamp" "$application" "$env" "$direction" "$local_container" "$allow_un_anonymized_prod"
+    "$timestamp" "$application" "$env" "$direction" "$local_container" "$un_anonymized_prod_transfer"
 
-if [[ "$env" == "prod" ]] && [[ "$allow_un_anonymized_prod" == "true" ]]; then
+if [[ "$un_anonymized_prod_transfer" == "true" ]]; then
     print_warning "UN-ANONYMIZED PRODUCTION DATA TRANSFER APPROVED"
     print_warning "The resulting dump may contain production data and may remain on this workstation."
 fi
@@ -387,6 +422,21 @@ if [ "$direction" = "import" ]; then
     # Check for critical errors
     if docker exec $local_container grep -q "ERROR:  could not access file" /tmp/restore_log.txt 2>/dev/null; then
         print_error "Critical errors detected during restoration"
+    fi
+
+    if [[ "$should_anonymize_prod" == "true" ]]; then
+        print_status "Anonymizing the production import in the local database..."
+        if ! LCFS_DB_PASSWORD="$local_db_password" \
+            bash "$SCRIPT_DIR/anonymize-nonprod.sh" \
+                --env local \
+                --db-container "$local_container" \
+                --db-name "$db_name" \
+                --db-user "$local_db_user"; then
+            print_error "Anonymization failed. Do not use the local database; it may contain production data."
+            docker exec "$local_container" rm -f "/tmp/${file_suffix}.tar" /tmp/restore_log.txt 2>/dev/null || true
+            rm -f "${file_suffix}.tar"
+            exit 1
+        fi
     fi
     
     # Verify restoration
