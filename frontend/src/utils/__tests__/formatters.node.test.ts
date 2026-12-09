@@ -126,8 +126,11 @@ describe('currencyFormatter', () => {
     expect(currencyFormatter({ value: 7890 })).toEqual('$7,890.00')
   })
 
-  it('should return original value if not a number', () => {
+  it('should return original value for non-numeric strings', () => {
     expect(currencyFormatter('abc')).toEqual('abc')
+  })
+
+  it('should return undefined for null input', () => {
     expect(currencyFormatter(null)).toEqual(undefined)
   })
 
@@ -154,11 +157,11 @@ describe('currencyFormatter', () => {
     expect(currencyFormatter(undefined)).toEqual(undefined)
   })
 
-  it('should handle empty object input', () => {
+  it('should return undefined for an empty object', () => {
     expect(currencyFormatter({})).toEqual(undefined)
   })
 
-  it('should handle objects without value property', () => {
+  it('should return undefined for objects without a value property', () => {
     expect(currencyFormatter({ amount: 100 })).toEqual(undefined)
   })
 

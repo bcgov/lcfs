@@ -1,4 +1,5 @@
 import { apiRoutes } from '@/constants/routes'
+import { DOCUMENT_BIN_PARENT_TYPES } from '@/constants/documentTypes'
 import { useApiService } from '@/services/useApiService'
 import {
   useMutation,
@@ -153,6 +154,12 @@ export const useUploadDocument = (
         })
       }
 
+      if (parentType === 'fuel_production_facility') {
+        queryClient.invalidateQueries({
+          queryKey: ['document-tree-deleted', parentType, String(parentID)]
+        })
+      }
+
       if (invalidateRelatedQueries) {
         // Invalidate any parent entity that might display document counts or status
         if (parentType === 'compliance_report') {
@@ -187,10 +194,10 @@ export const useDeleteDocument = (
     onSuccess,
     onError,
     invalidateRelatedQueries = true,
-    // Parents with a document bin delete through it; the shared route
-    // refuses them. Initiative agreements opt in from their own page,
-    // because legacy credit awards share the parent type and have no bin.
-    deleteToBin = parentType === 'designatedAction',
+    // Shared upload surfaces use the bin by default. Callers may opt out
+    // for specialized flows, while Initiative Agreements pass their
+    // supported state explicitly.
+    deleteToBin = DOCUMENT_BIN_PARENT_TYPES.has(parentType),
     ...restOptions
   } = options
 

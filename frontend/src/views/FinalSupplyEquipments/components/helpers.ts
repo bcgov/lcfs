@@ -1,5 +1,5 @@
 /**
- * @file helpers.js
+ * @file helpers.ts
  * @description Helper functions for FSE data transformation and formatting
  */
 import { STATUS_CONFIG, CHARGING_LEVELS } from './constants'

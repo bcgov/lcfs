@@ -1,4 +1,4 @@
-// utils/__tests__/keycloak.test.js
+// utils/__tests__/keycloak.test.ts
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vite-plus/test'
 import { CONFIG } from '@/constants/config'
 
