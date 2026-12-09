@@ -31,26 +31,42 @@ from lcfs.web.exception.exception_handler import (
 )
 from lcfs.web.lifetime import register_shutdown_event, register_startup_event
 
-origins = [
-    "http://localhost",
-    "http://localhost:3000",
-    "https://lcfs-dev.apps.silver.devops.gov.bc.ca",
-    "https://lcfs-test.apps.silver.devops.gov.bc.ca",
+PROD_ORIGINS = [
     "https://lcfs-prod.apps.silver.devops.gov.bc.ca",
     "https://lcfs.apps.silver.devops.gov.bc.ca",
     "https://lowcarbonfuels.gov.bc.ca",
 ]
+TEST_ORIGINS = ["https://lcfs-test.apps.silver.devops.gov.bc.ca"]
+DEV_ORIGINS = [
+    "http://localhost",
+    "http://localhost:3000",
+    "https://lcfs-dev.apps.silver.devops.gov.bc.ca",
+]
+DEV_ENVIRONMENTS = {"dev", "development", "local"}
 
-if settings.environment == "dev":
-    frontend_port = os.getenv("LCFS_FRONTEND_PUBLISHED_PORT", "3000")
-    frontend_origin = f"http://localhost:{frontend_port}"
-    if frontend_origin not in origins:
-        origins.append(frontend_origin)
+# Dev environment PR preview subdomains (e.g., lcfs-dev-3006)
+DEV_PR_ORIGIN_REGEX = r"https://lcfs-dev-\d+\.apps\.silver\.devops\.gov\.bc\.ca"
 
-# Regex pattern to match dev environment PR subdomains (e.g., lcfs-dev-3006)
-dev_origin_pattern = re.compile(
-    r"^https://lcfs-dev-\d+\.apps\.silver\.devops\.gov\.bc\.ca$"
-)
+
+def get_cors_config(environment: str) -> tuple[list[str], str | None]:
+    """
+    Return the allowed CORS origins and origin regex for an environment.
+
+    Any environment that is not explicitly dev or test gets the production
+    origins only, so a missing or mistyped environment never widens access.
+    """
+    environment = (environment or "").lower()
+    if environment in DEV_ENVIRONMENTS:
+        origins = list(DEV_ORIGINS)
+        frontend_port = os.getenv("LCFS_FRONTEND_PUBLISHED_PORT", "3000")
+        frontend_origin = f"http://localhost:{frontend_port}"
+        if frontend_origin not in origins:
+            origins.append(frontend_origin)
+        return origins, DEV_PR_ORIGIN_REGEX
+    if environment == "test":
+        return list(TEST_ORIGINS), None
+    return list(PROD_ORIGINS), None
+
 
 logger = structlog.get_logger(__name__)
 
@@ -59,6 +75,18 @@ class MiddlewareExceptionWrapper(BaseHTTPMiddleware):
     """
     Catches HTTP exception from other middlewares, returns JSON responses, and adds CORS headers.
     """
+
+    def __init__(self, app, origins: list[str], origin_regex: str | None = None):
+        super().__init__(app)
+        self.origins = origins
+        self.origin_pattern = re.compile(origin_regex) if origin_regex else None
+
+    def is_allowed_origin(self, origin: str | None) -> bool:
+        if not origin:
+            return False
+        return origin in self.origins or bool(
+            self.origin_pattern and self.origin_pattern.fullmatch(origin)
+        )
 
     async def dispatch(self, request: Request, call_next):
         try:
@@ -70,11 +98,8 @@ class MiddlewareExceptionWrapper(BaseHTTPMiddleware):
                 headers=exc.headers or None,
             )
 
-            # Check if the request origin is in the allowed origins or matches dev pattern
             request_origin = request.headers.get("origin")
-            if request_origin in origins or (
-                request_origin and dev_origin_pattern.match(request_origin)
-            ):
+            if self.is_allowed_origin(request_origin):
                 response.headers["Access-Control-Allow-Origin"] = request_origin
 
             return response
@@ -179,11 +204,13 @@ def get_app() -> FastAPI:
         openapi_url="/api/openapi.json",
     )
 
+    origins, origin_regex = get_cors_config(settings.environment)
+
     # Set up CORS middleware options
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=origins,  # Allows specific origins
-        allow_origin_regex=r"https://lcfs-dev-\d+\.apps\.silver\.devops\.gov\.bc\.ca",  # Allows dev PR subdomains
+        allow_origins=origins,
+        allow_origin_regex=origin_regex,
         allow_credentials=True,
         allow_methods=["*"],  # Allows all methods
         allow_headers=["*"],  # Allows all headers
@@ -195,7 +222,9 @@ def get_app() -> FastAPI:
 
     # Apply middlewares
     app.add_middleware(AuthenticationMiddleware, backend=LazyAuthenticationBackend(app))
-    app.add_middleware(MiddlewareExceptionWrapper)
+    app.add_middleware(
+        MiddlewareExceptionWrapper, origins=origins, origin_regex=origin_regex
+    )
     app.add_middleware(CorrelationIdMiddleware)
     app.add_middleware(ContextMiddleware)
 
