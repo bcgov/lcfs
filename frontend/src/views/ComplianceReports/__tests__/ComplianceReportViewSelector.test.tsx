@@ -30,12 +30,12 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => mockUseQueryClient()
 }))
 
-vi.mock('@/hooks/useComplianceReports.js', () => ({
+vi.mock('@/hooks/useComplianceReports', () => ({
   useGetComplianceReport: (...args: unknown[]) =>
     mockUseGetComplianceReport(...args)
 }))
 
-vi.mock('@/hooks/useCurrentUser.js', () => ({
+vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => mockUseCurrentUser()
 }))
 
