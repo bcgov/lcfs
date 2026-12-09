@@ -50,7 +50,6 @@ const RATES: LCJFIPIncentiveRate[] = [
 // Messages come back as their keys, so assertions name the rule that fired.
 const testI18n = createInstance()
 void testI18n.init({
-  initImmediate: false,
   lng: 'en',
   resources: { en: { translation: {} } },
   nsSeparator: false,
