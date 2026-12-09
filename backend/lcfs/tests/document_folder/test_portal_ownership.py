@@ -80,7 +80,7 @@ async def test_portal_cannot_manage_government_document(portal_service, operatio
     with pytest.raises(HTTPException) as exc:
         if operation == "delete":
             await service.soft_delete_document(
-                "designatedAction", 3, 9, service.request.user
+                "designatedAction", 3, 9, service.request.user, AsyncMock()
             )
         elif operation == "restore":
             await service.restore_document(

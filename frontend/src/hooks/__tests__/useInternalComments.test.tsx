@@ -982,10 +982,10 @@ describe('penalty attachment recovery', () => {
           })
       })
       expect(mockApiService.delete).toHaveBeenCalledWith(
-        '/documents/internal_comment/42/81'
+        '/document-folders/internal_comment/42/documents/81'
       )
       expect(mockApiService.delete).not.toHaveBeenCalledWith(
-        '/documents/internal_comment/42/82'
+        '/document-folders/internal_comment/42/documents/82'
       )
       expect(
         mockApiService.post.mock.calls.filter(

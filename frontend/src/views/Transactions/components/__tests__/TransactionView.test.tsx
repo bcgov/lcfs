@@ -23,7 +23,7 @@ vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: mockUseCurrentUser
 }))
 
-vi.mock('@/hooks/useDocuments.js', () => ({
+vi.mock('@/hooks/useDocuments', () => ({
   useDocuments: mockUseDocuments,
   useDownloadDocument: mockUseDownloadDocument
 }))

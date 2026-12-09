@@ -1,5 +1,5 @@
 /**
- * @file constants.js
+ * @file constants.ts
  * @description Constants and configuration for FSE Map components
  */
 import CheckIcon from '@mui/icons-material/Check'

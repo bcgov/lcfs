@@ -10,5 +10,9 @@
     "strict": true,
     "tsBuildInfoFile": "./node_modules/tsconfig.node.tsbuildinfo"
   },
-  "include": ["vite.config.ts", "cypress.config.ts"]
+  "include": [
+    "vite.config.ts",
+    "cypress.config.ts",
+    "scripts/releaseDates.d.mts"
+  ]
 }

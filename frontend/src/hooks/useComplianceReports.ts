@@ -455,6 +455,7 @@ export const useUpdateComplianceReportSummary = (
     clearCache: ignoredClearCache,
     ...restOptions
   } = options
+  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- Exclude this control flag from the React Query options.
   void ignoredClearCache
 
   return useMutation({
