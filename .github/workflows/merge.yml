@@ -524,6 +524,7 @@ jobs:
             -p CLAMAV_HOST="${{ steps.ns.outputs.clamav_host }}"
             -p RABBITMQ_HOST="tfrs-rabbitmq.0ab226-test.svc.cluster.local"
             -p WELL_KNOWN_ENDPOINT="https://test.loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
+            -p CHES_ENABLED="false"
 
   results:
     name: Merge Results

@@ -40,6 +40,9 @@ parameters:
     required: true
   - name: WELL_KNOWN_ENDPOINT
     required: true
+  - name: CHES_ENABLED
+    description: Send emails through CHES ("true" in prod, "false" in test)
+    value: "false"
 
 objects:
   - apiVersion: batch/v1
@@ -170,4 +173,4 @@ objects:
                     - name: LCFS_CHES_SENDER_NAME
                       value: LCFS Notification System
                     - name: LCFS_CHES_ENABLED
-                      value: "False"
+                      value: ${CHES_ENABLED}
