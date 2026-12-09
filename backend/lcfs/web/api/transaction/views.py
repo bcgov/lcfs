@@ -11,7 +11,7 @@ from lcfs.web.api.transaction.schema import (
     TransactionStatusSchema,
 )
 from lcfs.web.api.base import PaginationRequestSchema
-from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.role_domains import IDIR_GENERAL_ACCESS_ROLES
 
 logger = structlog.get_logger(__name__)
 
@@ -23,7 +23,7 @@ router = APIRouter()
     response_model=TransactionListSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(list(IDIR_GENERAL_ACCESS_ROLES))
 async def get_transactions_paginated_by_org(
     request: Request,
     organization_id: int,
@@ -42,7 +42,7 @@ async def get_transactions_paginated_by_org(
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(extended_statement_timeout)],
 )
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(list(IDIR_GENERAL_ACCESS_ROLES))
 async def export_transactions_by_org(
     request: Request,
     organization_id: int,
@@ -59,7 +59,7 @@ async def export_transactions_by_org(
 
 
 @router.post("/", response_model=TransactionListSchema, status_code=status.HTTP_200_OK)
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(list(IDIR_GENERAL_ACCESS_ROLES))
 async def get_transactions_paginated(
     request: Request,
     pagination: PaginationRequestSchema = Body(..., embed=False),
@@ -77,7 +77,7 @@ async def get_transactions_paginated(
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(extended_statement_timeout)],
 )
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(list(IDIR_GENERAL_ACCESS_ROLES))
 async def export_transactions(
     request: Request,
     format: str = Query(default="xlsx", description="File export format"),

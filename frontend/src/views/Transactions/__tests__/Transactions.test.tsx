@@ -340,9 +340,30 @@ vi.mock('@/constants/roles', () => ({
     supplier: 'supplier',
     transfers: 'transfers',
     analyst: 'analyst',
+    director: 'director',
+    compliance_manager: 'compliance_manager',
+    administrator: 'administrator',
+    system_admin: 'system_admin',
+    ia_analyst: 'ia_analyst',
+    ia_manager: 'ia_manager',
+    ia_proponent: 'ia_proponent',
+    ia_signer: 'ia_signer',
     signing_authority: 'signing_authority',
     compliance_reporting: 'compliance_reporting'
   },
+  idirGeneralRoles: [
+    'director',
+    'analyst',
+    'compliance_manager',
+    'administrator',
+    'system_admin'
+  ],
+  bceidTransactionRoles: [
+    'compliance_reporting',
+    'ia_proponent',
+    'ia_signer',
+    'transfers'
+  ],
   govRoles: ['government', 'analyst']
 }))
 
@@ -492,7 +513,11 @@ describe('Transactions Component', () => {
         isGovernmentUser: false
       },
       hasRoles: vi.fn(() => false),
-      hasAnyRole: vi.fn(() => false)
+      hasAnyRole: vi.fn((...names: string[]) =>
+        names.some((name) =>
+          mockUseCurrentUser.data?.roles.some((role) => role.name === name)
+        )
+      )
     }
 
     mockDownloadTransactions = vi
@@ -697,6 +722,7 @@ describe('Transactions Component', () => {
     })
 
     it('should render multiple tabs when credit trading available for government users', () => {
+      mockUseCurrentUser.data!.roles = [{ name: 'analyst' }]
       mockUseCurrentUser.hasRoles.mockImplementation(
         (role: string) => role === 'government'
       )
@@ -712,6 +738,7 @@ describe('Transactions Component', () => {
     })
 
     it('should handle tab switching', () => {
+      mockUseCurrentUser.data!.roles = [{ name: 'analyst' }]
       mockUseCurrentUser.hasRoles.mockImplementation(
         (role: string) => role === 'government'
       )
@@ -727,6 +754,20 @@ describe('Transactions Component', () => {
       expect(mockNavigate).toHaveBeenCalledWith(
         '/transactions/credit-trading-market'
       )
+    })
+
+    it('hides the credit market tab from registered users without a transaction role', () => {
+      mockUseCurrentUser.data!.roles = [{ name: 'supplier' }]
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(
+        screen.queryByText('Credit trading market')
+      ).not.toBeInTheDocument()
     })
   })
 

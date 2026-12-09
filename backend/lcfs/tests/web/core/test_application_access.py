@@ -1,0 +1,168 @@
+from lcfs.db.models.user.Role import RoleEnum
+from lcfs.web.core.application_access import has_application_access
+
+
+def test_bceid_transaction_access_is_additive_without_supplier_wildcard():
+    assert not has_application_access("/api/transactions/", [RoleEnum.SUPPLIER])
+    assert has_application_access(
+        "/api/transactions/",
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+    )
+    assert has_application_access(
+        "/api/organization/transactions",
+        [RoleEnum.SUPPLIER, RoleEnum.IA_PROPONENT],
+    )
+
+
+def test_idir_base_role_does_not_grant_general_application_access():
+    assert not has_application_access("/api/organizations/", [RoleEnum.GOVERNMENT])
+    assert not has_application_access("/api/transactions/", [RoleEnum.GOVERNMENT])
+    assert has_application_access(
+        "/api/transactions/", [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]
+    )
+    assert has_application_access(
+        "/api/initiative-agreements/", [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST]
+    )
+    assert not has_application_access(
+        "/api/organizations/", [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST]
+    )
+
+
+def test_transfer_mutations_require_transfer_role():
+    assert not has_application_access(
+        "/api/organization/1/transfers", [RoleEnum.SUPPLIER, RoleEnum.IA_PROPONENT]
+    )
+    assert has_application_access(
+        "/api/organization/1/transfers", [RoleEnum.SUPPLIER, RoleEnum.TRANSFER]
+    )
+
+
+def test_ci_application_routes_do_not_follow_general_fuel_code_access():
+    assert not has_application_access(
+        "/api/ci-applications/table-options",
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+    )
+    assert not has_application_access(
+        "/api/ci-applications/table-options",
+        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
+    )
+    assert has_application_access(
+        "/api/ci-applications/table-options",
+        [RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
+    )
+
+
+def test_bceid_can_read_its_organization_without_general_idir_access():
+    assert has_application_access("/api/organizations/1", [RoleEnum.SUPPLIER])
+    assert has_application_access(
+        "/api/organizations/current/balances", [RoleEnum.SUPPLIER]
+    )
+    assert not has_application_access("/api/organizations/", [RoleEnum.SUPPLIER])
+    assert not has_application_access(
+        "/api/organizations/1/penalties/logs/list", [RoleEnum.SUPPLIER]
+    )
+
+
+def test_compliance_organization_search_requires_compliance_access():
+    assert not has_application_access("/api/organizations/search", [RoleEnum.SUPPLIER])
+    assert has_application_access(
+        "/api/organizations/search",
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+    )
+
+
+def test_signing_authority_passes_only_explicit_compliance_actions():
+    signer_roles = [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY]
+    assert has_application_access(
+        "/api/reports/123/summary",
+        signer_roles,
+        [RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY],
+    )
+    assert has_application_access(
+        "/api/final-supply-equipments/reporting/list",
+        signer_roles,
+        [RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY],
+    )
+    assert not has_application_access(
+        "/api/final-supply-equipments/reporting/batch",
+        signer_roles,
+        [RoleEnum.SUPPLIER, RoleEnum.ANALYST],
+    )
+    assert not has_application_access(
+        "/api/charging-sites/names",
+        signer_roles,
+        [RoleEnum.SUPPLIER, RoleEnum.ANALYST],
+    )
+    assert not has_application_access(
+        "/api/charging-sites/1",
+        signer_roles,
+        [RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY],
+    )
+    assert not has_application_access(
+        "/api/final-supply-equipments/reporting/bulk-update/123",
+        signer_roles,
+        [RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY],
+    )
+    assert has_application_access("/api/reports/statuses", signer_roles)
+    assert not has_application_access(
+        "/api/charging-equipment/", signer_roles, [RoleEnum.SUPPLIER]
+    )
+    assert not has_application_access("/api/organizations/search", signer_roles, ["*"])
+    assert not has_application_access(
+        "/api/reports/compliance-periods", signer_roles, ["*"]
+    )
+
+
+def test_supplemental_delete_area_gate_requires_reporting_or_signing_role():
+    assert not has_application_access(
+        "/api/organization/1/2/supplemental", [RoleEnum.SUPPLIER]
+    )
+    assert has_application_access(
+        "/api/organization/1/2/supplemental",
+        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
+        [RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY],
+    )
+
+
+def test_legacy_award_area_roles_do_not_open_agreement_management_routes():
+    assert has_application_access(
+        "/api/initiative-agreements/123", [RoleEnum.SUPPLIER, RoleEnum.TRANSFER]
+    )
+    assert has_application_access(
+        "/api/initiative-agreements/", [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]
+    )
+    assert not has_application_access(
+        "/api/initiative-agreements/list", [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]
+    )
+
+
+def test_adjustment_path_fallback_does_not_open_other_api_areas():
+    assert has_application_access(
+        "/api/admin-adjustments/123", [RoleEnum.SUPPLIER, RoleEnum.TRANSFER]
+    )
+    assert not has_application_access(
+        "/api/admin-adjustments/123/other", [RoleEnum.SUPPLIER, RoleEnum.TRANSFER]
+    )
+
+
+def test_registered_supplier_lookup_requires_a_feature_role():
+    assert not has_application_access(
+        "/api/organizations/registered/external", [RoleEnum.SUPPLIER]
+    )
+    assert has_application_access(
+        "/api/organizations/registered/external",
+        [RoleEnum.SUPPLIER, RoleEnum.TRANSFER],
+    )
+    assert has_application_access(
+        "/api/organizations/registered/external",
+        [RoleEnum.SUPPLIER, RoleEnum.LCJFIP_APPLICANT],
+    )
+
+
+def test_report_openings_are_system_admin_only():
+    assert has_application_access(
+        "/api/report-openings", [RoleEnum.GOVERNMENT, RoleEnum.SYSTEM_ADMIN]
+    )
+    assert not has_application_access(
+        "/api/report-openings", [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING]
+    )

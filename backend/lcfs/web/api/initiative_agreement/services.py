@@ -1948,7 +1948,10 @@ class InitiativeAgreementServices:
         initiative_agreement = await self.repo.get_initiative_agreement_by_id(
             initiative_agreement_data.initiative_agreement_id
         )
-        if not initiative_agreement:
+        if (
+            not initiative_agreement
+            or initiative_agreement.record_kind != RECORD_KIND_LEGACY_AWARD
+        ):
             raise DataNotFoundException(
                 f"Initiative Agreement with id {initiative_agreement_data.initiative_agreement_id} not found"
             )

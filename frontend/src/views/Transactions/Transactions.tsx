@@ -14,7 +14,7 @@ import Grid from '@mui/material/Grid'
 import Tab from '@mui/material/Tab'
 import Tabs from '@mui/material/Tabs'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Role } from '@/components/Role'
 import { defaultSortModel, transactionsColDefs } from './_schema'
@@ -25,7 +25,12 @@ import {
   TRANSACTION_STATUSES,
   TRANSFER_STATUSES
 } from '@/constants/statuses'
-import { govRoles, roles } from '@/constants/roles'
+import {
+  bceidTransactionRoles,
+  govRoles,
+  idirGeneralRoles,
+  roles
+} from '@/constants/roles'
 import OrganizationList from './components/OrganizationList'
 import Loading from '@/components/Loading'
 import { ConditionalLinkRenderer } from '@/utils/grid/cellRenderers'
@@ -104,6 +109,7 @@ export const Transactions = () => {
   const { t } = useTranslation(['common', 'transaction'])
   const navigate = useNavigate()
   const location = useLocation()
+  const matchedPathname = useMatch('*')?.pathname
   useApiService()
   const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
   const downloadButtonRef = useRef(null)
@@ -407,10 +413,13 @@ export const Transactions = () => {
   const isRegistered =
     currentUser?.organization?.orgStatus?.status ===
     ORGANIZATION_STATUSES.REGISTERED
+  const isIdirGeneral = hasAnyRole(...idirGeneralRoles)
   const showCreditTradingTab =
-    hasRoles(roles.government) || (isBCeIDUser && isRegistered)
-
-  const normalizedPath = location.pathname.replace(/\/+$/, '')
+    isIdirGeneral ||
+    (isBCeIDUser && isRegistered && hasAnyRole(...bceidTransactionRoles))
+  const normalizedPath = (matchedPathname ?? location.pathname)
+    .toLowerCase()
+    .replace(/\/+$/, '')
   const currentTab =
     normalizedPath === ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET
       ? 'credit-trading-market'
@@ -422,7 +431,7 @@ export const Transactions = () => {
   if (showCreditTradingTab) {
     tabRoutes.push(ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET)
   }
-  if (showCreditTradingTab && hasRoles(roles.government)) {
+  if (showCreditTradingTab && isIdirGeneral) {
     tabRoutes.push(ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET_AUDIT_LOG)
   }
 
@@ -439,10 +448,16 @@ export const Transactions = () => {
       return
     }
 
-    if (onAuditPath && !hasRoles(roles.government)) {
+    if (onAuditPath && !isIdirGeneral) {
       navigate(ROUTES.TRANSACTIONS.LIST, { replace: true })
     }
-  }, [currentUser, normalizedPath, showCreditTradingTab, hasRoles, navigate])
+  }, [
+    currentUser,
+    normalizedPath,
+    showCreditTradingTab,
+    isIdirGeneral,
+    navigate
+  ])
 
   if (!currentUser) {
     return <Loading />
@@ -459,7 +474,7 @@ export const Transactions = () => {
     if (
       tab === 'credit-trading-market-audit-log' &&
       showCreditTradingTab &&
-      hasRoles(roles.government)
+      isIdirGeneral
     ) {
       return 2
     }
@@ -589,7 +604,7 @@ export const Transactions = () => {
     })
   }
 
-  if (showCreditTradingTab && hasRoles(roles.government)) {
+  if (showCreditTradingTab && isIdirGeneral) {
     tabs.push({
       label: t('creditMarket:auditLog', 'Audit log'),
       content: (

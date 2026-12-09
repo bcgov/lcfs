@@ -90,7 +90,7 @@ describe('MainLayout', () => {
     mockedUseNavigate.mockReturnValue(navigate)
     mockedUseCurrentUser.mockReturnValue({
       data: {
-        roles: [{ name: 'gov' }],
+        roles: [{ name: 'Analyst' }],
         isGovernmentUser: true
       }
     })
@@ -112,7 +112,11 @@ describe('MainLayout', () => {
     theme,
     router
   }) => {
-    render(<MainLayout />, [query, theme, router])
+    render(<MainLayout />, [
+      query,
+      theme,
+      router.with({ initialEntries: [ROUTES.DASHBOARD] })
+    ])
 
     expect(screen.getByTestId('require-auth')).toBeInTheDocument()
     expect(screen.getByTestId('navbar-component')).toBeInTheDocument()
@@ -149,6 +153,31 @@ describe('MainLayout', () => {
     render(<MainLayout />, [query, theme, router])
 
     expect(screen.getByText('LCFS')).toBeInTheDocument()
+  })
+
+  test('uses the matched pathname for encoded restricted routes', ({
+    render,
+    query,
+    theme,
+    router
+  }) => {
+    mockedUseCurrentUser.mockReturnValue({
+      data: {
+        roles: [{ name: 'Supplier' }],
+        isGovernmentUser: false
+      }
+    })
+    mockedUseMatches.mockReturnValue([
+      { pathname: '/organization/add-user', handle: {} }
+    ])
+
+    render(<MainLayout />, [
+      query,
+      theme,
+      router.with({ initialEntries: ['/organization/%61dd-user'] })
+    ])
+
+    expect(screen.queryByTestId('outlet-content')).not.toBeInTheDocument()
   })
 
   test('redirects to unauthorized page when forbidden is true', async ({

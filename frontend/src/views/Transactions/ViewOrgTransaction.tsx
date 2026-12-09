@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { useParams, useLocation } from 'react-router-dom'
+import { useParams, useLocation, useMatch } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAdminAdjustment } from '@/hooks/useAdminAdjustment'
 import { useInitiativeAgreement } from '@/hooks/useInitiativeAgreement'
@@ -27,13 +27,14 @@ export const ViewOrgTransaction = () => {
   const { transactionId } = useParams()
 
   const location = useLocation()
+  const routePathname = useMatch('*')?.pathname ?? location.pathname
   const [transactionType, setTransactionType] = useState<
     typeof ADMIN_ADJUSTMENT | typeof INITIATIVE_AGREEMENT | null
   >(null)
 
   // Effect to determine transaction type from URL
   useEffect(() => {
-    const path = window.location.pathname
+    const path = routePathname.toLowerCase()
 
     // Determine the transaction type based on URL path
     if (path.includes('org-admin-adjustment')) {
@@ -41,7 +42,7 @@ export const ViewOrgTransaction = () => {
     } else if (path.includes('org-initiative-agreement')) {
       setTransactionType(INITIATIVE_AGREEMENT)
     }
-  }, [location.pathname])
+  }, [routePathname])
 
   // Choose the appropriate data hook based on transaction type
   const transactionDataHook =

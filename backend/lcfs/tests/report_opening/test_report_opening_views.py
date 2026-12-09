@@ -2,18 +2,10 @@ import pytest
 from unittest.mock import patch
 
 from lcfs.db.models.user.Role import RoleEnum
-from lcfs.db.models.user.role_domains import ORG_ROLE_SET
 from lcfs.web.api.report_opening.schema import ReportOpeningSchema
 
-# Derived from the role domain model rather than restated here: a BCeID role
-# always carries SUPPLIER, so every organization role reaches this endpoint.
-# The previous hand-maintained copy drifted the moment a BCeID role was added.
-SUPPLIER_LIKE_ROLES = ORG_ROLE_SET
-
 READ_UNAUTHORIZED_ROLES = [
-    role
-    for role in RoleEnum
-    if role is not RoleEnum.SYSTEM_ADMIN and role not in SUPPLIER_LIKE_ROLES
+    role for role in RoleEnum if role is not RoleEnum.SYSTEM_ADMIN
 ]
 
 WRITE_UNAUTHORIZED_ROLES = [
@@ -50,19 +42,21 @@ async def test_list_report_openings_as_system_admin(client, fastapi_app, set_moc
 
 
 @pytest.mark.anyio
-async def test_list_report_openings_as_supplier(client, fastapi_app, set_mock_user):
-    """Suppliers can read report openings."""
+async def test_list_report_openings_as_supplier_is_unauthorized(
+    client, fastapi_app, set_mock_user
+):
+    """Only System Admin can read report openings."""
     with patch(
         "lcfs.web.api.report_opening.views.ReportOpeningService.get_report_openings"
     ) as mock_get:
         mock_get.return_value = [mock_report_opening]
 
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
         url = fastapi_app.url_path_for("list_report_openings")
         response = await client.get(url)
 
-        assert response.status_code == 200
+        assert response.status_code == 403
 
 
 @pytest.mark.anyio
