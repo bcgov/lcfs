@@ -1,0 +1,142 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: lcfs-pr-database
+  annotations:
+    description: >-
+      Throwaway PostgreSQL for a PR preview. The user and password come from the
+      shared dev Vault secret (same credentials as the ArgoCD-managed dev Crunchy
+      user), so the backend reads credentials identically in every zone.
+parameters:
+  - name: NAME
+    value: lcfs
+    required: true
+  - name: ZONE
+    description: PR zone, e.g. pr-123
+    required: true
+  - name: DATABASE_NAME
+    value: lcfs
+  - name: DB_IMAGE
+    value: postgres
+  - name: PG_VERSION
+    description: Matches postgresVersion of the Crunchy clusters
+    value: "17"
+  - name: DB_PVC_SIZE
+    value: 512Mi
+  - name: VAULT_SECRET_PATH
+    value: d2bd59-nonprod/dev
+  - name: VAULT_ROLE
+    value: d2bd59-nonprod
+  - name: VAULT_SERVICE_ACCOUNT
+    value: d2bd59-vault
+  - name: VAULT_ENV
+    value: dev
+
+objects:
+  - apiVersion: apps/v1
+    kind: StatefulSet
+    metadata:
+      name: ${NAME}-${ZONE}-database
+      labels:
+        app: ${NAME}-${ZONE}
+    spec:
+      serviceName: ${NAME}-${ZONE}-database
+      replicas: 1
+      selector:
+        matchLabels:
+          deployment: ${NAME}-${ZONE}-database
+      template:
+        metadata:
+          labels:
+            app: ${NAME}-${ZONE}
+            deployment: ${NAME}-${ZONE}-database
+          annotations:
+            vault.hashicorp.com/agent-inject: "true"
+            vault.hashicorp.com/agent-inject-token: "true"
+            vault.hashicorp.com/agent-pre-populate-only: "true"
+            vault.hashicorp.com/auth-path: auth/k8s-silver
+            vault.hashicorp.com/namespace: platform-services
+            vault.hashicorp.com/role: ${VAULT_ROLE}
+            vault.hashicorp.com/agent-inject-secret-database: "${VAULT_SECRET_PATH}/lcfs-crunchy-${VAULT_ENV}-pguser-lcfs${VAULT_ENV}"
+            vault.hashicorp.com/agent-inject-template-database: |
+              {{- with secret "${VAULT_SECRET_PATH}/lcfs-crunchy-${VAULT_ENV}-pguser-lcfs${VAULT_ENV}" -}}
+                export POSTGRES_USER="{{ .Data.data.user }}"
+                export POSTGRES_PASSWORD="{{ .Data.data.password }}"
+              {{- end }}
+        spec:
+          serviceAccountName: ${VAULT_SERVICE_ACCOUNT}
+          terminationGracePeriodSeconds: 60
+          containers:
+            - name: postgres
+              image: ${DB_IMAGE}:${PG_VERSION}
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -c
+                - . /vault/secrets/database && exec docker-entrypoint.sh postgres
+              ports:
+                - name: postgresql
+                  containerPort: 5432
+              env:
+                - name: PGDATA
+                  value: /var/lib/postgresql/data/pgdata
+                - name: POSTGRES_DB
+                  value: ${DATABASE_NAME}
+              volumeMounts:
+                - name: data
+                  mountPath: /var/lib/postgresql/data
+                - name: socket-dir
+                  mountPath: /var/run/postgresql
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                runAsNonRoot: true
+                capabilities:
+                  drop: ["ALL"]
+                seccompProfile:
+                  type: RuntimeDefault
+              readinessProbe:
+                exec:
+                  command: ["/bin/sh", "-c", "exec pg_isready -h 127.0.0.1 -d \"$POSTGRES_DB\""]
+                initialDelaySeconds: 15
+                periodSeconds: 15
+                timeoutSeconds: 10
+                failureThreshold: 5
+              livenessProbe:
+                exec:
+                  command: ["/bin/sh", "-c", "exec pg_isready -h 127.0.0.1 -d \"$POSTGRES_DB\""]
+                initialDelaySeconds: 30
+                periodSeconds: 15
+                timeoutSeconds: 10
+                failureThreshold: 5
+          volumes:
+            - name: socket-dir
+              emptyDir: {}
+      volumeClaimTemplates:
+        - metadata:
+            name: data
+            labels:
+              app: ${NAME}-${ZONE}
+          spec:
+            accessModes: ["ReadWriteOnce"]
+            storageClassName: netapp-block-standard
+            resources:
+              requests:
+                storage: ${DB_PVC_SIZE}
+
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: ${NAME}-${ZONE}-database
+      labels:
+        app: ${NAME}-${ZONE}
+    spec:
+      ports:
+        - name: postgresql
+          port: 5432
+          targetPort: 5432
+      selector:
+        deployment: ${NAME}-${ZONE}-database
