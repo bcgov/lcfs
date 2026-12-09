@@ -1,9 +1,23 @@
 import { apiRoutes } from '@/constants/routes'
+import { DOCUMENT_BIN_PARENT_TYPES } from '@/constants/documentTypes'
 import { useApiService } from '@/services/useApiService'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient
+} from '@tanstack/react-query'
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 import { invalidateComplianceReportRelatedQueries } from './reportQueryInvalidation'
 import type { QueryOptions, ExtMutationOptions } from './types'
+import type { DocumentMetadata } from '@/types/documents'
+
+// Facility documents are embedded in the CI facility list and application
+// detail responses, so those caches must refresh alongside the documents.
+const invalidateFuelProductionFacilityQueries = (queryClient: QueryClient) => {
+  queryClient.invalidateQueries({ queryKey: ['ci-application-facilities'] })
+  queryClient.invalidateQueries({ queryKey: ['ci-application'] })
+}
 
 // Default cache configuration
 const DEFAULT_CACHE_TIME = 15 * 60 * 1000 // 15 minutes
@@ -12,7 +26,7 @@ const DOCUMENT_STALE_TIME = 10 * 60 * 1000 // 10 minutes (documents don't change
 export const useDocuments = (
   parentType: string,
   parentID: number | string | undefined | null,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<DocumentMetadata[]> = {}
 ) => {
   const client = useApiService()
 
@@ -51,7 +65,13 @@ export const useUploadDocument = (
   parentID: number | string | undefined | null,
   options: ExtMutationOptions<
     unknown,
-    File | Blob | { file: File | Blob; documentCategory?: string }
+    | File
+    | Blob
+    | {
+        file: File | Blob
+        documentCategory?: string
+        replaceDocumentId?: number | string
+      }
   > = {}
 ) => {
   const client = useApiService()
@@ -68,15 +88,26 @@ export const useUploadDocument = (
 
   return useMutation({
     mutationFn: async (
-      input: File | Blob | { file: File | Blob; documentCategory?: string }
+      input:
+        | File
+        | Blob
+        | {
+            file: File | Blob
+            documentCategory?: string
+            replaceDocumentId?: number | string
+          }
     ) => {
       // Backwards compatible: callers can either pass a File directly
       // (legacy signature) or a { file, documentCategory } object so
       // CI applications can route uploads to a specific category bucket
       // (technical_report / ghgenius_model / supporting).
-      const { file, documentCategory } =
+      const { file, documentCategory, replaceDocumentId } =
         input instanceof File || input instanceof Blob
-          ? { file: input, documentCategory: undefined }
+          ? {
+              file: input,
+              documentCategory: undefined,
+              replaceDocumentId: undefined
+            }
           : input || {}
 
       if (!file) {
@@ -98,9 +129,17 @@ export const useUploadDocument = (
         headers: {
           'Content-Type': 'multipart/form-data'
         },
-        params: documentCategory
-          ? { document_category: documentCategory }
-          : undefined,
+        params:
+          documentCategory || replaceDocumentId
+            ? {
+                ...(documentCategory
+                  ? { document_category: documentCategory }
+                  : {}),
+                ...(replaceDocumentId
+                  ? { replace_document_id: replaceDocumentId }
+                  : {})
+              }
+            : undefined,
         onUploadProgress
       })
     },
@@ -115,6 +154,12 @@ export const useUploadDocument = (
         })
       }
 
+      if (parentType === 'fuel_production_facility') {
+        queryClient.invalidateQueries({
+          queryKey: ['document-tree-deleted', parentType, String(parentID)]
+        })
+      }
+
       if (invalidateRelatedQueries) {
         // Invalidate any parent entity that might display document counts or status
         if (parentType === 'compliance_report') {
@@ -123,6 +168,8 @@ export const useUploadDocument = (
           queryClient.invalidateQueries({
             queryKey: ['ci-application', String(parentID)]
           })
+        } else if (parentType === 'fuel_production_facility') {
+          invalidateFuelProductionFacilityQueries(queryClient)
         }
       }
 
@@ -138,7 +185,7 @@ export const useUploadDocument = (
 export const useDeleteDocument = (
   parentType: string,
   parentID: number | string | undefined | null,
-  options: ExtMutationOptions<unknown, unknown> = {}
+  options: ExtMutationOptions<unknown, unknown> & { deleteToBin?: boolean } = {}
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -147,6 +194,10 @@ export const useDeleteDocument = (
     onSuccess,
     onError,
     invalidateRelatedQueries = true,
+    // Shared upload surfaces use the bin by default. Callers may opt out
+    // for specialized flows, while Initiative Agreements pass their
+    // supported state explicitly.
+    deleteToBin = DOCUMENT_BIN_PARENT_TYPES.has(parentType),
     ...restOptions
   } = options
 
@@ -160,7 +211,7 @@ export const useDeleteDocument = (
       }
 
       const path = (
-        parentType === 'designatedAction'
+        deleteToBin
           ? apiRoutes.documentFolderDeleteDocument
           : apiRoutes.getDocument
       )
@@ -176,7 +227,7 @@ export const useDeleteDocument = (
       queryClient.invalidateQueries({
         queryKey: ['documents', parentType, parentID]
       })
-      if (parentType === 'designatedAction') {
+      if (deleteToBin) {
         queryClient.invalidateQueries({
           queryKey: ['document-tree', parentType, String(parentID)]
         })
@@ -195,9 +246,61 @@ export const useDeleteDocument = (
           queryClient.invalidateQueries({
             queryKey: ['ci-application', String(parentID)]
           })
+        } else if (parentType === 'fuel_production_facility') {
+          invalidateFuelProductionFacilityQueries(queryClient)
         }
       }
 
+      onSuccess?.(data, variables, context)
+    },
+    onError: (error, variables, context) => {
+      onError?.(error, variables, context)
+    },
+    ...restOptions
+  })
+}
+
+// An IDIR Administrator approves or rejects a macro-enabled workbook
+export const useReviewDocumentScan = (
+  parentType: string,
+  parentID: number | string | undefined | null,
+  options: ExtMutationOptions<
+    unknown,
+    { documentID: number | string; decision: 'approve' | 'reject' }
+  > = {}
+) => {
+  const client = useApiService()
+  const queryClient = useQueryClient()
+
+  const { onSuccess, onError, ...restOptions } = options
+
+  return useMutation({
+    mutationFn: async ({
+      documentID,
+      decision
+    }: {
+      documentID: number | string
+      decision: 'approve' | 'reject'
+    }) => {
+      const path = apiRoutes.reviewDocumentScan
+        .replace(':parentID', String(parentID ?? ''))
+        .replace(':parentType', String(parentType ?? ''))
+        .replace(':documentID', String(documentID ?? ''))
+
+      return await client.put(path, { decision })
+    },
+    onSuccess: (data, variables, context) => {
+      queryClient.invalidateQueries({
+        queryKey: ['documents', parentType, parentID]
+      })
+      // The CI application summary lists documents from its detail query
+      if (parentType === 'ci_application') {
+        queryClient.invalidateQueries({
+          queryKey: ['ci-application', String(parentID)]
+        })
+      } else if (parentType === 'fuel_production_facility') {
+        invalidateFuelProductionFacilityQueries(queryClient)
+      }
       onSuccess?.(data, variables, context)
     },
     onError: (error, variables, context) => {
@@ -219,7 +322,10 @@ export const useDownloadDocument = (
 
   const { onSuccess, onError, ...requestOptions } = options
 
-  return async (documentID: number | string, customFilename?: string) => {
+  return async (
+    documentID: number | string | null | undefined,
+    customFilename?: string
+  ) => {
     try {
       if (!documentID) {
         throw new Error('Document ID is required for download')
@@ -289,7 +395,7 @@ export const useFetchDocument = (
 
   const { onSuccess, onError, ...requestOptions } = options
 
-  return async (documentID: number | string) => {
+  return async (documentID: number | string | null | undefined) => {
     try {
       if (!documentID) {
         throw new Error('Document ID is required for preview')
@@ -423,6 +529,8 @@ export const useUpdateDocument = (
           queryClient.invalidateQueries({
             queryKey: ['ci-application', String(parentID)]
           })
+        } else if (parentType === 'fuel_production_facility') {
+          invalidateFuelProductionFacilityQueries(queryClient)
         }
       }
 

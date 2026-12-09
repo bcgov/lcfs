@@ -1,12 +1,15 @@
 import { test } from '@/tests/utils/fixtures'
 import { screen, fireEvent } from '@testing-library/react'
-import { describe, expect, vi, beforeEach } from 'vite-plus/test'
+import { describe, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
+import { CONFIG } from '@/constants/config'
 import { ROUTES } from '@/routes/routes'
 import common from '@/assets/locales/en/common.json'
 import { PublicDashboard } from '../PublicDashboard'
 
 const loginMock = vi.fn()
 const navigateMock = vi.fn()
+const originalLocalAuth = CONFIG.KEYCLOAK.LOCAL_AUTH
+const originalMarketDataFlag = CONFIG.feature_flags.publicMarketData
 
 vi.mock('echarts-for-react', () => ({ default: () => null }))
 
@@ -60,10 +63,16 @@ vi.mock('react-i18next', () => ({
 
 describe('PublicDashboard', () => {
   beforeEach(() => {
+    CONFIG.KEYCLOAK.LOCAL_AUTH = false
+    loginMock.mockReset()
     keycloakState.initialized = false
     keycloakState.authenticated = false
     navigateMock.mockReset()
     sessionStorage.clear()
+  })
+
+  afterEach(() => {
+    CONFIG.KEYCLOAK.LOCAL_AUTH = originalLocalAuth
   })
 
   test('forwards a just-authenticated visitor into the app dashboard', ({
@@ -160,6 +169,40 @@ describe('PublicDashboard', () => {
     ).toBeInTheDocument()
   })
 
+  test('shows Credit market data as the first public tool when the flag is on', ({
+    render,
+    theme,
+    router
+  }) => {
+    CONFIG.feature_flags.publicMarketData = true
+    try {
+      render(<PublicDashboard />, [theme, router])
+      const link = screen.getByTestId('tool-creditMarketData')
+      expect(link).toHaveAttribute('href', ROUTES.PUBLIC_MARKET_DATA)
+      const tiles = screen.getAllByTestId(/^tool-/)
+      expect(tiles[0]).toBe(link)
+    } finally {
+      CONFIG.feature_flags.publicMarketData = originalMarketDataFlag
+    }
+  })
+
+  test('hides Credit market data when the flag is off', ({
+    render,
+    theme,
+    router
+  }) => {
+    CONFIG.feature_flags.publicMarketData = false
+    try {
+      render(<PublicDashboard />, [theme, router])
+      expect(
+        screen.queryByTestId('tool-creditMarketData')
+      ).not.toBeInTheDocument()
+      expect(screen.getByTestId('tool-calculator')).toBeInTheDocument()
+    } finally {
+      CONFIG.feature_flags.publicMarketData = originalMarketDataFlag
+    }
+  })
+
   test('renders tool tiles as accessible links to their routes', ({
     render,
     theme,
@@ -194,6 +237,21 @@ describe('PublicDashboard', () => {
     expect(screen.queryByTestId('legislation-link')).not.toBeInTheDocument()
   })
 
+  test('does not render the redundant login CTA band near the footer', ({
+    render,
+    theme,
+    router
+  }) => {
+    render(<PublicDashboard />, [theme, router])
+    expect(screen.getAllByTestId('public-login-bceid')).toHaveLength(1)
+    expect(screen.getAllByTestId('public-login-idir')).toHaveLength(1)
+    expect(
+      screen.queryByText(
+        'Are you a fuel supplier or government analyst? Log in to file and review compliance reports.'
+      )
+    ).not.toBeInTheDocument()
+  })
+
   test('triggers keycloak login from the login buttons', ({
     render,
     theme,
@@ -204,6 +262,22 @@ describe('PublicDashboard', () => {
     expect(loginMock).toHaveBeenCalledWith(
       expect.objectContaining({ idpHint: 'bceidbusiness' })
     )
+  })
+
+  test('uses local Keycloak without an identity-provider hint', ({
+    render,
+    theme,
+    router
+  }) => {
+    CONFIG.KEYCLOAK.LOCAL_AUTH = true
+    render(<PublicDashboard />, [theme, router])
+
+    fireEvent.click(screen.getAllByTestId('public-login-local')[0])
+    expect(screen.queryByTestId('public-login-bceid')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('public-login-idir')).not.toBeInTheDocument()
+    expect(loginMock).toHaveBeenCalledWith({
+      redirectUri: window.location.origin
+    })
   })
 
   test('renders a "Trouble logging in?" link pointing to the CMS Lite support page', ({

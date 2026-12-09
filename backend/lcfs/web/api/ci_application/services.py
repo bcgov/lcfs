@@ -33,11 +33,13 @@ from lcfs.db.models.ci_application.CIApplication import (
 from lcfs.db.models.fuel.FeedstockFuelTransportMode import FeedstockFuelTransportMode
 from lcfs.db.models.fuel.FinishedFuelTransportMode import FinishedFuelTransportMode
 from lcfs.db.models.fuel.FuelCode import FuelCode
+from lcfs.db.models.fuel.FuelProductionFacility import FuelProductionFacility
 from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatusEnum
 from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.services.geocoder.client import Address, BCGeocoderService
 from lcfs.services.geocoder.dependency import get_geocoder_service_async
+from lcfs.services.fuel_production_facility import sync_fuel_code_contacts
 from lcfs.services.s3.schema import FileResponseSchema
 from lcfs.web.api.base import PaginationRequestSchema, PaginationResponseSchema
 from lcfs.web.api.ci_application.repo import CIApplicationRepository
@@ -63,6 +65,8 @@ from lcfs.web.api.ci_application.schema import (
     CIRiskAssessmentEnum,
     CITableOptionsSchema,
     FuelCodeOptionSchema,
+    FuelProductionFacilityCreateSchema,
+    FuelProductionFacilitySchema,
     FuelTypeOptionSchema,
     LatestCommentSchema,
     OrganizationInfoSchema,
@@ -161,11 +165,65 @@ def _to_fuel_code_option(fc: FuelCode) -> FuelCodeOptionSchema:
     )
 
 
+def _update_facility_from_step1(
+    facility: FuelProductionFacility, data: CIApplicationStep1Schema
+) -> None:
+    for field in ("name", "city", "province_state", "country", "iso"):
+        value = getattr(data, f"facility_{field}", None)
+        if value is not None:
+            setattr(facility, field, value)
+    if data.facility_contact_name is not None:
+        facility.contact_name = data.facility_contact_name
+    if data.facility_contact_email is not None:
+        facility.contact_email = str(data.facility_contact_email)
+    if data.facility_nameplate_capacity is not None:
+        facility.nameplate_capacity = data.facility_nameplate_capacity
+    if data.facility_nameplate_capacity_unit is not None:
+        facility.nameplate_capacity_unit = QuantityUnitsEnum(
+            data.facility_nameplate_capacity_unit
+        )
+
+    required_facility_values = (
+        facility.city,
+        facility.province_state,
+        facility.country,
+        facility.nameplate_capacity,
+        facility.nameplate_capacity_unit,
+    )
+    if any(value is None for value in required_facility_values):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "The selected facility must have a city/town, province/state, "
+                "country, nameplate capacity, and unit of measure."
+            ),
+        )
+
+    sync_fuel_code_contacts(facility)
+
+
+def _to_facility_schema(
+    facility: FuelProductionFacility,
+) -> FuelProductionFacilitySchema:
+    return FuelProductionFacilitySchema.model_validate(facility).model_copy(
+        update={
+            "documents": [
+                FileResponseSchema.model_validate(document)
+                for document in (getattr(facility, "documents", None) or [])
+                if document.deleted_date is None
+            ]
+        }
+    )
+
+
 def _to_pathway_schema(pathway: Pathway) -> PathwaySchema:
     action_type = getattr(pathway, "action_type", None)
     return PathwaySchema(
         pathway_id=pathway.pathway_id,
         ci_application_id=pathway.ci_application_id,
+        fuel_production_facility_id=getattr(
+            pathway, "fuel_production_facility_id", None
+        ),
         group_uuid=getattr(pathway, "group_uuid", None),
         version=getattr(pathway, "version", None),
         action_type=action_type.value if hasattr(action_type, "value") else action_type,
@@ -622,6 +680,7 @@ def _generated_fuel_code_row_from_association(
     fuel_code = getattr(association, "fuel_code", None)
     if not fuel_code:
         return None
+    facility = getattr(fuel_code, "fuel_production_facility", None)
     status_value = getattr(getattr(fuel_code, "fuel_code_status", None), "status", None)
     if getattr(status_value, "value", status_value) != FuelCodeStatusEnum.Draft.value:
         return None
@@ -644,8 +703,8 @@ def _generated_fuel_code_row_from_association(
         ),
         edrms=fuel_code.edrms,
         company=fuel_code.company,
-        contact_name=fuel_code.contact_name,
-        contact_email=fuel_code.contact_email,
+        contact_name=(facility.contact_name if facility else fuel_code.contact_name),
+        contact_email=(facility.contact_email if facility else fuel_code.contact_email),
         application_date=fuel_code.application_date,
         approval_date=fuel_code.approval_date,
         effective_date=fuel_code.effective_date,
@@ -665,6 +724,9 @@ def _generated_fuel_code_row_from_association(
             fuel_code.facility_nameplate_capacity_unit.value
             if fuel_code.facility_nameplate_capacity_unit
             else None
+        ),
+        fuel_production_facility_id=getattr(
+            fuel_code, "fuel_production_facility_id", None
         ),
         former_company=fuel_code.former_company,
         notes=fuel_code.notes,
@@ -707,8 +769,10 @@ def _to_full_schema(
     ci: CIApplication,
     signature_user_display_name: Optional[str] = None,
     include_assignment_history: bool = False,
+    viewer: Optional[UserProfile] = None,
 ) -> CIApplicationSchema:
     all_pathways = list(getattr(ci, "pathways", None) or [])
+    facility = getattr(ci, "fuel_production_facility", None)
 
     # Group UUIDs present before the first supplemental edit (None if none yet).
     original_group_uuids: Optional[Set[str]] = None
@@ -737,6 +801,8 @@ def _to_full_schema(
         organization_id=ci.organization_id,
         organization=_to_org_info(ci.organization),
         status=CIApplicationStatusSchema.model_validate(ci.ci_application_status),
+        fuel_production_facility_id=getattr(ci, "fuel_production_facility_id", None),
+        fuel_production_facility=(_to_facility_schema(facility) if facility else None),
         facility_city=ci.facility_city,
         facility_province_state=ci.facility_province_state,
         facility_country=ci.facility_country,
@@ -783,8 +849,9 @@ def _to_full_schema(
             if row
         ],
         documents=[
-            FileResponseSchema.model_validate(d)
+            FileResponseSchema.model_validate(d).for_viewer(viewer)
             for d in (getattr(ci, "documents", None) or [])
+            if d.deleted_date is None
         ],
         supporting_document_other=ci.supporting_document_other,
         consultant_name=ci.consultant_name,
@@ -941,7 +1008,15 @@ def _assignment_event_name(
 
 
 def _is_idir_user(user: Optional[UserProfile]) -> bool:
-    return bool(user and RoleEnum.GOVERNMENT in (getattr(user, "role_names", []) or []))
+    government_roles = {
+        RoleEnum.GOVERNMENT,
+        RoleEnum.ADMINISTRATOR,
+        RoleEnum.ANALYST,
+        RoleEnum.COMPLIANCE_MANAGER,
+        RoleEnum.DIRECTOR,
+    }
+    user_roles = getattr(user, "role_names", []) or []
+    return bool(user and government_roles.intersection(user_roles))
 
 
 def _to_assigned_analyst(user) -> Optional[AssignedAnalystSchema]:
@@ -989,6 +1064,7 @@ def _effective_priority_score(ci: CIApplication) -> Optional[int]:
 def _to_list_item(
     ci: CIApplication,
     last_comment_entry: Optional[Tuple] = None,
+    include_internal_fields: bool = True,
 ) -> CIApplicationBaseSchema:
     last_comment: Optional[LatestCommentSchema] = None
     if last_comment_entry is not None:
@@ -1018,13 +1094,57 @@ def _to_list_item(
             getattr(ci, "pathway_supplemental_edit_enabled", False)
         ),
         document_upload_enabled=bool(getattr(ci, "document_upload_enabled", False)),
-        preliminary_risk_assessment=getattr(ci, "preliminary_risk_assessment", None),
+        preliminary_risk_assessment=(
+            getattr(ci, "preliminary_risk_assessment", None)
+            if include_internal_fields
+            else None
+        ),
         update_date=ci.update_date.isoformat() if ci.update_date else None,
         create_date=ci.create_date.isoformat() if ci.create_date else None,
-        assigned_analyst=_to_assigned_analyst(getattr(ci, "assigned_analyst", None)),
-        last_comment=last_comment,
-        priority_score=_effective_priority_score(ci),
-        verification_level=_verification_level_from_progress(ci),
+        assigned_analyst=(
+            _to_assigned_analyst(getattr(ci, "assigned_analyst", None))
+            if include_internal_fields
+            else None
+        ),
+        last_comment=last_comment if include_internal_fields else None,
+        priority_score=(
+            _effective_priority_score(ci) if include_internal_fields else None
+        ),
+        verification_level=(
+            _verification_level_from_progress(ci) if include_internal_fields else None
+        ),
+    )
+
+
+def _mask_ci_internal_fields(schema: CIApplicationSchema) -> CIApplicationSchema:
+    """Remove internal government review details from a supplier response."""
+    return schema.model_copy(
+        update={
+            "preliminary_risk_assessment": None,
+            "priority_score": None,
+            "assigned_analyst": None,
+            "assignment_history": None,
+            "return_history": None,
+            "verification_1_user": None,
+            "verification_1_date": None,
+            "verification_2_user": None,
+            "verification_2_date": None,
+            "verification_2_risk_assessment": None,
+            "verification_2_priority_score": None,
+            "recommendation_user": None,
+            "recommendation_date": None,
+            "approval_user": None,
+            "approval_date": None,
+            "pathway_changes_requested_by": None,
+            "document_changes_requested_by": None,
+            "pathway_changelog": [
+                {**entry, "changed_by": None} for entry in schema.pathway_changelog
+            ],
+            "pathway_change_logs": [
+                entry.model_copy(update={"changed_by": None})
+                for entry in schema.pathway_change_logs
+            ],
+        }
     )
 
 
@@ -1067,11 +1187,15 @@ class CIApplicationServices:
             display_name = await self.user_repo.get_full_name(ci.signature_user)
             if display_name:
                 display_name = display_name.strip() or None
-        return _to_full_schema(
+        schema = _to_full_schema(
             ci,
             signature_user_display_name=display_name,
             include_assignment_history=_is_idir_user(requesting_user),
+            viewer=requesting_user,
         )
+        if not _is_idir_user(requesting_user):
+            schema = _mask_ci_internal_fields(schema)
+        return schema
 
     async def _get_assignment_user(
         self, ci_application: CIApplication, analyst_id: Optional[int]
@@ -1207,11 +1331,18 @@ class CIApplicationServices:
             list(getattr(ci_application, "pathways", None) or [])
         )
         for index, pathway in enumerate(current_pathways, start=1):
+            production_facility = getattr(
+                pathway, "fuel_production_facility", None
+            ) or getattr(ci_application, "fuel_production_facility", None)
             prefix_id, prefix_name, fuel_suffix = (
                 await self._resolve_generated_prefix_and_suffix(
                     pathway,
                     prefix_map,
-                    ci_application.facility_country,
+                    (
+                        production_facility.country
+                        if production_facility
+                        else ci_application.facility_country
+                    ),
                     reserved_suffixes_by_prefix,
                 )
             )
@@ -1249,8 +1380,12 @@ class CIApplicationServices:
                 ),
                 edrms=getattr(ci_application.organization, "edrms_record", None) or "",
                 company=getattr(ci_application.organization, "name", None),
-                contact_name=ci_application.signature_user,
-                contact_email=getattr(ci_application.organization, "email", None),
+                contact_name=(
+                    production_facility.contact_name if production_facility else None
+                ),
+                contact_email=(
+                    production_facility.contact_email if production_facility else None
+                ),
                 application_date=application_date,
                 approval_date=None,
                 effective_date=effective_date,
@@ -1261,12 +1396,40 @@ class CIApplicationServices:
                 feedstock=pathway.feedstock,
                 feedstock_location=pathway.feedstock_region,
                 co_processed="No",
-                fuel_production_facility_city=ci_application.facility_city,
-                fuel_production_facility_province_state=ci_application.facility_province_state,
-                fuel_production_facility_country=ci_application.facility_country,
-                facility_nameplate_capacity=ci_application.facility_nameplate_capacity,
-                facility_nameplate_capacity_unit=ci_application.facility_nameplate_capacity_unit,
+                fuel_production_facility_city=(
+                    production_facility.city
+                    if production_facility
+                    else ci_application.facility_city
+                ),
+                fuel_production_facility_province_state=(
+                    production_facility.province_state
+                    if production_facility
+                    else ci_application.facility_province_state
+                ),
+                fuel_production_facility_country=(
+                    production_facility.country
+                    if production_facility
+                    else ci_application.facility_country
+                ),
+                facility_nameplate_capacity=(
+                    production_facility.nameplate_capacity
+                    if production_facility
+                    else ci_application.facility_nameplate_capacity
+                ),
+                facility_nameplate_capacity_unit=(
+                    production_facility.nameplate_capacity_unit
+                    if production_facility
+                    else ci_application.facility_nameplate_capacity_unit
+                ),
                 organization_id=ci_application.organization_id,
+                fuel_production_facility_id=(
+                    production_facility.fuel_production_facility_id
+                    if production_facility
+                    else (
+                        getattr(pathway, "fuel_production_facility_id", None)
+                        or getattr(ci_application, "fuel_production_facility_id", None)
+                    )
+                ),
             )
             draft_fuel_code.feedstock_fuel_transport_modes = (
                 self._fuel_code_transport_mode_links(
@@ -1344,6 +1507,17 @@ class CIApplicationServices:
         updates = data.model_dump(exclude_unset=True)
         feedstock_transport_modes = updates.pop("feedstock_fuel_transport_mode", None)
         finished_transport_modes = updates.pop("finished_fuel_transport_mode", None)
+        facility = getattr(fuel_code, "fuel_production_facility", None)
+        for contact_field in ("contact_name", "contact_email"):
+            if contact_field not in updates:
+                continue
+            contact_value = updates.pop(contact_field)
+            if facility:
+                setattr(facility, contact_field, contact_value)
+                for related_fuel_code in facility.fuel_codes:
+                    setattr(related_fuel_code, contact_field, contact_value)
+            else:
+                setattr(fuel_code, contact_field, contact_value)
         if "facility_nameplate_capacity_unit" in updates:
             unit = updates["facility_nameplate_capacity_unit"]
             updates["facility_nameplate_capacity_unit"] = (
@@ -1633,9 +1807,7 @@ class CIApplicationServices:
         return suggestions
 
     @service_handler
-    async def search_fuel_code_field_options(
-        self, field: str, query: str
-    ) -> List[str]:
+    async def search_fuel_code_field_options(self, field: str, query: str) -> List[str]:
         normalized_field = field.strip()
         search_text = (query or "").strip()
         if normalized_field == "feedstock":
@@ -1693,18 +1865,21 @@ class CIApplicationServices:
         pagination: PaginationRequestSchema,
         organization_id: Optional[int],
         exclude_draft: bool = False,
+        requesting_user: Optional[UserProfile] = None,
     ) -> CIApplicationsListSchema:
+        include_internal_fields = _is_idir_user(requesting_user)
         items, total = await self.repo.list_paginated(
             pagination,
             organization_id,
             exclude_draft=exclude_draft,
+            include_internal_fields=include_internal_fields,
         )
 
         latest_comments = (
             await self.repo.get_latest_comments_by_ci_application_ids(
                 [ci.ci_application_id for ci in items]
             )
-            if items
+            if items and include_internal_fields
             else {}
         )
 
@@ -1713,6 +1888,7 @@ class CIApplicationServices:
                 _to_list_item(
                     ci,
                     last_comment_entry=latest_comments.get(ci.ci_application_id),
+                    include_internal_fields=include_internal_fields,
                 )
                 for ci in items
             ],
@@ -1838,7 +2014,7 @@ class CIApplicationServices:
         await self.repo.update(ci_application)
 
         ci = await self.repo.get_by_id(ci_application.ci_application_id)
-        return await self._to_full_schema_with_user(ci)
+        return await self._to_full_schema_with_user(ci, user)
 
     @service_handler
     async def complete_verification_1(
@@ -2045,6 +2221,18 @@ class CIApplicationServices:
                 detail="Workflow actions can only be recorded on Submitted applications.",
             )
 
+    def _require_draft(self, ci_application: CIApplication, action: str) -> None:
+        """Once submitted, the application belongs to the review: the
+        applicant can no longer edit or delete it."""
+        if (
+            ci_application.ci_application_status.status
+            != CIApplicationStatusEnum.Draft.value
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Only Draft applications can be {action}.",
+            )
+
     def _reset_government_workflow_review(self, ci_application: CIApplication) -> None:
         if ci_application.verification_2_risk_assessment is not None:
             ci_application.preliminary_risk_assessment = (
@@ -2065,6 +2253,54 @@ class CIApplicationServices:
     # Step 1 — create / update / delete draft
     # ------------------------------------------------------------------
 
+    async def _resolve_step1_facility(
+        self,
+        organization_id: int,
+        data: CIApplicationStep1Schema,
+        user: UserProfile,
+    ) -> Optional[FuelProductionFacility]:
+        """
+        Selecting an existing facility (always scoped to the caller's
+        organization) syncs its details from Step 1; typing a new facility
+        name creates one for the organization inline.
+        """
+        if data.fuel_production_facility_id:
+            facility = await self.repo.get_facility_for_organization(
+                data.fuel_production_facility_id, organization_id
+            )
+            if not facility:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Fuel production facility not found for this organization.",
+                )
+            _update_facility_from_step1(facility, data)
+            return facility
+
+        if not data.facility_name:
+            return None
+
+        facility = FuelProductionFacility(
+            organization_id=organization_id,
+            name=data.facility_name,
+            city=data.facility_city,
+            province_state=data.facility_province_state,
+            country=data.facility_country,
+            iso=data.facility_iso,
+            nameplate_capacity=data.facility_nameplate_capacity,
+            nameplate_capacity_unit=QuantityUnitsEnum(
+                data.facility_nameplate_capacity_unit
+            ),
+            contact_name=data.facility_contact_name,
+            contact_email=(
+                str(data.facility_contact_email)
+                if data.facility_contact_email
+                else None
+            ),
+            create_user=user.keycloak_username,
+            update_user=user.keycloak_username,
+        )
+        return await self.repo.create_facility(facility)
+
     @service_handler
     async def create_draft(
         self,
@@ -2078,16 +2314,30 @@ class CIApplicationServices:
         if not draft_status:
             raise DataNotFoundException("Draft status is not configured.")
 
+        facility = await self._resolve_step1_facility(organization_id, data, user)
+
         ci = CIApplication(
             status_id=draft_status.ci_application_status_id,
             organization_id=organization_id,
-            facility_city=data.facility_city,
-            facility_province_state=data.facility_province_state,
-            facility_country=data.facility_country,
-            facility_iso=data.facility_iso,
-            facility_nameplate_capacity=data.facility_nameplate_capacity,
+            fuel_production_facility_id=(
+                facility.fuel_production_facility_id if facility else None
+            ),
+            fuel_production_facility=facility,
+            facility_city=facility.city if facility else data.facility_city,
+            facility_province_state=(
+                facility.province_state if facility else data.facility_province_state
+            ),
+            facility_country=facility.country if facility else data.facility_country,
+            facility_iso=facility.iso if facility else data.facility_iso,
+            facility_nameplate_capacity=(
+                facility.nameplate_capacity
+                if facility
+                else data.facility_nameplate_capacity
+            ),
             facility_nameplate_capacity_unit=QuantityUnitsEnum(
-                data.facility_nameplate_capacity_unit
+                facility.nameplate_capacity_unit
+                if facility
+                else data.facility_nameplate_capacity_unit
             ),
             proposed_fuel_code_effective_date=data.proposed_fuel_code_effective_date,
             group_uuid=str(uuid.uuid4()),
@@ -2109,14 +2359,42 @@ class CIApplicationServices:
         data: CIApplicationStep1Schema,
         user: UserProfile,
     ) -> CIApplicationSchema:
-        ci_application.facility_city = data.facility_city
-        ci_application.facility_province_state = data.facility_province_state
-        ci_application.facility_country = data.facility_country
-        ci_application.facility_iso = data.facility_iso
-        ci_application.facility_nameplate_capacity = data.facility_nameplate_capacity
-        ci_application.facility_nameplate_capacity_unit = QuantityUnitsEnum(
-            data.facility_nameplate_capacity_unit
+        self._require_draft(ci_application, "edited")
+        facility = await self._resolve_step1_facility(
+            ci_application.organization_id, data, user
         )
+
+        ci_application.fuel_production_facility_id = (
+            facility.fuel_production_facility_id if facility else None
+        )
+        # Assign the relationship too: the already-loaded facility would
+        # otherwise stay stale on the identity-mapped application and be
+        # returned in the response after the save.
+        ci_application.fuel_production_facility = facility
+        ci_application.facility_city = facility.city if facility else data.facility_city
+        ci_application.facility_province_state = (
+            facility.province_state if facility else data.facility_province_state
+        )
+        ci_application.facility_country = (
+            facility.country if facility else data.facility_country
+        )
+        ci_application.facility_iso = facility.iso if facility else data.facility_iso
+        ci_application.facility_nameplate_capacity = (
+            facility.nameplate_capacity
+            if facility
+            else data.facility_nameplate_capacity
+        )
+        ci_application.facility_nameplate_capacity_unit = QuantityUnitsEnum(
+            facility.nameplate_capacity_unit
+            if facility
+            else data.facility_nameplate_capacity_unit
+        )
+        for pathway in _latest_active_pathways(
+            list(getattr(ci_application, "pathways", None) or [])
+        ):
+            pathway.fuel_production_facility_id = (
+                facility.fuel_production_facility_id if facility else None
+            )
         ci_application.proposed_fuel_code_effective_date = (
             data.proposed_fuel_code_effective_date
         )
@@ -2128,7 +2406,39 @@ class CIApplicationServices:
         return await self._to_full_schema_with_user(ci, user)
 
     @service_handler
+    async def get_facilities(
+        self, organization_id: int
+    ) -> List[FuelProductionFacilitySchema]:
+        facilities = await self.repo.get_facilities_for_organization(organization_id)
+        return [_to_facility_schema(facility) for facility in facilities]
+
+    @service_handler
+    async def create_facility(
+        self,
+        organization_id: int,
+        data: FuelProductionFacilityCreateSchema,
+        user: UserProfile,
+    ) -> FuelProductionFacilitySchema:
+        facility = FuelProductionFacility(
+            organization_id=organization_id,
+            name=data.name,
+            city=data.city,
+            province_state=data.province_state,
+            country=data.country,
+            iso=data.iso,
+            nameplate_capacity=data.nameplate_capacity,
+            nameplate_capacity_unit=QuantityUnitsEnum(data.nameplate_capacity_unit),
+            contact_name=data.contact_name,
+            contact_email=str(data.contact_email) if data.contact_email else None,
+            create_user=user.keycloak_username,
+            update_user=user.keycloak_username,
+        )
+        facility = await self.repo.create_facility(facility)
+        return _to_facility_schema(facility)
+
+    @service_handler
     async def delete_draft(self, ci_application: CIApplication) -> None:
+        self._require_draft(ci_application, "deleted")
         await self.repo.delete(ci_application)
 
     # ------------------------------------------------------------------
@@ -2290,6 +2600,14 @@ class CIApplicationServices:
                 operating_data_from=row.operating_data_from,
                 operating_data_to=row.operating_data_to,
                 fuel_code_id=row.fuel_code_id,
+                fuel_production_facility_id=(
+                    getattr(ci_application, "fuel_production_facility_id", None)
+                    or (
+                        getattr(previous, "fuel_production_facility_id", None)
+                        if previous
+                        else None
+                    )
+                ),
                 proposed_ci=row.proposed_ci,
                 fuel_type_id=row.fuel_type_id,
                 feedstock=row.feedstock,
@@ -2338,6 +2656,9 @@ class CIApplicationServices:
                     operating_data_from=previous.operating_data_from,
                     operating_data_to=previous.operating_data_to,
                     fuel_code_id=previous.fuel_code_id,
+                    fuel_production_facility_id=getattr(
+                        previous, "fuel_production_facility_id", None
+                    ),
                     proposed_ci=previous.proposed_ci,
                     fuel_type_id=previous.fuel_type_id,
                     feedstock=previous.feedstock,
@@ -2526,7 +2847,18 @@ class CIApplicationServices:
         ``CI_STEP3_REQUIRE_DOCUMENTS`` so it can be re-enabled without
         redevelopment. Files are uploaded out-of-band via the generic document
         endpoint with a category query param.
+
+        Editable on a Draft, or on a Submitted application while government
+        has documentation requested; saving then closes that request.
         """
+        is_documentation_request = (
+            ci_application.ci_application_status.status
+            == CIApplicationStatusEnum.Submitted.value
+            and bool(getattr(ci_application, "document_upload_enabled", False))
+        )
+        if not is_documentation_request:
+            self._require_draft(ci_application, "edited")
+
         if CI_STEP3_REQUIRE_DOCUMENTS:
             present_categories = set(
                 await self.repo.get_document_categories(
@@ -2545,7 +2877,7 @@ class CIApplicationServices:
                 )
 
         ci_application.supporting_document_other = data.supporting_document_other
-        if getattr(ci_application, "document_upload_enabled", False):
+        if is_documentation_request:
             ci_application.document_upload_enabled = False
             ci_application.document_changes_requested_at = None
             ci_application.document_changes_requested_by = None
@@ -2665,6 +2997,14 @@ class CIApplicationServices:
         )
         if not submitted_status:
             raise DataNotFoundException("Submitted status is not configured.")
+
+        # Serialize submission with diagram writes so the reviewed file stays fixed.
+        facility_ids = {
+            getattr(pathway, "fuel_production_facility_id", None)
+            for pathway in ci_application.pathways
+        } | {getattr(ci_application, "fuel_production_facility_id", None)}
+        for facility_id in sorted(facility_ids - {None}):
+            await self.repo.get_facility_by_id(facility_id, for_update=True)
 
         # Persist consultant info only when the signatory consented;
         # otherwise wipe any previously-saved values defensively.

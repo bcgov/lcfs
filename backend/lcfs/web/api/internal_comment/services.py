@@ -1,9 +1,9 @@
 import json
 import re
-from html import escape
+from html import escape, unescape
 import structlog
 from math import ceil
-from typing import List, Optional
+from typing import TYPE_CHECKING, List, Optional
 
 from fastapi import Depends, Request, HTTPException
 from sqlalchemy import func
@@ -11,6 +11,7 @@ from sqlalchemy import func
 from lcfs.web.core.decorators import service_handler
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.db.models.comment.InternalComment import InternalComment
+from lcfs.services.comment_permissions import can_manage_penalty_comment
 from lcfs.db.models.comment.ComplianceReportInternalComment import (
     ComplianceReportInternalComment,
 )
@@ -38,6 +39,10 @@ from lcfs.web.api.notification.services import NotificationService
 logger = structlog.get_logger(__name__)
 
 
+if TYPE_CHECKING:
+    from lcfs.services.s3.client import DocumentService
+
+
 DEFAULT_CATEGORY_BY_ENTITY: dict[EntityTypeEnum, str] = {
     EntityTypeEnum.COMPLIANCE_REPORT: "Compliance notes",
     EntityTypeEnum.TRANSFER: "Transfer notes",
@@ -45,11 +50,15 @@ DEFAULT_CATEGORY_BY_ENTITY: dict[EntityTypeEnum, str] = {
     EntityTypeEnum.DESIGNATED_ACTION: "IA notes",
     EntityTypeEnum.ADMIN_ADJUSTMENT: "Penalty notes",
     EntityTypeEnum.CI_APPLICATION: "CI application notes",
+    EntityTypeEnum.LCJFIP_APPLICATION: "LCJFIP application notes",
     EntityTypeEnum.ORGANIZATION: "Company Overview",
+    EntityTypeEnum.PENALTY_LOG: "Penalty notes",
 }
 
 
-_HTML_TAG_RE = re.compile(r"<[^>]*>")
+# A tag never contains a raw "<" (editor HTML escapes it as &lt;), and leaving
+# it out of the class keeps the match linear on input like "<<<<...".
+_HTML_TAG_RE = re.compile(r"<[^<>]*>")
 _WHITESPACE_RE = re.compile(r"\s+")
 _MENTION_ID_RE = re.compile(r'data-mention-id="(\d+)"')
 
@@ -60,7 +69,9 @@ _ENTITY_LABEL_BY_TYPE: dict[EntityTypeEnum, str] = {
     EntityTypeEnum.DESIGNATED_ACTION: "an initiative agreement",
     EntityTypeEnum.ADMIN_ADJUSTMENT: "an administrative adjustment",
     EntityTypeEnum.CI_APPLICATION: "a CI application",
+    EntityTypeEnum.LCJFIP_APPLICATION: "an LCJFIP application",
     EntityTypeEnum.ORGANIZATION: "an organization's Company Overview",
+    EntityTypeEnum.PENALTY_LOG: "an organization's penalty log",
 }
 
 
@@ -76,10 +87,12 @@ def _extract_mentioned_user_ids(html: Optional[str]) -> List[int]:
 
 # A mention span as Quill serializes it: an inner span plus zero-width guard
 # characters around the visible "@Name". The alternatives and quantifiers are
-# written so no two parts can match the same characters (avoids ReDoS).
+# written so no two parts can match the same characters (avoids ReDoS). Tag
+# bodies exclude "<" as well as ">", so an opener that is never closed stops at
+# the next tag instead of scanning to the end of the comment.
 _MENTION_SPAN_RE = re.compile(
-    r'(<span class="mention" data-mention-id="(\d+)"[^>]*>)'
-    r"(?:[\ufeff\u200b]*<span[^>]*>[^<]*</span>[\ufeff\u200b]*|[^<]*)"
+    r'(<span class="mention" data-mention-id="(\d+)"[^<>]*>)'
+    r"(?:[\ufeff\u200b]*<span[^<>]*>[^<]*</span>[\ufeff\u200b]*|[^<]*)"
     r"(</span>)"
 )
 
@@ -180,8 +193,12 @@ def _build_entity_link_path(
         return f"/admin-adjustment/{entity_id}"
     if entity_type == EntityTypeEnum.CI_APPLICATION:
         return f"/ci-applications/{entity_id}"
+    if entity_type == EntityTypeEnum.LCJFIP_APPLICATION:
+        return f"/jet-fuel/lcjfip/applications/{entity_id}"
     if entity_type == EntityTypeEnum.ORGANIZATION:
         return f"/organizations/{entity_id}/comment-log"
+    if entity_type == EntityTypeEnum.PENALTY_LOG:
+        return f"/organizations/{entity_id}/penalty-log"
     return "/notifications"
 
 
@@ -229,6 +246,59 @@ class InternalCommentService:
             return getattr(user_org, "organization_id", None)
         return getattr(current_user, "organization_id", None)
 
+    def _require_comment_entity_role(self, entity_type: EntityTypeEnum) -> None:
+        """Keep portal comment roles scoped to the entity types they serve."""
+        if self._is_government_user():
+            return
+        role_names = self.request.user.role_names
+        has_ia_role = any(
+            role in role_names for role in (RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER)
+        )
+        roles_by_entity = {
+            EntityTypeEnum.COMPLIANCE_REPORT: (
+                RoleEnum.SUPPLIER,
+                RoleEnum.CI_APPLICANT,
+            ),
+            EntityTypeEnum.CI_APPLICATION: (
+                RoleEnum.SUPPLIER,
+                RoleEnum.CI_APPLICANT,
+            ),
+            EntityTypeEnum.DESIGNATED_ACTION: (
+                RoleEnum.IA_PROPONENT,
+                RoleEnum.IA_SIGNER,
+            ),
+            # The roles develop's comment routes admit for LCJFIP threads.
+            EntityTypeEnum.LCJFIP_APPLICATION: (
+                RoleEnum.SUPPLIER,
+                RoleEnum.LCJFIP_APPLICANT,
+                RoleEnum.LCJFIP_ADMINISTRATOR,
+            ),
+        }
+        required_roles = roles_by_entity.get(entity_type, ())
+        if has_ia_role and entity_type == EntityTypeEnum.COMPLIANCE_REPORT:
+            # IA roles must not grant access to non-DA threads. Preserve the
+            # legacy portal access for users who also hold another BCeID role,
+            # but ignore Supplier here because the auth layer may add it as a
+            # baseline role for IA users.
+            ia_roles = {RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER}
+            legacy_portal_roles = {
+                RoleEnum.SUPPLIER,
+                RoleEnum.MANAGE_USERS,
+                RoleEnum.TRANSFER,
+                RoleEnum.COMPLIANCE_REPORTING,
+                RoleEnum.SIGNING_AUTHORITY,
+                RoleEnum.READ_ONLY,
+                RoleEnum.CI_APPLICANT,
+                RoleEnum.LCJFIP_APPLICANT,
+            }
+            required_roles = tuple(
+                role for role in legacy_portal_roles - ia_roles - {RoleEnum.SUPPLIER}
+            )
+        elif has_ia_role and entity_type == EntityTypeEnum.CI_APPLICATION:
+            required_roles = (RoleEnum.CI_APPLICANT,)
+        if not any(role in role_names for role in required_roles):
+            raise HTTPException(status_code=403, detail="Forbidden resource")
+
     async def _require_own_organization(
         self, entity_type: EntityTypeEnum, entity_id: int
     ) -> None:
@@ -241,6 +311,7 @@ class InternalCommentService:
         resolves to no organization fails closed rather than revealing
         whether it exists.
         """
+        self._require_comment_entity_role(entity_type)
         org_id, _ = await self.repo.get_entity_org_and_year(entity_type, entity_id)
         user_org_id = self._user_organization_id()
         if org_id is None or user_org_id is None or org_id != user_org_id:
@@ -250,9 +321,9 @@ class InternalCommentService:
         self, entity_type: EntityTypeEnum, entity_id: int
     ) -> None:
         """
-        A proponent's unsubmitted draft agreement is hidden from government
-        (#5186). Its comment thread, and those of its designated actions,
-        read as missing, like the agreement itself.
+        A draft agreement that government is still preparing is hidden from
+        the organization (#5553). Its comment thread, and those of its
+        designated actions, read as missing, like the agreement itself.
         """
         # Imported here: the initiative agreement package imports this
         # service, so a module-level import would be circular.
@@ -269,18 +340,53 @@ class InternalCommentService:
         if agreement is None or is_hidden_from(agreement, self.request.user):
             raise HTTPException(status_code=404, detail="Not found")
 
+    async def _require_visible_lcjfip_application(
+        self, entity_type: EntityTypeEnum, entity_id: int
+    ) -> None:
+        """
+        A Draft LCJFIP application is the applicant's own, so government
+        reads its comment thread as missing, like the application (#5532).
+        """
+        if (
+            entity_type != EntityTypeEnum.LCJFIP_APPLICATION
+            or not self._is_government_user()
+        ):
+            return
+        if await self.repo.is_draft_lcjfip_application(entity_id):
+            raise HTTPException(status_code=404, detail="Not found")
+
     async def require_visible_comment(self, internal_comment_id: int) -> None:
         """
         A comment on a draft agreement, or on one of its designated actions,
-        reads as missing to government (#5186), like its thread.
+        reads as missing outside government (#5553), like its thread.
         """
         from lcfs.web.api.initiative_agreement.workflow import is_hidden_from
 
         agreement = await self.repo.get_parent_initiative_agreement_of_comment(
             internal_comment_id
         )
+        if not self._is_government_user():
+            entity = await self.repo.get_comment_entity(internal_comment_id)
+            if entity is None:
+                raise HTTPException(status_code=403, detail="Forbidden resource")
+            await self._require_own_organization(*entity)
+            if entity[0] in (
+                EntityTypeEnum.COMPLIANCE_REPORT,
+                EntityTypeEnum.CI_APPLICATION,
+                EntityTypeEnum.DESIGNATED_ACTION,
+            ):
+                comment = await self.repo.get_internal_comment_by_id(
+                    internal_comment_id
+                )
+                visibility = getattr(comment.visibility, "value", comment.visibility)
+                if visibility != CommentVisibilityEnum.PUBLIC.value:
+                    raise HTTPException(status_code=403, detail="Forbidden resource")
         if agreement is not None and is_hidden_from(agreement, self.request.user):
             raise HTTPException(status_code=404, detail="Internal comment not found.")
+        if self._is_government_user():
+            entity = await self.repo.get_comment_entity(internal_comment_id)
+            if entity is not None:
+                await self._require_visible_lcjfip_application(*entity)
 
     async def _send_ci_comment_notification(
         self,
@@ -519,6 +625,16 @@ class InternalCommentService:
         """
         is_government_user = self._is_government_user()
 
+        if data.entity_type == EntityTypeEnum.PENALTY_LOG:
+            if not is_government_user:
+                raise HTTPException(status_code=403, detail="Forbidden resource")
+            if not unescape(sanitize_comment_text(data.comment)).strip():
+                raise HTTPException(status_code=422, detail="Comment text is required.")
+            data.visibility = CommentVisibilityEnum.INTERNAL
+            data.comment_category = DEFAULT_CATEGORY_BY_ENTITY[
+                EntityTypeEnum.PENALTY_LOG
+            ]
+
         # Company Overview notes are internal working notes — the thread offers
         # no public commenting, so pin the visibility here rather than trusting
         # the client to send it (#4608).
@@ -530,6 +646,8 @@ class InternalCommentService:
             if data.entity_type not in (
                 EntityTypeEnum.COMPLIANCE_REPORT,
                 EntityTypeEnum.CI_APPLICATION,
+                EntityTypeEnum.DESIGNATED_ACTION,
+                EntityTypeEnum.LCJFIP_APPLICATION,
             ):
                 raise HTTPException(status_code=403, detail="Forbidden resource")
             if data.visibility != CommentVisibilityEnum.PUBLIC:
@@ -549,6 +667,7 @@ class InternalCommentService:
         await self._require_visible_initiative_agreement(
             data.entity_type, data.entity_id
         )
+        await self._require_visible_lcjfip_application(data.entity_type, data.entity_id)
 
         # Enforced here as well as in the editor.
         data.comment = await self._sanitize_comment_for_visibility(
@@ -672,11 +791,14 @@ class InternalCommentService:
             if entity_type not in (
                 EntityTypeEnum.COMPLIANCE_REPORT,
                 EntityTypeEnum.CI_APPLICATION,
+                EntityTypeEnum.DESIGNATED_ACTION,
+                EntityTypeEnum.LCJFIP_APPLICATION,
             ):
                 raise HTTPException(status_code=403, detail="Forbidden resource")
             await self._require_own_organization(entity_type, entity_id)
             visibility_filter = CommentVisibilityEnum.PUBLIC.value
         await self._require_visible_initiative_agreement(entity_type, entity_id)
+        await self._require_visible_lcjfip_application(entity_type, entity_id)
 
         comments = await self.repo.get_internal_comments(
             entity_type, entity_id, visibility_filter
@@ -728,6 +850,19 @@ class InternalCommentService:
         existing_comment = await self.repo.get_internal_comment_by_id(
             internal_comment_id
         )
+
+        is_penalty_log = await self.repo.is_penalty_log_comment(internal_comment_id)
+        if is_penalty_log:
+            self._require_penalty_comment_management(existing_comment)
+            if (
+                data.comment is not None
+                and not unescape(sanitize_comment_text(data.comment)).strip()
+            ):
+                raise HTTPException(status_code=422, detail="Comment text is required.")
+            data.visibility = CommentVisibilityEnum.INTERNAL
+            data.comment_category = DEFAULT_CATEGORY_BY_ENTITY[
+                EntityTypeEnum.PENALTY_LOG
+            ]
 
         current_visibility = existing_comment.visibility
         if not isinstance(current_visibility, CommentVisibilityEnum):
@@ -820,6 +955,40 @@ class InternalCommentService:
         schema = InternalCommentResponseSchema.model_validate(updated_comment)
         schema.comment = (await self._refresh_mention_names([schema.comment]))[0]
         return schema
+
+    @service_handler
+    async def delete_internal_comment(
+        self, internal_comment_id: int, document_service: "DocumentService"
+    ) -> List[str]:
+        """Delete an authorized penalty comment through the shared document lifecycle.
+
+        Returns the S3 keys of documents removed with the comment. Storage is
+        left untouched so the caller can delete those objects only after the
+        database transaction has committed.
+        """
+        if not await self.repo.is_penalty_log_comment(internal_comment_id):
+            raise HTTPException(
+                status_code=404, detail="Penalty log comment not found."
+            )
+        comment = await self.repo.get_internal_comment_by_id(internal_comment_id)
+        self._require_penalty_comment_management(comment)
+        file_keys: List[str] = []
+        for document in list(comment.documents):
+            file_key = await document_service.delete_file(
+                document.document_id,
+                internal_comment_id,
+                "internal_comment",
+                defer_storage_delete=True,
+                include_deleted=True,
+            )
+            if file_key:
+                file_keys.append(file_key)
+        await self.repo.delete_penalty_log_comment(internal_comment_id)
+        return file_keys
+
+    def _require_penalty_comment_management(self, comment: InternalComment) -> None:
+        if not can_manage_penalty_comment(self.request.user, comment):
+            raise HTTPException(status_code=403, detail="Forbidden resource")
 
     @service_handler
     async def copy_internal_comments(
@@ -915,7 +1084,8 @@ class InternalCommentService:
             search=filters.search,
             sort_by=filters.sort_by.value,
             sort_order=filters.sort_order.value,
-            # A draft agreement's comments are hidden from government (#5186).
+            # A draft agreement's comments are hidden from the organization
+            # (#5553).
             hidden_lifecycle_statuses=tuple(hidden_lifecycle_statuses(current_user)),
         )
 
@@ -939,10 +1109,16 @@ class InternalCommentService:
                 update_date=row["update_date"],
                 update_user=row.get("update_user"),
                 update_full_name=row.get("update_full_name"),
+                documents=row.get("documents", []),
                 can_edit=bool(
                     username is not None
                     and (
                         row["create_user"] == username
+                        or (
+                            is_government_user
+                            and row["entity_type"] == EntityTypeEnum.PENALTY_LOG.value
+                            and RoleEnum.ADMINISTRATOR in current_user.role_names
+                        )
                         or (
                             is_government_user
                             and row["entity_type"] == EntityTypeEnum.ORGANIZATION.value

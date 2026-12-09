@@ -23,6 +23,21 @@ const isWritableInput = (
 ): element is HTMLInputElement | HTMLTextAreaElement =>
   isInputElement(element) && !element.readOnly
 
+// Seeded test organization names, keyed by organization id (see the dev and
+// staging organization seeders in backend/lcfs/db/seeders).
+const TEST_ORGANIZATION_NAMES: Record<number, string> = {
+  1: 'TFS1 Fuel Supplier',
+  2: 'TFS2 Fuel Supplier',
+  3: 'TFS3 Fuel Supplier',
+  4: 'TFS4 Fuel Supplier',
+  5: 'TFS5 Fuel Supplier',
+  6: 'TFS6 SIU',
+  7: 'TFS7 SIU',
+  8: 'TFS8 SIU',
+  9: 'TFS9 Fuel Producer',
+  10: 'TFS10 Fuel Producer'
+}
+
 declare global {
   interface Window {
     axe?: typeof axeCore
@@ -30,12 +45,23 @@ declare global {
 
   namespace Cypress {
     interface Chainable {
+      waitAndClick(
+        selector: string,
+        options?: Partial<Cypress.ClickOptions>
+      ): Chainable<JQuery<HTMLElement>>
+      waitAndType(
+        selector: string,
+        text: string,
+        options?: Partial<Cypress.TypeOptions>
+      ): Chainable<JQuery<HTMLElement>>
+      refreshPageAndWait(waitTime?: number): Chainable<Window>
+      realPress(key: string): Chainable<JQuery<HTMLElement>>
       getByDataTest(
         selector: string,
         options?: ElementQueryOptions
       ): Chainable<JQuery<HTMLElement>>
       loginWith(
-        userType: 'idir' | 'bceid',
+        userType: 'idir' | 'bceid' | 'becid',
         username: string,
         password: string
       ): Chainable<unknown>
@@ -148,60 +174,6 @@ Cypress.Commands.add(
   }
 )
 
-/**
- * Logs in a user (IDIR or BCeID) with provided credentials.
- *
- * @param {string} userType - 'idir' or 'bceid'.
- * @param {string} username - Username
- * @param {string} password - Password
- */
-Cypress.Commands.add('loginWith', (userType, username, password) => {
-  if (!Cypress.config('testIsolation')) {
-    cy.clearAllCookies()
-    cy.clearAllLocalStorage()
-    cy.clearAllSessionStorage()
-  }
-  cy.visit('/', { timeout: 60000 })
-  // Determine which login link to click based on user type
-  cy.intercept(
-    'POST',
-    'https://dev.loginproxy.gov.bc.ca/auth/realms/standard/protocol/openid-connect/token'
-  ).as('loginRequest')
-  const loginSelector =
-    userType === 'idir'
-      ? '[data-test=public-login-idir], [data-test=link-idir]'
-      : '[data-test=public-login-bceid], [data-test=link-bceid]'
-  cy.get(loginSelector, { timeout: 30000 }).first().click()
-  const loginProcess = (args: [username: string, password: string]) => {
-    const [username, password] = args
-
-    cy.on('uncaught:exception', () => false)
-
-    cy.get('input[name=user]', { timeout: 60000 }).type(username, {
-      log: false,
-      delay: 0
-    })
-    cy.get('input[name=password]').type(password, { log: false, delay: 0 })
-    cy.get('form').submit()
-    cy.wait('@loginRequest', { timeout: 30000 }).then(({ response }) => {
-      expect(response?.statusCode).to.equal(200)
-      const token = response?.body?.access_token
-      if (typeof token !== 'string') {
-        throw new Error('Login response did not include an access token')
-      }
-      cy.wrap(token).as('authToken')
-    })
-  }
-
-  // Perform login on the appropriate page
-  cy.origin(
-    'https://logontest7.gov.bc.ca',
-    { args: [username, password] },
-    loginProcess
-  )
-  cy.get('.main-layout-navbar', { timeout: 60000 }).should('be.visible')
-})
-
 type CredentialPair = {
   usernameKey: string
   passwordKey: string
@@ -266,13 +238,20 @@ Cypress.Commands.add(
         'Pass usernameKeys and passwordKeys together to preserve credential pairs.'
       )
     }
-    const credentialPairs =
-      usernameKeys && passwordKeys
-        ? usernameKeys.flatMap((usernameKey, index) => {
-            const passwordKey = passwordKeys[index]
-            return passwordKey ? [{ usernameKey, passwordKey }] : []
-          })
-        : defaults.credentialPairs
+
+    let credentialPairs = defaults.credentialPairs
+    if (usernameKeys && passwordKeys) {
+      if (usernameKeys.length !== passwordKeys.length) {
+        throw new Error(
+          'usernameKeys and passwordKeys must contain the same number of entries.'
+        )
+      }
+      credentialPairs = usernameKeys.map((usernameKey, index) => ({
+        usernameKey,
+        passwordKey: passwordKeys[index]
+      }))
+    }
+
     const envKeys = [
       ...new Set(
         credentialPairs.flatMap(({ usernameKey, passwordKey }) => [
@@ -303,6 +282,90 @@ Cypress.Commands.add('loginWithEnv', (userType, usernameKeys, passwordKeys) => {
         .be.empty
       return cy.loginWith(authType, username as string, password as string)
     })
+})
+
+/**
+ * Logs in a user (IDIR or BCeID) with provided credentials.
+ *
+ * @param {string} userType - 'idir' or 'bceid'.
+ * @param {string} username - Username
+ * @param {string} password - Password
+ */
+Cypress.Commands.add('loginWith', (userType, username, password) => {
+  if (!Cypress.config('testIsolation')) {
+    cy.clearAllCookies()
+    cy.clearAllLocalStorage()
+    cy.clearAllSessionStorage()
+  }
+  cy.visit('/', { timeout: 60000 })
+  const externalLoginProcess = (args: [username: string, password: string]) => {
+    const [externalUsername, externalPassword] = args
+
+    cy.on('uncaught:exception', () => false)
+
+    cy.get('input[name=user]', { timeout: 60000 }).type(externalUsername, {
+      log: false,
+      delay: 0
+    })
+    cy.get('input[name=password]').type(externalPassword, {
+      log: false,
+      delay: 0
+    })
+    cy.get('form').submit()
+    cy.wait('@loginRequest', { timeout: 30000 }).then(({ response }) => {
+      expect(response?.statusCode).to.equal(200)
+      const token = response?.body?.access_token
+      if (typeof token !== 'string') {
+        throw new Error('Login response did not include an access token')
+      }
+      cy.wrap(token).as('authToken')
+    })
+  }
+
+  cy.env(['LOCAL_KEYCLOAK'], { log: false }).then(({ LOCAL_KEYCLOAK }) => {
+    const isLocalKeycloak = LOCAL_KEYCLOAK === true || LOCAL_KEYCLOAK === 'true'
+
+    if (isLocalKeycloak) {
+      cy.intercept(
+        'POST',
+        '**/realms/lcfs-local/protocol/openid-connect/token'
+      ).as('loginRequest')
+      cy.get('[data-test=link-local-keycloak]').click()
+      cy.origin(
+        'http://keycloak:8080',
+        { args: [username, password] },
+        ([localUsername, localPassword]: [string, string]) => {
+          cy.get('input[name=username]').type(localUsername, { log: false })
+          cy.get('input[name=password]').type(localPassword, { log: false })
+          cy.get('form').submit()
+          cy.wait('@loginRequest', { timeout: 30000 }).then(({ response }) => {
+            const token = response?.body?.access_token
+            if (typeof token !== 'string') {
+              throw new Error('Login response did not include an access token')
+            }
+            cy.wrap(token).as('authToken')
+          })
+        }
+      )
+    } else {
+      cy.intercept(
+        'POST',
+        'https://dev.loginproxy.gov.bc.ca/auth/realms/standard/protocol/openid-connect/token'
+      ).as('loginRequest')
+      const loginSelector =
+        userType === 'idir'
+          ? '[data-test=public-login-idir], [data-test=link-idir]'
+          : '[data-test=public-login-bceid], [data-test=link-bceid]'
+      cy.get(loginSelector, { timeout: 30000 }).first().click()
+      cy.origin(
+        'https://logontest7.gov.bc.ca',
+        { args: [username, password] },
+        externalLoginProcess
+      )
+    }
+
+    cy.get('.main-layout-navbar', { timeout: 60000 }).should('be.visible')
+  })
 })
 
 /**
@@ -337,7 +400,11 @@ Cypress.Commands.add('setBCeIDRoles', (userType, roles, id = 'idirLogin') => {
         `${userType} username includes an organization id`
       ).to.be.an('array')
       const orgID = Number.parseInt(orgIdMatch?.[0] ?? '', 10)
-      cy.contains('a', `LCFS Org ${orgID}`).should('be.visible').click()
+      const organizationName = TEST_ORGANIZATION_NAMES[orgID]
+      expect(organizationName, `Organization ${orgID} is seeded`).to.be.a(
+        'string'
+      )
+      cy.contains('a', organizationName).should('be.visible').click()
     })
     cy.contains('a', 'tfrs@gov.bc.ca').should('be.visible').click()
     cy.get('#edit-user-button').click()

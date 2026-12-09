@@ -288,6 +288,7 @@ class AllocationAgreementRepository:
         self,
         pagination: PaginationRequestSchema,
         organization_id: Optional[int] = None,
+        export_all: bool = False,
     ) -> Tuple[list, int]:
         """
         Allocation agreements across every non-Draft compliance report version,
@@ -436,11 +437,10 @@ class AllocationAgreementRepository:
         )
 
         offset, limit = builder.offset_limit(pagination)
-        result = await self.db.execute(
-            query.add_columns(func.count().over().label("total_count"))
-            .offset(offset)
-            .limit(limit)
-        )
+        result_query = query.add_columns(func.count().over().label("total_count"))
+        if not export_all:
+            result_query = result_query.offset(offset).limit(limit)
+        result = await self.db.execute(result_query)
         rows = result.all()
         if rows:
             return rows, rows[0].total_count
@@ -545,15 +545,20 @@ class AllocationAgreementRepository:
 
     @repo_handler
     async def get_latest_allocation_agreement_by_group_uuid(
-        self, group_uuid: str
+        self, group_uuid: str, compliance_report_id: int
     ) -> Optional[AllocationAgreement]:
         """
-        Retrieve the latest version of an allocation agreement by group UUID.
-        Government records are prioritized over supplier records.
+        Retrieve the latest version of an allocation agreement by group UUID,
+        from the chain of the given compliance report only.
         """
         query = (
             select(AllocationAgreement)
-            .where(AllocationAgreement.group_uuid == group_uuid)
+            .where(
+                AllocationAgreement.group_uuid == group_uuid,
+                AllocationAgreement.compliance_report_id.in_(
+                    VersioningQueryHelper.report_chain_ids(compliance_report_id)
+                ),
+            )
             .order_by(
                 AllocationAgreement.version.desc(),
             )

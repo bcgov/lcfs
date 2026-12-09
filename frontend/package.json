@@ -14,35 +14,18 @@
     "lint:fix": "vp lint --fix --report-unused-disable-directives --max-warnings 0",
     "format": "vp fmt . --check",
     "format:fix": "vp fmt .",
-    "prettier": "npm run format",
-    "prettier:fix": "npm run format:fix",
     "preview": "vp preview",
     "test": "vp test",
     "test:coverage": "cross-env ENFORCE_COVERAGE_THRESHOLDS=true vp test run --coverage",
-    "test.coverage": "npm run test:coverage",
     "test:run": "vp test run",
     "test:ci": "vp test run --reporter=verbose --reporter=junit --outputFile.junit=vitest-results.xml",
     "test:ci:memory": "node --max-old-space-size=8192 ./node_modules/.bin/vp test run --reporter=github-actions --reporter=blob --outputFile.blob=.vitest-reports/blob-$SHARD_INDEX-$SHARD_TOTAL.json --shard=$SHARD_INDEX/$SHARD_TOTAL",
-    "test:components": "vp test run src/components",
-    "test:hooks": "vp test run src/hooks",
-    "test:layouts": "vp test run src/layouts",
-    "test:services": "vp test run src/services",
-    "test:utils": "vp test run src/utils",
-    "test:views": "vp test run src/views",
-    "test:run:components": "npm run test:components",
-    "test:run:hooks": "npm run test:hooks",
-    "test:run:layouts": "npm run test:layouts",
-    "test:run:services": "npm run test:services",
-    "test:run:utils": "npm run test:utils",
-    "test:run:views": "npm run test:views",
     "cypress:install": "cypress install && node ./node_modules/playwright/cli.js install webkit",
     "cypress:verify": "cypress verify",
     "cypress:open": "cypress open",
     "cypress:run": "cypress run --headless --browser chrome",
     "cypress:dev": "cypress run --config baseUrl=https://lcfs-dev.apps.silver.devops.gov.bc.ca/",
     "cypress:clear": "cypress cache clear",
-    "typecheck": "vp lint --type-aware --type-check && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p cypress/tsconfig.json",
-    "type-check": "npm run typecheck",
     "cypress:run:firefox": "cross-env E2E_ARTIFACT_BROWSER=firefox cypress run --headless --browser firefox",
     "cypress:run:webkit": "cross-env E2E_ARTIFACT_BROWSER=webkit cypress run --headless --browser webkit",
     "cypress:run:comparison:chrome": "cross-env E2E_ARTIFACT_BROWSER=chrome E2E_COMPARISON_FEATURE=true cypress run --headless --browser chrome --spec cypress/e2e/Pages/User/PublicLogin.feature",
@@ -63,10 +46,12 @@
     "playwright:run:benchmark:4workers": "cross-env E2E_BENCHMARK=true node ./node_modules/playwright/cli.js test --project chrome firefox --workers=4 --grep \"Public Credit Calculator and Calculation Data|Admin view happy paths\"",
     "playwright:run:benchmark:parallel": "cross-env E2E_BENCHMARK=true node ./node_modules/playwright/cli.js test --project chrome firefox --workers=6 --grep \"Public Credit Calculator and Calculation Data|Admin view happy paths\"",
     "playwright:run:benchmark:webkit": "cross-env E2E_BENCHMARK=true node ./node_modules/playwright/cli.js test --project=webkit --workers=1 --grep \"Public Credit Calculator and Calculation Data|Admin view happy paths\"",
-    "benchmark:e2e": "node playwright/benchmark.js"
+    "benchmark:e2e": "node playwright/benchmark.js",
+    "typecheck": "vp lint --type-aware --type-check && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p cypress/tsconfig.json",
+    "type-check": "npm run typecheck"
   },
   "lint-staged": {
-    "*.{js,jsx,ts,tsx}": [
+    "*.{ts,tsx}": [
       "vp lint --max-warnings 0",
       "vp fmt"
     ]
@@ -105,7 +90,7 @@
     "echarts-for-react": "^3.0.6",
     "esbuild": "^0.28.1",
     "html2canvas": "^1.4.1",
-    "i18next": "^24.2.3",
+    "i18next": "^27.2.11",
     "jspdf": "^4.2.1",
     "keycloak-js": "^26.1.4",
     "leaflet": "^1.9.4",
@@ -130,29 +115,29 @@
     "react-snowfall": "^2.2.0",
     "swagger-ui-react": "^5.34.0",
     "uuid": "^14.0.0",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.3.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
     "vite-plugin-svgr": "^5.2.0",
-    "xlsx": "^0.18.5",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "yup": "^1.6.1",
     "zustand": "^5.0.3"
   },
   "devDependencies": {
     "@badeball/cypress-cucumber-preprocessor": "^28.0.1",
-    "@bahmutov/cypress-esbuild-preprocessor": "^2.2.8",
-    "@playwright/test": "^1.64.1",
+    "@bahmutov/cypress-esbuild-preprocessor": "^2.2.4",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",
     "@testing-library/user-event": "^14.6.1",
     "@types/cypress": "^1.1.6",
+    "@types/leaflet": "^1.9.23",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.23.1",
     "@types/react": "^18.3.23",
     "@types/react-dom": "^18.3.7",
-    "@vitest/coverage-v8": "5.0.5",
-    "@vitest/ui": "5.0.5",
-    "axe-core": "^4.14.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "axe-core": "^4.10.3",
     "cross-env": "^7.0.3",
-    "cypress": "^16.2.0",
+    "cypress": "^15.21.1",
+    "cypress-axe": "^1.6.0",
     "cypress-react-selector": "^3.0.0",
     "cypress-real-events": "^1.15.1",
     "eslint-plugin-chai-friendly": "^1.0.1",
@@ -161,15 +146,15 @@
     "jsdoc": "^4.0.4",
     "jsdom": "^26.0.0",
     "lint-staged": "^15.5.0",
-    "mochawesome": "^8.1.1",
+    "mochawesome": "^7.1.3",
     "msw": "^2.7.3",
     "pg": "^8.14.1",
+    "prop-types": "^15.8.1",
+    "vite-plus": "1.9.0",
+    "@playwright/test": "^1.64.1",
     "playwright-bdd": "^9.2.1",
     "playwright-webkit": "^1.64.1",
-    "prop-types": "^15.8.1",
-    "typescript": "^5.8.3",
-    "vite-plus": "1.3.0",
-    "vitest": "5.0.5"
+    "typescript": "^5.8.3"
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "4.6.1"
@@ -201,7 +186,6 @@
     "mochawesome": {
       "uuid": "^11.1.1"
     },
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.3.0",
-    "vitest": "5.0.5"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0"
   }
 }

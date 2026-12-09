@@ -1,7 +1,8 @@
+from fastapi import HTTPException
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 from lcfs.web.api.organizations.services import OrganizationsService
@@ -12,6 +13,8 @@ from lcfs.web.api.organizations.schema import (
     OrganizationCreateSchema,
     OrganizationUpdateSchema,
     OrganizationAddressSchema,
+    OrganizationResponseSchema,
+    OrganizationSchema,
     PenaltyAnalyticsResponseSchema,
     PenaltyLogCreateSchema,
     PenaltyLogUpdateSchema,
@@ -24,6 +27,7 @@ from lcfs.db.models.organization.OrganizationStatus import (
 from lcfs.web.api.base import PaginationRequestSchema, FilterModel
 from lcfs.db.models.user.Role import RoleEnum
 from unittest.mock import patch
+from pydantic import ValidationError
 
 
 def create_mock_org_status(status_enum: OrgStatusEnum):
@@ -74,6 +78,472 @@ def mock_association_repo_methods(mock_repo, type_ids=(1,)):
     mock_repo.get_organization_response = AsyncMock(
         return_value=MagicMock(organization_id=1)
     )
+
+
+def _address(street="1 Test Street", city="Test City", postal="V1A 1A1"):
+    return {
+        "name": "Test Org",
+        "street_address": street,
+        "city": city,
+        "postalCode_zipCode": postal,
+        "province_state": "BC",
+        "country": "Canada",
+    }
+
+
+@pytest.mark.parametrize(
+    "keys,expected",
+    [
+        (["fuel_producer"], True),
+        (["lcjfip"], True),
+        (["fuel_producer", "lcjfip"], True),
+        (["fuel_producer", "exempted_supplier"], False),
+        (["lcjfip", "fuel_supplier"], False),
+        ([], False),
+    ],
+)
+def test_special_address_type_selection(keys, expected):
+    types = [SimpleNamespace(org_type=key) for key in keys]
+    assert OrganizationsService._requires_special_address(types) is expected
+
+
+def test_response_schemas_accept_legacy_phone_and_postal_code():
+    org = {
+        "organization_id": 1,
+        "name": "Test Org",
+        "operating_name": "Test Org",
+        "organization_status_id": 1,
+        "has_early_issuance": False,
+        "phone": "legacy / phone",
+        "org_address": _address(postal="legacy/postal"),
+        "org_attorney_address": _address(postal="legacy/postal"),
+    }
+    assert OrganizationSchema.model_validate(org).phone == "legacy / phone"
+    response = OrganizationResponseSchema.model_validate(org)
+    assert response.org_address.postalCode_zipCode == "legacy/postal"
+    assert response.org_attorney_address.postalCode_zipCode == "legacy/postal"
+
+
+def test_response_serializes_minimal_accepted_addresses():
+    minimal = {
+        "street_address": "1 Test Street",
+        "city": "Test City",
+        "postalCode_zipCode": "V1A 1A1",
+    }
+    data = OrganizationCreateSchema(
+        name="Test Org",
+        operating_name="Test Org",
+        organization_status_id=1,
+        has_early_issuance=False,
+        organization_type_ids=[3],
+        email="test@example.com",
+        address=minimal,
+        attorney_address=minimal,
+    )
+    response = OrganizationResponseSchema.model_validate(
+        {
+            "organization_id": 1,
+            "name": data.name,
+            "operating_name": data.operating_name,
+            "organization_status_id": 1,
+            "has_early_issuance": False,
+            "org_address": data.address.model_dump(),
+            "org_attorney_address": data.attorney_address.model_dump(),
+        }
+    )
+    assert response.org_address.name is None
+    assert response.org_address.province_state is None
+    assert response.org_attorney_address.country is None
+    assert (
+        response.model_dump()["org_attorney_address"]["postalCode_zipCode"] == "V1A 1A1"
+    )
+
+
+def test_input_phone_and_postal_validation():
+    base = dict(
+        name="Test Org",
+        operating_name="Test Org",
+        organization_status_id=1,
+        has_early_issuance=False,
+        organization_type_ids=[3],
+        email="test@example.com",
+    )
+    valid = OrganizationCreateSchema(
+        **base, phone="+44 20 7946 0958", attorney_address=_address(postal="A" * 30)
+    )
+    assert valid.attorney_address.postalCode_zipCode == "A" * 30
+    with pytest.raises(ValidationError):
+        OrganizationCreateSchema(**base, phone="invalid!")
+    with pytest.raises(ValidationError):
+        OrganizationCreateSchema(**base, attorney_address=_address(postal="A" * 31))
+    with pytest.raises(ValidationError):
+        OrganizationCreateSchema(**base, address=_address(postal="SW1A 2AA"))
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "org_type,is_bceid", [("fuel_producer", False), ("lcjfip", True)]
+)
+async def test_create_special_org_requires_email_and_head_office(
+    organizations_service, mock_repo, org_type, is_bceid
+):
+    mock_association_repo_methods(mock_repo, (3,))
+    mock_repo.get_organization_types_by_ids = AsyncMock(
+        return_value=[
+            SimpleNamespace(
+                organization_type_id=3,
+                org_type=org_type,
+                is_bceid_user=is_bceid,
+                display_order=1,
+            )
+        ]
+    )
+    base = dict(
+        name="Test Org",
+        operating_name="Test Org",
+        organization_status_id=1,
+        has_early_issuance=False,
+        organization_type_ids=[3],
+    )
+    with pytest.raises(ValueError, match="Email is required"):
+        await organizations_service.create_organization(
+            OrganizationCreateSchema(**base, attorney_address=_address())
+        )
+    with pytest.raises(ValueError, match="Head office address"):
+        await organizations_service.create_organization(
+            OrganizationCreateSchema(
+                **base, email="test@example.com", attorney_address={}
+            )
+        )
+    mock_repo.create_organization = AsyncMock(return_value=MagicMock(organization_id=1))
+    mock_repo.update_early_issuance_by_year = AsyncMock()
+    with patch(
+        "lcfs.web.api.organizations.services.FastAPICache.clear", new_callable=AsyncMock
+    ):
+        await organizations_service.create_organization(
+            OrganizationCreateSchema(
+                **base, email="test@example.com", attorney_address=_address()
+            )
+        )
+    created = mock_repo.create_organization.await_args.args[0]
+    assert created.org_address is None
+    assert created.org_attorney_address.street_address == "1 Test Street"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "address", [{}, _address(street=""), _address(city=None), _address(postal=None)]
+)
+async def test_create_and_update_bceid_reject_incomplete_service_address(
+    organizations_service, mock_repo, address
+):
+    mock_association_repo_methods(mock_repo)
+    base = dict(organization_type_ids=[1], has_early_issuance=False)
+    create = OrganizationCreateSchema(
+        **base,
+        name="Test Org",
+        operating_name="Test Org",
+        email="test@example.com",
+        organization_status_id=1,
+        address=address,
+    )
+    with pytest.raises(ValueError, match="Address is required"):
+        await organizations_service.create_organization(create)
+    mock_repo.get_organization = AsyncMock(return_value=MagicMock())
+    with pytest.raises(ValueError, match="Address is required"):
+        await organizations_service.update_organization(
+            1, OrganizationUpdateSchema(**base, address=address)
+        )
+
+
+@pytest.mark.anyio
+async def test_mixed_bceid_create_preserves_attorney_address_requirement(
+    organizations_service, mock_repo
+):
+    mock_association_repo_methods(mock_repo, (1, 3))
+    mock_repo.get_organization_types_by_ids = AsyncMock(
+        return_value=[
+            SimpleNamespace(
+                organization_type_id=1,
+                org_type="fuel_supplier",
+                is_bceid_user=True,
+                display_order=1,
+            ),
+            SimpleNamespace(
+                organization_type_id=3,
+                org_type="fuel_producer",
+                is_bceid_user=False,
+                display_order=2,
+            ),
+        ]
+    )
+    with pytest.raises(ValueError, match="Attorney address is required"):
+        await organizations_service.create_organization(
+            OrganizationCreateSchema(
+                name="Test Org",
+                operating_name="Test Org",
+                email="test@example.com",
+                organization_status_id=1,
+                organization_type_ids=[1, 3],
+                has_early_issuance=False,
+                address=_address(),
+            )
+        )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("existing_address", [None, _address(postal=None)])
+async def test_role_withdrawal_preserves_omitted_legacy_service_address(
+    organizations_service, mock_repo, existing_address
+):
+    organization = _listed_organization()
+    organization.org_address = (
+        SimpleNamespace(**existing_address) if existing_address else None
+    )
+    organization.org_attorney_address = None
+    org_type = SimpleNamespace(
+        organization_type_id=1,
+        org_type="fuel_supplier",
+        is_bceid_user=True,
+        display_order=1,
+    )
+    organization.org_types = [org_type]
+    _prepare_update_repo(mock_repo, organization)
+    mock_repo.get_organization_types_by_ids = AsyncMock(return_value=[org_type])
+    mock_repo.get_role_ids_by_enums = AsyncMock(
+        return_value={
+            RoleEnum.TRANSFER: 10,
+            RoleEnum.COMPLIANCE_REPORTING: 20,
+        }
+    )
+    mock_repo.get_available_role_ids = AsyncMock(return_value={10, 20})
+    original_address = organization.org_address
+
+    with patch(
+        "lcfs.web.api.organizations.services.FastAPICache.clear", new_callable=AsyncMock
+    ):
+        await organizations_service.update_organization(
+            1,
+            OrganizationUpdateSchema(
+                has_early_issuance=False,
+                organization_type_ids=[1],
+                available_roles=["Compliance Reporting"],
+            ),
+        )
+
+    assert organization.org_address is original_address
+    mock_repo.set_available_roles.assert_awaited_once_with(1, [20])
+    mock_repo.delete_user_roles_for_org.assert_awaited_once_with(1, [10])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "previous_key,previous_bceid,new_key,new_bceid,error",
+    [
+        ("exempted_supplier", False, "fuel_supplier", True, "Address is required"),
+        ("lcjfip", True, "fuel_supplier", True, "Address is required"),
+        ("fuel_supplier", True, "fuel_producer", False, "Head office address"),
+    ],
+)
+async def test_type_change_enforces_newly_required_addresses(
+    organizations_service,
+    mock_repo,
+    previous_key,
+    previous_bceid,
+    new_key,
+    new_bceid,
+    error,
+):
+    organization = _listed_organization()
+    organization.org_types = [
+        SimpleNamespace(
+            org_type=previous_key,
+            is_bceid_user=previous_bceid,
+        )
+    ]
+    organization.org_address = None
+    organization.org_attorney_address = None
+    _prepare_update_repo(mock_repo, organization)
+    mock_repo.get_organization_types_by_ids = AsyncMock(
+        return_value=[
+            SimpleNamespace(
+                organization_type_id=2,
+                org_type=new_key,
+                is_bceid_user=new_bceid,
+                display_order=1,
+            )
+        ]
+    )
+    with pytest.raises(ValueError, match=error):
+        await organizations_service.update_organization(
+            1,
+            OrganizationUpdateSchema(
+                has_early_issuance=False,
+                organization_type_ids=[2],
+            ),
+        )
+    mock_repo.update_organization.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("address", [{}, None])
+async def test_update_special_org_clears_service_address_without_losing_head_office(
+    organizations_service, mock_repo, address
+):
+    organization = _listed_organization()
+    organization.org_address = MagicMock()
+    organization.org_attorney_address = SimpleNamespace(**_address())
+    _prepare_update_repo(mock_repo, organization)
+    mock_repo.get_organization_types_by_ids = AsyncMock(
+        return_value=[
+            SimpleNamespace(
+                organization_type_id=1,
+                org_type="lcjfip",
+                is_bceid_user=True,
+                display_order=1,
+            )
+        ]
+    )
+    with patch(
+        "lcfs.web.api.organizations.services.FastAPICache.clear", new_callable=AsyncMock
+    ):
+        await organizations_service.update_organization(
+            1,
+            OrganizationUpdateSchema(
+                has_early_issuance=False, organization_type_ids=[1], address=address
+            ),
+        )
+    assert organization.org_address is None
+    assert organization.org_attorney_address.street_address == "1 Test Street"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("head_office", [None, {}, _address(city="")])
+async def test_update_special_org_rejects_explicitly_missing_head_office(
+    organizations_service, mock_repo, head_office
+):
+    organization = _listed_organization()
+    organization.org_attorney_address = SimpleNamespace(**_address())
+    _prepare_update_repo(mock_repo, organization)
+    mock_repo.get_organization_types_by_ids = AsyncMock(
+        return_value=[
+            SimpleNamespace(
+                organization_type_id=1,
+                org_type="fuel_producer",
+                is_bceid_user=False,
+                display_order=1,
+            )
+        ]
+    )
+    with pytest.raises(ValueError, match="Head office address"):
+        await organizations_service.update_organization(
+            1,
+            OrganizationUpdateSchema(
+                has_early_issuance=False,
+                organization_type_ids=[1],
+                attorney_address=head_office,
+            ),
+        )
+
+
+@pytest.mark.anyio
+async def test_update_special_org_preserves_omitted_addresses(
+    organizations_service, mock_repo
+):
+    organization = _listed_organization()
+    organization.phone = "legacy / phone"
+    service_address = organization.org_address = SimpleNamespace(**_address())
+    head_office = organization.org_attorney_address = SimpleNamespace(**_address())
+    _prepare_update_repo(mock_repo, organization)
+    mock_repo.get_organization_types_by_ids = AsyncMock(
+        return_value=[
+            SimpleNamespace(
+                organization_type_id=1,
+                org_type="fuel_producer",
+                is_bceid_user=False,
+                display_order=1,
+            )
+        ]
+    )
+    with patch(
+        "lcfs.web.api.organizations.services.FastAPICache.clear", new_callable=AsyncMock
+    ):
+        await organizations_service.update_organization(
+            1,
+            OrganizationUpdateSchema(
+                has_early_issuance=False, organization_type_ids=[1]
+            ),
+        )
+    assert organization.org_address is service_address
+    assert organization.org_attorney_address is head_office
+    assert organization.phone == "legacy / phone"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("changed", [None, "phone", "address", "attorney_address"])
+async def test_update_preserves_unchanged_legacy_formats_and_rejects_changes(
+    organizations_service, mock_repo, changed
+):
+    organization = _listed_organization()
+    organization.phone = "legacy / phone"
+    organization.org_address = SimpleNamespace(**_address(postal="old/postal"))
+    organization.org_attorney_address = SimpleNamespace(
+        **_address(postal="legacy/postal")
+    )
+    _prepare_update_repo(mock_repo, organization)
+    mock_repo.get_organization_address = AsyncMock(
+        return_value=organization.org_address
+    )
+    mock_repo.get_organization_attorney_address = AsyncMock(
+        return_value=organization.org_attorney_address
+    )
+    mock_repo.get_organization_types_by_ids = AsyncMock(
+        return_value=[
+            SimpleNamespace(
+                organization_type_id=1,
+                org_type="fuel_producer",
+                is_bceid_user=False,
+                display_order=1,
+            )
+        ]
+    )
+    payload = dict(
+        has_early_issuance=False,
+        organization_type_ids=[1],
+        phone=organization.phone,
+        address=_address(postal="old/postal"),
+        attorney_address=_address(postal="legacy/postal"),
+    )
+    if changed == "phone":
+        payload["phone"] = "changed/invalid"
+    elif changed:
+        payload[changed]["postalCode_zipCode"] = "changed/invalid"
+    update = OrganizationUpdateSchema(**payload)
+    if changed:
+        with pytest.raises(ValueError):
+            await organizations_service.update_organization(1, update)
+        mock_repo.update_organization.assert_not_awaited()
+    else:
+        with patch(
+            "lcfs.web.api.organizations.services.FastAPICache.clear",
+            new_callable=AsyncMock,
+        ):
+            await organizations_service.update_organization(1, update)
+        assert organization.phone == "legacy / phone"
+        assert organization.org_address.postalCode_zipCode == "old/postal"
+        assert organization.org_attorney_address.postalCode_zipCode == "legacy/postal"
+        OrganizationResponseSchema.model_validate(
+            {
+                "organization_id": 1,
+                "name": "Test Org",
+                "operating_name": "Test Org",
+                "organization_status_id": 1,
+                "has_early_issuance": False,
+                "phone": organization.phone,
+                "org_address": organization.org_address,
+                "org_attorney_address": organization.org_attorney_address,
+            }
+        )
 
 
 @pytest.fixture
@@ -594,10 +1064,10 @@ async def test_delete_penalty_log(penalty_service, mock_repo):
 
 
 @pytest.mark.anyio
-async def test_create_organization_with_early_issuance(
+async def test_create_organization_ignores_early_issuance(
     organizations_service, mock_repo
 ):
-    """Test creating an organization with the early issuance flag."""
+    """Early issuance is no longer set through the generic create endpoint."""
     create_data = OrganizationCreateSchema(
         name="Test Org",
         operating_name="Test Op Org",
@@ -630,23 +1100,18 @@ async def test_create_organization_with_early_issuance(
     mock_association_repo_methods(mock_repo)
 
     with patch(
-        "lcfs.utils.constants.LCFS_Constants.get_current_compliance_year",
-        return_value="2023",
-    ), patch(
         "lcfs.web.api.organizations.services.FastAPICache.clear", new_callable=AsyncMock
     ):
         await organizations_service.create_organization(create_data, user=MagicMock())
 
-    mock_repo.update_early_issuance_by_year.assert_called_once_with(
-        1, "2023", True, unittest.mock.ANY
-    )
+    mock_repo.update_early_issuance_by_year.assert_not_called()
 
 
 @pytest.mark.anyio
-async def test_update_organization_with_early_issuance_change(
+async def test_update_organization_ignores_early_issuance(
     organizations_service, mock_repo
 ):
-    """Test updating an organization's early issuance flag."""
+    """A generic update cannot change early issuance, whoever sends it."""
     update_data = OrganizationUpdateSchema(
         has_early_issuance=True,
         organization_type_ids=[1],
@@ -667,7 +1132,6 @@ async def test_update_organization_with_early_issuance_change(
             "country": "Canada",
         },
     )
-    organization_id = 1
 
     mock_repo.get_organization = AsyncMock(
         return_value=MagicMock(
@@ -682,18 +1146,167 @@ async def test_update_organization_with_early_issuance_change(
     mock_association_repo_methods(mock_repo)
 
     with patch(
-        "lcfs.utils.constants.LCFS_Constants.get_current_compliance_year",
-        return_value="2023",
-    ), patch(
         "lcfs.web.api.organizations.services.FastAPICache.clear", new_callable=AsyncMock
     ):
         await organizations_service.update_organization(
-            organization_id, update_data, user=MagicMock()
+            1, update_data, user=MagicMock()
         )
 
-    mock_repo.update_early_issuance_by_year.assert_called_once_with(
-        organization_id, "2023", True, unittest.mock.ANY
+    mock_repo.update_early_issuance_by_year.assert_not_called()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("role", [RoleEnum.COMPLIANCE_MANAGER, RoleEnum.DIRECTOR])
+async def test_update_early_issuance_allowed_roles(
+    organizations_service, mock_repo, role
+):
+    mock_repo.get_organization = AsyncMock(return_value=MagicMock())
+    mock_repo.get_current_year_early_issuance = AsyncMock(return_value=False)
+    mock_repo.update_early_issuance_by_year = AsyncMock()
+    mock_repo.get_organization_response = AsyncMock(return_value="response")
+    user = MagicMock(role_names=[RoleEnum.GOVERNMENT, role])
+
+    with patch(
+        "lcfs.utils.constants.LCFS_Constants.get_current_compliance_year",
+        return_value="2026",
+    ), patch(
+        "lcfs.web.api.organizations.services.FastAPICache.clear", new_callable=AsyncMock
+    ):
+        result = await organizations_service.update_early_issuance(1, True, user)
+
+    assert result == "response"
+    mock_repo.update_early_issuance_by_year.assert_awaited_once_with(
+        1, "2026", True, user
     )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "roles",
+    [
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
+        [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR],
+        [RoleEnum.SUPPLIER],
+        [],
+    ],
+)
+async def test_update_early_issuance_denied_for_other_roles(
+    organizations_service, mock_repo, roles
+):
+    mock_repo.update_early_issuance_by_year = AsyncMock()
+    user = MagicMock(role_names=roles)
+
+    with pytest.raises(HTTPException) as exc:
+        await organizations_service.update_early_issuance(1, True, user)
+
+    assert exc.value.status_code == 403
+    mock_repo.update_early_issuance_by_year.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_update_early_issuance_unchanged_value_is_a_noop(
+    organizations_service, mock_repo
+):
+    mock_repo.get_organization = AsyncMock(return_value=MagicMock())
+    mock_repo.get_current_year_early_issuance = AsyncMock(return_value=True)
+    mock_repo.update_early_issuance_by_year = AsyncMock()
+    mock_repo.get_organization_response = AsyncMock(return_value="response")
+    user = MagicMock(role_names=[RoleEnum.DIRECTOR])
+
+    await organizations_service.update_early_issuance(1, True, user)
+
+    mock_repo.update_early_issuance_by_year.assert_not_called()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "role", [RoleEnum.ANALYST, RoleEnum.COMPLIANCE_MANAGER, RoleEnum.DIRECTOR]
+)
+async def test_update_representative_agreement_allowed_roles(
+    organizations_service, mock_repo, role
+):
+    organization = MagicMock()
+    mock_repo.get_organization = AsyncMock(return_value=organization)
+    mock_repo.update_organization = AsyncMock()
+    mock_repo.get_organization_response = AsyncMock(return_value="response")
+    user = MagicMock(role_names=[RoleEnum.GOVERNMENT, role], keycloak_username="u")
+
+    with patch(
+        "lcfs.web.api.organizations.services.FastAPICache.clear", new_callable=AsyncMock
+    ):
+        result = await organizations_service.update_representative_agreement(
+            1, True, "  ABC Environmental Services Ltd.  ", user
+        )
+
+    assert result == "response"
+    assert organization.has_representative_agreement is True
+    assert (
+        organization.representative_organization_name
+        == "ABC Environmental Services Ltd."
+    )
+    mock_repo.update_organization.assert_awaited_once_with(organization)
+
+
+@pytest.mark.anyio
+async def test_update_representative_agreement_clears_name_when_no_agreement(
+    organizations_service, mock_repo
+):
+    organization = MagicMock(representative_organization_name="Old Name")
+    mock_repo.get_organization = AsyncMock(return_value=organization)
+    mock_repo.update_organization = AsyncMock()
+    mock_repo.get_organization_response = AsyncMock(return_value="response")
+    user = MagicMock(role_names=[RoleEnum.ANALYST])
+
+    with patch(
+        "lcfs.web.api.organizations.services.FastAPICache.clear", new_callable=AsyncMock
+    ):
+        await organizations_service.update_representative_agreement(
+            1, False, "Old Name", user
+        )
+
+    assert organization.has_representative_agreement is False
+    assert organization.representative_organization_name is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("name", [None, "", "   ", "x" * 501])
+async def test_update_representative_agreement_validates_name(
+    organizations_service, mock_repo, name
+):
+    mock_repo.get_organization = AsyncMock(return_value=MagicMock())
+    mock_repo.update_organization = AsyncMock()
+    user = MagicMock(role_names=[RoleEnum.ANALYST])
+
+    with pytest.raises(ValueError):
+        await organizations_service.update_representative_agreement(
+            1, True, name, user
+        )
+
+    mock_repo.update_organization.assert_not_called()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "roles",
+    [
+        [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR],
+        [RoleEnum.SUPPLIER],
+        [],
+    ],
+)
+async def test_update_representative_agreement_denied_for_other_roles(
+    organizations_service, mock_repo, roles
+):
+    mock_repo.update_organization = AsyncMock()
+    user = MagicMock(role_names=roles)
+
+    with pytest.raises(HTTPException) as exc:
+        await organizations_service.update_representative_agreement(
+            1, True, "ABC", user
+        )
+
+    assert exc.value.status_code == 403
+    mock_repo.update_organization.assert_not_called()
 
 
 @pytest.mark.anyio
@@ -709,7 +1322,8 @@ async def test_update_organization_omitting_available_roles_leaves_them_untouche
 
     mock_repo.get_organization = AsyncMock(
         return_value=MagicMock(
-            organization_address_id=1, organization_attorney_address_id=1
+            organization_address_id=1, organization_attorney_address_id=1,
+            org_address=SimpleNamespace(**_address()),
         )
     )
     mock_repo.get_current_year_early_issuance = AsyncMock(return_value=False)
@@ -739,7 +1353,8 @@ async def test_update_organization_with_empty_available_roles_withdraws_all(
 
     mock_repo.get_organization = AsyncMock(
         return_value=MagicMock(
-            organization_address_id=1, organization_attorney_address_id=1
+            organization_address_id=1, organization_attorney_address_id=1,
+            org_address=SimpleNamespace(**_address()),
         )
     )
     mock_repo.get_current_year_early_issuance = AsyncMock(return_value=False)
@@ -1487,6 +2102,7 @@ async def test_validate_link_key_success(link_key_service):
 
     mock_organization = MagicMock()
     mock_organization.name = "Test Organization"
+    mock_organization.org_status.status = OrgStatusEnum.Registered
 
     mock_link_key_record = MagicMock()
     mock_link_key_record.organization_id = 1
@@ -1494,6 +2110,9 @@ async def test_validate_link_key_success(link_key_service):
     mock_link_key_record.form_name = "Test Form"
     mock_link_key_record.form_slug = "test-form"
     mock_link_key_record.organization = mock_organization
+    mock_link_key_record.expiry_date = datetime.now(timezone.utc).replace(
+        tzinfo=None
+    ) + timedelta(days=1)
 
     link_key_service.repo.get_link_key_by_key = AsyncMock(
         return_value=mock_link_key_record

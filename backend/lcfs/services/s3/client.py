@@ -1,20 +1,36 @@
+from datetime import datetime, timezone
+
 from fastapi import Depends, HTTPException
+from starlette.concurrency import run_in_threadpool
 from io import UnsupportedOperation
 import os
 import re
 import uuid
+from typing import List, Optional, Union
 
-from lcfs.utils.constants import ALLOWED_MIME_TYPES, ALLOWED_FILE_TYPES
+import structlog
+
+from lcfs.utils.constants import (
+    ALLOWED_MIME_TYPES,
+    ALLOWED_FILE_TYPES,
+    MACRO_ENABLED_FILE_TYPES,
+    MACRO_ENABLED_MIME_TYPES,
+    MACRO_UPLOAD_PARENT_TYPES,
+)
 from lcfs.db.models.admin_adjustment.AdminAdjustment import (
     admin_adjustment_document_association,
 )
 from lcfs.db.models.compliance.ComplianceReportStatus import ComplianceReportStatusEnum
 from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
+    InitiativeAgreement,
     initiative_agreement_document_association,
 )
 from lcfs.db.models.initiative_agreement.DesignatedAction import (
     DesignatedAction,
     designated_action_document_association,
+)
+from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+    da_eoc_submission_document_association,
 )
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.admin_adjustment.services import AdminAdjustmentServices
@@ -23,7 +39,7 @@ from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
 from lcfs.web.api.initiative_agreement.workflow import is_hidden_from
 from lcfs.web.api.internal_comment.repo import InternalCommentRepository
 from lcfs.web.api.fuel_supply.repo import FuelSupplyRepository
-from sqlalchemy import select, delete, and_, func
+from sqlalchemy import select, delete, update, and_, func
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 from lcfs.services.s3.dependency import get_s3_client
@@ -39,11 +55,28 @@ from lcfs.db.models.ci_application.CIApplication import (
     ci_application_document_association,
 )
 from lcfs.db.models.document import Document
+from lcfs.db.models.document.Document import DocumentScanStatusEnum
 from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.comment.InternalComment import (
     InternalComment,
     internal_comment_document_association,
+)
+from lcfs.db.models.comment.PenaltyLogInternalComment import PenaltyLogInternalComment
+from lcfs.db.models.comment.DesignatedActionInternalComment import (
+    DesignatedActionInternalComment,
+)
+from lcfs.services.comment_permissions import can_manage_penalty_comment
+from lcfs.db.models.comment.LCJFIPApplicationInternalComment import (
+    LCJFIPApplicationInternalComment,
+)
+from lcfs.db.models.lcjfip.LCJFIPApplication import (
+    LCJFIPApplication,
+    lcjfip_application_document_association,
+)
+from lcfs.db.models.lcjfip.LCJFIPApplicationStatus import (
+    LCJFIPApplicationStatus,
+    LCJFIPApplicationStatusEnum,
 )
 from lcfs.db.models.comment.CIApplicationInternalComment import (
     CIApplicationInternalComment,
@@ -52,13 +85,24 @@ from lcfs.db.models.comment.ComplianceReportInternalComment import (
     ComplianceReportInternalComment,
 )
 from lcfs.services.clamav.client import ClamAVService
+from lcfs.services.file_inspection import (
+    FileRejectedException,
+    analyze_workbook_macros,
+    inspect_upload,
+)
 from lcfs.settings import settings
 from lcfs.web.api.initiative_agreement.services import InitiativeAgreementServices
 from lcfs.web.api.charging_site.repo import ChargingSiteRepository
 from lcfs.db.models.compliance.ChargingSite import charging_site_document_association
+from lcfs.db.models.fuel.FuelProductionFacility import (
+    FuelProductionFacility,
+    fuel_production_facility_document_association,
+)
 from lcfs.web.core.decorators import repo_handler
 from lcfs.web.exception.exceptions import DataNotFoundException, ServiceException
 from botocore.exceptions import ClientError
+
+logger = structlog.get_logger(__name__)
 
 BUCKET_NAME = settings.s3_bucket
 MAX_FILE_SIZE_MB = 50
@@ -83,6 +127,10 @@ DOCUMENT_PARENT_ASSOCIATIONS = {
         designated_action_document_association,
         "designated_action_id",
     ),
+    "daEocSubmission": (
+        da_eoc_submission_document_association,
+        "da_eoc_submission_id",
+    ),
     "charging_site": (
         charging_site_document_association,
         "charging_site_id",
@@ -91,9 +139,17 @@ DOCUMENT_PARENT_ASSOCIATIONS = {
         ci_application_document_association,
         "ci_application_id",
     ),
+    "fuel_production_facility": (
+        fuel_production_facility_document_association,
+        "fuel_production_facility_id",
+    ),
     "internal_comment": (
         internal_comment_document_association,
         "internal_comment_id",
+    ),
+    "lcjfip_application": (
+        lcjfip_application_document_association,
+        "lcjfip_application_id",
     ),
 }
 
@@ -128,6 +184,17 @@ def _normalize_display_name(requested_name: str, original_file_name: str) -> str
     return requested_name
 
 
+def _upload_types(parent_type: str) -> tuple[list[str], str, list[str]]:
+    """Allowed MIME types, their description, and the types that may carry macros."""
+    if settings.feature_macro_uploads and parent_type in MACRO_UPLOAD_PARENT_TYPES:
+        return (
+            ALLOWED_MIME_TYPES + MACRO_ENABLED_MIME_TYPES,
+            f"{ALLOWED_FILE_TYPES}, {MACRO_ENABLED_FILE_TYPES}",
+            MACRO_ENABLED_MIME_TYPES,
+        )
+    return ALLOWED_MIME_TYPES, ALLOWED_FILE_TYPES, []
+
+
 class DocumentService:
     def __init__(
         self,
@@ -159,6 +226,7 @@ class DocumentService:
         parent_type,
         user=None,
         document_category: str | None = None,
+        replace_document_id: int | None = None,
     ):
         if parent_type == "compliance_report":
             await self._verify_compliance_report_access(parent_id, user)
@@ -181,17 +249,81 @@ class DocumentService:
                     status_code=400,
                     detail=f"Invalid document_category '{document_category}'.",
                 )
+        elif parent_type == "fuel_production_facility":
+            facility = await self.db.scalar(
+                select(FuelProductionFacility)
+                .where(FuelProductionFacility.fuel_production_facility_id == parent_id)
+                .with_for_update()
+            )
+            if not facility:
+                raise DataNotFoundException("Fuel production facility not found.")
+            if replace_document_id is not None:
+                existing_document_ids = list(
+                    (
+                        await self.db.scalars(
+                            select(
+                                fuel_production_facility_document_association.c.document_id
+                            )
+                            .join(
+                                Document,
+                                Document.document_id
+                                == fuel_production_facility_document_association.c.document_id,
+                            )
+                            .where(
+                                fuel_production_facility_document_association.c.fuel_production_facility_id
+                                == parent_id,
+                                Document.deleted_date.is_(None),
+                            )
+                        )
+                    ).all()
+                )
+                if existing_document_ids != [replace_document_id]:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="The facility document changed. Refresh and try again.",
+                    )
+            elif await self.db.scalar(
+                select(func.count())
+                .select_from(fuel_production_facility_document_association)
+                .join(
+                    Document,
+                    Document.document_id
+                    == fuel_production_facility_document_association.c.document_id,
+                )
+                .where(
+                    fuel_production_facility_document_association.c.fuel_production_facility_id
+                    == parent_id,
+                    Document.deleted_date.is_(None),
+                )
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="A facility document already exists. Replace the current document.",
+                )
         else:
             raise ServiceException(f"Unknown parent type {parent_type} in upload_file")
+
+        if (
+            replace_document_id is not None
+            and parent_type != "fuel_production_facility"
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Document replacement is only supported for facility documents.",
+            )
 
         file_id = uuid.uuid4()
         file_key = f"{settings.s3_docs_path}/{parent_type}/{parent_id}/{file_id}"
 
-        # Validate MIME type
-        if file.content_type not in ALLOWED_MIME_TYPES:
+        allowed_types, allowed_description, macro_types = _upload_types(parent_type)
+
+        # Validate MIME type. Browsers send it lower-cased
+        # (application/vnd.ms-excel.sheet.macroenabled.12).
+        claimed_type = (file.content_type or "").lower()
+        if claimed_type not in {t.lower() for t in allowed_types}:
             raise HTTPException(
                 status_code=400,
-                detail=f"File type '{file.content_type or 'unknown'}' is not allowed. Please upload files of the following types: {ALLOWED_FILE_TYPES}",
+                detail=f"File type '{file.content_type or 'unknown'}' is not allowed. Please upload files of the following types: {allowed_description}",
             )
 
         # Scan file size
@@ -203,17 +335,47 @@ class DocumentService:
                 detail=f"File size exceeds the maximum limit of {MAX_FILE_SIZE_MB} MB.",
             )
 
+        # Check what the file really is; the browser's Content-Type is only a claim
+        file.file.seek(0)
+        data = file.file.read()
+        detected = await run_in_threadpool(
+            inspect_upload,
+            data,
+            file.filename,
+            allowed_types,
+            allowed_description,
+            macro_types,
+        )
+
         if settings.clamav_enabled:
-            self.clamav_service.scan_file(file)
+            await self.clamav_service.scan_file_async(file)
+
+        scan_status = DocumentScanStatusEnum.clean
+        scan_findings = None
+        reviewed_by = reviewed_date = None
+        if detected.has_macros:
+            report = await run_in_threadpool(analyze_workbook_macros, data, detected)
+            if report.block_reason:
+                raise FileRejectedException(report.block_reason)
+            scan_findings = report.findings
+            if user is not None and RoleEnum.GOVERNMENT in user.role_names:
+                # IDIR staff are trusted with their own uploads
+                scan_status = DocumentScanStatusEnum.approved
+                reviewed_by = user.keycloak_username
+                reviewed_date = datetime.now(timezone.utc)
+            else:
+                scan_status = DocumentScanStatusEnum.pending_approval
 
         # Upload file to S3
         file.file.seek(0)
         try:
-            self.s3_client.upload_fileobj(
+            # boto3 blocks, so keep it off the event loop
+            await run_in_threadpool(
+                self.s3_client.upload_fileobj,
                 Fileobj=file.file,
                 Bucket=BUCKET_NAME,
                 Key=file_key,
-                ExtraArgs={"ContentType": file.content_type},
+                ExtraArgs={"ContentType": detected.mime_type},
             )
         except ClientError as exc:
             error_code = exc.response.get("Error", {}).get("Code")
@@ -222,11 +384,12 @@ class DocumentService:
             # Some S3-compatible stores struggle with signed streaming uploads.
             file.file.seek(0)
             file_bytes = file.file.read()
-            self.s3_client.put_object(
+            await run_in_threadpool(
+                self.s3_client.put_object,
                 Body=file_bytes,
                 Bucket=BUCKET_NAME,
                 Key=file_key,
-                ContentType=file.content_type,
+                ContentType=detected.mime_type,
             )
         except Exception as exc:
             raise ServiceException(f"Error uploading file to S3: {exc}")
@@ -241,8 +404,14 @@ class DocumentService:
             file_key=file_key,
             file_name=file.filename,
             file_size=file_size,
-            mime_type=file.content_type,
+            mime_type=detected.mime_type,
+            scan_status=scan_status,
+            scan_findings=scan_findings,
+            scan_reviewed_by=reviewed_by,
+            scan_reviewed_date=reviewed_date,
         )
+        if user is not None:
+            document.create_user = user.keycloak_username
 
         if parent_type == "compliance_report":
             compliance_report = await self.db.get(ComplianceReport, parent_id)
@@ -339,6 +508,28 @@ class DocumentService:
                 document_category=document_category or CI_DOC_CATEGORY_SUPPORTING,
             )
             await self.db.execute(stmt)
+        elif parent_type == "fuel_production_facility":
+            self.db.add(document)
+            await self.db.flush()
+            stmt = fuel_production_facility_document_association.insert().values(
+                fuel_production_facility_id=parent_id,
+                document_id=document.document_id,
+            )
+            await self.db.execute(stmt)
+            if replace_document_id is not None:
+                replaced_document = await self.db.get(Document, replace_document_id)
+                if (
+                    replaced_document is None
+                    or replaced_document.deleted_date is not None
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="The facility document changed. Refresh and try again.",
+                    )
+                replaced_document.deleted_date = datetime.now(timezone.utc)
+                replaced_document.deleted_by = user.keycloak_username
+                replaced_document.deleted_group_uuid = None
+                replaced_document.update_user = user.keycloak_username
         elif parent_type == "internal_comment":
             internal_comment = await self.db.get(InternalComment, parent_id)
             if not internal_comment:
@@ -421,13 +612,27 @@ class DocumentService:
         action = await self.db.get(DesignatedAction, parent_id)
         if not action:
             raise HTTPException(status_code=404, detail="Designated action not found")
-
         if RoleEnum.GOVERNMENT in user.role_names:
             return
-        raise HTTPException(
-            status_code=400,
-            detail="Only Government Staff can upload files to designated actions.",
-        )
+        # Portal proponents and signers upload evidence for their own DA.
+        # The view applies the EOC submission lock before storage is written.
+        if any(
+            role in user.role_names
+            for role in (RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER)
+        ):
+            agreement = await self.db.get(
+                InitiativeAgreement, action.initiative_agreement_id
+            )
+            org_id = getattr(
+                getattr(user, "organization", None), "organization_id", None
+            )
+            if (
+                agreement
+                and org_id is not None
+                and agreement.to_organization_id == org_id
+            ):
+                return
+        raise HTTPException(status_code=403, detail="Forbidden designated action")
 
     async def get_designated_action_agreement_id(self, designated_action_id: int):
         """Resolve an action's agreement for parent-access checks."""
@@ -467,10 +672,11 @@ class DocumentService:
         Organizations owning the entities a comment hangs off, restricted to
         the entity types a non-government caller may read.
 
-        Only compliance report and CI application threads are resolved, because
-        those are the only ones InternalCommentService.get_internal_comments
-        exposes to a non-government caller. A comment on any other entity — or
-        on none — resolves to an empty set and is refused.
+        Resolve compliance reports, CI applications, LCJFIP applications and
+        designated actions: the threads InternalCommentService exposes to a
+        non-government caller. DA comments additionally require an IA role
+        below. A comment on any other entity — or on none — resolves to an
+        empty set and is refused.
 
         The organization is derived live from the association tables rather than
         read from ``internal_comment.organization_id``: that column is a
@@ -500,8 +706,64 @@ class DocumentService:
                 CIApplicationInternalComment.internal_comment_id == internal_comment_id
             )
         )
-        result = await self.db.execute(report_orgs.union(application_orgs))
+        action_orgs = (
+            select(InitiativeAgreement.to_organization_id)
+            .join(
+                DesignatedAction,
+                DesignatedAction.initiative_agreement_id
+                == InitiativeAgreement.initiative_agreement_id,
+            )
+            .join(
+                DesignatedActionInternalComment,
+                DesignatedActionInternalComment.designated_action_id
+                == DesignatedAction.designated_action_id,
+            )
+            .where(
+                DesignatedActionInternalComment.internal_comment_id
+                == internal_comment_id
+            )
+        )
+        lcjfip_orgs = (
+            select(LCJFIPApplication.organization_id)
+            .join(
+                LCJFIPApplicationInternalComment,
+                LCJFIPApplicationInternalComment.lcjfip_application_id
+                == LCJFIPApplication.lcjfip_application_id,
+            )
+            .where(
+                LCJFIPApplicationInternalComment.internal_comment_id
+                == internal_comment_id
+            )
+        )
+        result = await self.db.execute(
+            report_orgs.union(application_orgs, lcjfip_orgs, action_orgs)
+        )
         return {row[0] for row in result.all() if row[0] is not None}
+
+    async def _is_comment_on_draft_lcjfip_application(
+        self, internal_comment_id: int
+    ) -> bool:
+        """True when the comment belongs to an LCJFIP application still in Draft."""
+        stmt = (
+            select(LCJFIPApplicationInternalComment.internal_comment_id)
+            .join(
+                LCJFIPApplication,
+                LCJFIPApplication.lcjfip_application_id
+                == LCJFIPApplicationInternalComment.lcjfip_application_id,
+            )
+            .join(
+                LCJFIPApplicationStatus,
+                LCJFIPApplicationStatus.lcjfip_application_status_id
+                == LCJFIPApplication.status_id,
+            )
+            .where(
+                LCJFIPApplicationInternalComment.internal_comment_id
+                == internal_comment_id,
+                LCJFIPApplicationStatus.status
+                == LCJFIPApplicationStatusEnum.Draft.value,
+            )
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none() is not None
 
     async def verify_internal_comment_access(self, parent_id, user, write=False):
         """Authorise attachment access for an internal comment.
@@ -509,15 +771,16 @@ class DocumentService:
         Attachment visibility follows the comment itself ("match comment
         permissions"):
 
-        * write (add/remove attachment): only the comment's author, mirroring
-          internal comment edit permissions.
+        * write (add/remove attachment): the comment's author; government
+          administrators may also manage penalty log comment attachments.
         * read (list/download): government staff see everything; everyone else
           only Public comments, on a compliance report or CI application
           belonging to their own organization.
 
         A comment on a draft agreement, or on one of its designated actions,
-        reads as missing to government (#5186), like its thread, and so do
-        its attachments.
+        reads as missing outside government (#5553), like its thread, and so
+        do its attachments. A comment on a Draft LCJFIP application, which is
+        still the applicant's own, reads as missing to government (#5532).
         """
         comment = await self.db.get(InternalComment, parent_id)
         if not comment:
@@ -529,12 +792,47 @@ class DocumentService:
             raise HTTPException(status_code=404, detail="Internal comment not found")
 
         is_government = RoleEnum.GOVERNMENT in user.role_names
+        if is_government and await self._is_comment_on_draft_lcjfip_application(
+            parent_id
+        ):
+            raise HTTPException(status_code=404, detail="Internal comment not found")
+        if not is_government and agreement is not None:
+            entity = await InternalCommentRepository(db=self.db).get_comment_entity(
+                parent_id
+            )
+            if entity and entity[0].value == "designatedAction":
+                org_id = getattr(
+                    getattr(user, "organization", None), "organization_id", None
+                )
+                visibility = getattr(comment.visibility, "value", comment.visibility)
+                if (
+                    not any(
+                        role in user.role_names
+                        for role in (RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER)
+                    )
+                    or org_id is None
+                    or org_id != agreement.to_organization_id
+                    or visibility != "Public"
+                ):
+                    raise HTTPException(status_code=403, detail="Forbidden comment")
 
         if write:
-            if comment.create_user != user.keycloak_username:
+            is_penalty_log = (
+                await self.db.execute(
+                    select(PenaltyLogInternalComment.internal_comment_id).where(
+                        PenaltyLogInternalComment.internal_comment_id == parent_id
+                    )
+                )
+            ).scalar_one_or_none() is not None
+            can_write = (
+                can_manage_penalty_comment(user, comment)
+                if is_penalty_log
+                else comment.create_user == user.keycloak_username
+            )
+            if not can_write:
                 raise HTTPException(
                     status_code=403,
-                    detail="Only the comment author can modify its attachments.",
+                    detail="You do not have permission to modify this comment's attachments.",
                 )
         elif not is_government:
             visibility = (
@@ -566,7 +864,11 @@ class DocumentService:
         return comment
 
     async def _get_document_for_parent(
-        self, document_id: int, parent_id: int, parent_type: str
+        self,
+        document_id: int,
+        parent_id: int,
+        parent_type: str,
+        include_deleted: bool = False,
     ) -> Document:
         association_info = DOCUMENT_PARENT_ASSOCIATIONS.get(parent_type)
         if not association_info:
@@ -576,16 +878,20 @@ class DocumentService:
             )
 
         association_table, parent_column = association_info
+        filters = [
+            Document.document_id == document_id,
+            getattr(association_table.c, parent_column) == parent_id,
+        ]
+        if not include_deleted:
+            filters.append(Document.deleted_date.is_(None))
+
         result = await self.db.execute(
             select(Document)
             .join(
                 association_table,
                 association_table.c.document_id == Document.document_id,
             )
-            .where(
-                Document.document_id == document_id,
-                getattr(association_table.c, parent_column) == parent_id,
-            )
+            .where(*filters)
         )
         document = result.scalar_one_or_none()
         if not document:
@@ -607,7 +913,9 @@ class DocumentService:
             )
 
         document = await self._get_document_for_parent(
-            document_id, parent_id, parent_type
+            document_id,
+            parent_id,
+            parent_type,
         )
         new_display_name = _normalize_display_name(display_name, document.file_name)
 
@@ -628,18 +936,98 @@ class DocumentService:
         return document
 
     @repo_handler
-    async def generate_presigned_url(self, document_id: int):
-        document = await self.db.get_one(Document, document_id)
-
-        if not document:
-            raise Exception("Document not found")
-
-        presigned_url = self.s3_client.generate_presigned_url(
-            "get_object",
-            Params={"Bucket": BUCKET_NAME, "Key": document.file_key},
-            ExpiresIn=60,  # URL expiration in seconds
+    async def review_scan(
+        self,
+        document_id: int,
+        parent_id: int,
+        parent_type: str,
+        approve: bool,
+        user,
+    ) -> Document:
+        """Approve or reject a macro-enabled workbook that is waiting for review."""
+        document = next(
+            (
+                doc
+                for doc in (
+                    row[0] if isinstance(row, (tuple, Row)) else row
+                    for row in await self.get_by_id_and_type(parent_id, parent_type)
+                )
+                if doc.document_id == document_id
+            ),
+            None,
         )
-        return presigned_url
+        if document is None:
+            raise DataNotFoundException(
+                f"Document {document_id} does not belong to {parent_type} {parent_id}"
+            )
+        # Lock the row and reload it, so when two decisions arrive together
+        # only the first still finds the file waiting
+        document = (
+            await self.db.execute(
+                select(Document)
+                .where(Document.document_id == document.document_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        if document.scan_status != DocumentScanStatusEnum.pending_approval:
+            raise HTTPException(
+                status_code=400, detail="This file isn't waiting for approval."
+            )
+
+        document.scan_status = (
+            DocumentScanStatusEnum.approved
+            if approve
+            else DocumentScanStatusEnum.rejected
+        )
+        document.scan_reviewed_by = user.keycloak_username
+        document.scan_reviewed_date = datetime.now(timezone.utc)
+        await self.db.flush()
+        await self.db.refresh(document)
+        return document
+
+    @repo_handler
+    async def isolate_charging_site_document(
+        self, document: Document, parent_id: int
+    ) -> Document:
+        """Give a shared version's attachment independent metadata and storage."""
+        link_count = 0
+        for table, _ in DOCUMENT_PARENT_ASSOCIATIONS.values():
+            link_count += await self.db.scalar(
+                select(func.count())
+                .select_from(table)
+                .where(table.c.document_id == document.document_id)
+            )
+        if link_count <= 1:
+            return document
+
+        file_key = f"{settings.s3_docs_path}/charging_site/{parent_id}/{uuid.uuid4()}"
+        await run_in_threadpool(
+            self.s3_client.copy_object,
+            Bucket=BUCKET_NAME,
+            Key=file_key,
+            CopySource={"Bucket": BUCKET_NAME, "Key": document.file_key},
+        )
+        isolated = Document(
+            **{
+                column.key: getattr(document, column.key)
+                for column in Document.__table__.columns
+                if not column.primary_key and column.key != "file_key"
+            },
+            file_key=file_key,
+        )
+        self.db.add(isolated)
+        await self.db.flush()
+        await self.db.execute(
+            update(charging_site_document_association)
+            .where(
+                charging_site_document_association.c.charging_site_id == parent_id,
+                charging_site_document_association.c.document_id
+                == document.document_id,
+            )
+            .values(document_id=isolated.document_id)
+        )
+        return isolated
 
     @repo_handler
     async def delete_file(
@@ -648,15 +1036,29 @@ class DocumentService:
         parent_id: int,
         parent_type: str,
         require_physical_delete: bool = False,
-    ) -> bool:
+        defer_storage_delete: bool = False,
+        include_deleted: bool = False,
+    ) -> Union[bool, Optional[str]]:
         """Remove *parent_id*'s link to the document, and the document itself
         when that was its last link. Returns whether the file was physically
         deleted. With *require_physical_delete*, a document still linked
-        elsewhere is left untouched and ``False`` is returned instead."""
+        elsewhere is left untouched and ``False`` is returned instead.
+
+        With *defer_storage_delete* the S3 object is left in place and its key
+        is returned instead (``None`` when the file was not physically
+        deleted), so the caller can remove it once the database change has
+        been committed (see ``delete_storage_objects``).
+
+        Use *include_deleted* when removing a parent and all its attachments,
+        including files already in its bin.
+        """
         # The caller was authorized for the parent, so the document must hang
         # off that parent; one linked elsewhere reads as missing.
         document = await self._get_document_for_parent(
-            document_id, parent_id, parent_type
+            document_id,
+            parent_id,
+            parent_type,
+            include_deleted=require_physical_delete or include_deleted,
         )
         association_table, parent_column = DOCUMENT_PARENT_ASSOCIATIONS[parent_type]
 
@@ -672,11 +1074,14 @@ class DocumentService:
         has_other_links = link_count > 1
 
         if has_other_links and require_physical_delete:
-            return False
+            return None if defer_storage_delete else False
 
+        file_key = None
         if not has_other_links:
-            # Delete the file from S3
-            self.s3_client.delete_object(Bucket=BUCKET_NAME, Key=document.file_key)
+            file_key = document.file_key
+            if not defer_storage_delete:
+                # Delete the file from S3
+                self.s3_client.delete_object(Bucket=BUCKET_NAME, Key=file_key)
 
             # Delete the entry from the database
             await self.db.delete(document)
@@ -690,7 +1095,23 @@ class DocumentService:
                     )
                 )
             )
+        if defer_storage_delete:
+            return file_key
         return not has_other_links
+
+    def delete_storage_objects(self, file_keys: List[str]) -> None:
+        """Remove S3 objects after their documents were deleted and committed.
+
+        A failure leaves an orphaned object, which is safer than a retained
+        record that points to a file that is gone, so it is logged, not raised.
+        """
+        for file_key in file_keys:
+            try:
+                self.s3_client.delete_object(Bucket=BUCKET_NAME, Key=file_key)
+            except Exception:
+                logger.error(
+                    "Failed to delete S3 object", file_key=file_key, exc_info=True
+                )
 
     @repo_handler
     async def get_by_id_and_type(self, parent_id: int, parent_type="compliance_report"):

@@ -1,15 +1,56 @@
 import { apiRoutes } from '@/constants/routes'
 import { useApiService } from '@/services/useApiService'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { AxiosResponse } from 'axios'
 import type {
   QueryOptions,
   PaginationParams,
   ExtMutationOptions
 } from './types'
+import type { OptionsData } from '@/types/schema'
+import type { BCPaginationOptions } from '@/components/BCDataGrid/types'
+
+export interface FuelCodeListResponse {
+  pagination?: BCPaginationOptions
+  fuelCodes: Array<{
+    fuelCodeId: number | string
+    [key: string]: unknown
+  }>
+  [key: string]: unknown
+}
+
+export interface FuelCodeOptionsData extends OptionsData {
+  fuelCodePrefixes?: Array<{
+    fuelCodePrefixId: number
+    prefix: string
+    nextFuelCode?: string
+  }>
+}
+
+export interface FuelCodeDetailData {
+  id?: string
+  fuelCodeId?: number | null
+  fuelSuffix: string
+  fuelCodeStatus: { status: import('@/constants/statuses').FuelCodeStatus }
+  feedstockFuelTransportModes?: Array<{
+    feedstockFuelTransportMode: { transportMode: string }
+    distance?: number | null
+  }> | null
+  finishedFuelTransportModes?: Array<{
+    finishedFuelTransportMode: { transportMode: string }
+    distance?: number | null
+  }> | null
+  notes?: string | null
+  isNotesRequired?: boolean
+  canEditCi?: boolean
+  legacyLockReason?: 'CI_APPLICATION' | 'NOT_APPROVED' | null
+  openCiApplicationId?: number | null
+  [key: string]: unknown
+}
 
 export const useFuelCodeOptions = (
-  _params: Record<string, unknown>,
-  options: QueryOptions<unknown>
+  _params: Record<string, unknown> = {},
+  options: QueryOptions<FuelCodeOptionsData> = {}
 ) => {
   const client = useApiService()
   return useQuery({
@@ -22,8 +63,8 @@ export const useFuelCodeOptions = (
 }
 
 export const useGetFuelCode = (
-  fuelCodeID: unknown,
-  options: QueryOptions<unknown>
+  fuelCodeID: unknown = undefined,
+  options: QueryOptions<FuelCodeDetailData> = {}
 ) => {
   const client = useApiService()
   return useQuery({
@@ -74,7 +115,7 @@ export const useGetFuelCodes = (
     filters = [],
     excludeArchived = false
   }: Record<string, unknown> = {},
-  options: QueryOptions<unknown>
+  options: QueryOptions<FuelCodeListResponse> = {}
 ) => {
   const client = useApiService()
   return useQuery({
@@ -106,7 +147,7 @@ export const useGetMyFuelCodes = (
     sortOrders = [],
     filters = []
   }: Record<string, unknown> = {},
-  options: QueryOptions<unknown>
+  options: QueryOptions<FuelCodeListResponse> = {}
 ) => {
   const client = useApiService()
   return useQuery({
@@ -127,7 +168,7 @@ export const useGetMyFuelCodes = (
   })
 }
 
-export const useFuelCodeStatuses = (options: QueryOptions<unknown>) => {
+export const useFuelCodeStatuses = (options: QueryOptions<unknown> = {}) => {
   const client = useApiService()
   return useQuery({
     queryKey: ['fuel-code-statuses'],
@@ -144,14 +185,23 @@ export const useFuelCodeStatuses = (options: QueryOptions<unknown>) => {
 export const useFuelCodeBulletins = (
   bulletinType: unknown,
   paginationOptions: PaginationParams,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<unknown> = {},
+  isGovernment = false
 ) => {
   const client = useApiService()
   return useQuery({
-    queryKey: ['fuel-code-bulletins', bulletinType, paginationOptions],
+    queryKey: [
+      'fuel-code-bulletins',
+      bulletinType,
+      paginationOptions,
+      isGovernment
+    ],
     queryFn: async () => {
+      const url = isGovernment
+        ? apiRoutes.governmentFuelCodeBulletins
+        : apiRoutes.fuelCodeBulletins
       const response = await client.post(
-        `/fuel-codes/bulletins?bulletinType=${bulletinType}`,
+        `${url}?bulletinType=${bulletinType}`,
         {
           page: paginationOptions.page || 1,
           size: paginationOptions.size || 25,
@@ -177,7 +227,7 @@ export const useDownloadFuelCodeBulletins = (
       body?: Record<string, unknown>
       idir?: boolean
     }
-  >
+  > = {}
 ) => {
   const client = useApiService()
   return useMutation({
@@ -197,9 +247,11 @@ export const useDownloadFuelCodeBulletins = (
       }
 
       return await client.download({
-        url: apiRoutes.exportFuelCodeBulletins,
+        url: idir
+          ? apiRoutes.exportGovernmentFuelCodeBulletins
+          : apiRoutes.exportFuelCodeBulletins,
         method: 'post',
-        params: { bulletinType, format, ...(idir ? { idir: true } : {}) },
+        params: { bulletinType, format },
         data: body
       })
     },
@@ -207,7 +259,7 @@ export const useDownloadFuelCodeBulletins = (
   })
 }
 
-export const useTransportModes = (options: QueryOptions<unknown>) => {
+export const useTransportModes = (options: QueryOptions<unknown> = {}) => {
   const client = useApiService()
   return useQuery({
     queryKey: ['transport-modes'],
@@ -252,7 +304,7 @@ export const useFuelCodeMutation = (
         body?: Record<string, unknown>
       }
       fuelCodeId?: number | string
-    }) => {
+    }): Promise<AxiosResponse<FuelCodeDetailData> | void> => {
       switch (action) {
         case 'create':
         case 'save':
@@ -363,7 +415,7 @@ type FuelCodeMutationVariables = {
 }
 
 export const useCreateFuelCode = (
-  options: ExtMutationOptions<unknown, FuelCodeMutationVariables>
+  options: ExtMutationOptions<unknown, FuelCodeMutationVariables> = {}
 ) => {
   const mutation = useFuelCodeMutation(options)
   return {
@@ -375,7 +427,7 @@ export const useCreateFuelCode = (
 
 export const useUpdateFuelCode = (
   fuelCodeId: number | string,
-  options: ExtMutationOptions<unknown, FuelCodeMutationVariables>
+  options: ExtMutationOptions<unknown, FuelCodeMutationVariables> = {}
 ) => {
   const mutation = useFuelCodeMutation(options)
   return {
@@ -386,7 +438,7 @@ export const useUpdateFuelCode = (
 }
 
 export const useDeleteFuelCode = (
-  options: ExtMutationOptions<unknown, FuelCodeMutationVariables>
+  options: ExtMutationOptions<unknown, FuelCodeMutationVariables> = {}
 ) => {
   const mutation = useFuelCodeMutation(options)
   return {
@@ -397,7 +449,7 @@ export const useDeleteFuelCode = (
 }
 
 export const useApproveFuelCode = (
-  options: ExtMutationOptions<unknown, FuelCodeMutationVariables>
+  options: ExtMutationOptions<unknown, FuelCodeMutationVariables> = {}
 ) => {
   const mutation = useFuelCodeMutation(options)
   return {
@@ -408,7 +460,7 @@ export const useApproveFuelCode = (
 }
 
 export const useDownloadFuelCodes = (
-  options: ExtMutationOptions<unknown, FuelCodeMutationVariables>
+  options: ExtMutationOptions<unknown, FuelCodeMutationVariables> = {}
 ) => {
   const mutation = useFuelCodeMutation(options)
   return {

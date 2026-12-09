@@ -768,7 +768,11 @@ async def test_get_organization_fuel_supply_analytics_renewable_liquid_volume(
         ).scalars()
     }
     status = (
-        await dbsession.execute(select(ComplianceReportStatus).limit(1))
+        await dbsession.execute(
+            select(ComplianceReportStatus).where(
+                ComplianceReportStatus.status == "Submitted"
+            )
+        )
     ).scalar_one()
     fuel_types = {
         fuel_type.fuel_type: fuel_type
@@ -917,13 +921,13 @@ async def test_get_organization_fuel_supply_analytics_filters_no_duplicate_join(
 
 @pytest.mark.anyio
 async def test_get_organization_fuel_supply_uses_effective_versions(dbsession):
-    """Regression (#5045): the Supply History tab must not double count a
-    row that a supplemental report re-versioned.
+    """Regression (#5045, #5641): exclude Draft and use effective versions.
 
     Original report (v0) has three rows; the supplemental (v1) updates one,
     leaves one untouched and deletes one. Both the paginated table and the
     analytics totals must reflect only the latest version of each group —
     the naive "all CREATE/UPDATE rows" query summed original + supplemental.
+    Fuel supply rows from a Draft report must also be absent from both paths.
     """
     from sqlalchemy import select
 
@@ -940,7 +944,18 @@ async def test_get_organization_fuel_supply_uses_effective_versions(dbsession):
     # Reference rows come from the migrations' seed data.
     period = (await dbsession.execute(select(CompliancePeriod).limit(1))).scalar_one()
     status = (
-        await dbsession.execute(select(ComplianceReportStatus).limit(1))
+        await dbsession.execute(
+            select(ComplianceReportStatus).where(
+                ComplianceReportStatus.status == "Submitted"
+            )
+        )
+    ).scalar_one()
+    draft_status = (
+        await dbsession.execute(
+            select(ComplianceReportStatus).where(
+                ComplianceReportStatus.status == "Draft"
+            )
+        )
     ).scalar_one()
     fuel_type = (await dbsession.execute(select(FuelType).limit(1))).scalar_one()
     fuel_category = (
@@ -980,7 +995,16 @@ async def test_get_organization_fuel_supply_uses_effective_versions(dbsession):
         version=1,
         reporting_frequency=ReportingFrequency.ANNUAL,
     )
-    dbsession.add_all([original, supplemental])
+    draft_report = ComplianceReport(
+        compliance_report_id=95047,
+        compliance_period_id=period.compliance_period_id,
+        organization_id=org.organization_id,
+        current_status_id=draft_status.compliance_report_status_id,
+        compliance_report_group_uuid="5045-draft-chain",
+        version=0,
+        reporting_frequency=ReportingFrequency.ANNUAL,
+    )
+    dbsession.add_all([original, supplemental, draft_report])
     await dbsession.flush()
 
     def _row(fuel_supply_id, report, group_uuid, version, action_type, quantity):
@@ -1007,6 +1031,11 @@ async def test_get_organization_fuel_supply_uses_effective_versions(dbsession):
             # Group C: deleted in the supplemental — must not count at all.
             _row(950453, original, "5045-c", 0, ActionTypeEnum.CREATE, 30),
             _row(950454, supplemental, "5045-c", 1, ActionTypeEnum.DELETE, 30),
+            # Draft data must not appear in the table or analytics.
+            _row(950455, draft_report, "5045-draft", 0, ActionTypeEnum.CREATE, 900),
+            # A Draft row with a newer version must not replace submitted data
+            # for the same fuel-supply group.
+            _row(950456, draft_report, "5045-a", 2, ActionTypeEnum.UPDATE, 900),
         ]
     )
     await dbsession.flush()

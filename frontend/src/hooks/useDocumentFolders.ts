@@ -5,6 +5,7 @@ import { useApiService } from '@/services/useApiService'
 import type { ApiServiceInstance } from '@/services/useApiService'
 import type { AxiosError } from 'axios'
 import type { QueryOptions } from './types'
+import type { DocumentTree } from '@/views/InitiativeAgreements/components/documentTreeDnd'
 
 // Folder layer for the Initiative Agreements module (#4925). The tree,
 // its mutations and placements are keyed together so any change refreshes
@@ -28,7 +29,7 @@ const fillPath = (
 export const useDocumentTree = (
   parentType: string,
   parentID: number | string,
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<DocumentTree> = {}
 ) => {
   const client = useApiService()
   return useQuery({
@@ -36,7 +37,7 @@ export const useDocumentTree = (
     queryKey: treeKey(parentType, parentID),
     queryFn: async () =>
       (
-        await client.get(
+        await client.get<DocumentTree>(
           fillPath(apiRoutes.documentFolderTree, parentType, parentID)
         )
       ).data,
@@ -106,28 +107,27 @@ export const useUpdateFolder = (
     // folder moves apply optimistically and roll back on error.
     onMutate: async (variables) => {
       if (variables.parentFolderId === undefined && !variables.moveToRoot) {
-        return {}
+        return { previous: undefined }
       }
       await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData(key)
+      const previous = queryClient.getQueryData<DocumentTree>(key)
       if (previous) {
         const { applyFolderMove } =
           await import('@/views/InitiativeAgreements/components/documentTreeDnd')
-        queryClient.setQueryData(
+        queryClient.setQueryData<DocumentTree>(
           key,
           applyFolderMove(
             previous,
             variables.folderId,
-            variables.moveToRoot ? null : variables.parentFolderId
+            variables.moveToRoot ? null : (variables.parentFolderId ?? null)
           )
         )
       }
       return { previous }
     },
     onError: (_error, _variables, context) => {
-      const previous = (context as { previous?: unknown } | undefined)?.previous
-      if (previous) {
-        queryClient.setQueryData(key, previous)
+      if (context?.previous) {
+        queryClient.setQueryData<DocumentTree>(key, context.previous)
       }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: key })
@@ -181,11 +181,11 @@ export const useMoveDocuments = (
       ),
     onMutate: async (variables) => {
       await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData(key)
+      const previous = queryClient.getQueryData<DocumentTree>(key)
       if (previous) {
         const { applyDocumentMove } =
           await import('@/views/InitiativeAgreements/components/documentTreeDnd')
-        queryClient.setQueryData(
+        queryClient.setQueryData<DocumentTree>(
           key,
           applyDocumentMove(previous, variables.documentIds, variables.folderId)
         )
@@ -193,9 +193,8 @@ export const useMoveDocuments = (
       return { previous }
     },
     onError: (_error, _variables, context) => {
-      const previous = (context as { previous?: unknown } | undefined)?.previous
-      if (previous) {
-        queryClient.setQueryData(key, previous)
+      if (context?.previous) {
+        queryClient.setQueryData<DocumentTree>(key, context.previous)
       }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: key })
@@ -326,6 +325,18 @@ const useBinMutation = (
       queryClient.invalidateQueries({
         queryKey: ['initiative-agreements', 'document-restore-targets']
       })
+      if (parentType === 'internal_comment') {
+        queryClient.invalidateQueries({ queryKey: ['internal-comments'] })
+        queryClient.invalidateQueries({ queryKey: ['organization-comments'] })
+      }
+      if (parentType === 'ci_application') {
+        queryClient.invalidateQueries({ queryKey: ['ci-application'] })
+      } else if (parentType === 'fuel_production_facility') {
+        queryClient.invalidateQueries({ queryKey: ['ci-application'] })
+        queryClient.invalidateQueries({
+          queryKey: ['ci-application-facilities']
+        })
+      }
     }
   })
 }

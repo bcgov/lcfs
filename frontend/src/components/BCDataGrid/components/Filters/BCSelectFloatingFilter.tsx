@@ -10,13 +10,13 @@ export interface BCSelectFloatingFilterProps {
   model?: { type?: string; filter?: string } | null
   onModelChange: (model: { type: string; filter: string } | null) => void
   optionsQuery: (params?: Record<string, unknown>) => {
-    data?: Array<Record<string, unknown>>
+    data?: Array<Record<string, unknown>> | null
     isLoading?: boolean
     isError?: boolean
-    error?: Error
+    error?: { message?: string } | null
   }
-  valueKey?: string
-  labelKey?: string
+  valueKey?: string | null
+  labelKey?: string | null
   disabled?: boolean
   params?: Record<string, unknown>
   initialFilterType?: string
@@ -83,14 +83,15 @@ export const BCSelectFloatingFilter = ({
     if (filterValues.length > 1) {
       const optionExists = optionsRef.current.some(
         (option) =>
-          option[currentValueKey]?.toString() === model.filter?.toString()
+          option[String(currentValueKey)]?.toString() ===
+          model.filter?.toString()
       )
 
       if (!optionExists) {
         const newOptions: FilterOption[] = [
           {
-            [currentValueKey]: model.filter,
-            [currentLabelKey]: model.filter
+            [String(currentValueKey)]: model.filter,
+            [String(currentLabelKey)]: model.filter
           }
         ]
         setOptions((previous) => [...previous, ...newOptions])
@@ -151,10 +152,10 @@ export const BCSelectFloatingFilter = ({
 
     return options.map((option) => (
       <option
-        key={option[valueKey] as string}
-        value={option[valueKey] as string}
+        key={option[String(valueKey)] as string}
+        value={option[String(valueKey)] as string}
       >
-        {option[labelKey] as string}
+        {option[String(labelKey)] as string}
       </option>
     ))
   }, [isLoading, isError, options, error, valueKey, labelKey])

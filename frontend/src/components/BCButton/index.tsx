@@ -3,29 +3,18 @@ import type { ButtonProps } from '@mui/material/Button'
 import BCButtonRoot from './BCButtonRoot'
 import CircularProgress from '@mui/material/CircularProgress'
 
-type BCButtonColor =
-  | 'white'
-  | 'primary'
-  | 'secondary'
-  | 'info'
-  | 'success'
-  | 'warning'
-  | 'error'
-  | 'light'
-  | 'dark'
-  | 'smoky'
-
 type BCButtonVariant = 'text' | 'contained' | 'outlined' | 'gradient'
 
 type BCButtonSize = 'small' | 'medium' | 'large'
 
 interface BCButtonProps extends Omit<
   ButtonProps,
-  'color' | 'variant' | 'size'
+  'color' | 'variant' | 'size' | 'fullWidth'
 > {
-  color?: BCButtonColor
+  color?: string
   variant?: BCButtonVariant
   size?: BCButtonSize
+  fullWidth?: ButtonProps['fullWidth'] | Partial<Record<'xs' | 'sm', boolean>>
   circular?: boolean
   iconOnly?: boolean
   isLoading?: boolean
@@ -42,14 +31,17 @@ const BCButton = forwardRef<HTMLButtonElement, BCButtonProps>(
       iconOnly = false,
       isLoading,
       children,
+      fullWidth,
       ...rest
     },
     ref
   ) => {
+    // Preserve legacy breakpoint objects, which MUI treats as truthy.
     return (
       <BCButtonRoot
         {...rest}
         ref={ref}
+        fullWidth={fullWidth as ButtonProps['fullWidth']}
         color="primary"
         variant={variant === 'gradient' ? 'contained' : variant}
         size={size}

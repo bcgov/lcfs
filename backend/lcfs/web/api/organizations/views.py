@@ -1,3 +1,5 @@
+import json
+
 import structlog
 from typing import Dict, List, Optional
 
@@ -16,9 +18,10 @@ from fastapi_cache.decorator import cache
 from starlette import status
 
 from lcfs.db import dependencies
+from lcfs.db.dependencies import extended_statement_timeout
 
 from lcfs.web.core.decorators import view_handler
-from lcfs.web.api.base import PaginationRequestSchema
+from lcfs.web.api.base import PaginationRequestSchema, StrJsonCoder
 from lcfs.db.models.organization.OrganizationStatus import OrgStatusEnum
 
 from .credit_market_service import OrganizationCreditMarketService
@@ -30,6 +33,8 @@ from .schema import (
     OrganizationStatusSchema,
     OrganizationListSchema,
     OrganizationCreateSchema,
+    OrganizationEarlyIssuanceUpdateSchema,
+    OrganizationRepresentativeAgreementUpdateSchema,
     OrganizationResponseSchema,
     OrganizationSummaryResponseSchema,
     OrganizationBalanceResponseSchema,
@@ -54,10 +59,16 @@ from lcfs.db.models.user.Role import RoleEnum
 
 logger = structlog.get_logger(__name__)
 router = APIRouter()
+ORGANIZATION_NAMES_CACHE_SECONDS = 60
 get_async_db = dependencies.get_async_db_session
 
 
-@router.get("/export", response_class=StreamingResponse, status_code=status.HTTP_200_OK)
+@router.get(
+    "/export",
+    response_class=StreamingResponse,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(extended_statement_timeout)],
+)
 @view_handler([RoleEnum.GOVERNMENT])
 async def export_organizations(
     request: Request, service: OrganizationsService = Depends()
@@ -313,6 +324,52 @@ async def update_organization(
     )
 
 
+@router.put(
+    "/{organization_id}/early-issuance",
+    response_model=OrganizationResponseSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler([RoleEnum.COMPLIANCE_MANAGER, RoleEnum.DIRECTOR])
+async def update_organization_early_issuance(
+    request: Request,
+    organization_id: int,
+    early_issuance_data: OrganizationEarlyIssuanceUpdateSchema,
+    service: OrganizationsService = Depends(),
+):
+    """
+    Enable or disable early issuance for the current compliance year.
+    Only Compliance Manager and Director users may change this setting.
+    """
+    return await service.update_early_issuance(
+        organization_id, early_issuance_data.has_early_issuance, request.user
+    )
+
+
+@router.put(
+    "/{organization_id}/representative-agreement",
+    response_model=OrganizationResponseSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler([RoleEnum.ANALYST, RoleEnum.COMPLIANCE_MANAGER, RoleEnum.DIRECTOR])
+async def update_organization_representative_agreement(
+    request: Request,
+    organization_id: int,
+    agreement_data: OrganizationRepresentativeAgreementUpdateSchema,
+    service: OrganizationsService = Depends(),
+):
+    """
+    Record whether the organization has a representative agreement and the name
+    of the third party that reports on its behalf. Analysts, Compliance Managers
+    and Directors only.
+    """
+    return await service.update_representative_agreement(
+        organization_id,
+        agreement_data.has_representative_agreement,
+        agreement_data.representative_organization_name,
+        request.user,
+    )
+
+
 @router.post("/", response_model=OrganizationListSchema, status_code=status.HTTP_200_OK)
 @view_handler([RoleEnum.GOVERNMENT])
 async def get_organizations(
@@ -363,16 +420,29 @@ def _extract_org_filters(request: Request) -> Dict[str, List[str]]:
     return filters
 
 
+def _organization_names_cache_key(func, namespace="", *, kwargs, **_):
+    params = {
+        name: sorted(value) if isinstance(value, list) else value
+        for name, value in kwargs.items()
+        if name != "service"
+    }
+    return f"{namespace}:{func.__name__}:{json.dumps(params, sort_keys=True)}"
+
+
+@cache(
+    expire=ORGANIZATION_NAMES_CACHE_SECONDS,
+    key_builder=_organization_names_cache_key,
+    coder=StrJsonCoder,
+)
 async def _fetch_organization_names(
-    request: Request,
+    *,
     service: OrganizationsService,
     statuses: Optional[List[str]],
     org_filter: str,
+    org_filters: Dict[str, List[str]],
 ):
-    order_by = ("name", "asc")
-    org_filters = _extract_org_filters(request)
     return await service.get_organization_names(
-        order_by, statuses, org_filter, org_filters or None
+        ("name", "asc"), statuses, org_filter, org_filters or None
     )
 
 
@@ -381,10 +451,7 @@ async def _fetch_organization_names(
     response_model=List[OrganizationSummaryResponseSchema],
     status_code=status.HTTP_200_OK,
 )
-@cache(expire=1)  # Cache for 1 hour
-@view_handler(
-    [RoleEnum.GOVERNMENT]
-)  # Ensure only government can access this endpoint because it returns balances
+@view_handler([RoleEnum.GOVERNMENT])
 async def get_organization_names(
     request: Request,
     statuses: Optional[List[str]] = Query(None),
@@ -392,7 +459,10 @@ async def get_organization_names(
 ):
     """Fetch fuel supplier organization names by default."""
     return await _fetch_organization_names(
-        request, service, statuses, org_filter="fuel_supplier"
+        service=service,
+        statuses=statuses,
+        org_filter="fuel_supplier",
+        org_filters=_extract_org_filters(request),
     )
 
 
@@ -401,7 +471,6 @@ async def get_organization_names(
     response_model=List[OrganizationSummaryResponseSchema],
     status_code=status.HTTP_200_OK,
 )
-@cache(expire=1)  # Cache for 1 hour
 @view_handler([RoleEnum.GOVERNMENT])
 async def get_organization_names_by_filter(
     request: Request,
@@ -412,7 +481,12 @@ async def get_organization_names_by_filter(
     """
     Fetch organization names for a specified organization type. Use 'all' to include every type.
     """
-    return await _fetch_organization_names(request, service, statuses, org_filter)
+    return await _fetch_organization_names(
+        service=service,
+        statuses=statuses,
+        org_filter=org_filter,
+        org_filters=_extract_org_filters(request),
+    )
 
 
 @router.get(

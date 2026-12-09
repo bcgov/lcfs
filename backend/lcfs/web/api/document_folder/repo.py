@@ -1,19 +1,127 @@
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from fastapi import Depends
-from sqlalchemy import delete, desc, func, select
+from sqlalchemy import Column, Table, delete, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lcfs.db.dependencies import get_async_db_session
+from lcfs.db.models.admin_adjustment.AdminAdjustment import (
+    AdminAdjustment,
+    admin_adjustment_document_association,
+)
+from lcfs.db.models.ci_application.CIApplication import (
+    CIApplication,
+    ci_application_document_association,
+)
+from lcfs.db.models.comment.InternalComment import (
+    InternalComment,
+    internal_comment_document_association,
+)
+from lcfs.db.models.compliance.ChargingSite import (
+    ChargingSite,
+    charging_site_document_association,
+)
+from lcfs.db.models.compliance.ComplianceReport import (
+    ComplianceReport,
+    compliance_report_document_association,
+)
 from lcfs.db.models.document import Document, DocumentFolder, DocumentFolderItem
+from lcfs.db.models.fuel.FuelProductionFacility import (
+    FuelProductionFacility,
+    fuel_production_facility_document_association,
+)
 from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.initiative_agreement.DesignatedAction import (
     DesignatedAction,
     designated_action_document_association,
 )
+from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
+    InitiativeAgreement,
+    initiative_agreement_document_association,
+)
 from lcfs.web.core.decorators import repo_handler
 from lcfs.web.exception.exceptions import DataNotFoundException
+
+# How each bin-enabled parent links to its documents.
+BIN_PARENT_ASSOCIATIONS: Dict[str, Tuple[Table, str]] = {
+    "compliance_report": (
+        compliance_report_document_association,
+        "compliance_report_id",
+    ),
+    "administrativeAdjustment": (
+        admin_adjustment_document_association,
+        "admin_adjustment_id",
+    ),
+    "designatedAction": (
+        designated_action_document_association,
+        "designated_action_id",
+    ),
+    "initiativeAgreement": (
+        initiative_agreement_document_association,
+        "initiative_agreement_id",
+    ),
+    "charging_site": (charging_site_document_association, "charging_site_id"),
+    "ci_application": (ci_application_document_association, "ci_application_id"),
+    "fuel_production_facility": (
+        fuel_production_facility_document_association,
+        "fuel_production_facility_id",
+    ),
+    "internal_comment": (
+        internal_comment_document_association,
+        "internal_comment_id",
+    ),
+}
+
+
+# The row each parent type locks to serialize bin mutations.
+BIN_PARENT_ROWS: Dict[str, Tuple[type, Column, str]] = {
+    "compliance_report": (
+        ComplianceReport,
+        ComplianceReport.compliance_report_id,
+        "Compliance report",
+    ),
+    "administrativeAdjustment": (
+        AdminAdjustment,
+        AdminAdjustment.admin_adjustment_id,
+        "Administrative adjustment",
+    ),
+    "designatedAction": (
+        DesignatedAction,
+        DesignatedAction.designated_action_id,
+        "Designated action",
+    ),
+    "initiativeAgreement": (
+        InitiativeAgreement,
+        InitiativeAgreement.initiative_agreement_id,
+        "Initiative agreement",
+    ),
+    "charging_site": (
+        ChargingSite,
+        ChargingSite.charging_site_id,
+        "Charging site",
+    ),
+    "ci_application": (
+        CIApplication,
+        CIApplication.ci_application_id,
+        "CI application",
+    ),
+    "fuel_production_facility": (
+        FuelProductionFacility,
+        FuelProductionFacility.fuel_production_facility_id,
+        "Fuel production facility",
+    ),
+    "internal_comment": (
+        InternalComment,
+        InternalComment.internal_comment_id,
+        "Internal comment",
+    ),
+}
+
+
+def _association(parent_type: str) -> Tuple[Table, Column]:
+    table, column_name = BIN_PARENT_ASSOCIATIONS[parent_type]
+    return table, table.c[column_name]
 
 
 class DocumentFolderRepository:
@@ -23,15 +131,28 @@ class DocumentFolderRepository:
         self.db = db
 
     @repo_handler
-    async def lock_parent(self, parent_id: int) -> None:
+    async def lock_parent(self, parent_type: str, parent_id: int) -> None:
         """Serialize folder mutations until the shared request transaction ends."""
+        model, key, label = BIN_PARENT_ROWS[parent_type]
         result = await self.db.execute(
-            select(DesignatedAction.designated_action_id)
-            .where(DesignatedAction.designated_action_id == parent_id)
-            .with_for_update(of=DesignatedAction)
+            select(key).where(key == parent_id).with_for_update(of=model)
         )
         if result.scalar_one_or_none() is None:
-            raise DataNotFoundException(f"Designated action {parent_id} not found")
+            raise DataNotFoundException(f"{label} {parent_id} not found")
+
+    @repo_handler
+    async def facility_has_active_document(self, facility_id: int) -> bool:
+        association = fuel_production_facility_document_association
+        result = await self.db.scalar(
+            select(func.count())
+            .select_from(association)
+            .join(Document, Document.document_id == association.c.document_id)
+            .where(
+                association.c.fuel_production_facility_id == facility_id,
+                Document.deleted_date.is_(None),
+            )
+        )
+        return result > 0
 
     @repo_handler
     async def get_folders(
@@ -69,43 +190,39 @@ class DocumentFolderRepository:
         await self.db.flush()
 
     @repo_handler
-    async def get_parent_documents(self, parent_id: int) -> List[Document]:
-        """Documents associated with the designated action."""
+    async def get_parent_documents(
+        self, parent_type: str, parent_id: int
+    ) -> List[Document]:
+        """Live documents associated with the parent."""
+        table, parent_column = _association(parent_type)
         result = await self.db.execute(
             select(Document)
-            .join(
-                designated_action_document_association,
-                designated_action_document_association.c.document_id
-                == Document.document_id,
-            )
-            .where(
-                designated_action_document_association.c.designated_action_id
-                == parent_id,
-                Document.deleted_date.is_(None),
-            )
+            .join(table, table.c.document_id == Document.document_id)
+            .where(parent_column == parent_id, Document.deleted_date.is_(None))
             .order_by(Document.file_name)
         )
         return list(result.scalars().all())
 
     @repo_handler
     async def get_deleted_documents(
-        self, parent_id: int, username: str, limit: int = 50, offset: int = 0
+        self,
+        parent_type: str,
+        parent_id: int,
+        username: str,
+        limit: int = 50,
+        offset: int = 0,
     ) -> Tuple[List[Document], int]:
         """The current user's bin for one parent, newest deletion first.
 
         Paginated from the start because the bin may grow beyond what the
         panel should fetch in one request.
         """
+        table, parent_column = _association(parent_type)
         base = (
             select(Document)
-            .join(
-                designated_action_document_association,
-                designated_action_document_association.c.document_id
-                == Document.document_id,
-            )
+            .join(table, table.c.document_id == Document.document_id)
             .where(
-                designated_action_document_association.c.designated_action_id
-                == parent_id,
+                parent_column == parent_id,
                 Document.deleted_date.isnot(None),
                 # Keycloak usernames include their identity-provider suffix,
                 # so only the exact actor account can see an item.
@@ -126,21 +243,19 @@ class DocumentFolderRepository:
 
     @repo_handler
     async def get_document_for_parent(
-        self, document_id: int, parent_id: int, *, for_update: bool = False
+        self,
+        parent_type: str,
+        document_id: int,
+        parent_id: int,
+        *,
+        for_update: bool = False,
     ) -> Optional[Document]:
         """A document, but only if it belongs to this parent."""
+        table, parent_column = _association(parent_type)
         query = (
             select(Document)
-            .join(
-                designated_action_document_association,
-                designated_action_document_association.c.document_id
-                == Document.document_id,
-            )
-            .where(
-                Document.document_id == document_id,
-                designated_action_document_association.c.designated_action_id
-                == parent_id,
-            )
+            .join(table, table.c.document_id == Document.document_id)
+            .where(Document.document_id == document_id, parent_column == parent_id)
             .execution_options(populate_existing=True)
         )
         if for_update:
@@ -177,12 +292,12 @@ class DocumentFolderRepository:
         return resolved
 
     @repo_handler
-    async def get_associated_document_ids(self, parent_id: int) -> Set[int]:
+    async def get_associated_document_ids(
+        self, parent_type: str, parent_id: int
+    ) -> Set[int]:
+        table, parent_column = _association(parent_type)
         result = await self.db.execute(
-            select(designated_action_document_association.c.document_id).where(
-                designated_action_document_association.c.designated_action_id
-                == parent_id
-            )
+            select(table.c.document_id).where(parent_column == parent_id)
         )
         return set(result.scalars().all())
 

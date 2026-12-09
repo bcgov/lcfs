@@ -154,7 +154,9 @@ const Crumb = () => {
     'admin-adjustment': { label: 'Transactions', route: '/transactions' },
     'org-admin-adjustment': { label: 'Transactions', route: '/transactions' },
     'ci-applications': { label: 'CI applications', route: '/ci-applications' },
-    'fuel-codes': { label: 'Fuel codes', route: '/fuel-codes' }
+    'fuel-codes': { label: 'Fuel codes', route: '/fuel-codes' },
+    // There is no /jet-fuel page; LCJFIP is the only program beneath it.
+    'jet-fuel': { label: 'Jet fuel', route: '/jet-fuel/lcjfip' }
   }
 
   return (
@@ -218,6 +220,17 @@ const Crumb = () => {
 
           // Skip numeric ID crumb for fuel-code detail routes (e.g., /fuel-codes/:id/view)
           if (isNumeric(name) && pathnames[index - 1] === 'fuel-codes') {
+            return null
+          }
+
+          // An LCJFIP application's URL is /jet-fuel/lcjfip/applications/:id.
+          // "Jet fuel" already links to the program page, so the structural
+          // segments are not shown: Home > Jet fuel > LCJFIP application.
+          if (
+            pathnames[0] === 'jet-fuel' &&
+            !isLast &&
+            (name === 'lcjfip' || name === 'applications')
+          ) {
             return null
           }
 

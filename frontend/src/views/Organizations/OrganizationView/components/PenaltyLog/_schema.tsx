@@ -3,6 +3,7 @@ import type {
   ValueSetterParams,
   ColDef
 } from 'ag-grid-community'
+import type { TFunction } from 'i18next'
 import { actions, validation } from '@/components/BCDataGrid/columns'
 import { AutocompleteCellEditor } from '@/components/BCDataGrid/components/Editors/AutocompleteCellEditor'
 import { RequiredHeader } from '@/components/BCDataGrid/components/Renderers/RequiredHeader'
@@ -159,8 +160,8 @@ export const discretionaryPenaltyLogColumnDefs: ColDef[] = [
 
 export const penaltyLogEditorColDefs = (
   compliancePeriodLabelMap: Map<number, string>,
-  complianceValues: number[],
-  t: (key: string, options?: Record<string, unknown>) => string
+  complianceValues: Array<number | string>,
+  t: TFunction
 ): ColDef[] => [
   validation,
   actions((params: ICellRendererParams) => ({

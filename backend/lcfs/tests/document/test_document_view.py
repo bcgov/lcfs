@@ -1,9 +1,24 @@
 import io
+from types import SimpleNamespace
+
 import pytest
 from fastapi import UploadFile
 from starlette import status
+from types import SimpleNamespace
 
+from lcfs.db.models.compliance.ComplianceReportStatus import ComplianceReportStatusEnum
+from lcfs.db.models.document.Document import DocumentScanStatusEnum
+from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
+    RECORD_KIND_AGREEMENT,
+    RECORD_KIND_LEGACY_AWARD,
+)
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.services.clamav.client import (
+    FileTooLargeToScanException,
+    ScanUnavailableException,
+    VirusScanException,
+)
+from lcfs.services.file_inspection import FileRejectedException
 from lcfs.services.s3.client import DocumentService
 from lcfs.web.api.compliance_report.validation import ComplianceReportValidation
 from lcfs.web.api.initiative_agreement.validation import InitiativeAgreementValidation
@@ -18,6 +33,7 @@ class DummyDocument:
         self.display_name = None
         self.create_date = "2024-01-01T00:00:00Z"
         self.create_user = "tester"
+        self.scan_status = DocumentScanStatusEnum.clean
 
 
 class FakeDocumentService:
@@ -39,6 +55,7 @@ class FakeDocumentService:
         parent_type: str,
         user,
         document_category=None,
+        replace_document_id=None,
     ):
         return {
             "document_id": 2,
@@ -111,12 +128,39 @@ class FakeForbiddenDocumentService(FakeDocumentService):
 
 
 class FakeComplianceReportValidation:
-    async def validate_organization_access(self, parent_id: int):
+    async def validate_compliance_report_access(self, report):
         return
+
+    async def validate_organization_access(self, parent_id: int):
+        return SimpleNamespace(
+            current_status=SimpleNamespace(status=ComplianceReportStatusEnum.Draft)
+        )
+
+
+class FakeInitiativeAgreementRepo:
+    # The shared delete route reads record_kind; legacy credit awards are
+    # the initiativeAgreement rows it still serves.
+    record_kind = RECORD_KIND_LEGACY_AWARD
+
+    async def get_initiative_agreement_by_id(self, initiative_agreement_id: int):
+        return SimpleNamespace(record_kind=FakeInitiativeAgreementRepo.record_kind)
 
 
 class FakeInitiativeAgreementValidation:
+    last_write_parent_id = None
+
+    def __init__(self):
+        self.repo = FakeInitiativeAgreementRepo()
+        self.service = self
+
+    async def validate_eoc_write(self, parent_id: int):
+        type(self).last_write_parent_id = parent_id
+
     async def validate_organization_access(self, parent_id: int):
+        return
+
+    async def validate_package_document_write(self, *args, **kwargs):
+        # The package lock (#5554) has its own tests.
         return
 
 
@@ -187,6 +231,54 @@ async def test_upload_file_success(fastapi_app, client):
 
 
 @pytest.mark.anyio
+async def test_upload_file_uses_shared_write_access_rules(
+    fastapi_app, client, set_mock_user
+):
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    url = fastapi_app.url_path_for(
+        "upload_file", parent_type="designatedAction", parent_id=1
+    )
+    files = {"file": ("test.txt", io.BytesIO(b"file content"), "text/plain")}
+
+    response = await client.post(url, files=files)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert response.json()["detail"] == "Forbidden resource"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "exception, expected_status, expected_detail",
+    [
+        (
+            VirusScanException(),
+            422,
+            "Viruses detected in file, please upload another",
+        ),
+        (FileTooLargeToScanException(), 422, FileTooLargeToScanException.detail),
+        (ScanUnavailableException(), 503, ScanUnavailableException.detail),
+        (FileRejectedException("Contents don't match"), 400, "Contents don't match"),
+    ],
+)
+async def test_upload_file_scan_outcomes(
+    fastapi_app, client, monkeypatch, exception, expected_status, expected_detail
+):
+    async def refuse(self, *args, **kwargs):
+        raise exception
+
+    monkeypatch.setattr(FakeDocumentService, "upload_file", refuse)
+    url = fastapi_app.url_path_for(
+        "upload_file", parent_type="compliance_report", parent_id=1
+    )
+    files = {"file": ("test.txt", io.BytesIO(b"file content"), "text/plain")}
+
+    response = await client.post(url, files=files)
+
+    assert response.status_code == expected_status
+    assert response.json()["detail"] == expected_detail
+
+
+@pytest.mark.anyio
 async def test_upload_file_missing_file(fastapi_app, client):
     url = fastapi_app.url_path_for(
         "upload_file", parent_type="compliance_report", parent_id=1
@@ -208,6 +300,8 @@ async def test_stream_document_compliance_report(fastapi_app, client):
     assert cd == "attachment; filename=\"document.pdf\"; filename*=UTF-8''document.pdf"
     cl = response.headers.get("content-length")
     assert cl == "789"
+    assert response.headers.get("X-Content-Type-Options") == "nosniff"
+    assert response.headers.get("Content-Security-Policy") == "sandbox"
 
     body = await response.aread()
     assert body == b"streamed content"
@@ -285,17 +379,23 @@ async def test_stream_document_admin_adjustment(fastapi_app, client):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "parent_type",
-    ["compliance_report", "initiativeAgreement", "administrativeAdjustment"],
+    ("parent_type", "roles"),
+    [
+        ("compliance_report", [RoleEnum.SUPPLIER]),
+        ("initiativeAgreement", [RoleEnum.GOVERNMENT]),
+        ("administrativeAdjustment", [RoleEnum.GOVERNMENT]),
+        ("ci_application", [RoleEnum.ANALYST]),
+    ],
 )
-async def test_delete_file_valid(fastapi_app, client, parent_type):
+async def test_delete_file_routes_bin_enabled_types_to_the_bin(
+    fastapi_app, client, set_mock_user, parent_type, roles
+):
+    set_mock_user(fastapi_app, roles)
     url = fastapi_app.url_path_for(
         "delete_file", parent_type=parent_type, parent_id=1, document_id=100
     )
     response = await client.delete(url)
-    assert response.status_code == status.HTTP_200_OK
-    data = response.json()
-    assert data["message"] == "File and metadata deleted successfully"
+    assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
 @pytest.mark.anyio
@@ -313,7 +413,70 @@ async def test_delete_file_invalid_parent_type(fastapi_app, client):
     )
     response = await client.delete(url)
     assert response.status_code == status.HTTP_403_FORBIDDEN
-    assert "Unsupported document parent type" in response.json()["detail"]
+    assert response.json()["detail"] == "Forbidden resource"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("operation", ["upload", "rename", "delete"])
+async def test_document_writes_reject_read_only_role(
+    fastapi_app, client, set_mock_user, operation
+):
+    set_mock_user(fastapi_app, [RoleEnum.READ_ONLY])
+
+    if operation == "upload":
+        url = fastapi_app.url_path_for(
+            "upload_file", parent_type="compliance_report", parent_id=1
+        )
+        response = await client.post(
+            url, files={"file": ("note.pdf", io.BytesIO(b"data"), "application/pdf")}
+        )
+    else:
+        url = fastapi_app.url_path_for(
+            "rename_file" if operation == "rename" else "delete_file",
+            parent_type="compliance_report",
+            parent_id=1,
+            document_id=100,
+        )
+        if operation == "rename":
+            response = await client.put(url, json={"displayName": "note.pdf"})
+        else:
+            response = await client.delete(url)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert response.json()["detail"] == "Forbidden resource"
+
+
+@pytest.mark.anyio
+async def test_delete_file_supplier_requires_draft_compliance_report(
+    fastapi_app, client, set_mock_user
+):
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+
+    class SubmittedComplianceReportValidation(FakeComplianceReportValidation):
+        async def validate_organization_access(self, parent_id: int):
+            return SimpleNamespace(
+                current_status=SimpleNamespace(
+                    status=ComplianceReportStatusEnum.Submitted
+                )
+            )
+
+    fastapi_app.dependency_overrides[ComplianceReportValidation] = (
+        lambda: SubmittedComplianceReportValidation()
+    )
+
+    class FailingDocumentService(FakeDocumentService):
+        async def delete_file(self, *args, **kwargs):
+            pytest.fail("delete_file must not run when the report is not editable")
+
+    fastapi_app.dependency_overrides[DocumentService] = lambda: FailingDocumentService()
+    url = fastapi_app.url_path_for(
+        "delete_file", parent_type="compliance_report", parent_id=1, document_id=100
+    )
+
+    response = await client.delete(url)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert response.json()["detail"] == "Forbidden resource"
 
 
 class FakeRecordingDocumentService(FakeDocumentService):
@@ -351,7 +514,39 @@ async def test_delete_file_refuses_folder_enabled_parent_type(
     response = await client.delete(url)
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
-    assert "document bin" in response.json()["detail"]
+    assert response.json()["detail"] == "Forbidden resource"
+    assert FakeRecordingDocumentService.deleted == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "record_kind",
+    [
+        RECORD_KIND_AGREEMENT,
+        # Legacy awards share the parent type and now use the same bin.
+        RECORD_KIND_LEGACY_AWARD,
+    ],
+)
+async def test_delete_file_initiative_agreement_by_record_kind(
+    fastapi_app,
+    client,
+    set_mock_user,
+    monkeypatch,
+    record_kind,
+):
+    set_mock_user(fastapi_app, [RoleEnum.IA_ANALYST, RoleEnum.GOVERNMENT])
+    monkeypatch.setattr(FakeInitiativeAgreementRepo, "record_kind", record_kind)
+    FakeRecordingDocumentService.deleted = []
+    fastapi_app.dependency_overrides[DocumentService] = (
+        lambda: FakeRecordingDocumentService()
+    )
+
+    url = fastapi_app.url_path_for(
+        "delete_file", parent_type="initiativeAgreement", parent_id=1, document_id=100
+    )
+    response = await client.delete(url)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
     assert FakeRecordingDocumentService.deleted == []
 
 
@@ -375,6 +570,35 @@ async def test_get_all_documents_internal_comment(fastapi_app, client):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    "role", [RoleEnum.LCJFIP_APPLICANT, RoleEnum.LCJFIP_ADMINISTRATOR]
+)
+async def test_lcjfip_role_can_access_comment_attachments_only(
+    fastapi_app, client, set_mock_user, role
+):
+    set_mock_user(fastapi_app, [role])
+    comment_url = fastapi_app.url_path_for(
+        "get_all_documents", parent_type="internal_comment", parent_id=7
+    )
+    report_url = fastapi_app.url_path_for(
+        "get_all_documents", parent_type="compliance_report", parent_id=1
+    )
+    report_delete_url = fastapi_app.url_path_for(
+        "delete_file", parent_type="compliance_report", parent_id=1, document_id=100
+    )
+    files = {"file": ("note.pdf", io.BytesIO(b"data"), "application/pdf")}
+
+    assert (await client.get(comment_url)).status_code == status.HTTP_200_OK
+    assert (
+        await client.post(comment_url, files=files)
+    ).status_code == status.HTTP_201_CREATED
+    assert (await client.get(report_url)).status_code == status.HTTP_403_FORBIDDEN
+    assert (
+        await client.delete(report_delete_url)
+    ).status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
 async def test_upload_file_internal_comment(fastapi_app, client):
     url = fastapi_app.url_path_for(
         "upload_file", parent_type="internal_comment", parent_id=7
@@ -386,18 +610,15 @@ async def test_upload_file_internal_comment(fastapi_app, client):
 
 
 @pytest.mark.anyio
-async def test_delete_file_internal_comment(fastapi_app, client):
+async def test_delete_file_internal_comment_must_use_the_bin(fastapi_app, client):
     FakeDocumentService.last_internal_comment_access = None
     url = fastapi_app.url_path_for(
         "delete_file", parent_type="internal_comment", parent_id=7, document_id=100
     )
     response = await client.delete(url)
-    assert response.status_code == status.HTTP_200_OK
-    # Deletion is a write operation and must pass the author check.
-    assert FakeDocumentService.last_internal_comment_access == {
-        "parent_id": 7,
-        "write": True,
-    }
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    # The direct route refuses bin-enabled types before parent authorization.
+    assert FakeDocumentService.last_internal_comment_access is None
 
 
 @pytest.mark.anyio
@@ -414,7 +635,7 @@ async def test_get_internal_comment_documents_forbidden(fastapi_app, client):
 
 
 @pytest.mark.anyio
-async def test_rename_file_for_designated_action(fastapi_app, client):
+async def test_rename_file_for_designated_action(fastapi_app, client, set_mock_user):
     """
     Renaming a designated action's document is allowed.
 
@@ -423,6 +644,7 @@ async def test_rename_file_for_designated_action(fastapi_app, client):
     rename on the initiative agreements document tree fell through to the
     catch-all 403. It delegates to the shared guard now.
     """
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
     url = fastapi_app.url_path_for(
         "rename_file",
         parent_type="designatedAction",
@@ -437,6 +659,7 @@ async def test_rename_file_for_designated_action(fastapi_app, client):
     assert response.json()["displayName"] == "Signed permit.pdf"
     assert response.json()["fileName"] == "stored.pdf"
     assert FakeDocumentService.last_rename["display_name"] == "Signed permit.pdf"
+    assert FakeInitiativeAgreementValidation.last_write_parent_id == 9
 
 
 @pytest.mark.anyio
@@ -447,3 +670,369 @@ async def test_rename_file_rejects_an_unsupported_parent_type(fastapi_app, clien
     response = await client.put(url, json={"displayName": "anything.pdf"})
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def _set_exact_document_roles(application, set_mock_user, roles):
+    """Exercise IA-only permission grants without the fixture's Supplier role."""
+    application.middleware_stack = None
+    set_mock_user(application, roles, {"organization_id": 1})
+    backend = next(
+        item.kwargs["backend"]
+        for item in application.user_middleware
+        if "backend" in item.kwargs
+    )
+    authenticate = backend.authenticate
+
+    async def exact_authenticate(request):
+        credentials, user = await authenticate(request)
+        user.user_roles = [link for link in user.user_roles if link.role.name in roles]
+        return credentials, user
+
+    backend.authenticate = exact_authenticate
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("role", [RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER])
+@pytest.mark.parametrize(
+    "parent_type",
+    [
+        "compliance_report",
+        "initiativeAgreement",
+        "charging_site",
+        "ci_application",
+        "adminAdjustment",
+        "internal_comment",
+    ],
+)
+@pytest.mark.parametrize("operation", ["upload", "rename"])
+async def test_ia_only_document_write_roles_do_not_grant_other_parent_access(
+    fastapi_app, client, set_mock_user, role, parent_type, operation
+):
+    # The user and allowed parent validators are in the same organization;
+    # a missing legacy role must still be rejected before any document write.
+    _set_exact_document_roles(fastapi_app, set_mock_user, [role])
+    if operation == "upload":
+        url = fastapi_app.url_path_for(
+            "upload_file", parent_type=parent_type, parent_id=1
+        )
+        response = await client.post(
+            url, files={"file": ("evidence.pdf", b"test", "application/pdf")}
+        )
+    else:
+        url = fastapi_app.url_path_for(
+            "rename_file", parent_type=parent_type, parent_id=1, document_id=88
+        )
+        response = await client.put(url, json={"displayName": "Changed.pdf"})
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("role", [RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER])
+@pytest.mark.parametrize("operation", ["upload", "rename"])
+async def test_ia_only_document_write_roles_allow_designated_action(
+    fastapi_app, client, set_mock_user, monkeypatch, role, operation
+):
+    """SEC-016's exception: a proponent or signer changes their own evidence
+    of completion on a designated action."""
+    _set_exact_document_roles(fastapi_app, set_mock_user, [role])
+    FakeInitiativeAgreementValidation.last_write_parent_id = None
+
+    async def owned_document(self, *args):
+        document = DummyDocument("stored.pdf", 88, 123)
+        document.create_user = "mockuser"
+        return document
+
+    monkeypatch.setattr(
+        FakeDocumentService, "_get_document_for_parent", owned_document, raising=False
+    )
+    if operation == "upload":
+        url = fastapi_app.url_path_for(
+            "upload_file", parent_type="designatedAction", parent_id=9
+        )
+        response = await client.post(
+            url, files={"file": ("evidence.pdf", b"test", "application/pdf")}
+        )
+        assert response.status_code == status.HTTP_201_CREATED
+    else:
+        url = fastapi_app.url_path_for(
+            "rename_file", parent_type="designatedAction", parent_id=9, document_id=88
+        )
+        response = await client.put(url, json={"displayName": "Signed.pdf"})
+        assert response.status_code == status.HTTP_200_OK
+    # The EOC lock was consulted for the action.
+    assert FakeInitiativeAgreementValidation.last_write_parent_id == 9
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "roles",
+    [
+        [RoleEnum.SUPPLIER],
+        [RoleEnum.CI_APPLICANT],
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+    ],
+    ids=["supplier", "ci_applicant", "compliance_reporting"],
+)
+@pytest.mark.parametrize("operation", ["upload", "rename"])
+async def test_other_bceid_roles_cannot_change_designated_action_files(
+    fastapi_app, client, set_mock_user, roles, operation
+):
+    """SEC-016 still holds for every non-government role but the two
+    evidence of completion roles."""
+    _set_exact_document_roles(fastapi_app, set_mock_user, roles)
+    FakeInitiativeAgreementValidation.last_write_parent_id = None
+    if operation == "upload":
+        url = fastapi_app.url_path_for(
+            "upload_file", parent_type="designatedAction", parent_id=9
+        )
+        response = await client.post(
+            url, files={"file": ("evidence.pdf", b"test", "application/pdf")}
+        )
+    else:
+        url = fastapi_app.url_path_for(
+            "rename_file", parent_type="designatedAction", parent_id=9, document_id=88
+        )
+        response = await client.put(url, json={"displayName": "Changed.pdf"})
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert FakeInitiativeAgreementValidation.last_write_parent_id is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "roles",
+    [
+        [RoleEnum.IA_PROPONENT, RoleEnum.SUPPLIER],
+        [RoleEnum.IA_SIGNER, RoleEnum.SUPPLIER],
+    ],
+    ids=["proponent", "signer"],
+)
+@pytest.mark.parametrize("operation", ["upload", "rename"])
+async def test_ia_roles_cannot_change_agreement_files(
+    fastapi_app, client, set_mock_user, roles, operation
+):
+    """The exception covers a designated action's evidence only: the
+    agreement's own files stay government-only to change."""
+    _set_exact_document_roles(fastapi_app, set_mock_user, roles)
+    if operation == "upload":
+        url = fastapi_app.url_path_for(
+            "upload_file", parent_type="initiativeAgreement", parent_id=1
+        )
+        response = await client.post(
+            url, files={"file": ("evidence.pdf", b"test", "application/pdf")}
+        )
+    else:
+        url = fastapi_app.url_path_for(
+            "rename_file",
+            parent_type="initiativeAgreement",
+            parent_id=1,
+            document_id=88,
+        )
+        response = await client.put(url, json={"displayName": "Changed.pdf"})
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("role", [RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER])
+async def test_ia_roles_rename_only_files_they_created(
+    fastapi_app, client, set_mock_user, monkeypatch, role
+):
+    _set_exact_document_roles(fastapi_app, set_mock_user, [role])
+
+    async def government_document(self, *args):
+        document = DummyDocument("permit.pdf", 88, 123)
+        document.create_user = "analyst"
+        return document
+
+    monkeypatch.setattr(
+        FakeDocumentService,
+        "_get_document_for_parent",
+        government_document,
+        raising=False,
+    )
+    FakeDocumentService.last_rename = None
+    url = fastapi_app.url_path_for(
+        "rename_file", parent_type="designatedAction", parent_id=9, document_id=88
+    )
+    response = await client.put(url, json={"displayName": "Changed.pdf"})
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert FakeDocumentService.last_rename is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("operation", ["upload", "rename"])
+async def test_ia_evidence_writes_stop_at_the_eoc_lock(
+    fastapi_app, client, set_mock_user, monkeypatch, operation
+):
+    """Once the submission is locked, validate_eoc_write refuses the write
+    and nothing reaches storage."""
+    from fastapi import HTTPException
+
+    _set_exact_document_roles(fastapi_app, set_mock_user, [RoleEnum.IA_PROPONENT])
+
+    async def locked(self, parent_id):
+        raise HTTPException(
+            status_code=409,
+            detail="This evidence is read-only until government requests a revision",
+        )
+
+    async def refuse_upload(self, *args, **kwargs):
+        pytest.fail("upload_file must not run once the EOC is locked")
+
+    async def refuse_rename(self, *args, **kwargs):
+        pytest.fail("rename_file must not run once the EOC is locked")
+
+    monkeypatch.setattr(FakeInitiativeAgreementValidation, "validate_eoc_write", locked)
+    monkeypatch.setattr(FakeDocumentService, "upload_file", refuse_upload)
+    monkeypatch.setattr(FakeDocumentService, "rename_file", refuse_rename)
+    if operation == "upload":
+        url = fastapi_app.url_path_for(
+            "upload_file", parent_type="designatedAction", parent_id=9
+        )
+        response = await client.post(
+            url, files={"file": ("evidence.pdf", b"test", "application/pdf")}
+        )
+    else:
+        url = fastapi_app.url_path_for(
+            "rename_file", parent_type="designatedAction", parent_id=9, document_id=88
+        )
+        response = await client.put(url, json={"displayName": "Changed.pdf"})
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("parent_type", ["initiativeAgreement", "designatedAction"])
+async def test_ia_signer_reads_agreement_and_action_files(
+    fastapi_app, client, set_mock_user, parent_type
+):
+    _set_exact_document_roles(fastapi_app, set_mock_user, [RoleEnum.IA_SIGNER])
+    listed = await client.get(
+        fastapi_app.url_path_for(
+            "get_all_documents", parent_type=parent_type, parent_id=1
+        )
+    )
+    streamed = await client.get(
+        fastapi_app.url_path_for(
+            "stream_document", parent_type=parent_type, parent_id=1, document_id=10
+        )
+    )
+    assert listed.status_code == status.HTTP_200_OK
+    assert streamed.status_code == status.HTTP_200_OK
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "parent_type",
+    [
+        "compliance_report",
+        "ci_application",
+        "charging_site",
+        "adminAdjustment",
+        "fuel_production_facility",
+        "internal_comment",
+    ],
+)
+async def test_ia_signer_reads_no_other_files(
+    fastapi_app, client, set_mock_user, parent_type
+):
+    """The signer's read grant is held to initiative agreement files."""
+    _set_exact_document_roles(fastapi_app, set_mock_user, [RoleEnum.IA_SIGNER])
+    listed = await client.get(
+        fastapi_app.url_path_for(
+            "get_all_documents", parent_type=parent_type, parent_id=1
+        )
+    )
+    streamed = await client.get(
+        fastapi_app.url_path_for(
+            "stream_document", parent_type=parent_type, parent_id=1, document_id=10
+        )
+    )
+    assert listed.status_code == status.HTTP_403_FORBIDDEN
+    assert streamed.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "role", [RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT, RoleEnum.GOVERNMENT]
+)
+@pytest.mark.parametrize("operation", ["upload", "rename"])
+async def test_legacy_document_roles_keep_same_org_compliance_report_access(
+    fastapi_app, client, set_mock_user, role, operation
+):
+    _set_exact_document_roles(fastapi_app, set_mock_user, [role])
+    if operation == "upload":
+        url = fastapi_app.url_path_for(
+            "upload_file", parent_type="compliance_report", parent_id=1
+        )
+        response = await client.post(
+            url, files={"file": ("evidence.pdf", b"test", "application/pdf")}
+        )
+        assert response.status_code == status.HTTP_201_CREATED
+    else:
+        url = fastapi_app.url_path_for(
+            "rename_file", parent_type="compliance_report", parent_id=1, document_id=88
+        )
+        response = await client.put(url, json={"displayName": "Signed.pdf"})
+        assert response.status_code == status.HTTP_200_OK
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("role", [RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER])
+@pytest.mark.parametrize(
+    "parent_type",
+    [
+        "compliance_report",
+        "initiativeAgreement",
+        "charging_site",
+        "ci_application",
+        "administrativeAdjustment",
+        "internal_comment",
+    ],
+)
+async def test_ia_only_roles_cannot_delete_documents_of_other_parents(
+    fastapi_app, client, set_mock_user, role, parent_type
+):
+    _set_exact_document_roles(fastapi_app, set_mock_user, [role])
+    FakeRecordingDocumentService.deleted = []
+    fastapi_app.dependency_overrides[DocumentService] = (
+        lambda: FakeRecordingDocumentService()
+    )
+    url = fastapi_app.url_path_for(
+        "delete_file", parent_type=parent_type, parent_id=1, document_id=88
+    )
+    response = await client.delete(url)
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert FakeRecordingDocumentService.deleted == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "user_roles",
+    [
+        [RoleEnum.SUPPLIER],
+        [RoleEnum.CI_APPLICANT],
+        [RoleEnum.GOVERNMENT],
+        [RoleEnum.ANALYST],
+        [RoleEnum.IA_PROPONENT, RoleEnum.SUPPLIER],
+        [RoleEnum.IA_SIGNER, RoleEnum.SUPPLIER],
+    ],
+)
+@pytest.mark.parametrize(
+    "parent_type",
+    ["compliance_report", "initiativeAgreement", "administrativeAdjustment"],
+)
+async def test_bin_enabled_parent_documents_reject_direct_delete_for_all_roles(
+    fastapi_app, client, set_mock_user, user_roles, parent_type
+):
+    _set_exact_document_roles(fastapi_app, set_mock_user, user_roles)
+    FakeRecordingDocumentService.deleted = []
+    fastapi_app.dependency_overrides[DocumentService] = (
+        lambda: FakeRecordingDocumentService()
+    )
+    url = fastapi_app.url_path_for(
+        "delete_file", parent_type=parent_type, parent_id=1, document_id=88
+    )
+    response = await client.delete(url)
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert FakeRecordingDocumentService.deleted == []

@@ -34,6 +34,7 @@ from lcfs.db.models.compliance import (
     FinalSupplyEquipment,
 )
 from lcfs.db.models.compliance.AllocationAgreement import AllocationAgreement
+from lcfs.db.models.document import Document
 from lcfs.db.models.compliance.ComplianceReport import (
     ComplianceReport,
     SupplementalInitiatorType,
@@ -70,6 +71,32 @@ from lcfs.web.api.versioning_query_helper import VersioningQueryHelper
 from lcfs.web.core.decorators import repo_handler
 
 logger = structlog.get_logger(__name__)
+
+
+def _pagination_for_report_viewer(
+    pagination: PaginationRequestSchema, is_supplier: bool
+) -> PaginationRequestSchema:
+    """Prevent supplier filters and sorts from probing hidden analyst fields."""
+    if not is_supplier:
+        return pagination
+
+    def is_hidden_analyst_field(field: str) -> bool:
+        return field.startswith("assigned_analyst")
+
+    return pagination.model_copy(
+        update={
+            "filters": [
+                item
+                for item in pagination.filters
+                if not is_hidden_analyst_field(item.field)
+            ],
+            "sort_orders": [
+                item
+                for item in pagination.sort_orders
+                if not is_hidden_analyst_field(item.field)
+            ],
+        }
+    )
 
 
 class ComplianceReportRepository:
@@ -454,46 +481,25 @@ class ComplianceReportRepository:
 
     @repo_handler
     async def add_compliance_report_history(
-        self, report: ComplianceReport, user: UserProfile
+        self, report: ComplianceReport, user: UserProfile, *, is_return: bool = False
     ):
         """
         Add a new compliance report history record to the database
         """
-        history = await self._get_existing_history_for_status(
-            report.compliance_report_id, report.current_status_id
+        history = ComplianceReportHistory(
+            compliance_report_id=report.compliance_report_id,
+            status_id=report.current_status_id,
+            user_profile_id=user.user_profile_id,
+            display_name=f"{user.first_name} {user.last_name}",
+            is_return=is_return,
         )
-        if history:
-            history.update_date = datetime.now(timezone.utc)
-            history.create_date = datetime.now(timezone.utc)
-            history.status_id = report.current_status_id
-            history.user_profile_id = user.user_profile_id
-            history.display_name = f"{user.first_name} {user.last_name}"
-        else:
-            history = ComplianceReportHistory(
-                compliance_report_id=report.compliance_report_id,
-                status_id=report.current_status_id,
-                user_profile_id=user.user_profile_id,
-                display_name=f"{user.first_name} {user.last_name}",
-            )
         self.db.add(history)
         await self.db.flush()
+        # The report may already have its history loaded in this session.
+        # Reload it for the response rather than returning the stale collection.
+        if isinstance(report, ComplianceReport):
+            self.db.expire(report, ["history"])
         return history
-
-    async def _get_existing_history_for_status(
-        self, compliance_report_id: int, current_status_id: int
-    ):
-        history = await self.db.execute(
-            select(ComplianceReportHistory)
-            .where(
-                and_(
-                    ComplianceReportHistory.compliance_report_id
-                    == compliance_report_id,
-                    ComplianceReportHistory.status_id == current_status_id,
-                )
-            )
-            .order_by(ComplianceReportHistory.create_date.desc())
-        )
-        return history.scalar_one_or_none()
 
     @repo_handler
     async def get_reports_paginated(
@@ -510,6 +516,7 @@ class ComplianceReportRepository:
 
         is_analyst = user_has_roles(user, [RoleEnum.ANALYST])
         is_supplier = user_has_roles(user, [RoleEnum.SUPPLIER])
+        query_pagination = _pagination_for_report_viewer(pagination, is_supplier)
         if not is_analyst:
             excluded_statuses.append(ComplianceReportStatusEnum.Analyst_adjustment)
 
@@ -520,8 +527,8 @@ class ComplianceReportRepository:
             excluded_statuses, user.organization_id
         )
 
-        if pagination.filters and len(pagination.filters) > 0:
-            self._apply_filters(pagination, conditions)
+        if query_pagination.filters:
+            self._apply_filters(query_pagination, conditions)
 
         # Pagination and offset setup
         offset = 0 if (pagination.page < 1) else (pagination.page - 1) * pagination.size
@@ -550,7 +557,7 @@ class ComplianceReportRepository:
             },
         )
         query = sort_builder.apply_sorting(
-            query, pagination.sort_orders, default_field="update_date"
+            query, query_pagination.sort_orders, default_field="update_date"
         )
 
         query_result, total_count = await paginate_with_window_count(
@@ -830,7 +837,7 @@ class ComplianceReportRepository:
         return apply_filter_conditions(field, filter_value, filter_option, filter_type)
 
     @repo_handler
-    async def get_compliance_report_by_id(self, report_id: int) -> ComplianceReport:
+    async def get_compliance_report_by_id(self, report_id: int, refresh: bool = False) -> ComplianceReport:
         """
         Retrieve a compliance report from the database by ID
         """
@@ -838,10 +845,26 @@ class ComplianceReportRepository:
             select(ComplianceReport)
             .options(*self._get_base_report_options())
             .where(ComplianceReport.compliance_report_id == report_id)
+            .execution_options(populate_existing=refresh)
         )
 
         compliance_report = result.scalars().unique().first()
         return compliance_report
+
+    @repo_handler
+    async def lock_compliance_report_group(self, report_id: int) -> None:
+        """Serialize changes to existing versions in the same report group.
+
+        Acquire this transaction-scoped lock before any report row lock. The
+        initial lookup takes no row lock, so deleting a report while a caller
+        waits is safe: the caller re-reads the report after taking its row lock.
+        A hash collision only serializes unrelated groups.
+        """
+        await self.db.execute(
+            select(func.pg_advisory_xact_lock(
+                func.hashtextextended(ComplianceReport.compliance_report_group_uuid, 0)
+            )).where(ComplianceReport.compliance_report_id == report_id)
+        )
 
     @repo_handler
     async def lock_compliance_report_row(self, report_id: int) -> Optional[int]:
@@ -948,10 +971,16 @@ class ComplianceReportRepository:
                     )
                 )
                 .select_from(compliance_report_document_association)
+                .join(
+                    Document,
+                    Document.document_id
+                    == compliance_report_document_association.c.document_id,
+                )
                 .where(
                     compliance_report_document_association.c.compliance_report_id.in_(
                         related_report_ids
-                    )
+                    ),
+                    Document.deleted_date.is_(None),
                 )
             )
         ) or 0
@@ -1466,7 +1495,10 @@ class ComplianceReportRepository:
         Returns (prev, next) compliance reports for an org by year, using latest visible per user role.
         """
         excluded_statuses: list[ComplianceReportStatusEnum] = []
-        if not user_has_roles(user, [RoleEnum.ANALYST]):
+        if not any(
+            user_has_roles(user, [role])
+            for role in (RoleEnum.ANALYST, RoleEnum.DIRECTOR)
+        ):
             excluded_statuses.append(ComplianceReportStatusEnum.Analyst_adjustment)
         if not user_has_roles(user, [RoleEnum.SUPPLIER]):
             excluded_statuses.append(ComplianceReportStatusEnum.Draft)
@@ -1477,24 +1509,20 @@ class ComplianceReportRepository:
             if status_row is not None:
                 status_ids.append(status_row.compliance_report_status_id)
 
-        # Hide in-progress government reassessments from the owning supplier
-        user_organization_id = (
-            user.organization.organization_id if user.organization else None
-        )
-        hide_gov_reassessments = (
-            user_organization_id is not None and user_organization_id == organization_id
-        )
-
-        assessed_status_id: Optional[int] = None
+        # Match can_access_report: suppliers see government reassessments only
+        # once they are assessed or exempted, regardless of organization metadata.
+        hide_gov_reassessments = user_has_roles(user, [RoleEnum.SUPPLIER])
+        finalized_status_ids: list[int] = []
         if hide_gov_reassessments:
-            assessed_status = await self.get_compliance_report_status_by_desc(
-                ComplianceReportStatusEnum.Assessed.value
-            )
-            assessed_status_id = (
-                assessed_status.compliance_report_status_id
-                if assessed_status is not None
-                else None
-            )
+            for status in (
+                ComplianceReportStatusEnum.Assessed,
+                ComplianceReportStatusEnum.Exempted,
+            ):
+                status_row = await self.get_compliance_report_status_by_desc(
+                    status.value
+                )
+                if status_row is not None:
+                    finalized_status_ids.append(status_row.compliance_report_status_id)
 
         # Pick latest version per group, excluding certain statuses and hidden reassessments.
         inner = aliased(ComplianceReport)
@@ -1506,10 +1534,10 @@ class ComplianceReportRepository:
             version_conditions.append(inner.current_status_id.notin_(status_ids))
 
         max_version_subq = select(func.max(inner.version)).where(*version_conditions)
-        if hide_gov_reassessments and assessed_status_id is not None:
+        if hide_gov_reassessments:
             max_version_subq = max_version_subq.where(
                 or_(
-                    inner.current_status_id == assessed_status_id,
+                    inner.current_status_id.in_(finalized_status_ids),
                     inner.supplemental_initiator
                     != SupplementalInitiatorType.GOVERNMENT_REASSESSMENT,
                     inner.supplemental_initiator.is_(None),
@@ -1602,22 +1630,18 @@ class ComplianceReportRepository:
         Retrieve a draft compliance report for a given group_uuid if one exists.
         This is used to check if a draft already exists before creating a new one.
         """
-        # Get the Draft status ID
-        draft_status = await self.get_compliance_report_status_by_desc(
-            ComplianceReportStatusEnum.Draft.value
-        )
-        if not draft_status:
-            return None
-
         # Query for a draft report in the group
         result = await self.db.execute(
             select(ComplianceReport)
             .options(*self._get_minimal_report_options())
             .where(
                 ComplianceReport.compliance_report_group_uuid == group_uuid,
-                ComplianceReport.current_status_id
-                == draft_status.compliance_report_status_id,
+                ComplianceReport.current_status.has(ComplianceReportStatus.status.in_([
+                    ComplianceReportStatusEnum.Draft,
+                    ComplianceReportStatusEnum.Analyst_adjustment,
+                ])),
             )
+            .order_by(ComplianceReport.version.desc())
         )
         return result.scalars().first()
 
@@ -1905,10 +1929,34 @@ class ComplianceReportRepository:
                     .scalar_subquery()
                 )
             else:
-                logger.info(
-                    "Non-government user, no additional status filtering applied",
-                    user_id=user.user_profile_id,
-                    username=user.keycloak_username,
+                final_status = select(
+                    ComplianceReportStatus.compliance_report_status_id
+                ).where(
+                    ComplianceReportStatus.status.in_([
+                        ComplianceReportStatusEnum.Assessed,
+                        ComplianceReportStatusEnum.Exempted,
+                    ])
+                )
+                query_conditions.append(
+                    or_(
+                        ComplianceReport.supplemental_initiator.is_(None),
+                        ComplianceReport.supplemental_initiator
+                        != SupplementalInitiatorType.GOVERNMENT_REASSESSMENT,
+                        ComplianceReport.current_status_id.in_(final_status),
+                    )
+                )
+
+            if not (
+                user_has_roles(user, [RoleEnum.ANALYST])
+                or user_has_roles(user, [RoleEnum.DIRECTOR])
+            ):
+                query_conditions.append(
+                    ComplianceReport.current_status_id.in_(
+                        select(ComplianceReportStatus.compliance_report_status_id).where(
+                            ComplianceReportStatus.status
+                            != ComplianceReportStatusEnum.Analyst_adjustment
+                        )
+                    )
                 )
 
             # Get the specific schedule relationship for this data type

@@ -11,6 +11,7 @@ const releaseNotesPath = fileURLToPath(
 const appVersion: string = existsSync(releaseNotesPath)
   ? (JSON.parse(readFileSync(releaseNotesPath, 'utf-8'))[0]?.version ?? '0.0.0')
   : '0.0.0'
+const hmrClientPort = Number(process.env.VITE_HMR_CLIENT_PORT ?? 3000)
 
 // Coverage thresholds (issue #4094). These are floors, not targets: they exist
 // so coverage cannot silently regress. Raise them as coverage improves (see
@@ -18,7 +19,7 @@ const appVersion: string = existsSync(releaseNotesPath)
 //
 // Thresholds are only enforced when ENFORCE_COVERAGE_THRESHOLDS is set, because
 // Vitest checks them against whatever was collected in the current process:
-//   - a filtered run (`vitest run src/views/Foo.test.jsx`) or a CI shard
+//   - a filtered run (`vitest run src/views/Foo.test.tsx`) or a CI shard
 //     (`--shard=N/M`) only covers a slice of the suite and would always fail;
 //   - `npm run test:coverage` (full run) and the CI `--merge-reports` step
 //     (all shards merged) are the two places that see the whole suite, and
@@ -105,6 +106,7 @@ export default defineConfig({
     categories: { correctness: 'error' },
     options: {
       typeAware: true,
+      // TypeScript diagnostics are enabled in `vp check` through tsrs.
       typeCheck: true,
       maxWarnings: 0,
       reportUnusedDisableDirectives: 'error'
@@ -134,7 +136,7 @@ export default defineConfig({
     port: 3000,
     hmr: {
       overlay: false,
-      clientPort: 3000
+      clientPort: hmrClientPort
     }
   },
   test: {
@@ -146,7 +148,8 @@ export default defineConfig({
       reporter: ['text-summary', 'html'],
       include: ['src'],
       exclude: [
-        'src/*.{jsx,js,tsx,ts}',
+        'src/**/*.d.ts',
+        'src/*.{tsx,ts}',
         'src/assets',
         'src/constants',
         'src/themes',
@@ -159,7 +162,7 @@ export default defineConfig({
         test: {
           name: 'node',
           environment: 'node',
-          include: ['src/**/*.{node.test,node.spec}.{js,jsx,ts,tsx}'],
+          include: ['src/**/*.{node.test,node.spec}.{ts,tsx}'],
           setupFiles: []
         }
       },
@@ -168,8 +171,8 @@ export default defineConfig({
         test: {
           name: 'jsdom',
           environment: 'jsdom',
-          include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
-          exclude: ['src/**/*.{node.test,node.spec}.{js,jsx,ts,tsx}'],
+          include: ['src/**/*.{test,spec}.{ts,tsx}'],
+          exclude: ['src/**/*.{node.test,node.spec}.{ts,tsx}'],
           setupFiles: './testSetup.ts'
         }
       }

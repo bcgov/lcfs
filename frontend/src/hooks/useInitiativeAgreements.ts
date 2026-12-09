@@ -2,7 +2,9 @@ import { apiRoutes } from '@/constants/routes'
 import { useApiService } from '@/services/useApiService'
 import type { ApiServiceInstance } from '@/services/useApiService'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { UseQueryOptions } from '@tanstack/react-query'
 import type { PaginationParams, QueryOptions } from './types'
+import type { Address } from '@/utils/constructAddress'
 
 // Agreement-management hooks for the Initiative Agreements module.
 // The legacy singular useInitiativeAgreement.ts serves the outgoing
@@ -21,12 +23,124 @@ const QUERY_KEYS = {
   analysts: ['initiative-agreement-analysts']
 }
 
+export interface DesignatedActionGridRow extends Record<string, unknown> {
+  designatedActionId: number
+  initiativeAgreementId?: number
+}
+
+export interface DesignatedActionsQueryResponse extends Record<
+  string,
+  unknown
+> {
+  designatedActions: DesignatedActionGridRow[]
+  pagination: {
+    total: number
+    page: number
+    size: number
+    totalPages?: number
+    sortOrders?: Array<Record<string, unknown>>
+    filters?: Array<Record<string, unknown>>
+    [key: string]: unknown
+  }
+}
+
+export interface InitiativeAgreementChangeOrder {
+  initiativeAgreementChangeOrderId: number
+  initiativeAgreementId: number
+  changeOrderNumber: number
+  status: string
+  origin: string
+  startedByDisplayName?: string | null
+  createDate?: string | null
+  acceptedDate?: string | null
+  acceptedAt?: string | null
+  acceptedByDisplayName?: string | null
+  discardedAt?: string | null
+  discardedByDisplayName?: string | null
+}
+
+export interface InitiativeAgreementProfile {
+  changeOrder?: InitiativeAgreementChangeOrder | null
+  changeOrderActions?: string[]
+  initiativeAgreementId: number
+  packageEditable?: boolean
+  changeOrderState?: string | null
+  iaCode?: string | null
+  lifecycleStatus?: { status?: string | null } | null
+  organization?: {
+    organizationId?: number
+    name?: string | null
+    phone?: string | null
+    email?: string | null
+    orgAddress?: Address | null
+  } | null
+  agreementStartDate?: string | null
+  agreementEndDate?: string | null
+  projectLocation?: string | null
+  title?: string | null
+  projectDescription?: string | null
+  // The agreement's designated actions; a proponent opens each one's
+  // EOC from the agreement page (#5516).
+  designatedActions?: Array<{
+    designatedActionId: number
+    actionNumber: number
+    name: string
+  }>
+}
+
+export interface DesignatedActionProfile {
+  changeOrderNumber?: number | null
+  agreementLifecycleStatus?: string | null
+  designatedActionId: number
+  initiativeAgreementId: number
+  actionNumber: number
+  name: string
+  packageEditable?: boolean
+  changeOrderState?: string | null
+  iaCode?: string | null
+  creditAllocation?: number | null
+  recommendedCredits?: number | null
+  specifiedDate?: string | null
+  completedDate?: string | null
+  determination?: string | null
+  transactionId?: number | null
+  currentStatus?: {
+    status?: string | null
+    displayOrder?: number | null
+  } | null
+  availableActions: string[]
+  siblingActionIds?: number[]
+}
+
+export interface InitiativeAgreementRestoreTarget {
+  designatedActionId: number
+  actionNumber: number
+}
+
+export interface EvidenceRequirementSummary {
+  evidenceRequirementId: number
+  reviewOutcome?: string | null
+  missingInformation?: string | null
+}
+
+export interface InitiativeAgreementGridRow extends Record<string, unknown> {
+  initiativeAgreementId: number
+}
+
+export interface InitiativeAgreementsQueryResponse extends Record<
+  string,
+  unknown
+> {
+  initiativeAgreements: InitiativeAgreementGridRow[]
+  pagination?: Record<string, unknown>
+}
+
 export const useGetInitiativeAgreements = (
   { page = 1, size = 10, sortOrders = [], filters = [] }: PaginationParams = {},
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<InitiativeAgreementsQueryResponse> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<InitiativeAgreementsQueryResponse>({
     queryKey: QUERY_KEYS.list({ page, size, sortOrders, filters }),
     queryFn: async () =>
       (
@@ -43,11 +157,11 @@ export const useGetInitiativeAgreements = (
 }
 
 export const useGetInitiativeAgreement = (
-  initiativeAgreementId: number | string,
-  options: QueryOptions<unknown> = {}
+  initiativeAgreementId: number | string | undefined,
+  options: QueryOptions<InitiativeAgreementProfile> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<InitiativeAgreementProfile>({
     enabled: !!initiativeAgreementId,
     queryKey: QUERY_KEYS.detail(initiativeAgreementId),
     queryFn: async () =>
@@ -65,11 +179,11 @@ export const useGetInitiativeAgreement = (
 }
 
 export const useInitiativeAgreementDocumentRestoreTargets = (
-  initiativeAgreementId: number | string,
-  options: QueryOptions<unknown> = {}
+  initiativeAgreementId: number | string | undefined,
+  options: QueryOptions<InitiativeAgreementRestoreTarget[]> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<InitiativeAgreementRestoreTarget[]>({
     enabled: !!initiativeAgreementId,
     queryKey: [
       'initiative-agreements',
@@ -108,10 +222,10 @@ export const useInitiativeAgreementStatuses = (
 /** Every agreement's designated actions, for the module's tab (#5078). */
 export const useAllDesignatedActions = (
   { page = 1, size = 10, sortOrders = [], filters = [] }: PaginationParams = {},
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<DesignatedActionsQueryResponse> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<DesignatedActionsQueryResponse>({
     queryKey: [
       'designated-actions',
       'all',
@@ -130,13 +244,18 @@ export const useAllDesignatedActions = (
   })
 }
 
-export const useDesignatedActions = (
+export const useDesignatedActions = <
+  TSelected = DesignatedActionsQueryResponse
+>(
   initiativeAgreementId: number | string,
   { page = 1, size = 10, sortOrders = [], filters = [] }: PaginationParams = {},
-  options: QueryOptions<unknown> = {}
+  options: Omit<
+    UseQueryOptions<DesignatedActionsQueryResponse, Error, TSelected>,
+    'queryKey' | 'queryFn'
+  > = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<DesignatedActionsQueryResponse, Error, TSelected>({
     enabled: !!initiativeAgreementId,
     queryKey: QUERY_KEYS.designatedActions(initiativeAgreementId, {
       page,
@@ -160,11 +279,11 @@ export const useDesignatedActions = (
 
 /** The designated action detail page's record (#4840). */
 export const useDesignatedActionProfile = (
-  designatedActionId: number | string,
-  options: QueryOptions<unknown> = {}
+  designatedActionId: number | string | undefined,
+  options: QueryOptions<DesignatedActionProfile> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<DesignatedActionProfile>({
     enabled: !!designatedActionId,
     queryKey: ['designated-actions', 'detail', String(designatedActionId)],
     queryFn: async () =>
@@ -218,17 +337,17 @@ export const useAssignDesignatedActionAnalyst = (
 }
 
 /** Evidence of completion requirements for a designated action (#4899). */
-const evidenceKey = (designatedActionId: number | string) => [
+const evidenceKey = (designatedActionId: number | string | undefined) => [
   'evidence-requirements',
   String(designatedActionId)
 ]
 
 export const useEvidenceRequirements = (
-  designatedActionId: number | string,
-  options: QueryOptions<unknown> = {}
+  designatedActionId: number | string | undefined,
+  options: QueryOptions<EvidenceRequirementSummary[]> = {}
 ) => {
   const client = useApiService()
-  return useQuery({
+  return useQuery<EvidenceRequirementSummary[]>({
     enabled: !!designatedActionId,
     queryKey: evidenceKey(designatedActionId),
     queryFn: async () =>
@@ -493,8 +612,40 @@ export const useUpdateAgreement = (initiativeAgreementId: number | string) => {
   })
 }
 
-/** Start a new initiative agreement (analysts and managers). It starts
- * Underway, and the organization may be left unset (#5186). */
+/** Set a draft agreement Underway, releasing the whole package to its
+ * organization (#5553). Directors only. */
+export const useSetAgreementUnderway = (
+  initiativeAgreementId: number | string
+) => {
+  const client = useApiService()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () =>
+      (
+        await client.put(
+          apiRoutes.setAgreementUnderway.replace(
+            ':initiativeAgreementId',
+            String(initiativeAgreementId)
+          )
+        )
+      ).data,
+    onSuccess: (agreement) => {
+      // The response is the refreshed profile, so the page shows the new
+      // status at once; the grids and counts refetch.
+      queryClient.setQueryData(
+        QUERY_KEYS.detail(initiativeAgreementId),
+        agreement
+      )
+      queryClient.invalidateQueries({ queryKey: ['initiative-agreements'] })
+      queryClient.invalidateQueries({
+        queryKey: ['initiative-agreement-counts']
+      })
+    }
+  })
+}
+
+/** Start a new initiative agreement (analysts and managers). It starts as
+ * a Draft, and the organization may be left unset (#5553). */
 export const useCreateAgreement = () => {
   const client = useApiService()
   const queryClient = useQueryClient()
@@ -517,3 +668,301 @@ export const useCreateAgreement = () => {
     }
   })
 }
+
+/** Notes recorded against an initiative agreement (#5486). */
+export interface InitiativeAgreementNote {
+  initiativeAgreementNoteId: number
+  initiativeAgreementId: number
+  noteNumber: number
+  changeOrderState?: ChangeOrderState
+  noteText: string
+  lastEditedBy?: {
+    userProfileId: number
+    firstName?: string | null
+    lastName?: string | null
+  } | null
+  lastEditedDate: string | null
+}
+
+const notesKey = (initiativeAgreementId: number | string) => [
+  'initiative-agreement-notes',
+  String(initiativeAgreementId)
+]
+
+const notesPath = (template: string, initiativeAgreementId: number | string) =>
+  template.replace(':initiativeAgreementId', String(initiativeAgreementId))
+
+export const useInitiativeAgreementNotes = (
+  initiativeAgreementId: number | string,
+  options: QueryOptions<InitiativeAgreementNote[]> = {}
+) => {
+  const client = useApiService()
+  return useQuery<InitiativeAgreementNote[]>({
+    enabled: !!initiativeAgreementId,
+    queryKey: notesKey(initiativeAgreementId),
+    queryFn: async () =>
+      (
+        await client.get(
+          notesPath(apiRoutes.initiativeAgreementNotes, initiativeAgreementId)
+        )
+      ).data,
+    ...options
+  })
+}
+
+/** The number the add-note form starts from; refreshed with every save. */
+export const useNextNoteNumber = (
+  initiativeAgreementId: number | string,
+  options: QueryOptions<number> = {}
+) => {
+  const client = useApiService()
+  return useQuery<number>({
+    queryKey: [...notesKey(initiativeAgreementId), 'next-number'],
+    queryFn: async () =>
+      (
+        await client.get(
+          notesPath(
+            apiRoutes.initiativeAgreementNextNoteNumber,
+            initiativeAgreementId
+          )
+        )
+      ).data,
+    ...options
+  })
+}
+
+const useNoteMutation = <TVariables>(
+  initiativeAgreementId: number | string,
+  mutationFn: (
+    client: ApiServiceInstance
+  ) => (variables: TVariables) => Promise<unknown>
+) => {
+  const client = useApiService()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: mutationFn(client),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: notesKey(initiativeAgreementId)
+      })
+  })
+}
+
+export const useCreateNote = (initiativeAgreementId: number | string) =>
+  useNoteMutation(
+    initiativeAgreementId,
+    (client) => async (payload: { noteNumber?: number; noteText: string }) =>
+      (
+        await client.post(
+          notesPath(apiRoutes.initiativeAgreementNotes, initiativeAgreementId),
+          payload
+        )
+      ).data
+  )
+
+export const useUpdateNote = (initiativeAgreementId: number | string) =>
+  useNoteMutation(
+    initiativeAgreementId,
+    (client) =>
+      async ({
+        noteId,
+        ...payload
+      }: {
+        noteId: number
+        noteNumber: number
+        changeOrderState?: ChangeOrderState
+        noteText: string
+      }) =>
+        (
+          await client.put(
+            notesPath(
+              apiRoutes.initiativeAgreementNote,
+              initiativeAgreementId
+            ).replace(':noteId', String(noteId)),
+            payload
+          )
+        ).data
+  )
+
+export const useDeleteNote = (initiativeAgreementId: number | string) =>
+  useNoteMutation(
+    initiativeAgreementId,
+    (client) => async (noteId: number) =>
+      client.delete(
+        notesPath(
+          apiRoutes.initiativeAgreementNote,
+          initiativeAgreementId
+        ).replace(':noteId', String(noteId))
+      )
+  )
+
+// --- Change orders (#5555) ---------------------------------------------------
+
+/** How a record stands in an open change order, for IDIR readers. */
+export type ChangeOrderState = 'added' | 'edited' | 'removed' | null
+
+export interface ChangeOrder {
+  initiativeAgreementChangeOrderId: number
+  initiativeAgreementId: number
+  changeOrderNumber: number
+  status: 'Draft' | 'Accepted' | 'Discarded'
+  origin: string
+  startedByDisplayName?: string | null
+  createDate?: string | null
+  acceptedDate?: string | null
+  acceptedAt?: string | null
+  acceptedByDisplayName?: string | null
+  discardedAt?: string | null
+  discardedByDisplayName?: string | null
+}
+
+export interface RecordVersion {
+  version: number
+  actionType: 'CREATE' | 'UPDATE' | 'DELETE'
+  changeOrderNumber?: number | null
+  changeOrderStatus?: string | null
+  acceptedDate?: string | null
+  acceptedAt?: string | null
+  acceptedByDisplayName?: string | null
+  createDate?: string | null
+  values: Record<string, unknown>
+  isCurrent: boolean
+  isPending: boolean
+}
+
+/** The record types the version history covers. */
+export type VersionedRecordType =
+  | 'agreement'
+  | 'note'
+  | 'designated-action'
+  | 'evidence-requirement'
+
+const agreementPath = (
+  template: string,
+  initiativeAgreementId: number | string
+) => template.replace(':initiativeAgreementId', String(initiativeAgreementId))
+
+/** Everything a change order touches is re-read once it changes state. */
+const invalidatePackage = (
+  queryClient: ReturnType<typeof useQueryClient>,
+  initiativeAgreementId: number | string
+) => {
+  queryClient.invalidateQueries({ queryKey: ['initiative-agreements'] })
+  queryClient.invalidateQueries({ queryKey: ['designated-actions'] })
+  queryClient.invalidateQueries({ queryKey: ['evidence-requirements'] })
+  queryClient.invalidateQueries({ queryKey: ['designated-action-history'] })
+  queryClient.invalidateQueries({ queryKey: ['record-versions'] })
+  queryClient.invalidateQueries({
+    queryKey: notesKey(initiativeAgreementId)
+  })
+  queryClient.invalidateQueries({
+    queryKey: ['change-orders', String(initiativeAgreementId)]
+  })
+}
+
+const useChangeOrderMutation = <TVariables = void>(
+  initiativeAgreementId: number | string,
+  request: (
+    client: ApiServiceInstance,
+    variables: TVariables
+  ) => Promise<unknown>
+) => {
+  const client = useApiService()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: TVariables) => request(client, variables),
+    onSuccess: () => invalidatePackage(queryClient, initiativeAgreementId)
+  })
+}
+
+/** Put an underway agreement into a change order draft. */
+export const useStartChangeOrder = (initiativeAgreementId: number | string) =>
+  useChangeOrderMutation(
+    initiativeAgreementId,
+    async (client) =>
+      (
+        await client.post(
+          agreementPath(apiRoutes.startChangeOrder, initiativeAgreementId)
+        )
+      ).data
+  )
+
+/** The Director accepts the open change order with its effective date. */
+export const useAcceptChangeOrder = (initiativeAgreementId: number | string) =>
+  useChangeOrderMutation(
+    initiativeAgreementId,
+    async (client, payload: { acceptedDate: string }) =>
+      (
+        await client.put(
+          agreementPath(apiRoutes.acceptChangeOrder, initiativeAgreementId),
+          payload
+        )
+      ).data
+  )
+
+/** Discard the open change order; the agreement returns to Underway. */
+export const useDiscardChangeOrder = (initiativeAgreementId: number | string) =>
+  useChangeOrderMutation(
+    initiativeAgreementId,
+    async (client) =>
+      (
+        await client.put(
+          agreementPath(apiRoutes.discardChangeOrder, initiativeAgreementId)
+        )
+      ).data
+  )
+
+/** The agreement's change orders, newest first (IDIR). */
+export const useChangeOrders = (
+  initiativeAgreementId: number | string,
+  options: QueryOptions<ChangeOrder[]> = {}
+) => {
+  const client = useApiService()
+  return useQuery<ChangeOrder[]>({
+    enabled: !!initiativeAgreementId,
+    queryKey: ['change-orders', String(initiativeAgreementId)],
+    queryFn: async () =>
+      (
+        await client.get(
+          agreementPath(apiRoutes.changeOrders, initiativeAgreementId)
+        )
+      ).data,
+    ...options
+  })
+}
+
+/** Every version of one record, oldest first (IDIR). */
+export const useRecordVersions = (
+  recordType: VersionedRecordType,
+  recordId: number | string,
+  options: QueryOptions<RecordVersion[]> = {}
+) => {
+  const client = useApiService()
+  return useQuery<RecordVersion[]>({
+    enabled: !!recordId,
+    queryKey: ['record-versions', recordType, String(recordId)],
+    queryFn: async () =>
+      (
+        await client.get(
+          apiRoutes.recordVersions
+            .replace(':recordType', recordType)
+            .replace(':recordId', String(recordId))
+        )
+      ).data,
+    ...options
+  })
+}
+
+/** Remove a designated action in a change order. */
+export const useRemoveDesignatedAction = (
+  initiativeAgreementId: number | string,
+  designatedActionId: number | string
+) =>
+  useChangeOrderMutation(initiativeAgreementId, async (client) =>
+    client.delete(
+      apiRoutes.updateDesignatedAction.replace(
+        ':designatedActionId',
+        String(designatedActionId)
+      )
+    )
+  )
