@@ -40,6 +40,7 @@ from lcfs.db.models.compliance import (
     FinalSupplyEquipment,
 )
 from lcfs.db.models.compliance.AllocationAgreement import AllocationAgreement
+from lcfs.db.models.document import Document
 from lcfs.db.models.compliance.ComplianceReport import (
     ComplianceReport,
     SupplementalInitiatorType,
@@ -1181,10 +1182,16 @@ class ComplianceReportRepository:
                     )
                 )
                 .select_from(compliance_report_document_association)
+                .join(
+                    Document,
+                    Document.document_id
+                    == compliance_report_document_association.c.document_id,
+                )
                 .where(
                     compliance_report_document_association.c.compliance_report_id.in_(
                         related_report_ids
-                    )
+                    ),
+                    Document.deleted_date.is_(None),
                 )
             )
         ) or 0

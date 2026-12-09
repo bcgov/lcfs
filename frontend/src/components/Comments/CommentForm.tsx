@@ -29,6 +29,7 @@ import {
 import MentionDropdown from './MentionDropdown'
 import CommentUploadDropzone from './CommentUploadDropzone'
 import { useMentionEditor } from './useMentionEditor'
+import DeletedItems from '@/components/Documents/DeletedItems'
 import './quillExtensions'
 import { quillAttachIcon } from '@/utils/quillAttachIcon'
 import type { MentionableUser } from '@/hooks/useMentionableUsers'
@@ -58,6 +59,7 @@ interface CommentFormProps {
   attachments?: File[]
   onAttachmentsChange?: (files: File[]) => void
   existingAttachments?: CommentDocument[]
+  attachmentParentID?: number | string
   onRemoveExistingAttachment?: (documentId: number) => void
   onDownloadAttachment?: (documentId: number, fileName: string) => void
   enableMentions?: boolean
@@ -179,6 +181,7 @@ const CommentForm = ({
   attachments = [],
   onAttachmentsChange,
   existingAttachments = [],
+  attachmentParentID,
   onRemoveExistingAttachment,
   onDownloadAttachment,
   enableMentions = false,
@@ -759,6 +762,12 @@ const CommentForm = ({
                 />
               ))}
             </BCBox>
+          )}
+          {isEditing && attachmentParentID !== undefined && (
+            <DeletedItems
+              parentType="internal_comment"
+              parentID={attachmentParentID}
+            />
           )}
         </BCBox>
       )}

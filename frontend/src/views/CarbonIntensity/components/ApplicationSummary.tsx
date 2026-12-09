@@ -18,6 +18,9 @@ import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
 import BCTypography from '@/components/BCTypography'
 import DocumentPreviewButton from '@/components/Documents/DocumentPreviewButton'
 import DocumentScanStatus from '@/components/Documents/DocumentScanStatus'
+import DeletedItems, {
+  CombinedDeletedItems
+} from '@/components/Documents/DeletedItems'
 import { useDownloadDocument } from '@/hooks/useDocuments'
 import colors from '@/themes/base/colors'
 import {
@@ -915,6 +918,12 @@ const ApplicationSummaryDetails = ({
             })
           )
         )}
+        {ciApplication?.ciApplicationId && !facilityId && (
+          <DeletedItems
+            parentType="ci_application"
+            parentID={ciApplication.ciApplicationId}
+          />
+        )}
         {facilityDocuments.length > 0 && (
           <>
             <BCTypography
@@ -934,6 +943,18 @@ const ApplicationSummaryDetails = ({
               })
             )}
           </>
+        )}
+        {facilityId && ciApplication?.ciApplicationId && (
+          <CombinedDeletedItems
+            first={{
+              parentType: 'ci_application',
+              parentID: ciApplication.ciApplicationId
+            }}
+            second={{
+              parentType: 'fuel_production_facility',
+              parentID: facilityId
+            }}
+          />
         )}
       </BCBox>
 
