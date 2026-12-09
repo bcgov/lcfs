@@ -10,7 +10,7 @@ import type {
   BCGridQueryData,
   BCGridViewerProps
 } from '@/components/BCDataGrid/types'
-import { LinkRenderer } from '@/utils/grid/cellRenderers.jsx'
+import { LinkRenderer } from '@/utils/grid/cellRenderers'
 import {
   useDesignatedActions,
   type DesignatedActionGridRow
