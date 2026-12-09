@@ -379,7 +379,7 @@
   },
   "tabs": {
     "complianceReporting": "Compliance reporting",
-    "organizationsMissingReports": "Compliance report submission history",
+    "organizationsMissingReports": "Compliance submission history",
     "manageChargingSites": "Manage charging sites",
     "manageFSE": "Manage FSE",
     "fseMap": "FSE map",
@@ -389,8 +389,8 @@
     "reportOpenings": "Report openings"
   },
   "missingReportOrganizations": {
-    "title": "Compliance report submission history",
-    "description": "Select an organization without a compliance period to view its submission history. Select a compliance period whose March 31 reporting deadline has passed to find organizations that submitted in the immediately preceding compliance period but not in the selected period.",
+    "title": "Compliance submission history",
+    "description": "Select an organization with no compliance period to view its submission history. To identify organizations that submitted in the previous compliance period but have not submitted in the selected period, select a compliance period for which the March 31 reporting deadline has passed.",
     "organization": "Organization",
     "organizationType": "Organization type",
     "selectPeriod": "Compliance period",
