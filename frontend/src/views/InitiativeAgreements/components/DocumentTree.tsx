@@ -66,7 +66,7 @@ import {
   useSoftDeleteDocument,
   useUpdateFolder
 } from '@/hooks/useDocumentFolders'
-import { DeletedItems } from './DeletedItems'
+import { DeletedItems } from '@/components/Documents/DeletedItems'
 import { timezoneFormatter } from '@/utils/formatters'
 import {
   ROOT_DROP_ID,
@@ -226,7 +226,7 @@ const FileLabel = ({
   const { t } = useTranslation(['initiativeAgreement'])
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: docDragId(file.documentId),
-    disabled: readOnly
+    disabled: readOnly || file.canManage === false
   })
   const canRenameHere = canRename && !readOnly
   const displayName = file.displayName || file.fileName
@@ -265,7 +265,7 @@ const FileLabel = ({
         component="span"
         variant="subtitle2"
         onDoubleClick={(event) => {
-          if (!canRenameHere) return
+          if (!canRenameHere || file.canManage === false) return
           event.stopPropagation()
           onStartRename!()
         }}
@@ -290,7 +290,7 @@ const FileLabel = ({
       {/* Double-click is the mouse shortcut, but it is only a shortcut:
           a rename reachable no other way would be mouse-only, which axe
           cannot see and a keyboard user cannot get past. */}
-      {canRenameHere && (
+      {canRenameHere && file.canManage !== false && (
         <IconButton
           size="small"
           data-test={`tree-file-rename-${file.documentId}`}
@@ -328,7 +328,7 @@ const FileLabel = ({
       {/* Dragging to the top level is possible but the drop zone only
           exists mid-drag, below the tree, where nobody finds it. A
           button is discoverable and works from the keyboard. */}
-      {onMoveToRoot && !readOnly && (
+      {onMoveToRoot && !readOnly && file.canManage !== false && (
         <IconButton
           size="small"
           data-test={`tree-file-to-root-${file.documentId}`}
@@ -345,7 +345,7 @@ const FileLabel = ({
       )}
       {/* Removing a file sends it to the bin below; nothing is
           destroyed. */}
-      {!readOnly && (
+      {!readOnly && file.canManage !== false && (
         <IconButton
           size="small"
           data-test={`tree-file-delete-${file.documentId}`}
@@ -360,7 +360,7 @@ const FileLabel = ({
           <DeleteOutlineIcon fontSize="inherit" />
         </IconButton>
       )}
-      {!readOnly && (
+      {!readOnly && file.canManage !== false && (
         <IconButton
           size="small"
           {...attributes}
@@ -404,11 +404,12 @@ const FolderLabel = ({
     // Nesting under another folder is the only thing folder-drag does, so
     // when subfolders are off the handle is inert rather than a drag that
     // could only ever be refused.
-    disabled: folder.isSystem || dragDisabled || readOnly
+    disabled:
+      folder.isSystem || dragDisabled || readOnly || folder.canManage === false
   })
   const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: folderDragId(folder.folderId),
-    disabled: invalid || readOnly
+    disabled: invalid || readOnly || folder.canManage === false
   })
   const [osDragOver, setOsDragOver] = useState(false)
 
@@ -424,6 +425,7 @@ const FolderLabel = ({
 
   const isExternalFileDrag = (event: DragEvent<HTMLElement>) =>
     !readOnly &&
+    folder.canManage !== false &&
     !externalDragSuppressed &&
     Array.from(event.dataTransfer?.types ?? []).includes('Files')
 
@@ -441,7 +443,7 @@ const FolderLabel = ({
       }}
       data-test={`tree-folder-${folder.folderId}`}
       onDoubleClick={(event) => {
-        if (folder.isSystem || readOnly) return
+        if (folder.isSystem || readOnly || folder.canManage === false) return
         event.stopPropagation()
         onStartRename()
       }}
@@ -506,7 +508,7 @@ const FolderLabel = ({
       <BCTypography component="span" variant="subtitle2" color="text.secondary">
         ({folder.documentCount})
       </BCTypography>
-      {!folder.isSystem && !readOnly && (
+      {!folder.isSystem && !readOnly && folder.canManage !== false && (
         <IconButton
           size="small"
           data-test={`folder-menu-${folder.folderId}`}
@@ -1073,6 +1075,17 @@ export const DocumentTree = ({
                       enablePreview={enablePreview}
                       readOnly={readOnly}
                       onDownload={downloadDocument}
+                      canRename={canRenameFiles}
+                      renaming={renamingFileId === file.documentId}
+                      onStartRename={() => setRenamingFileId(file.documentId)}
+                      onCommitRename={(value) =>
+                        commitFileRename(
+                          file.documentId,
+                          value,
+                          file.displayName || file.fileName
+                        )
+                      }
+                      onCancelRename={() => setRenamingFileId(null)}
                       onDelete={(documentId) =>
                         setPendingDelete({
                           documentId,
