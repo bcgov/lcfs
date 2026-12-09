@@ -455,7 +455,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Deploy backend
-        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+        uses: bcgov/actions-openshift/deployer@4f90febac02688f457ab02f1b596aa069a118280 # v0.13.0
         with:
           file: openshift/quickstart/backend.deploy.yml
           oc_namespace: ${{ vars.OC_NAMESPACE }}
@@ -484,7 +484,7 @@ jobs:
             -p BACKEND_HOST="${{ env.BACKEND_HOST }}"
 
       - name: Deploy frontend
-        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+        uses: bcgov/actions-openshift/deployer@4f90febac02688f457ab02f1b596aa069a118280 # v0.13.0
         with:
           file: openshift/quickstart/frontend.deploy.yml
           oc_namespace: ${{ vars.OC_NAMESPACE }}
@@ -505,7 +505,7 @@ jobs:
             -p FEATURE_FLAGS="{ supplementalReporting: true, fullLegacyReports: true, fseImportExport: true, allocationAgreementImportExport: true, governmentAdjustment: true, reporting2025Enabled: true, obfuscatedLinks: true, roleSwitcher: true, creditMarketLoginPage: false, manageChargingSites: true, manageFse: true, legacySupplementalLock: true, ciApplications: true, internalCommentSearch: true }"
 
       - name: Deploy dynamic scheduler
-        uses: bcgov/actions-openshift/deployer@47805d2fc4e919382757c1fbeb68d39313abe64f # v0.11.0
+        uses: bcgov/actions-openshift/deployer@4f90febac02688f457ab02f1b596aa069a118280 # v0.13.0
         with:
           file: openshift/quickstart/scheduler.deploy.yml
           oc_namespace: ${{ vars.OC_NAMESPACE }}
