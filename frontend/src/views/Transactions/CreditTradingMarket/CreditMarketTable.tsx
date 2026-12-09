@@ -53,7 +53,11 @@ export const CreditMarketTable = forwardRef<
   CreditMarketTableProps
 >(
   (
-    { onRowSelect, selectedOrgId = null, gridRef: externalGridRef } = {},
+    {
+      onRowSelect,
+      selectedOrgId = null,
+      gridRef: externalGridRef
+    }: CreditMarketTableProps = {},
     ref
   ) => {
     const { t } = useTranslation(['common', 'creditMarket'])

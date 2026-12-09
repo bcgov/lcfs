@@ -19,7 +19,7 @@ const keycloak = vi.hoisted(() => ({
 }))
 vi.mock('@react-keycloak/web', () => keycloak)
 
-describe('Logout.jsx', () => {
+describe('Logout', () => {
   afterEach(() => {
     vi.clearAllMocks()
   })

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import type { AlertColor } from '@mui/material/Alert'
-import type { AxiosError } from 'axios'
 import type { ReactNode } from 'react'
 import Divider from '@mui/material/Divider'
 import Paper from '@mui/material/Paper'
@@ -24,7 +23,8 @@ import Comments from '@/components/Comments'
 import { SupportingDocumentSummary } from '@/views/SupportingDocuments/SupportingDocumentSummary'
 import { roles } from '@/constants/roles'
 import { useDocuments } from '@/hooks/useDocuments'
-import { ROUTES } from '@/routes/routes'
+import BCButton from '@/components/BCButton'
+import { ROUTES, buildPath } from '@/routes/routes'
 import { constructAddress } from '@/utils/constructAddress'
 import { dateFormatter } from '@/utils/formatters'
 import withRole from '@/utils/withRole'
@@ -38,7 +38,7 @@ import { useInitiativeAgreementPageStore } from '@/stores/useInitiativeAgreement
 import { DesignatedActionsGrid } from './components/DesignatedActionsGrid'
 import { AddDesignatedAction } from './components/AddDesignatedAction'
 import { AgreementEditForm } from './components/AgreementEditForm'
-import { DeletedItems } from './components/DeletedItems'
+import { DeletedItems } from '@/components/Documents/DeletedItems'
 import { NotesAccordion } from './components/NotesAccordion'
 import { DocumentTree } from './components/DocumentTree'
 import { PackageLockNotice } from './components/PackageLockNotice'
@@ -104,6 +104,7 @@ const DeletedActionRestoreBins = ({
 const InitiativeAgreementDetailBase = () => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const { initiativeAgreementId = '' } = useParams()
+  const navigate = useNavigate()
   const [uploadOpen, setUploadOpen] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
   const alertRef = useRef<FloatingAlertHandle | null>(null)
@@ -434,6 +435,7 @@ const InitiativeAgreementDetailBase = () => {
           parentType={PARENT_TYPE}
           parentID={initiativeAgreementId}
           deleteToBin
+          showDeletedItems={false}
         />
       )}
 
@@ -441,6 +443,27 @@ const InitiativeAgreementDetailBase = () => {
         <DeletedActionRestoreBins
           initiativeAgreementId={initiativeAgreementId}
         />
+      </Role>
+
+      <Role roles={[roles.ia_proponent, roles.ia_signer]}>
+        <BCBox mt={3}>
+          <BCTypography variant="h6">Designated actions</BCTypography>
+          {agreement?.designatedActions?.map((action) => (
+            <BCButton
+              key={action.designatedActionId}
+              onClick={() =>
+                navigate(
+                  buildPath(ROUTES.INITIATIVE_AGREEMENTS.ACTION_VIEW, {
+                    initiativeAgreementId,
+                    designatedActionId: action.designatedActionId
+                  })
+                )
+              }
+            >
+              {action.actionNumber}. {action.name} — Evidence of completion
+            </BCButton>
+          ))}
+        </BCBox>
       </Role>
 
       {/* Notes are IDIR-only: the API refuses proponents. Directors read;
@@ -513,14 +536,19 @@ const InitiativeAgreementDetailBase = () => {
             })
           })
         }
-        onError={(err: AxiosError<{ detail?: string }>) =>
+        onError={(err) => {
+          const response =
+            err && typeof err === 'object' && 'response' in err
+              ? (err as { response?: { data?: { detail?: unknown } } }).response
+              : undefined
+          const detail = response?.data?.detail
           alertRef.current?.triggerAlert({
             severity: 'error',
             message:
-              err?.response?.data?.detail ||
+              (typeof detail === 'string' && detail) ||
               t('initiativeAgreement:setUnderway.failed')
           })
-        }
+        }}
       />
     </BCBox>
   )
@@ -528,7 +556,13 @@ const InitiativeAgreementDetailBase = () => {
 
 export const InitiativeAgreementDetail = withRole(
   InitiativeAgreementDetailBase,
-  [roles.ia_proponent, roles.ia_analyst, roles.ia_manager, roles.director],
+  [
+    roles.ia_proponent,
+    roles.ia_signer,
+    roles.ia_analyst,
+    roles.ia_manager,
+    roles.director
+  ],
   ROUTES.DASHBOARD
 )
 InitiativeAgreementDetail.displayName = 'InitiativeAgreementDetail'

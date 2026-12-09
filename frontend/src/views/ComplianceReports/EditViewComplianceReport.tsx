@@ -31,9 +31,9 @@ import { ActivityListCard } from './components/ActivityListCard'
 import { AssessmentCard } from './components/AssessmentCard'
 import { AssessmentRecommendation } from '@/views/ComplianceReports/components/AssessmentRecommendation.tsx'
 import { AssessmentStatement } from '@/views/ComplianceReports/components/AssessmentStatement.tsx'
-import { useOrganization } from '@/hooks/useOrganization.js'
+import { useOrganization } from '@/hooks/useOrganization'
 import { useTranslation } from 'react-i18next'
-import { useCurrentUser } from '@/hooks/useCurrentUser.js'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 import Fab from '@mui/material/Fab'
 import Stack from '@mui/material/Stack'
 import Tooltip from '@mui/material/Tooltip'
@@ -43,7 +43,7 @@ import { Introduction } from '@/views/ComplianceReports/components/Introduction.
 import { ReportYearNavigator } from '@/views/ComplianceReports/components/ReportYearNavigator.tsx'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import colors from '@/themes/base/colors'
-import ROUTES from '@/routes/routes.js'
+import ROUTES from '@/routes/routes'
 import KeyboardArrowDown from '@mui/icons-material/KeyboardArrowDown'
 import KeyboardArrowUp from '@mui/icons-material/KeyboardArrowUp'
 import { FILTER_KEYS, REPORT_SCHEDULES } from '@/constants/common'
@@ -293,9 +293,16 @@ export const EditViewComplianceReport = ({
     if (isQuarterly) {
       const isDraft = currentStatus === COMPLIANCE_REPORT_STATUSES.DRAFT
       const now = new Date()
-      const submittedHistory = reportData?.report?.history?.find(
-        (h) => h.status.status === COMPLIANCE_REPORT_STATUSES.SUBMITTED
-      )
+      const submittedHistory = (reportData?.report?.history ?? [])
+        .filter(
+          (h) =>
+            h.status.status === COMPLIANCE_REPORT_STATUSES.SUBMITTED &&
+            !h.isReturn
+        )
+        .sort(
+          (a, b) =>
+            new Date(b.createDate).getTime() - new Date(a.createDate).getTime()
+        )[0]
       const createDateFromHistory = submittedHistory?.createDate
       const updateDate = reportData?.report?.updateDate
 

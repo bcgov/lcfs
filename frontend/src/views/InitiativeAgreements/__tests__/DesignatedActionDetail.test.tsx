@@ -19,14 +19,13 @@ vi.mock('react-i18next', async () => {
   await i18n.init({
     lng: 'en',
     resources: { en: { initiativeAgreement } },
-    interpolation: { escapeValue: false },
-    initImmediate: false
+    interpolation: { escapeValue: false }
   })
   return {
     useTranslation: () => ({
       t: (key: string, options?: import('i18next').TOptions) =>
         key === 'initiativeAgreement:actionDetail.upTo'
-          ? i18n.t(key, options)
+          ? i18n.t(key, options ?? {})
           : key
     })
   }
@@ -88,6 +87,10 @@ vi.mock('@/hooks/useDocuments', () => ({
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
   default: ({ open }: ComponentProps<typeof DocumentUploadDialog>) =>
     open ? <div data-test="upload-dialog" /> : null
+}))
+
+vi.mock('../components/ProponentEOC', () => ({
+  ProponentEOC: () => <div data-test="portal-eoc" />
 }))
 
 vi.mock('../components/DocumentTree', () => ({
