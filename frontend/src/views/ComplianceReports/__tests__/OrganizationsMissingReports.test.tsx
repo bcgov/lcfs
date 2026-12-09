@@ -172,6 +172,14 @@ describe('OrganizationsMissingReports', () => {
       router,
       i18n
     ])
+    expect(
+      screen.getByRole('heading', {
+        name: 'Compliance report submission history'
+      })
+    ).toBeInTheDocument()
+    expect(reportTranslations.tabs.organizationsMissingReports).toBe(
+      'Compliance report submission history'
+    )
     const select = await screen.findByLabelText('Compliance period')
     expect(select.closest('.MuiFormControl-root')?.parentElement).toHaveStyle({
       paddingTop: '24px'

@@ -84,7 +84,7 @@ export const reportRoutes: AppRouteObject[] = [
       {
         path: 'organizations-missing-reports',
         element: <OrganizationsMissingReports />,
-        handle: { title: 'Organizations missing reports' }
+        handle: { title: 'Compliance report submission history' }
       }
     ]
   },
