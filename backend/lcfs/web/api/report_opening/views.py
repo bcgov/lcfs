@@ -18,7 +18,7 @@ router = APIRouter()
     response_model=List[ReportOpeningSchema],
     status_code=status.HTTP_200_OK,
 )
-@view_handler([RoleEnum.SYSTEM_ADMIN, RoleEnum.SUPPLIER])
+@view_handler([RoleEnum.SYSTEM_ADMIN])
 async def list_report_openings(
     request: Request,
     service: ReportOpeningService = Depends(),

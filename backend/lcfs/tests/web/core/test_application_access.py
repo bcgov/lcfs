@@ -157,3 +157,12 @@ def test_registered_supplier_lookup_requires_a_feature_role():
         "/api/organizations/registered/external",
         [RoleEnum.SUPPLIER, RoleEnum.LCJFIP_APPLICANT],
     )
+
+
+def test_report_openings_are_system_admin_only():
+    assert has_application_access(
+        "/api/report-openings", [RoleEnum.GOVERNMENT, RoleEnum.SYSTEM_ADMIN]
+    )
+    assert not has_application_access(
+        "/api/report-openings", [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING]
+    )

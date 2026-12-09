@@ -1,15 +1,22 @@
 import { matchPath } from 'react-router-dom'
 import {
   bceidTransactionRoles,
+  govRoles,
   idirGeneralRoles,
   roles
 } from '@/constants/roles'
+import { FEATURE_FLAGS, isFeatureEnabled } from '@/constants/config'
 import { ORGANIZATION_STATUSES } from '@/constants/statuses'
 import { ROUTES } from './routes'
 
 export type RouteAccessUser = {
   roles?: Array<{ name?: string | null }>
   organization?: { orgStatus?: { status?: string | null } | null } | null
+}
+
+export type RouteAccessFeatureFlags = {
+  manageChargingSites?: boolean
+  manageFse?: boolean
 }
 
 const iaStaffRoles = [roles.ia_analyst, roles.ia_manager]
@@ -32,16 +39,27 @@ const isPathWithin = (pathname: string, route: string) =>
 /** Returns whether an authenticated user may open a private application route. */
 export const canAccessApplicationRoute = (
   rawPathname: string,
-  user: RouteAccessUser
+  user: RouteAccessUser,
+  featureFlags: RouteAccessFeatureFlags = {}
 ) => {
   // Match React Router's treatment of case and trailing slashes.
   const pathname = rawPathname.toLowerCase().replace(/\/+$/, '') || '/'
   const isBceid = hasAnyRole(user, [roles.supplier])
   const isIdirGeneral = hasAnyRole(user, idirGeneralRoles)
+  const isIdir = hasAnyRole(user, govRoles)
   const isIaRole = hasAnyRole(user, iaStaffRoles)
   const isDirector = hasAnyRole(user, [roles.director])
   const isBceidTransactionReader = hasAnyRole(user, bceidTransactionRoles)
   const canReadTransactions = isIdirGeneral || isBceidTransactionReader
+  const canManageChargingSites =
+    isIdir ||
+    (hasAnyRole(user, [roles.compliance_reporting]) &&
+      (featureFlags.manageChargingSites ??
+        isFeatureEnabled(FEATURE_FLAGS.MANAGE_CHARGING_SITES)))
+  const canManageFse =
+    isIdir ||
+    (hasAnyRole(user, [roles.compliance_reporting]) &&
+      (featureFlags.manageFse ?? isFeatureEnabled(FEATURE_FLAGS.MANAGE_FSE)))
   const canReadCreditMarket =
     isIdirGeneral ||
     (isBceid &&
@@ -135,6 +153,18 @@ export const canAccessApplicationRoute = (
   if (matchPath(ROUTES.CHARGING_SITES.EQUIPMENT_PROCESSING, pathname)) {
     return isIdirGeneral
   }
+  if (pathname === ROUTES.REPORTS.REPORT_OPENINGS) {
+    return hasAnyRole(user, [roles.system_admin])
+  }
+  if (isPathWithin(pathname, ROUTES.REPORTS.CHARGING_SITE.INDEX)) {
+    return canManageChargingSites
+  }
+  if (
+    isPathWithin(pathname, ROUTES.REPORTS.MANAGE_FSE) ||
+    pathname === ROUTES.REPORTS.FSE_MAP
+  ) {
+    return canManageFse
+  }
   const reportViewMatch = matchPath(ROUTES.REPORTS.VIEW, pathname)
   const isConcreteReportView =
     reportViewMatch !== null &&
@@ -171,7 +201,20 @@ export const canAccessApplicationRoute = (
     return isIdirGeneral || hasAnyRole(user, [roles.ci_applicant])
   }
 
-  if (isPathWithin(pathname, ROUTES.INITIATIVE_AGREEMENTS.LIST)) {
+  if (pathname === ROUTES.INITIATIVE_AGREEMENTS.ACTIONS_LIST) {
+    return isIaRole || isDirector
+  }
+  if (
+    matchPath(ROUTES.INITIATIVE_AGREEMENTS.VIEW, pathname) ||
+    matchPath(ROUTES.INITIATIVE_AGREEMENTS.ACTION_VIEW, pathname)
+  ) {
+    return (
+      isIaRole ||
+      isDirector ||
+      hasAnyRole(user, [roles.ia_proponent, roles.ia_signer])
+    )
+  }
+  if (pathname === ROUTES.INITIATIVE_AGREEMENTS.LIST) {
     return (
       isDirector ||
       isIaRole ||

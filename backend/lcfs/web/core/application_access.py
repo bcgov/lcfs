@@ -33,6 +33,8 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         return (RoleEnum.SUPPLIER,) + IDIR_GENERAL_ACCESS_ROLES
     if path == "/credit-market/overview":
         return IDIR_GENERAL_ACCESS_ROLES
+    if path in {"/report-openings", "/report-openings/"}:
+        return (RoleEnum.SYSTEM_ADMIN,)
     if path in {"/organizations/names/all", "/organizations/names/all/"}:
         return IDIR_GENERAL_ACCESS_ROLES + (
             RoleEnum.IA_ANALYST,

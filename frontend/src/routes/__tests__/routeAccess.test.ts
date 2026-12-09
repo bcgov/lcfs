@@ -229,6 +229,96 @@ describe('application route access', () => {
     ).toBe(false)
   })
 
+  test('restricts report openings to System Admin', () => {
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.REPORTS.REPORT_OPENINGS,
+        user(roles.system_admin)
+      )
+    ).toBe(true)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.REPORTS.REPORT_OPENINGS,
+        user(roles.analyst)
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.REPORTS.REPORT_OPENINGS,
+        user(roles.supplier, roles.compliance_reporting)
+      )
+    ).toBe(false)
+  })
+
+  test('applies management feature flags to direct report routes', () => {
+    const complianceReporter = user(roles.supplier, roles.compliance_reporting)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.REPORTS.CHARGING_SITE.INDEX,
+        complianceReporter,
+        { manageChargingSites: false }
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.REPORTS.CHARGING_SITE.ADD,
+        complianceReporter,
+        { manageChargingSites: true }
+      )
+    ).toBe(true)
+    expect(
+      canAccessApplicationRoute(ROUTES.REPORTS.MANAGE_FSE, complianceReporter, {
+        manageFse: false
+      })
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(ROUTES.REPORTS.FSE_MAP, complianceReporter, {
+        manageFse: true
+      })
+    ).toBe(true)
+
+    const iaAnalyst = user(roles.government, roles.ia_analyst)
+    expect(
+      canAccessApplicationRoute(ROUTES.REPORTS.MANAGE_FSE, iaAnalyst, {
+        manageFse: false
+      })
+    ).toBe(true)
+  })
+
+  test('restricts the designated-actions index while retaining IA detail routes', () => {
+    const proponent = user(roles.supplier, roles.ia_proponent)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.INITIATIVE_AGREEMENTS.ACTIONS_LIST,
+        proponent
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.INITIATIVE_AGREEMENTS.VIEW.replace(
+          ':initiativeAgreementId',
+          '123'
+        ),
+        proponent
+      )
+    ).toBe(true)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.INITIATIVE_AGREEMENTS.ACTION_VIEW.replace(
+          ':initiativeAgreementId',
+          '123'
+        ).replace(':designatedActionId', '456'),
+        proponent
+      )
+    ).toBe(true)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.INITIATIVE_AGREEMENTS.ACTIONS_LIST,
+        user(roles.government, roles.ia_analyst)
+      )
+    ).toBe(true)
+  })
+
   test('limits IDIR IA roles to IA and LCJFIP while preserving general roles', () => {
     const iaAnalyst = user(roles.government, roles.ia_analyst)
     expect(
