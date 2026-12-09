@@ -7,8 +7,6 @@ name: Merge
 # Runs on every push to main that touches the app or its deployment, and can be
 # re-run manually (e.g. to redeploy a specific PR's images with the 'pr' input).
 # Push runs have no inputs, so the host fallbacks below must match the input defaults.
-# Also restore pr-validate.yml (copy from zeva2, add `branches: [main]`) once the old
-# workflows are deleted; it lints every workflow, so it fails on them until then.
 
 on:
   push:
