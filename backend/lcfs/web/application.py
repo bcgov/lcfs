@@ -47,10 +47,11 @@ if settings.environment == "dev":
     if frontend_origin not in origins:
         origins.append(frontend_origin)
 
-# Regex pattern to match dev environment PR subdomains (e.g., lcfs-dev-3006)
-dev_origin_pattern = re.compile(
-    r"^https://lcfs-dev-\d+\.apps\.silver\.devops\.gov\.bc\.ca$"
-)
+# PR preview frontends: lcfs-dev-<N> (Helm pr-build) and lcfs-pr-<N>
+# (quickstart pr-open). Shared by CORSMiddleware and the error-response
+# wrapper below so the two can't drift apart.
+PR_ORIGIN_REGEX = r"^https://lcfs-(?:dev|pr)-\d+\.apps\.silver\.devops\.gov\.bc\.ca$"
+pr_origin_pattern = re.compile(PR_ORIGIN_REGEX)
 
 logger = structlog.get_logger(__name__)
 
@@ -70,10 +71,10 @@ class MiddlewareExceptionWrapper(BaseHTTPMiddleware):
                 headers=exc.headers or None,
             )
 
-            # Check if the request origin is in the allowed origins or matches dev pattern
+            # Check if the request origin is in the allowed origins or is a PR preview
             request_origin = request.headers.get("origin")
             if request_origin in origins or (
-                request_origin and dev_origin_pattern.match(request_origin)
+                request_origin and pr_origin_pattern.match(request_origin)
             ):
                 response.headers["Access-Control-Allow-Origin"] = request_origin
 
@@ -183,7 +184,7 @@ def get_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,  # Allows specific origins
-        allow_origin_regex=r"https://lcfs-dev-\d+\.apps\.silver\.devops\.gov\.bc\.ca",  # Allows dev PR subdomains
+        allow_origin_regex=PR_ORIGIN_REGEX,  # Allows PR preview subdomains
         allow_credentials=True,
         allow_methods=["*"],  # Allows all methods
         allow_headers=["*"],  # Allows all headers
