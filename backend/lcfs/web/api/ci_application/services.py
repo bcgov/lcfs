@@ -215,7 +215,15 @@ def _update_facility_from_step1(
 def _to_facility_schema(
     facility: FuelProductionFacility,
 ) -> FuelProductionFacilitySchema:
-    return FuelProductionFacilitySchema.model_validate(facility)
+    return FuelProductionFacilitySchema.model_validate(facility).model_copy(
+        update={
+            "documents": [
+                FileResponseSchema.model_validate(document)
+                for document in (getattr(facility, "documents", None) or [])
+                if document.deleted_date is None
+            ]
+        }
+    )
 
 
 def _to_pathway_schema(pathway: Pathway) -> PathwaySchema:
@@ -853,6 +861,7 @@ def _to_full_schema(
         documents=[
             FileResponseSchema.model_validate(d).for_viewer(viewer)
             for d in (getattr(ci, "documents", None) or [])
+            if d.deleted_date is None
         ],
         supporting_document_other=ci.supporting_document_other,
         consultant_name=ci.consultant_name,
@@ -1139,8 +1148,7 @@ def _mask_ci_internal_fields(schema: CIApplicationSchema) -> CIApplicationSchema
             "pathway_changes_requested_by": None,
             "document_changes_requested_by": None,
             "pathway_changelog": [
-                {**entry, "changed_by": None}
-                for entry in schema.pathway_changelog
+                {**entry, "changed_by": None} for entry in schema.pathway_changelog
             ],
             "pathway_change_logs": [
                 entry.model_copy(update={"changed_by": None})

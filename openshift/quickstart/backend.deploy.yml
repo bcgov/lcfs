@@ -1,0 +1,290 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: lcfs-backend
+  annotations:
+    description: >-
+      LCFS backend for every zone (pr-<N>, test, prod). Vault injects only
+      credentials; hosts come from parameters so PR zones can point at their
+      own database and Redis pods. Migrations and seeding run on startup
+      (backend/lcfs/prestart.sh); APP_ENVIRONMENT picks the seed set.
+parameters:
+  - name: NAME
+    description: Application name
+    value: lcfs
+    required: true
+  - name: ZONE
+    description: Deployment zone, e.g. pr-123, test, or prod
+    required: true
+  - name: IMAGE_TAG
+    description: GHCR image tag or digest
+    required: true
+  - name: REGISTRY
+    value: ghcr.io
+  - name: ORG_NAME
+    value: bcgov
+  - name: REPLICAS
+    value: "1"
+  - name: HPA_MIN
+    value: "1"
+  - name: HPA_MAX
+    value: "1"
+  - name: HPA_CPU
+    description: Target average CPU utilization (%)
+    value: "80"
+  - name: CPU_REQUEST
+    value: 80m
+  - name: MEMORY_REQUEST
+    value: 700Mi
+  - name: READINESS_DELAY
+    value: "30"
+  - name: LIVENESS_DELAY
+    value: "180"
+  - name: VAULT_SECRET_PATH
+    description: Vault path prefix, e.g. d2bd59-nonprod/dev, d2bd59-nonprod/test, d2bd59-prod
+    required: true
+  - name: VAULT_ROLE
+    description: Vault role, e.g. d2bd59-nonprod or d2bd59-prod
+    required: true
+  - name: VAULT_SERVICE_ACCOUNT
+    value: d2bd59-vault
+  - name: VAULT_ENV
+    description: Suffix used in the Vault secret names (dev, test, prod)
+    required: true
+  - name: DB_HOST
+    description: Database host, e.g. lcfs-pr-123-database or lcfs-crunchy-test-primary.d2bd59-test.svc
+    required: true
+  - name: DB_PORT
+    value: "5432"
+  - name: DB_NAME
+    value: lcfs
+  - name: REDIS_HOST
+    description: Redis host, e.g. lcfs-pr-123-redis or lcfs-dandyredis-test-redis-ha-haproxy.d2bd59-test.svc.cluster.local
+    required: true
+  - name: S3_DOCS_PATH
+    value: lcfs-docs
+  - name: CLAMAV_HOST
+    required: true
+  - name: RABBITMQ_HOST
+    required: true
+  - name: RABBITMQ_QUEUE
+    value: transaction_queue
+  - name: WELL_KNOWN_ENDPOINT
+    required: true
+  - name: CHES_ENABLED
+    value: "true"
+  - name: CREDIT_MARKET_REPORT_ENABLED
+    value: "false"
+  - name: APP_ENVIRONMENT
+    description: >-
+      Seed set and environment label. prod seeds nothing; dev loads the full
+      dev/test seed data (organizations, users, reports, transfers). PR zones
+      use dev; test and prod keep prod.
+    value: prod
+  - name: BACKEND_HOST
+    description: Route host, e.g. lcfs-backend-test.apps.silver.devops.gov.bc.ca
+    required: true
+
+objects:
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: ${NAME}-${ZONE}-backend
+      labels:
+        app: ${NAME}-${ZONE}
+        deployment: ${NAME}-${ZONE}-backend
+    spec:
+      replicas: ${{REPLICAS}}
+      selector:
+        matchLabels:
+          deployment: ${NAME}-${ZONE}-backend
+      strategy:
+        type: RollingUpdate
+        rollingUpdate:
+          maxUnavailable: 0
+          maxSurge: 1
+      template:
+        metadata:
+          annotations:
+            vault.hashicorp.com/agent-inject: "true"
+            vault.hashicorp.com/agent-inject-token: "true"
+            vault.hashicorp.com/agent-pre-populate-only: "true"
+            vault.hashicorp.com/auth-path: auth/k8s-silver
+            vault.hashicorp.com/namespace: platform-services
+            vault.hashicorp.com/role: ${VAULT_ROLE}
+            vault.hashicorp.com/agent-inject-secret-database: "${VAULT_SECRET_PATH}/lcfs-crunchy-${VAULT_ENV}-pguser-lcfs${VAULT_ENV}"
+            vault.hashicorp.com/agent-inject-template-database: |
+              {{- with secret "${VAULT_SECRET_PATH}/lcfs-crunchy-${VAULT_ENV}-pguser-lcfs${VAULT_ENV}" -}}
+                export LCFS_DB_USER="{{ .Data.data.user }}"
+                export LCFS_DB_PASS="{{ .Data.data.password }}"
+              {{- end }}
+            vault.hashicorp.com/agent-inject-secret-redis: "${VAULT_SECRET_PATH}/lcfs-redis-${VAULT_ENV}-connection"
+            vault.hashicorp.com/agent-inject-template-redis: |
+              {{- with secret "${VAULT_SECRET_PATH}/lcfs-redis-${VAULT_ENV}-connection" -}}
+                export LCFS_REDIS_PASS="{{ .Data.data.redis_password }}"
+              {{- end }}
+            vault.hashicorp.com/agent-inject-secret-objectstorage: "${VAULT_SECRET_PATH}/lcfs-object-storage-${VAULT_ENV}"
+            vault.hashicorp.com/agent-inject-template-objectstorage: |
+              {{- with secret "${VAULT_SECRET_PATH}/lcfs-object-storage-${VAULT_ENV}" -}}
+                export LCFS_S3_BUCKET="{{ .Data.data.BUCKET }}"
+                export LCFS_S3_ACCESS_KEY="{{ .Data.data.USER_ID }}"
+                export LCFS_S3_SECRET_KEY="{{ .Data.data.KEY }}"
+                export LCFS_S3_ENDPOINT="{{ .Data.data.ENDPOINT }}"
+              {{- end }}
+            vault.hashicorp.com/agent-inject-secret-email: "${VAULT_SECRET_PATH}/lcfs-email-service-${VAULT_ENV}"
+            vault.hashicorp.com/agent-inject-template-email: |
+              {{- with secret "${VAULT_SECRET_PATH}/lcfs-email-service-${VAULT_ENV}" -}}
+                export LCFS_CHES_CLIENT_ID="{{ .Data.data.CLIENT_ID }}"
+                export LCFS_CHES_CLIENT_SECRET="{{ .Data.data.CLIENT_SECRET }}"
+                export LCFS_CHES_AUTH_URL="{{ .Data.data.TOKEN_ENDPOINT }}"
+                export LCFS_CHES_EMAIL_URL="{{ .Data.data.CHES_EMAIL_URL }}"
+              {{- end }}
+            vault.hashicorp.com/agent-inject-secret-rabbitmq: "${VAULT_SECRET_PATH}/tfrs-rabbitmq-app"
+            vault.hashicorp.com/agent-inject-template-rabbitmq: |
+              {{- with secret "${VAULT_SECRET_PATH}/tfrs-rabbitmq-app" -}}
+                export LCFS_RABBITMQ_USER="{{ .Data.data.username }}"
+                export LCFS_RABBITMQ_PASS="{{ .Data.data.password }}"
+              {{- end }}
+          labels:
+            app: ${NAME}-${ZONE}
+            deployment: ${NAME}-${ZONE}-backend
+        spec:
+          serviceAccountName: ${VAULT_SERVICE_ACCOUNT}
+          containers:
+            - name: backend
+              image: ${REGISTRY}/${ORG_NAME}/${NAME}/backend:${IMAGE_TAG}
+              imagePullPolicy: Always
+              # The image CMD sources /vault/secrets/{database,redis,objectstorage,email}
+              # before running /app/lcfs/start.sh (migrations + seeding + app).
+              ports:
+                - name: http
+                  containerPort: 8000
+                  protocol: TCP
+              readinessProbe:
+                tcpSocket:
+                  port: 8000
+                initialDelaySeconds: ${{READINESS_DELAY}}
+                timeoutSeconds: 3
+                periodSeconds: 15
+                successThreshold: 1
+                failureThreshold: 10
+              livenessProbe:
+                httpGet:
+                  path: /api/health
+                  port: 8000
+                  scheme: HTTP
+                initialDelaySeconds: ${{LIVENESS_DELAY}}
+                timeoutSeconds: 3
+                periodSeconds: 15
+                successThreshold: 1
+                failureThreshold: 10
+              resources:
+                requests:
+                  cpu: ${CPU_REQUEST}
+                  memory: ${MEMORY_REQUEST}
+              env:
+                - name: LCFS_DB_HOST
+                  value: ${DB_HOST}
+                - name: LCFS_DB_PORT
+                  value: ${DB_PORT}
+                - name: LCFS_DB_BASE
+                  value: ${DB_NAME}
+                - name: LCFS_REDIS_HOST
+                  value: ${REDIS_HOST}
+                - name: LCFS_REDIS_PORT
+                  value: "6379"
+                - name: LCFS_RELOAD
+                  value: "false"
+                - name: LCFS_WELL_KNOWN_ENDPOINT
+                  value: ${WELL_KNOWN_ENDPOINT}
+                - name: LCFS_KEYCLOAK_AUDIENCE
+                  value: low-carbon-fuel-standard-5147
+                - name: APP_ENVIRONMENT
+                  value: ${APP_ENVIRONMENT}
+                - name: LCFS_CREDIT_MARKET_REPORT_ENABLED
+                  value: ${CREDIT_MARKET_REPORT_ENABLED}
+                - name: LCFS_METABASE_BASE_URL
+                  value: https://lcfs-metabase-prod.apps.silver.devops.gov.bc.ca
+                - name: LCFS_METABASE_CREDIT_MARKET_DASHBOARD_ID
+                  value: "211"
+                - name: LCFS_S3_DOCS_PATH
+                  value: ${S3_DOCS_PATH}
+                - name: LCFS_CLAMAV_HOST
+                  value: ${CLAMAV_HOST}
+                - name: LCFS_CLAMAV_PORT
+                  value: "3310"
+                - name: LCFS_CLAMAV_ENABLED
+                  value: "true"
+                - name: LCFS_RABBITMQ_HOST
+                  value: ${RABBITMQ_HOST}
+                - name: LCFS_RABBITMQ_PORT
+                  value: "5672"
+                - name: LCFS_RABBITMQ_VHOST
+                  value: tfrs-vhost
+                - name: LCFS_RABBITMQ_TRANSACTION_QUEUE
+                  value: ${RABBITMQ_QUEUE}
+                - name: LCFS_CHES_SENDER_EMAIL
+                  value: noreply@gov.bc.ca
+                - name: LCFS_CHES_SENDER_NAME
+                  value: LCFS Notification System
+                - name: LCFS_CHES_ENABLED
+                  value: ${CHES_ENABLED}
+
+  # - apiVersion: autoscaling/v2
+  #   kind: HorizontalPodAutoscaler
+  #   metadata:
+  #     name: ${NAME}-${ZONE}-backend
+  #     labels:
+  #       app: ${NAME}-${ZONE}
+  #   spec:
+  #     scaleTargetRef:
+  #       apiVersion: apps/v1
+  #       kind: Deployment
+  #       name: ${NAME}-${ZONE}-backend
+  #     minReplicas: ${{HPA_MIN}}
+  #     maxReplicas: ${{HPA_MAX}}
+  #     metrics:
+  #       - type: Resource
+  #         resource:
+  #           name: cpu
+  #           target:
+  #             type: Utilization
+  #             averageUtilization: ${{HPA_CPU}}
+
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: ${NAME}-${ZONE}-backend
+      labels:
+        app: ${NAME}-${ZONE}
+        deployment: ${NAME}-${ZONE}-backend
+    spec:
+      type: ClusterIP
+      ports:
+        - name: http
+          port: 8000
+          targetPort: http
+          protocol: TCP
+      selector:
+        deployment: ${NAME}-${ZONE}-backend
+
+  - apiVersion: route.openshift.io/v1
+    kind: Route
+    metadata:
+      name: ${NAME}-${ZONE}-backend
+      labels:
+        app: ${NAME}-${ZONE}
+        deployment: ${NAME}-${ZONE}-backend
+    spec:
+      host: ${BACKEND_HOST}
+      path: /api
+      to:
+        kind: Service
+        name: ${NAME}-${ZONE}-backend
+        weight: 100
+      port:
+        targetPort: http
+      tls:
+        termination: edge
+        insecureEdgeTerminationPolicy: Redirect
+      wildcardPolicy: None

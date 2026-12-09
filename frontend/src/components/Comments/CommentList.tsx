@@ -593,6 +593,7 @@ const CommentList = ({
                     existingAttachments={(comment.documents || []).filter(
                       (doc) => !editRemovedDocIds.includes(doc.documentId)
                     )}
+                    attachmentParentID={comment.internalCommentId}
                     onRemoveExistingAttachment={(documentId) =>
                       setEditRemovedDocIds((ids) => [...ids, documentId])
                     }

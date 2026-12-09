@@ -1,0 +1,214 @@
+name: PR
+
+# Quickstart PR preview: builds GHCR images and deploys an isolated
+# lcfs-pr-<N> stack (Postgres, Redis, backend, frontend) into the dev namespace.
+# Only PRs targeting main; develop PRs keep using pr-build.yaml ('build' label).
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.event.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+env:
+  DOMAIN: apps.silver.devops.gov.bc.ca
+  FRONTEND_HOST: lcfs-pr-${{ github.event.number }}.apps.silver.devops.gov.bc.ca
+  BACKEND_HOST: lcfs-backend-pr-${{ github.event.number }}.apps.silver.devops.gov.bc.ca
+
+jobs:
+  builds:
+    name: Builds (${{ matrix.package }})
+    permissions:
+      packages: write
+      id-token: write
+      attestations: write
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        package: [backend, frontend]
+    steps:
+      - uses: bcgov/actions/builder@acc058abf85bb183dad21b839a92a40a4ff47af3 # v0.14.0
+        with:
+          package: ${{ matrix.package }}
+          context: ${{ matrix.package }}
+          file: ${{ matrix.package }}/Dockerfile.quickstart
+          tags: |
+            ${{ github.event.number }}
+            ${{ github.event.pull_request.head.sha }}
+          tag_fallback: latest
+
+  deploy-services:
+    name: Deploy ${{ matrix.service }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        service: [database, redis]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Credentials come from the shared dev Vault secrets, so nothing is generated per PR
+      - uses: bcgov/actions-openshift/deployer@4f90febac02688f457ab02f1b596aa069a118280 # v0.13.0
+        with:
+          file: openshift/quickstart/${{ matrix.service }}.pr-deploy.yml
+          oc_namespace: ${{ vars.OC_NAMESPACE }}
+          oc_server: ${{ vars.OC_SERVER }}
+          oc_token: ${{ secrets.OC_TOKEN }}
+          overwrite: "false"
+          parameters: -p ZONE="pr-${{ github.event.number }}" -p NAME="lcfs"
+
+  deploys:
+    name: Deploys (${{ matrix.name }})
+    needs: [builds, deploy-services]
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        name: [backend, frontend, scheduler]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Deploy backend
+        if: matrix.name == 'backend'
+        uses: bcgov/actions-openshift/deployer@4f90febac02688f457ab02f1b596aa069a118280 # v0.13.0
+        with:
+          file: openshift/quickstart/backend.deploy.yml
+          oc_namespace: ${{ vars.OC_NAMESPACE }}
+          oc_server: ${{ vars.OC_SERVER }}
+          oc_token: ${{ secrets.OC_TOKEN }}
+          parameters: >-
+            -p ZONE="pr-${{ github.event.number }}"
+            -p NAME="lcfs"
+            -p IMAGE_TAG="${{ github.event.pull_request.head.sha }}"
+            -p CPU_REQUEST="80m"
+            -p MEMORY_REQUEST="700Mi"
+            -p LIVENESS_DELAY="120"
+            -p VAULT_SECRET_PATH="d2bd59-nonprod/dev"
+            -p VAULT_ROLE="d2bd59-nonprod"
+            -p VAULT_ENV="dev"
+            -p DB_HOST="lcfs-pr-${{ github.event.number }}-database"
+            -p REDIS_HOST="lcfs-pr-${{ github.event.number }}-redis"
+            -p S3_DOCS_PATH="lcfs-docs/pr-${{ github.event.number }}"
+            -p CLAMAV_HOST="lcfs-clamav-dev.d2bd59-dev.svc.cluster.local"
+            -p RABBITMQ_HOST="tfrs-rabbitmq.0ab226-dev.svc.cluster.local"
+            -p RABBITMQ_QUEUE="tbd"
+            -p WELL_KNOWN_ENDPOINT="https://dev.loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
+            -p CHES_ENABLED="false"
+            -p APP_ENVIRONMENT="dev"
+            -p BACKEND_HOST="${{ env.BACKEND_HOST }}"
+      - name: Deploy frontend
+        if: matrix.name == 'frontend'
+        uses: bcgov/actions-openshift/deployer@4f90febac02688f457ab02f1b596aa069a118280 # v0.13.0
+        with:
+          file: openshift/quickstart/frontend.pr-deploy.yml
+          oc_namespace: ${{ vars.OC_NAMESPACE }}
+          oc_server: ${{ vars.OC_SERVER }}
+          oc_token: ${{ secrets.OC_TOKEN }}
+          parameters: >-
+            -p ZONE="pr-${{ github.event.number }}"
+            -p NAME="lcfs"
+            -p IMAGE_TAG="${{ github.event.pull_request.head.sha }}"
+            -p FRONTEND_HOST="${{ env.FRONTEND_HOST }}"
+            -p API_BASE="https://${{ env.BACKEND_HOST }}/api"
+            -p ENVIRONMENT="development"
+            -p KEYCLOAK_AUTH_URL="https://dev.loginproxy.gov.bc.ca/auth"
+            -p POST_LOGOUT_URL="https://${{ env.FRONTEND_HOST }}/"
+            -p SM_LOGOUT_URL="https://logontest7.gov.bc.ca/clp-cgi/logoff.cgi?retnow=1&returl="
+            -p TFRS_BASE="tbd"
+            -p FEATURE_FLAGS="{ supplementalReporting: true, fullLegacyReports: true, fseImportExport: true, allocationAgreementImportExport: true, governmentAdjustment: true, reporting2025Enabled: true, obfuscatedLinks: true, roleSwitcher: true, creditMarketLoginPage: false, manageChargingSites: true, manageFse: true, legacySupplementalLock: false, ciApplications: true, internalCommentSearch: true }"
+      - name: Deploy dynamic scheduler
+        if: matrix.name == 'scheduler'
+        uses: bcgov/actions-openshift/deployer@4f90febac02688f457ab02f1b596aa069a118280 # v0.13.0
+        with:
+          file: openshift/quickstart/scheduler.deploy.yml
+          oc_namespace: ${{ vars.OC_NAMESPACE }}
+          oc_server: ${{ vars.OC_SERVER }}
+          oc_token: ${{ secrets.OC_TOKEN }}
+          parameters: >-
+            -p ZONE="pr-${{ github.event.number }}"
+            -p NAME="lcfs"
+            -p IMAGE_TAG="${{ github.event.pull_request.head.sha }}"
+            -p SUSPEND="true"
+            -p VAULT_SECRET_PATH="d2bd59-nonprod/dev"
+            -p VAULT_ROLE="d2bd59-nonprod"
+            -p VAULT_ENV="dev"
+            -p DB_HOST="lcfs-pr-${{ github.event.number }}-database"
+            -p REDIS_HOST="lcfs-pr-${{ github.event.number }}-redis"
+            -p CLAMAV_HOST="lcfs-clamav-dev.d2bd59-dev.svc.cluster.local"
+            -p RABBITMQ_HOST="tfrs-rabbitmq.0ab226-dev.svc.cluster.local"
+            -p WELL_KNOWN_ENDPOINT="https://dev.loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
+            -p CHES_ENABLED="false"
+            -p APP_ENVIRONMENT="prod"
+            -p S3_DOCS_PATH="lcfs-docs/pr-${{ github.event.number }}"
+
+  tests:
+    name: Health Check (${{ matrix.component }})
+    needs: [deploys]
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: backend
+            path: /api/health
+          - component: frontend
+            path: /
+    steps:
+      # Backend startup runs alembic migrations and seeding (prestart.sh), so allow ~10 minutes
+      - name: Wait for ${{ matrix.component }}
+        env:
+          URL: https://${{ matrix.component == 'backend' && env.BACKEND_HOST || env.FRONTEND_HOST }}${{ matrix.path }}
+        run: |
+          set -euo pipefail
+          echo "Waiting for $URL..."
+          for i in {1..60}; do
+            status=$(curl -k --connect-timeout 3 --max-time 5 -s -o /dev/null -w "%{http_code}" "$URL" || true)
+            if [ "$status" = "200" ]; then
+              echo "${{ matrix.component }} is healthy (HTTP 200)."
+              exit 0
+            fi
+            echo "HTTP $status, retrying in 10s... ($i/60)"
+            sleep 10
+          done
+          echo "ERROR: ${{ matrix.component }} did not become healthy within 10 minutes."
+          exit 1
+
+  comment:
+    name: Deployment Links
+    needs: [deploys, tests]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Post Deploy Links
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: pr-deployment-links
+          message: |
+            ### 🚀 Deployments Available (PR #${{ github.event.number }})
+            - [Frontend](https://${{ env.FRONTEND_HOST }})
+            - [Backend health](https://${{ env.BACKEND_HOST }}/api/health)
+            - Please enroll the frontend url in single sign-on (SSO) if you want to manually test the deployment.
+
+  results:
+    name: PR Results
+    needs: [builds, deploy-services, deploys, tests, comment]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    steps:
+      - uses: bcgov/actions/workflow-results@acc058abf85bb183dad21b839a92a40a4ff47af3 # v0.14.0
+        with:
+          needs: ${{ toJson(needs) }}
