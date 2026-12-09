@@ -565,6 +565,51 @@ describe('BCGridViewer Component', () => {
   })
 
   describe('Session preference persistence', () => {
+    it.each([200, 1000])(
+      'preserves column minimums when relaxation is disabled at %ipx container width',
+      (width) => {
+        vi.spyOn(
+          HTMLElement.prototype,
+          'getBoundingClientRect'
+        ).mockReturnValue(DOMRect.fromRect({ width }))
+        const columnDefs = [
+          { field: 'q1Quantity', minWidth: 150 },
+          { field: 'totalQuantity', minWidth: 160 },
+          { field: 'units' }
+        ]
+
+        const { rerender } = render(
+          <TestWrapper>
+            <BCGridViewer
+              {...defaultProps}
+              columnDefs={columnDefs}
+              enableMinWidthRelaxation={false}
+            />
+          </TestWrapper>
+        )
+
+        expect(getLastGridProps().columnDefs).toMatchObject([
+          { field: 'q1Quantity', minWidth: 150 },
+          { field: 'totalQuantity', minWidth: 160 },
+          { field: 'units', minWidth: 50 }
+        ])
+        expect(getLastGridProps().columnDefs?.[0]).toMatchObject(
+          width === 1000 ? { flex: 1 } : { width: 150 }
+        )
+
+        rerender(
+          <TestWrapper>
+            <BCGridViewer {...defaultProps} columnDefs={columnDefs} />
+          </TestWrapper>
+        )
+        expect(getLastGridProps().columnDefs).toMatchObject([
+          { field: 'q1Quantity', minWidth: 50 },
+          { field: 'totalQuantity', minWidth: 50 },
+          { field: 'units', minWidth: 50 }
+        ])
+      }
+    )
+
     it('fits columns when an empty controlled state overrides a cached layout', async () => {
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
         DOMRect.fromRect({ width: 1000 })

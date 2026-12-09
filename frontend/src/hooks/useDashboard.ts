@@ -3,13 +3,58 @@ import { useApiService } from '@/services/useApiService'
 import { useQuery } from '@tanstack/react-query'
 import type { QueryOptions } from './types'
 
+export interface DirectorReviewCounts {
+  transfers?: number
+  complianceReports?: number
+  initiativeAgreements?: number
+  adminAdjustments?: number
+  fuelCodes?: number
+}
+
+export interface TransactionCounts {
+  transfers?: number
+  initiativeAgreements?: number
+  adminAdjustments?: number
+}
+
+export interface OrgTransactionCounts {
+  transfers?: number
+}
+
+export interface OrgComplianceReportCounts {
+  inProgress?: number
+  awaitingGovReview?: number
+}
+
+export interface OrgFuelCodeCounts {
+  draft?: number
+  submitted?: number
+}
+
+export interface InitiativeAgreementCounts {
+  underway?: number
+}
+
+export interface OrgInitiativeAgreementCounts {
+  underway?: number
+  completed?: number
+}
+
+export interface ComplianceReportCounts {
+  pendingReviews?: number
+}
+
+export interface CIApplicationCounts {
+  inProgress?: number
+}
+
 export const useDirectorReviewCounts = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<DirectorReviewCounts> = {}
 ) => {
   const client = useApiService()
   const path = apiRoutes.directorReviewCounts
 
-  return useQuery({
+  return useQuery<DirectorReviewCounts>({
     queryKey: ['director-review-counts'],
     queryFn: async () => {
       const response = await client.get(path)
@@ -19,11 +64,13 @@ export const useDirectorReviewCounts = (
   })
 }
 
-export const useTransactionCounts = (options: QueryOptions<unknown> = {}) => {
+export const useTransactionCounts = (
+  options: QueryOptions<TransactionCounts> = {}
+) => {
   const client = useApiService()
   const path = apiRoutes.TransactionCounts
 
-  return useQuery({
+  return useQuery<TransactionCounts>({
     queryKey: ['transaction-counts'],
     queryFn: async () => {
       const response = await client.get(path)
@@ -34,12 +81,12 @@ export const useTransactionCounts = (options: QueryOptions<unknown> = {}) => {
 }
 
 export const useOrgTransactionCounts = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<OrgTransactionCounts> = {}
 ) => {
   const client = useApiService()
   const path = apiRoutes.OrgTransactionCounts
 
-  return useQuery({
+  return useQuery<OrgTransactionCounts>({
     queryKey: ['org-transaction-counts'],
     queryFn: async () => {
       const response = await client.get(path)
@@ -50,12 +97,12 @@ export const useOrgTransactionCounts = (
 }
 
 export const useOrgComplianceReportCounts = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<OrgComplianceReportCounts> = {}
 ) => {
   const client = useApiService()
   const path = apiRoutes.OrgComplianceReportCounts
 
-  return useQuery({
+  return useQuery<OrgComplianceReportCounts>({
     queryKey: ['org-compliance-report-counts'],
     queryFn: async () => {
       const response = await client.get(path)
@@ -69,7 +116,7 @@ export const useComplianceReportCounts = () => {
   const client = useApiService()
   const path = apiRoutes.complianceReportCounts
 
-  return useQuery({
+  return useQuery<ComplianceReportCounts>({
     queryKey: ['compliance-report-counts'],
     queryFn: async () => {
       const response = await client.get(path)
@@ -77,11 +124,13 @@ export const useComplianceReportCounts = () => {
     }
   })
 }
-export const useOrgFuelCodeCounts = (options: QueryOptions<unknown> = {}) => {
+export const useOrgFuelCodeCounts = (
+  options: QueryOptions<OrgFuelCodeCounts> = {}
+) => {
   const client = useApiService()
   const path = apiRoutes.orgFuelCodeCounts
 
-  return useQuery({
+  return useQuery<OrgFuelCodeCounts>({
     queryKey: ['org-fuel-code-counts'],
     queryFn: async () => {
       const response = await client.get(path)
@@ -92,12 +141,12 @@ export const useOrgFuelCodeCounts = (options: QueryOptions<unknown> = {}) => {
 }
 
 export const useInitiativeAgreementCounts = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<InitiativeAgreementCounts> = {}
 ) => {
   const client = useApiService()
   const path = apiRoutes.initiativeAgreementCounts
 
-  return useQuery({
+  return useQuery<InitiativeAgreementCounts>({
     queryKey: ['initiative-agreement-counts'],
     queryFn: async () => {
       const response = await client.get(path)
@@ -109,12 +158,12 @@ export const useInitiativeAgreementCounts = (
 
 /** BCeID card: the caller's organization's agreements by status (#4893). */
 export const useOrgInitiativeAgreementCounts = (
-  options: QueryOptions<unknown> = {}
+  options: QueryOptions<OrgInitiativeAgreementCounts> = {}
 ) => {
   const client = useApiService()
   const path = apiRoutes.orgInitiativeAgreementCounts
 
-  return useQuery({
+  return useQuery<OrgInitiativeAgreementCounts>({
     queryKey: ['org-initiative-agreement-counts'],
     queryFn: async () => {
       const response = await client.get(path)
@@ -124,11 +173,13 @@ export const useOrgInitiativeAgreementCounts = (
   })
 }
 
-export const useCIApplicationCounts = (options: QueryOptions<unknown> = {}) => {
+export const useCIApplicationCounts = (
+  options: QueryOptions<CIApplicationCounts> = {}
+) => {
   const client = useApiService()
   const path = apiRoutes.ciApplicationCounts
 
-  return useQuery({
+  return useQuery<CIApplicationCounts>({
     queryKey: ['ci-application-counts'],
     queryFn: async () => {
       const response = await client.get(path)

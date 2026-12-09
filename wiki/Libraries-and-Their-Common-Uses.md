@@ -11,10 +11,10 @@ This page provides guidelines and common usage examples for key libraries in the
 
 #### Creating a Store
 
-Stores are typically located in the `frontend/src/stores/` directory. You can create multiple stores for different domains of state.
+Stores are typically located in the `frontend/src/stores/` directory. You can create multiple stores for different domains of state. The JavaScript snippets below are illustrative examples, not current source files; the frontend source uses TypeScript and TSX.
 
 ```javascript
-// frontend/src/stores/useUserStore.js
+// Illustrative example; not a current source file.
 import { create } from 'zustand';
 
 export const useUserStore = create((set) => ({
@@ -83,7 +83,7 @@ export const UserProfileDisplay = () => {
 It's best practice to encapsulate `useQuery` logic within custom hooks, typically in `frontend/src/hooks/`.
 
 ```javascript
-// frontend/src/hooks/useUserData.js (Example)
+// Illustrative example; not a current source file.
 import { useQuery } from '@tanstack/react-query';
 import { useApiService } from '@/services/useApiService'; // Your custom API service hook
 
@@ -128,7 +128,7 @@ export const UserWelcome = () => {
 Similarly, encapsulate `useMutation` logic in custom hooks.
 
 ```javascript
-// frontend/src/hooks/useUserData.js (Continued)
+// Illustrative example; not a current source file.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 export const useUpdateUserProfile = (options) => {
@@ -219,7 +219,7 @@ function MyComponent() {
 ### 6. Vite
 *   **Official Docs**: [Vite Documentation](https://vitejs.dev/)
 *   **Purpose**: Frontend build tool providing fast development server and optimized production builds.
-*   Key configuration in `frontend/vite.config.js`. Handles HMR, path aliases (sync with `jsconfig.json`), and build optimizations.
+*   Key configuration in `frontend/vite.config.ts`. It handles HMR, the `@/` source alias (also configured in `frontend/tsconfig.json`), and build optimizations.
 
 ## Backend Libraries
 
@@ -244,4 +244,4 @@ function MyComponent() {
 *   Heavily used in FastAPI for request/response models and in `backend/lcfs/settings.py` for application configuration.
 
 ---
-*This page provides a starting point. For detailed API and advanced usage, always refer to the official documentation for each library.* 
+*This page provides a starting point. For detailed API and advanced usage, always refer to the official documentation for each library.*

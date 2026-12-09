@@ -56,7 +56,9 @@ DEFAULT_CATEGORY_BY_ENTITY: dict[EntityTypeEnum, str] = {
 }
 
 
-_HTML_TAG_RE = re.compile(r"<[^>]*>")
+# A tag never contains a raw "<" (editor HTML escapes it as &lt;), and leaving
+# it out of the class keeps the match linear on input like "<<<<...".
+_HTML_TAG_RE = re.compile(r"<[^<>]*>")
 _WHITESPACE_RE = re.compile(r"\s+")
 _MENTION_ID_RE = re.compile(r'data-mention-id="(\d+)"')
 
@@ -85,10 +87,12 @@ def _extract_mentioned_user_ids(html: Optional[str]) -> List[int]:
 
 # A mention span as Quill serializes it: an inner span plus zero-width guard
 # characters around the visible "@Name". The alternatives and quantifiers are
-# written so no two parts can match the same characters (avoids ReDoS).
+# written so no two parts can match the same characters (avoids ReDoS). Tag
+# bodies exclude "<" as well as ">", so an opener that is never closed stops at
+# the next tag instead of scanning to the end of the comment.
 _MENTION_SPAN_RE = re.compile(
-    r'(<span class="mention" data-mention-id="(\d+)"[^>]*>)'
-    r"(?:[\ufeff\u200b]*<span[^>]*>[^<]*</span>[\ufeff\u200b]*|[^<]*)"
+    r'(<span class="mention" data-mention-id="(\d+)"[^<>]*>)'
+    r"(?:[\ufeff\u200b]*<span[^<>]*>[^<]*</span>[\ufeff\u200b]*|[^<]*)"
     r"(</span>)"
 )
 
@@ -242,6 +246,59 @@ class InternalCommentService:
             return getattr(user_org, "organization_id", None)
         return getattr(current_user, "organization_id", None)
 
+    def _require_comment_entity_role(self, entity_type: EntityTypeEnum) -> None:
+        """Keep portal comment roles scoped to the entity types they serve."""
+        if self._is_government_user():
+            return
+        role_names = self.request.user.role_names
+        has_ia_role = any(
+            role in role_names for role in (RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER)
+        )
+        roles_by_entity = {
+            EntityTypeEnum.COMPLIANCE_REPORT: (
+                RoleEnum.SUPPLIER,
+                RoleEnum.CI_APPLICANT,
+            ),
+            EntityTypeEnum.CI_APPLICATION: (
+                RoleEnum.SUPPLIER,
+                RoleEnum.CI_APPLICANT,
+            ),
+            EntityTypeEnum.DESIGNATED_ACTION: (
+                RoleEnum.IA_PROPONENT,
+                RoleEnum.IA_SIGNER,
+            ),
+            # The roles develop's comment routes admit for LCJFIP threads.
+            EntityTypeEnum.LCJFIP_APPLICATION: (
+                RoleEnum.SUPPLIER,
+                RoleEnum.LCJFIP_APPLICANT,
+                RoleEnum.LCJFIP_ADMINISTRATOR,
+            ),
+        }
+        required_roles = roles_by_entity.get(entity_type, ())
+        if has_ia_role and entity_type == EntityTypeEnum.COMPLIANCE_REPORT:
+            # IA roles must not grant access to non-DA threads. Preserve the
+            # legacy portal access for users who also hold another BCeID role,
+            # but ignore Supplier here because the auth layer may add it as a
+            # baseline role for IA users.
+            ia_roles = {RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER}
+            legacy_portal_roles = {
+                RoleEnum.SUPPLIER,
+                RoleEnum.MANAGE_USERS,
+                RoleEnum.TRANSFER,
+                RoleEnum.COMPLIANCE_REPORTING,
+                RoleEnum.SIGNING_AUTHORITY,
+                RoleEnum.READ_ONLY,
+                RoleEnum.CI_APPLICANT,
+                RoleEnum.LCJFIP_APPLICANT,
+            }
+            required_roles = tuple(
+                role for role in legacy_portal_roles - ia_roles - {RoleEnum.SUPPLIER}
+            )
+        elif has_ia_role and entity_type == EntityTypeEnum.CI_APPLICATION:
+            required_roles = (RoleEnum.CI_APPLICANT,)
+        if not any(role in role_names for role in required_roles):
+            raise HTTPException(status_code=403, detail="Forbidden resource")
+
     async def _require_own_organization(
         self, entity_type: EntityTypeEnum, entity_id: int
     ) -> None:
@@ -254,6 +311,7 @@ class InternalCommentService:
         resolves to no organization fails closed rather than revealing
         whether it exists.
         """
+        self._require_comment_entity_role(entity_type)
         org_id, _ = await self.repo.get_entity_org_and_year(entity_type, entity_id)
         user_org_id = self._user_organization_id()
         if org_id is None or user_org_id is None or org_id != user_org_id:
@@ -307,6 +365,22 @@ class InternalCommentService:
         agreement = await self.repo.get_parent_initiative_agreement_of_comment(
             internal_comment_id
         )
+        if not self._is_government_user():
+            entity = await self.repo.get_comment_entity(internal_comment_id)
+            if entity is None:
+                raise HTTPException(status_code=403, detail="Forbidden resource")
+            await self._require_own_organization(*entity)
+            if entity[0] in (
+                EntityTypeEnum.COMPLIANCE_REPORT,
+                EntityTypeEnum.CI_APPLICATION,
+                EntityTypeEnum.DESIGNATED_ACTION,
+            ):
+                comment = await self.repo.get_internal_comment_by_id(
+                    internal_comment_id
+                )
+                visibility = getattr(comment.visibility, "value", comment.visibility)
+                if visibility != CommentVisibilityEnum.PUBLIC.value:
+                    raise HTTPException(status_code=403, detail="Forbidden resource")
         if agreement is not None and is_hidden_from(agreement, self.request.user):
             raise HTTPException(status_code=404, detail="Internal comment not found.")
         if self._is_government_user():
@@ -572,6 +646,7 @@ class InternalCommentService:
             if data.entity_type not in (
                 EntityTypeEnum.COMPLIANCE_REPORT,
                 EntityTypeEnum.CI_APPLICATION,
+                EntityTypeEnum.DESIGNATED_ACTION,
                 EntityTypeEnum.LCJFIP_APPLICATION,
             ):
                 raise HTTPException(status_code=403, detail="Forbidden resource")
@@ -716,6 +791,7 @@ class InternalCommentService:
             if entity_type not in (
                 EntityTypeEnum.COMPLIANCE_REPORT,
                 EntityTypeEnum.CI_APPLICATION,
+                EntityTypeEnum.DESIGNATED_ACTION,
                 EntityTypeEnum.LCJFIP_APPLICATION,
             ):
                 raise HTTPException(status_code=403, detail="Forbidden resource")
@@ -903,6 +979,7 @@ class InternalCommentService:
                 internal_comment_id,
                 "internal_comment",
                 defer_storage_delete=True,
+                include_deleted=True,
             )
             if file_key:
                 file_keys.append(file_key)
