@@ -2,6 +2,8 @@
 set -e
 
 # Enhanced PostgreSQL data transfer script with verification and reliability features
+# Imports reuse valid dumps from today (UTC), resume interrupted downloads, and
+# delete dump files on completion, failure, or interruption.
 #
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -195,6 +197,25 @@ print_status "Setting project $project_name"
 oc project $project_name
 echo
 
+get_database_container() {
+    local pod=$1
+    local containers container
+    containers=$(oc get "$pod" -n "$project_name" -o jsonpath='{.spec.containers[*].name}') || return 1
+    for container in $containers; do
+        if oc exec -n "$project_name" "${pod#pod/}" -c "$container" -- \
+            sh -c 'command -v pg_dump >/dev/null && command -v pg_restore >/dev/null && command -v psql >/dev/null'; then
+            printf '%s\n' "$container"
+            return 0
+        fi
+    done
+    print_error "No PostgreSQL container found in $pod" >&2
+    return 1
+}
+
+remote_exec() {
+    oc exec -n "$project_name" "${pod_name#pod/}" -c "$remote_container" -- "$@"
+}
+
 # Function to get the leader pod for Crunchy Data PostgreSQL clusters
 get_leader_pod() {
     local project=$1
@@ -207,16 +228,18 @@ get_leader_pod() {
     for pod in $pods; do
         # Strip 'pod/' prefix for oc exec
         pod_clean="${pod#pod/}"
+        container=$(get_database_container "$pod") || continue
         print_status "Checking if $pod_clean is the leader..." >&2
-        is_leader=$(oc exec -n $project $pod_clean -- bash -c "psql -U $remote_db_user -d $db_name -tAc 'SELECT pg_is_in_recovery();'" 2>/dev/null || echo "error")
+        is_leader=$(oc exec -n "$project" "$pod_clean" -c "$container" -- \
+            psql -U "$remote_db_user" -d "$db_name" -tAc 'SELECT pg_is_in_recovery();') || continue
         if [ "$is_leader" = "f" ]; then
             echo $pod
             return
         fi
     done
 
-    echo "No leader pod found"
-    exit 1
+    print_error "No leader pod found" >&2
+    return 1
 }
 
 # Get the appropriate pod
@@ -225,14 +248,15 @@ if [ -n "$custom_pod_name" ]; then
     print_status "Using custom pod: $pod_name"
     
     # Verify the custom pod exists and is accessible
-    if ! oc get $pod_name >/dev/null 2>&1; then
+    if ! oc get "$pod_name" -n "$project_name" >/dev/null; then
         print_error "Custom pod $pod_name not found or not accessible"
         exit 1
     fi
+    remote_container=$(get_database_container "$pod_name")
     
     # Auto-detect database credentials for custom pods
     print_status "Auto-detecting database credentials..."
-    pod_env=$(oc exec $pod_name -- env 2>/dev/null | grep -E "POSTGRES_USER|POSTGRES_PASSWORD|POSTGRES_DATABASE|POSTGRES_POSTGRES_PASSWORD" || true)
+    pod_env=$(remote_exec env | grep -E "POSTGRES_USER|POSTGRES_PASSWORD|POSTGRES_DATABASE|POSTGRES_POSTGRES_PASSWORD" || true)
 
     # Check for postgres superuser password first (POSTGRES_POSTGRES_PASSWORD)
     if echo "$pod_env" | grep -q "POSTGRES_POSTGRES_PASSWORD="; then
@@ -264,7 +288,9 @@ else
         exit 1
     fi
     print_status "Leader pod identified: $pod_name"
+    remote_container=$(get_database_container "$pod_name")
 fi
+print_status "Using PostgreSQL container: $remote_container"
 
 # Set up table option for pg_dump if a table name is provided.
 table_option=""
@@ -272,6 +298,33 @@ file_suffix="$db_name"
 if [ -n "$table" ]; then
     table_option="-t $table"
     file_suffix="${db_name}_${table}"
+fi
+
+cleanup_import_dumps() {
+    local status=$?
+    trap - EXIT INT TERM
+    print_status "Cleaning up import dump files..."
+    if ! rm -f -- "${file_suffix}.tar"; then
+        print_error "Could not delete the workstation dump: ${file_suffix}.tar"
+        status=1
+    fi
+    if [[ "$local_dump_copied" == "true" ]] && \
+       ! docker exec "$local_container" rm -f -- "/tmp/${file_suffix}.tar" /tmp/restore_log.txt; then
+        print_error "Could not delete the dump in local container $local_container."
+        status=1
+    fi
+    if ! remote_exec rm -f -- "/tmp/${file_suffix}.tar" "/tmp/${file_suffix}.tar.partial"; then
+        print_error "Could not delete remote dump files in $pod_name. Remove them when connectivity is restored."
+        status=1
+    fi
+    return "$status"
+}
+
+if [[ "$direction" == "import" ]]; then
+    local_dump_copied=false
+    trap 'cleanup_import_dumps; exit $?' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
 fi
 
 # Function to verify tar file integrity
@@ -301,23 +354,13 @@ verify_tar_file() {
     return 0
 }
 
-# Function to get database size estimate
-get_db_size_estimate() {
-    local size_query="SELECT pg_database_size('$db_name')"
-    if [ -n "$table" ]; then
-        size_query="SELECT pg_total_relation_size('$table')"
-    fi
-    
-    local size_bytes=$(oc exec $pod_name -- bash -c "psql -U $remote_db_user -tAc \"$size_query\" $db_name" 2>/dev/null || echo "0")
-    echo $size_bytes
-}
-
 stream_with_progress() (
     local output_file=$1
     local expected_bytes=$2
     shift 2
     local started_at=$SECONDS
     local bytes elapsed transfer_pid status
+    local initial_bytes
     local expected_display="unknown"
     if [[ "$expected_bytes" =~ ^[0-9]+$ ]] && ((expected_bytes > 0)); then
         expected_display=$(numfmt --to=iec-i --suffix=B "$expected_bytes" 2>/dev/null || echo "$expected_bytes bytes")
@@ -336,11 +379,12 @@ stream_with_progress() (
         fi
         printf '\r\033[KTransfer %s: %s / %s (%s) | %ss elapsed | %s bytes/s average' \
             "$label" "$received_display" "$expected_display" "$percentage" \
-            "$elapsed" "$((bytes / (elapsed > 0 ? elapsed : 1)))" >&2
+            "$elapsed" "$(((bytes - initial_bytes) / (elapsed > 0 ? elapsed : 1)))" >&2
     }
 
-    : > "$output_file"
-    "$@" > "$output_file" &
+    touch "$output_file" || return 1
+    initial_bytes=$(stat -c%s "$output_file" 2>/dev/null || stat -f%z "$output_file") || return 1
+    "$@" >> "$output_file" &
     transfer_pid=$!
     trap 'kill "$transfer_pid" 2>/dev/null || true; wait "$transfer_pid" 2>/dev/null || true' EXIT
     trap 'exit 130' INT
@@ -365,57 +409,104 @@ stream_with_progress() (
 # Function to perform database dump with retry logic
 dump_with_retry() {
     local max_retries=3
-    local retry_count=0
     local dump_file="${file_suffix}.tar"
-    
-    # Get size estimate
-    local expected_size=$(get_db_size_estimate)
-    local min_expected_size=$((expected_size / 10))  # Allow for compression, expect at least 10% of original
-    
-    print_status "Expected database/table size: $(numfmt --to=iec-i --suffix=B $expected_size 2>/dev/null || echo "$expected_size bytes")"
-    
-    while [ $retry_count -lt $max_retries ]; do
-        retry_count=$((retry_count + 1))
-        print_status "Dump attempt $retry_count of $max_retries"
-        
-        # Stage the dump first so download progress uses its actual size.
-        if [ $retry_count -eq 1 ]; then
-            print_status "Using two-stage method (dump to pod, then download)..."
-            print_status "Creating remote dump; download percentage will be available when it finishes."
-            oc exec $pod_name -- bash -c "pg_dump -U $remote_db_user $table_option -F t --no-privileges --no-owner -c -d $db_name > /tmp/${file_suffix}.tar"
-            
-            # Check file size on pod
-            remote_size=$(oc exec $pod_name -- bash -c "stat -c%s /tmp/${file_suffix}.tar 2>/dev/null || echo 0")
-            print_status "Remote file size: $(numfmt --to=iec-i --suffix=B $remote_size 2>/dev/null || echo "$remote_size bytes")"
-            
-            # Download with oc exec cat
-            stream_with_progress "$dump_file" "$remote_size" oc exec "$pod_name" -- cat "/tmp/${file_suffix}.tar"
-            
-            # Clean up remote file
-            oc exec $pod_name -- rm -f /tmp/${file_suffix}.tar
+    local remote_file="/tmp/${file_suffix}.tar"
+    local cache_state remote_size remote_checksum local_size local_checksum attempt
+    local -a checksum_command
+    if command -v sha256sum >/dev/null 2>&1; then
+        checksum_command=(sha256sum)
+    elif command -v shasum >/dev/null 2>&1; then
+        checksum_command=(shasum -a 256)
+    else
+        print_error "sha256sum or shasum is required to verify downloaded dumps."
+        return 1
+    fi
 
-        # A direct stream has no known total until the dump finishes.
-        elif [ $retry_count -eq 2 ]; then
-            print_status "Using direct streaming method (total size unknown)..."
-            stream_with_progress "$dump_file" 0 oc exec "$pod_name" -- bash -c "pg_dump -U $remote_db_user $table_option -F t --no-privileges --no-owner -c -d $db_name"
-        
-        # Method 3: Use base64 encoding for more reliable transfer
+    cache_state=$(remote_exec bash -c '
+        set -e
+        file=$1
+        if [[ ! -s "$file" ]]; then
+            echo missing
+        elif [[ "$(date -u -r "$file" +%F)" != "$(date -u +%F)" ]]; then
+            echo stale
+        elif pg_restore --list "$file" >/dev/null && tar -tf "$file" >/dev/null; then
+            echo reusable
         else
-            print_status "Using base64 encoded transfer method..."
-            oc exec $pod_name -- bash -c "pg_dump -U $remote_db_user $table_option -F t --no-privileges --no-owner -c -d $db_name | base64 -w0" | base64 -d > "$dump_file"
+            echo invalid
         fi
-        
-        # Verify the downloaded file
-        if verify_tar_file "$dump_file" "$min_expected_size"; then
+    ' bash "$remote_file") || {
+        print_error "Could not check the existing remote dump. No new dump was started."
+        return 1
+    }
+
+    if [[ "$cache_state" == "reusable" ]]; then
+        print_status "Reusing today's remote dump: $remote_file (UTC date)"
+    else
+        print_status "Remote dump is $cache_state; generating a new dump."
+        if ! remote_exec bash -c '
+            set -e
+            file=$1
+            options=()
+            if [[ -n "$4" ]]; then options=(-t "$4"); fi
+            pg_dump -U "$2" "${options[@]}" -F t --no-privileges --no-owner -c -d "$3" > "${file}.partial"
+            pg_restore --list "${file}.partial" >/dev/null
+            tar -tf "${file}.partial" >/dev/null
+            mv -- "${file}.partial" "$file"
+        ' bash "$remote_file" "$remote_db_user" "$db_name" "$table"; then
+            print_error "Remote dump generation failed; no download was started."
+            return 1
+        fi
+    fi
+
+    remote_size=$(remote_exec stat -c%s "$remote_file") || return 1
+    remote_checksum=$(remote_exec sha256sum "$remote_file") || return 1
+    remote_checksum=${remote_checksum%% *}
+    if [[ ! "$remote_size" =~ ^[0-9]+$ ]] || ((remote_size == 0)) || \
+       [[ ! "$remote_checksum" =~ ^[[:xdigit:]]{64}$ ]]; then
+        print_error "Invalid remote dump size or checksum."
+        return 1
+    fi
+    print_status "Remote file size: $(numfmt --to=iec-i --suffix=B "$remote_size" 2>/dev/null || echo "$remote_size bytes")"
+
+    : > "$dump_file" || return 1
+
+    for ((attempt=1; attempt<=max_retries; attempt++)); do
+        if ((attempt > 1)); then
+            sleep 2
+        fi
+        touch "$dump_file"
+        local_size=$(stat -c%s "$dump_file" 2>/dev/null || stat -f%z "$dump_file") || return 1
+        if ((local_size > remote_size)); then
+            print_warning "Local dump is larger than the remote file; restarting the download."
+            : > "$dump_file"
+            local_size=0
+        fi
+        print_status "Download attempt $attempt of $max_retries (resuming at byte $local_size)"
+        if ((local_size < remote_size)); then
+            if ! stream_with_progress "$dump_file" "$remote_size" \
+                oc exec -n "$project_name" "${pod_name#pod/}" -c "$remote_container" -- \
+                    tail -c "+$((local_size + 1))" "$remote_file"; then
+                print_warning "Download interrupted; keeping the partial file for retry."
+                continue
+            fi
+        fi
+
+        local_size=$(stat -c%s "$dump_file" 2>/dev/null || stat -f%z "$dump_file") || return 1
+        if ((local_size != remote_size)); then
+            print_warning "Downloaded $local_size of $remote_size bytes; retrying the existing remote dump."
+            continue
+        fi
+        local_checksum=$("${checksum_command[@]}" "$dump_file") || return 1
+        local_checksum=${local_checksum%% *}
+        if [[ "$local_checksum" == "$remote_checksum" ]] && verify_tar_file "$dump_file" "$remote_size"; then
             print_status "Download successful!"
             return 0
-        else
-            print_warning "Download verification failed, retrying..."
-            rm -f "$dump_file"
         fi
+        print_warning "Download checksum/archive verification failed; downloading the same remote dump again."
+        : > "$dump_file"
     done
-    
-    print_error "Failed to download database dump after $max_retries attempts"
+
+    print_error "Download failed after $max_retries attempts. Dump files will be cleaned up."
     return 1
 }
 
@@ -458,6 +549,7 @@ if [ "$direction" = "import" ]; then
     fi
     
     print_status "Copying .tar to local database container $local_container"
+    local_dump_copied=true
     docker cp ${file_suffix}.tar $local_container:/tmp/${file_suffix}.tar
     
     print_status "Starting database restoration (this may take several minutes)..."
@@ -484,8 +576,6 @@ if [ "$direction" = "import" ]; then
                 --db-name "$db_name" \
                 --db-user "$local_db_user"; then
             print_error "Anonymization failed. Do not use the local database; it may contain production data."
-            docker exec "$local_container" rm -f "/tmp/${file_suffix}.tar" /tmp/restore_log.txt 2>/dev/null || true
-            rm -f "${file_suffix}.tar"
             exit 1
         fi
     fi
@@ -493,9 +583,7 @@ if [ "$direction" = "import" ]; then
     # Verify restoration
     verify_restoration $local_container $local_db_user $db_name
     
-    print_status "Cleaning up temporary files..."
-    docker exec $local_container rm -f /tmp/${file_suffix}.tar /tmp/restore_log.txt
-    rm -f ${file_suffix}.tar
+    cleanup_import_dumps
     
 elif [ "$direction" = "export" ]; then
     print_status "Starting database export process..."
