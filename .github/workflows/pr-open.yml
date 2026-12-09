@@ -73,7 +73,7 @@ jobs:
     timeout-minutes: 15
     strategy:
       matrix:
-        name: [backend, frontend]
+        name: [backend, frontend, scheduler]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Deploy backend
@@ -124,6 +124,30 @@ jobs:
             -p SM_LOGOUT_URL="https://logontest7.gov.bc.ca/clp-cgi/logoff.cgi?retnow=1&returl="
             -p TFRS_BASE="tbd"
             -p FEATURE_FLAGS="{ supplementalReporting: true, fullLegacyReports: true, fseImportExport: true, allocationAgreementImportExport: true, governmentAdjustment: true, reporting2025Enabled: true, obfuscatedLinks: true, roleSwitcher: true, creditMarketLoginPage: false, manageChargingSites: true, manageFse: true, legacySupplementalLock: false, ciApplications: true, internalCommentSearch: true }"
+      - name: Deploy dynamic scheduler
+        if: matrix.name == 'scheduler'
+        uses: bcgov/actions-openshift/deployer@4f90febac02688f457ab02f1b596aa069a118280 # v0.13.0
+        with:
+          file: openshift/quickstart/scheduler.deploy.yml
+          oc_namespace: ${{ vars.OC_NAMESPACE }}
+          oc_server: ${{ vars.OC_SERVER }}
+          oc_token: ${{ secrets.OC_TOKEN }}
+          parameters: >-
+            -p ZONE="pr-${{ github.event.number }}"
+            -p NAME="lcfs"
+            -p IMAGE_TAG="${{ github.event.pull_request.head.sha }}"
+            -p SUSPEND="true"
+            -p VAULT_SECRET_PATH="d2bd59-nonprod/dev"
+            -p VAULT_ROLE="d2bd59-nonprod"
+            -p VAULT_ENV="dev"
+            -p DB_HOST="lcfs-pr-${{ github.event.number }}-database"
+            -p REDIS_HOST="lcfs-pr-${{ github.event.number }}-redis"
+            -p CLAMAV_HOST="lcfs-clamav-dev.d2bd59-dev.svc.cluster.local"
+            -p RABBITMQ_HOST="tfrs-rabbitmq.0ab226-dev.svc.cluster.local"
+            -p WELL_KNOWN_ENDPOINT="https://dev.loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
+            -p CHES_ENABLED="false"
+            -p APP_ENVIRONMENT="dev"
+            -p S3_DOCS_PATH="lcfs-docs/pr-${{ github.event.number }}"
 
   tests:
     name: Health Check (${{ matrix.component }})

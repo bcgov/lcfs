@@ -40,6 +40,12 @@ parameters:
     required: true
   - name: WELL_KNOWN_ENDPOINT
     required: true
+  - name: APP_ENVIRONMENT
+    description: Backend environment ("prod" in TEST/PROD, as today; "dev" for PRs)
+    value: prod
+  - name: S3_DOCS_PATH
+    description: Object-storage prefix for documents (lcfs-docs/pr-<N> for PRs)
+    value: lcfs-docs
   - name: CHES_ENABLED
     description: Send emails through CHES ("true" in prod, "false" in test)
     value: "false"
@@ -151,9 +157,9 @@ objects:
                     - name: LCFS_KEYCLOAK_AUDIENCE
                       value: low-carbon-fuel-standard-5147
                     - name: APP_ENVIRONMENT
-                      value: prod
+                      value: ${APP_ENVIRONMENT}
                     - name: LCFS_S3_DOCS_PATH
-                      value: lcfs-docs
+                      value: ${S3_DOCS_PATH}
                     - name: LCFS_CLAMAV_HOST
                       value: ${CLAMAV_HOST}
                     - name: LCFS_CLAMAV_PORT
