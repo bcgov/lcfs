@@ -14,6 +14,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # $4 = local container name or id
 # $5 = (optional) table name to dump (e.g., compliance_report_history)
 # Optional: --allow-un-anonymized-prod to explicitly permit a production transfer
+# Optional: --include-audit-logs to include audit-log data in imports (excluded by default)
 #
 # Example commands:
 # . data-transfer-enhanced.sh lcfs dev export 398cd4661173 compliance_report_history
@@ -22,9 +23,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # ./data-transfer-enhanced.sh lcfs prod import 20c56d49dd44
 # ./data-transfer-enhanced.sh lcfs prod import 20c56d49dd44 --allow-un-anonymized-prod
 
-if [ "$#" -lt 4 ] || [ "$#" -gt 6 ]; then
-    echo "Passed $# parameters. Expected 4 to 6."
-    echo "Usage: $0 <application> <environment_or_pod> <direction> <local_container> [<table>] [--allow-un-anonymized-prod]"
+if [ "$#" -lt 4 ] || [ "$#" -gt 7 ]; then
+    echo "Passed $# parameters. Expected 4 to 7."
+    echo "Usage: $0 <application> <environment_or_pod> <direction> <local_container> [<table>] [--allow-un-anonymized-prod] [--include-audit-logs]"
     echo "Where:"
     echo "  <application> is 'tfrs' or 'lcfs'"
     echo "  <environment_or_pod> is 'test', 'prod', 'dev', or a specific pod name"
@@ -32,6 +33,7 @@ if [ "$#" -lt 4 ] || [ "$#" -gt 6 ]; then
     echo "  <local_container> is the name or id of your local Docker container"
     echo "  <table> (optional) is the table name to dump (e.g., compliance_report_history)"
     echo "  --allow-un-anonymized-prod (optional) explicitly permits a production data transfer"
+    echo "  --include-audit-logs (optional) includes audit-log data in imports"
     exit 1
 fi
 
@@ -43,10 +45,18 @@ local_container=$4
 # Optional parameter: table name
 table=""
 allow_un_anonymized_prod=false
+include_audit_logs=false
 for arg in "${@:5}"; do
     case "$arg" in
         --allow-un-anonymized-prod)
             allow_un_anonymized_prod=true
+            ;;
+        --include-audit-logs)
+            include_audit_logs=true
+            ;;
+        --*)
+            echo "Unknown option: $arg"
+            exit 1
             ;;
         *)
             if [ -n "$table" ]; then
@@ -299,6 +309,15 @@ if [ -n "$table" ]; then
     table_option="-t $table"
     file_suffix="${db_name}_${table}"
 fi
+if [[ "$direction" == "import" ]]; then
+    if [[ "$include_audit_logs" == "true" ]]; then
+        file_suffix="${file_suffix}_with_audit_logs"
+        print_warning "Audit-log data will be included in this import."
+    else
+        file_suffix="${file_suffix}_without_audit_logs"
+        print_status "Audit-log data excluded (table schemas retained). Use --include-audit-logs to include it."
+    fi
+fi
 
 cleanup_import_dumps() {
     local status=$?
@@ -479,11 +498,14 @@ dump_with_retry() {
             file=$1
             options=()
             if [[ -n "$4" ]]; then options=(-t "$4"); fi
+            if [[ "$5" != "true" ]]; then
+                options+=(--exclude-table-data="*.audit_log*" --exclude-table-data="*.credit_market_audit_log*")
+            fi
             pg_dump -U "$2" "${options[@]}" -F t --no-privileges --no-owner -c -d "$3" > "${file}.partial"
             pg_restore --list "${file}.partial" >/dev/null
             tar -tf "${file}.partial" >/dev/null
             mv -- "${file}.partial" "$file"
-        ' bash "$remote_file" "$remote_db_user" "$db_name" "$table"; then
+        ' bash "$remote_file" "$remote_db_user" "$db_name" "$table" "$include_audit_logs"; then
             print_error "Remote dump generation failed; no download was started."
             return 1
         fi
