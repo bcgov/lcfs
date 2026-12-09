@@ -1,22 +1,348 @@
 [
   {
+    "version": "1.3.15",
+    "tag": "v1.3.15",
+    "date": "2026-12-09",
+    "releaseUrl": "https://github.com/bcgov/lcfs/releases/tag/v1.3.15",
+    "fullChangelogUrl": "https://github.com/bcgov/lcfs/compare/v1.3.14...v1.3.15",
+    "summary": "This release includes 1 new feature, 1 bug fix, 1 dependency update and 4 other changes. Highlights: add BCeID DA EOC submission workflow.",
+    "sections": {
+      "features": [
+        "add BCeID DA EOC submission workflow"
+      ],
+      "fixes": [
+        "address compliance report security review (#5423)"
+      ],
+      "security": [],
+      "breaking": [],
+      "dependencies": [
+        "bump i18next from 24.2.3 to 27.2.11 in /frontend in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/bcgov/lcfs/pull/5562"
+      ],
+      "other": [
+        "Test Release v1.3.14",
+        "TS Migration 44/44: Final TypeScript enforcement and integration checks",
+        "Generalize document deletion and restore bins",
+        "merge back main into develop after v1.3.14"
+      ]
+    },
+    "contributors": []
+  },
+  {
+    "version": "1.3.14",
+    "tag": "v1.3.14",
+    "date": "2026-12-08",
+    "releaseUrl": "https://github.com/bcgov/lcfs/releases/tag/v1.3.14",
+    "fullChangelogUrl": "https://github.com/bcgov/lcfs/compare/v1.3.13...v1.3.14",
+    "summary": "This release includes 10 new features, 14 bug fixes, 1 security update and 58 other changes. Highlights: Add IA Notes accordion; Remove redundant dashboard login buttons; Add credit market data disclaimer; add LCJFIP application form.",
+    "sections": {
+      "features": [
+        "Add IA Notes accordion - 5486",
+        "Remove redundant dashboard login buttons - 5549",
+        "Add credit market data disclaimer - 5544",
+        "add LCJFIP application form",
+        "add the LCJFIP applications index",
+        "set IA package to Underway",
+        "lock IA package editing once Underway (#5554)",
+        "change order drafts for initiative agreement packages",
+        "Relocate early issuance and add representative agreement - 5573, 5129",
+        "Add credit market data link to login page - 5617"
+      ],
+      "fixes": [
+        "address compliance report security review (#5416)",
+        "validate bearer token type and client",
+        "check token type from payload claim, not JWT header",
+        "keep the audit trigger off the scheduled job lease table",
+        "keep the header tabs from pushing Logout off the page",
+        "harden document route authorization",
+        "harden government lifecycle permissions",
+        "address supplier response security review (#5429)",
+        "update transfer agreement date guidance",
+        "Address security review finding LCFS-SEC-033 - 5442",
+        "preserve allocation agreement quarterly volumes (#5661)",
+        "hide draft fuel supply volumes from IDIR (#5641)",
+        "Organization select list filter - 5612",
+        "validate allocation agreement fuel category"
+      ],
+      "security": [
+        "Address Security Tech Debt LCFS-SEC-025 - 5434"
+      ],
+      "breaking": [],
+      "dependencies": [],
+      "other": [
+        "Address internal tech debt - 5431",
+        "Address internal tech debt - 5427",
+        "Address internal tech debt - 5430",
+        "LCFS - Cypress Daily: remove duplicate step definitions, fix calculator race",
+        "TS Migration 07/44: Shared grid infrastructure",
+        "TS Migration 08/44: Schedule and renewable claim utilities",
+        "ignore private workspace directory",
+        "include .agents in worktrees",
+        "Fix Metabase fuel supply analytics and draft visibility",
+        "Include agent skills in new worktrees",
+        "Add user column to activity feed",
+        "Hotfix: renewable fuel summary editing limits",
+        "Report credit market prices by agreement month",
+        "Add optional local Metabase setup",
+        "Add IA notes persistence with DA associations",
+        "Refine credit market snapshot and PDF report",
+        "TS Migration 09/44: Documents and imports",
+        "TS Migration 10/44: Comments, mentions, and rich text",
+        "TS Migration 11/44: Remaining shared components",
+        "TS Migration 12/44: Fuel supplies",
+        "Fix missing email values in user export",
+        "LCFS - Copy row action",
+        "TS Migration 13/44: Notional transfers",
+        "TS Migration 14/44: Allocation agreements",
+        "TS Migration 15/44: Other uses",
+        "TS Migration 16/44: Fuel exports",
+        "Add Excel export to allocation agreement index",
+        "TS Migration 17/44: Compliance report supporting components",
+        "TS Migration 18/44: Compliance report screens",
+        "TS Migration 19/44: Report comparisons",
+        "TS Migration 20/44: Transaction foundations and supporting components",
+        "TS Migration 21/44: Transaction screens and credit trading market",
+        "Show reporting month in credit market title",
+        "TS Migration 22/44: Transfer foundations and supporting components",
+        "TS Migration 23/44: Transfer screens and credit market view",
+        "TS Migration 24/44: Organization foundations and smaller components",
+        "TS Migration 25/44: Organization history, comments, penalties, charts, and ledgers",
+        "TS Migration 26/44: Organization screens, forms, and supply history",
+        "TS Migration 27/44: User forms and role fields",
+        "TS Migration 28/44: Fuel codes",
+        "TS Migration 29/44: Carbon intensity foundations and smaller components",
+        "TS Migration 30/44: Carbon intensity steps and screens",
+        "TS Migration 31/44: Initiative agreement foundations",
+        "TS Migration 32/44: Initiative agreement supporting components and document tree",
+        "TS Migration 33/44: Initiative agreement screens",
+        "TS Migration 34/44: Charging equipment",
+        "TS Migration 35/44: Charging sites",
+        "TS Migration 36/44: Final supply equipment foundations and components",
+        "TS Migration 37/44: Final supply equipment reporting and maps",
+        "TS Migration 38/44: FSE processing",
+        "TS Migration 39/44: Notifications",
+        "TS Migration 40/44: Dashboard",
+        "TS Migration 41/44: Admin",
+        "TS Migration 42/44: Remaining views and exports",
+        "TS Migration 43/44: Remaining tests for existing TypeScript modules",
+        "Align test organization seed data with team requirements - 5614",
+        "Refine organization address requirements",
+        "hotfix: preserve allocation agreement category selections"
+      ]
+    },
+    "contributors": []
+  },
+  {
+    "version": "1.3.13",
+    "tag": "v1.3.13",
+    "date": "2026-11-26",
+    "releaseUrl": "https://github.com/bcgov/lcfs/releases/tag/v1.3.13",
+    "fullChangelogUrl": "https://github.com/bcgov/lcfs/compare/v1.3.12...v1.3.13",
+    "summary": "This release includes 11 new features, 11 bug fixes, 3 dependency updates and 27 other changes. Highlights: LCJFIP security groups; Upload utility document deletion and restore; Add allocation agreements index page; Add comments and attachments to organization penalty log.",
+    "sections": {
+      "features": [
+        "LCFS - LCJFIP security groups",
+        "Upload utility document deletion and restore",
+        "Add allocation agreements index page - 5311",
+        "Add comments and attachments to organization penalty log - 5130",
+        "Add calculated credit columns to IA index - 5339",
+        "add production facility to CI application step 1",
+        "limit legacy fuel code pages to approved codes (#5308)",
+        "add DA/EOC submission database structure",
+        "folder tree and deleted items for initiative agreement documents",
+        "add LCJFIP nav tab and placeholder page",
+        "add LCJFIP application data model"
+      ],
+      "fixes": [
+        "exclude release notes JSON from format check",
+        "Charging sites and FSE map crash after the Vite+ upgrade (release)",
+        "keep FSE equipment excluded after its newest row is unchecked",
+        "keep typed and picked dates in grid date cells",
+        "check FSE, charging equipment and CI application writes against the stored records",
+        "address fuel code bulletin security review (#5411)",
+        "Keep expired fuel codes current through reporting period",
+        "align transaction export type labels with the UI",
+        "apply DB statement timeout per transaction so PgBouncer accepts connections",
+        "neutralize formulas in spreadsheet exports (#5428)",
+        "pin organization snapshots to their report and validate schedule writes"
+      ],
+      "security": [],
+      "breaking": [],
+      "dependencies": [
+        "bump dnspython from 2.9.1 to 2.9.2 in /backend in the pip-security group across 1 directory by @dependabot[bot] in https://github.com/bcgov/lcfs/pull/5504",
+        "bump @hono/node-server from 2.1.5 to 2.1.8 in /mcp-server in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/bcgov/lcfs/pull/5497",
+        "bump hono from 4.13.14 to 4.13.19 in /mcp-server in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/bcgov/lcfs/pull/5505"
+      ],
+      "other": [
+        "Test Release v1.3.10+1",
+        "Hotfix release v1.3.9+1: keep TFRS-era (2019-2023) penalties intact in report summaries and the Penalty log (#5257)",
+        "Hotfix release v1.3.9+2: replace the withdrawn Bitnami nginx image in the frontend build",
+        "Merge back Main -> Release (v1.3.9+1 and v1.3.9+2 hotfixes)",
+        "Test Release v1.3.11",
+        "Hotfix: Remove low-count suppression from public Credit Market data",
+        "Test Release v1.3.11+1",
+        "Test Release v1.3.12",
+        "Show FSE rows as soon as a new report version is created (#5132) [release]",
+        "Accept .xlsm on CI applications with inline admin approval (#5239)",
+        "Test Release v1.3.12+1",
+        "Test Release v1.3.12+2",
+        "LCFS - CI application changes requested (#4830)",
+        "Add query timeouts and connection pool monitoring - 4100",
+        "TS Migration 03/44: Theme overrides and entry point",
+        "TS Migration 04/44: General utilities",
+        "TS Migration 05/44: Shared UI primitives",
+        "🧪 Experimental: Add isolated local Keycloak stacks for parallel development",
+        "remove local Keycloak PR checks",
+        "carry local files into worktrees",
+        "Harden file upload checks (#5239)",
+        "Fix user activity filters for compliance reports",
+        "Address internal tech debt - 5426",
+        "LCFS - Make maintenance jobs and the audit username safe under PgBouncer transaction pooling",
+        "TS Migration 06/44: Authentication and authorization",
+        "Test Release v1.3.13",
+        "Fix renewable fuel summary editing limits"
+      ]
+    },
+    "contributors": []
+  },
+  {
+    "version": "1.3.12",
+    "tag": "v1.3.12",
+    "date": "2026-11-05",
+    "releaseUrl": "https://github.com/bcgov/lcfs/releases/tag/v1.3.12",
+    "fullChangelogUrl": "https://github.com/bcgov/lcfs/compare/v1.3.11...v1.3.12",
+    "summary": "This release includes 2 new features, 17 bug fixes, 1 security update, 6 dependency updates and 19 other changes. Highlights: Automate IA Credit Transactions on DA Approval; gate CI with Vite+ checks; apply open Dependabot security updates on Python 3.13.",
+    "sections": {
+      "features": [
+        "Automate IA Credit Transactions on DA Approval - 5211",
+        "gate CI with Vite+ checks"
+      ],
+      "fixes": [
+        "Persist IA table preferences within session - 5032",
+        "tighten public-route auth and upgrade FastAPI and Starlette",
+        "stop the schedule and charging site grids squeezing their columns (#5288)",
+        "Correct Additional Factors Column Header - 4923",
+        "tighten organization user management permissions",
+        "check record ownership and workflow status on writes",
+        "Remove low-count suppression from public Credit Market data 5293",
+        "show names in report history as plain text",
+        "exclude release notes JSON from format check",
+        "exclude release notes JSON from format check (develop)",
+        "Charging sites and FSE map crash after the Vite+ upgrade",
+        "Charging sites and FSE map crash after the Vite+ upgrade (release)",
+        "show non-assessed years as Non-assessment in the credit ledger (#5304)",
+        "commit the request's DB transaction before the response is sent",
+        "support fuel code numbers above 999 (#5347)",
+        "persist agreement date when saving transfer drafts",
+        "LCFS - Update Prod credit market snapshot"
+      ],
+      "security": [
+        "apply open Dependabot security updates on Python 3.13"
+      ],
+      "breaking": [],
+      "dependencies": [
+        "bump follow-redirects from 1.16.0 to 1.16.1 in /frontend in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/bcgov/lcfs/pull/5277",
+        "bump the pip-security group across 1 directory with 4 updates by @dependabot[bot] in https://github.com/bcgov/lcfs/pull/5316",
+        "bump undici from 6.29.0 to 6.29.1 in /frontend by @dependabot[bot] in https://github.com/bcgov/lcfs/pull/5329",
+        "bump setuptools from 80.10.2 to 84.1.0 in /backend in the pip-security group across 1 directory by @dependabot[bot] in https://github.com/bcgov/lcfs/pull/5333",
+        "bump the npm-security group across 1 directory with 5 updates by @dependabot[bot] in https://github.com/bcgov/lcfs/pull/5335",
+        "bump follow-redirects from 1.16.1 to 1.16.2 in /frontend in the npm-security group across 1 directory by @dependabot[bot] in https://github.com/bcgov/lcfs/pull/5463"
+      ],
+      "other": [
+        "Test Release v1.3.11",
+        "Test Release v1.3.11+1",
+        "Start new initiative agreements Underway and add designated action index columns (#5186, #5203)",
+        "Show the latest submitted FSE on Draft and older report versions (#5132)",
+        "[Issue #5294] Upgrade backend runtime to Python 3.13",
+        "update Vite dependencies and remove Storybook",
+        "[Issue #5098] LCFS - Migrate frontend tooling and configuration to Vite+",
+        "adopt setup-vp and preserve test reports (#5100)",
+        "Show saved FSE rows on the report page right after a save (#5132)",
+        "Test Release v1.3.12",
+        "Extend Report opening controls to 2017",
+        "Show FSE rows as soon as a new report version is created (#5132) [release]",
+        "Load the compliance report for government users on a direct page load",
+        "TS migration PR 01/44: Shared constants and test foundations",
+        "Read FSE reporting rows live instead of from the materialized view (#5132)",
+        "TS migration PR 02/44: Theme foundations",
+        "Start new compliance reports in Draft",
+        "Hotfix: Exclude Category D from Credit Market all-time totals",
+        "Clear the fuel code grid's loading overlay when a save finishes"
+      ]
+    },
+    "contributors": []
+  },
+  {
+    "version": "1.3.11",
+    "tag": "v1.3.11",
+    "date": "2026-10-23",
+    "releaseUrl": "https://github.com/bcgov/lcfs/releases/tag/v1.3.11",
+    "fullChangelogUrl": "https://github.com/bcgov/lcfs/compare/v1.3.10...v1.3.11",
+    "summary": "This release includes 7 new features, 7 bug fixes and 9 other changes. Highlights: Allow editing existing initiative agreements; Add pathway delete confirmation; Add assigned analyst to designated actions; Add IDIR comment mentions and notifications.",
+    "sections": {
+      "features": [
+        "Allow editing existing initiative agreements - 5169",
+        "Add pathway delete confirmation - 5227",
+        "Add assigned analyst to designated actions - 5197",
+        "Add IDIR comment mentions and notifications - 5150",
+        "Replace Public Portal Content - 5167",
+        "Add account change email notifications - 4890",
+        "move missing information to EOCs (#5241)"
+      ],
+      "fixes": [
+        "LCFS - Calculator end use sort order",
+        "Recommend Assessment with Exemption Workflow Unavailable After Analyst Adjustment",
+        "LCFS - Default Transport Distance to Zero for Adjacent Feedstock and Finished Fuel Transport Modes",
+        "LCFS - DA page updates",
+        "Remove redundant organization name from comment log - 5209",
+        "keep TFRS-era penalties intact in report summaries and the penalty log (#5257)",
+        "stop the fuel code grid squeezing its columns on view and edit (#5288)"
+      ],
+      "security": [],
+      "breaking": [],
+      "dependencies": [],
+      "other": [
+        "Hide compliance period pill when year is missing (#5116)",
+        "Make User Settings Help links accessible (#4910)",
+        "Improve screen-reader access to comparison charts",
+        "Establish zero-diagnostic frontend TypeScript baseline",
+        "Add domain model relationship diagrams - 4111",
+        "Add effective date notice to CI application information step (#5225)",
+        "Keep drafts out of IDIR global search and its links (#5231)",
+        "Keep dashboard links in line whatever their counts (#4911)",
+        "Hotfix: Remove low-count suppression from public Credit Market data"
+      ]
+    },
+    "contributors": []
+  },
+  {
     "version": "1.3.10",
     "tag": "v1.3.10",
-    "date": "2026-10-07",
+    "date": "2026-10-21",
     "releaseUrl": "https://github.com/bcgov/lcfs/releases/tag/v1.3.10",
     "fullChangelogUrl": "https://github.com/bcgov/lcfs/compare/v1.3.9...v1.3.10",
-    "summary": "This release includes 3 new features, 4 bug fixes, 1 security update, 4 dependency updates and 23 other changes. Highlights: Improve Company Overview Comment UI - 5043, 4909; Credit Market Snapshot Alignment with Metabase Credit Market Report; Maintain Supply History Continuity for Petroleum and Fossil Derived Fuel Labels; combine open Dependabot updates, clear the security backlog, group future security PRs.",
+    "summary": "This release includes 5 new features, 13 bug fixes, 1 security update, 4 dependency updates and 36 other changes. Highlights: Improve Company Overview Comment UI - 5043, 4909; Credit Market Snapshot Alignment with Metabase Credit Market Report; Maintain Supply History Continuity for Petroleum and Fossil Derived Fuel Labels; Persist IA table preferences per session.",
     "sections": {
       "features": [
         "Improve Company Overview Comment UI - 5043, 4909",
         "Credit Market Snapshot Alignment with Metabase Credit Market Report",
-        "LCFS - Maintain Supply History Continuity for Petroleum and Fossil Derived Fuel Labels"
+        "LCFS - Maintain Supply History Continuity for Petroleum and Fossil Derived Fuel Labels",
+        "Persist IA table preferences per session - 5032",
+        "LCFS - Metabase Compliance Report Submission History"
       ],
       "fixes": [
         "LCFS - Input Filters in Multiple Tables Not Accessible to Screen Readers",
         "LCFS - Credit Market Snapshot Alignment with Metabase Credit Market Report",
         "rebuild 2027-2030 EERs from 2026 and fail on missing EERs (#5113)",
-        "Allow returning CI application from second to first verification"
+        "Allow returning CI application from second to first verification",
+        "LCFS - Clarify Renewable vs Non-Renewable Fuels Chart and Add Fuel Type Legend",
+        "Finish the Pacific date fix in #4996 (#4634)",
+        "LCFS - IDIR Users Receive Server Error When Accessing Transactions from Dashboard",
+        "Enforce BCeID Global Search Visibility - 5110",
+        "Accordion styling fixes while retaining accessibility.",
+        "LCFS - Energy content decimals",
+        "LCFS - Credit Ledger Displays Incorrect Time Zone for Transfer Transactions",
+        "establish zero-diagnostic ESLint baseline",
+        "LCFS - Flickering headings in the Proposed fuel pathways"
       ],
       "security": [
         "combine open Dependabot updates, clear the security backlog, group future security PRs"
@@ -51,7 +377,20 @@
         "Reserve compliance report deficits against the Line 17 balance (#5031)",
         "Let a Director assess a reassessment straight from Analyst adjustment (#5075)",
         "Improve accessibility for pagination, comments, and organization tabs",
-        "Add fuel category breakdown to Supply History (#5047)"
+        "Add fuel category breakdown to Supply History (#5047)",
+        "Test Release v1.3.10",
+        "Improve accordion accessibility for compliance reports",
+        "Fix credit calculator clearing state when fuel type changes",
+        "Fix Hydrogen energy density unit in calculator",
+        "Keep saved FSE reporting values in the grid until the list catches up (#5132)",
+        "Round CNG Energy Content display values",
+        "Stabilize calculator End Use ordering",
+        "Show the production release date on the Release Notes page",
+        "Improve accessibility of reference compare box and checkbox controls",
+        "Test Release v1.3.10+1",
+        "Hotfix release v1.3.9+1: keep TFRS-era (2019-2023) penalties intact in report summaries and the Penalty log (#5257)",
+        "Hotfix release v1.3.9+2: replace the withdrawn Bitnami nginx image in the frontend build",
+        "Merge back Main -> Release (v1.3.9+1 and v1.3.9+2 hotfixes)"
       ]
     },
     "contributors": []
@@ -221,7 +560,9 @@
         "Centralize paginated query handling - 4085"
       ]
     },
-    "contributors": ["@mr-moto"]
+    "contributors": [
+      "@mr-moto"
+    ]
   },
   {
     "version": "1.3.8",
@@ -424,7 +765,11 @@
       "dependencies": [],
       "other": []
     },
-    "contributors": ["@hamed-valiollahi", "@AlexZorkin", "@prv-proton"]
+    "contributors": [
+      "@hamed-valiollahi",
+      "@AlexZorkin",
+      "@prv-proton"
+    ]
   },
   {
     "version": "1.3.5",
@@ -529,7 +874,11 @@
       ],
       "other": []
     },
-    "contributors": ["@hamed-valiollahi", "@AlexZorkin", "@prv-proton"]
+    "contributors": [
+      "@hamed-valiollahi",
+      "@AlexZorkin",
+      "@prv-proton"
+    ]
   },
   {
     "version": "1.3.3",
@@ -565,7 +914,11 @@
       ],
       "other": []
     },
-    "contributors": ["@AlexZorkin", "@hamed-valiollahi", "@prv-proton"]
+    "contributors": [
+      "@AlexZorkin",
+      "@hamed-valiollahi",
+      "@prv-proton"
+    ]
   },
   {
     "version": "1.3.2",
@@ -596,7 +949,11 @@
         "Removed TFRS sync code and infrastructure — issues #4297, #4298, #4299, #4300 (#4329)."
       ]
     },
-    "contributors": ["@AlexZorkin", "@hamed-valiollahi", "@prv-proton"]
+    "contributors": [
+      "@AlexZorkin",
+      "@hamed-valiollahi",
+      "@prv-proton"
+    ]
   },
   {
     "version": "1.3.1",
@@ -641,7 +998,11 @@
       ],
       "other": []
     },
-    "contributors": ["@AlexZorkin", "@hamed-valiollahi", "@prv-proton"]
+    "contributors": [
+      "@AlexZorkin",
+      "@hamed-valiollahi",
+      "@prv-proton"
+    ]
   },
   {
     "version": "1.3.0",
@@ -753,7 +1114,11 @@
       ],
       "other": []
     },
-    "contributors": ["@AlexZorkin", "@hamed-valiollahi", "@prv-proton"]
+    "contributors": [
+      "@AlexZorkin",
+      "@hamed-valiollahi",
+      "@prv-proton"
+    ]
   },
   {
     "version": "1.2.4",

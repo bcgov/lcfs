@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import type { ColDef, ValueFormatterParams } from 'ag-grid-community'
 import type { EChartsOption, TooltipComponentOption } from 'echarts'
 import type { ComponentProps } from 'react'
+import type { TFunction } from 'i18next'
 
 import { MetricCardsSection, PenaltySummaryTable } from '../PenaltyComponents'
 import {
@@ -281,10 +282,10 @@ describe('organization dashboard penalty formatting', () => {
 
   it('formats history and editor penalty amounts with two decimal places', () => {
     const formatHistoryAmount = getPenaltyAmountFormatter(penaltyLogColumnDefs)
+    const translate = (key: string, options?: Record<string, unknown>) =>
+      typeof options?.defaultValue === 'string' ? options.defaultValue : key
     const formatEditorAmount = getPenaltyAmountFormatter(
-      penaltyLogEditorColDefs(new Map(), [], (key, options) =>
-        typeof options?.defaultValue === 'string' ? options.defaultValue : key
-      )
+      penaltyLogEditorColDefs(new Map(), [], translate as unknown as TFunction)
     )
 
     expect(formatHistoryAmount(1250)).toBe('$1,250.00')
