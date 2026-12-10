@@ -4,7 +4,7 @@ Additive and nullable with no defaults, so running application instances are
 unaffected. Nothing reads these columns for login decisions yet.
 
 Revision ID: bbeab7c011cd
-Revises: 5454e0c00002
+Revises: aab3c45095c8
 Create Date: 2026-12-03 09:52:00
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "bbeab7c011cd"
-down_revision = "5454e0c00002"
+down_revision = "aab3c45095c8"
 branch_labels = None
 depends_on = None
 
