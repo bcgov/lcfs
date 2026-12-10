@@ -237,7 +237,7 @@ describe('NotesAccordion', () => {
       message: 'Request failed'
     })
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
     await user.click(screen.getByTestId('add-note-button'))
     await user.type(screen.getByTestId('mock-editor'), '<p>New</p>')
     await user.click(screen.getByTestId('save-note-button'))
@@ -256,7 +256,7 @@ describe('NotesAccordion', () => {
       message: ''
     })
     const user = userEvent.setup()
-    render(<NotesAccordion initiativeAgreementId={5} />, app)
+    render(<NotesAccordion initiativeAgreementId={5} canEdit />, app)
     await user.click(screen.getByTestId('add-note-button'))
     await user.type(screen.getByTestId('mock-editor'), '<p>New</p>')
     await user.click(screen.getByTestId('save-note-button'))

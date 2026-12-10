@@ -8,16 +8,17 @@ import { NewInitiativeAgreement } from '../NewInitiativeAgreement'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, values) => (values ? `${key} ${JSON.stringify(values)}` : key)
+    t: (key: string, values?: Record<string, unknown>) =>
+      values ? `${key} ${JSON.stringify(values)}` : key
   })
 }))
 
-let mockRoles = [roles.ia_analyst]
+let mockRoles: string[] = [roles.ia_analyst]
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({
     data: { roles: mockRoles.map((name) => ({ name })) },
-    hasRoles: (...names) => names.some((n) => mockRoles.includes(n)),
-    hasAnyRole: (...names) => names.some((n) => mockRoles.includes(n))
+    hasRoles: (...names: string[]) => names.some((n) => mockRoles.includes(n)),
+    hasAnyRole: (...names: string[]) => names.some((n) => mockRoles.includes(n))
   })
 }))
 
@@ -29,7 +30,10 @@ vi.mock('react-router-dom', async (importOriginal) => ({
 
 const formProps = vi.fn()
 vi.mock('../components/AgreementEditForm', () => ({
-  AgreementEditForm: (props) => {
+  AgreementEditForm: (props: {
+    onSaved: (code: string, created: { initiativeAgreementId: number }) => void
+    onCancel: () => void
+  }) => {
     formProps(props)
     return (
       <div data-test="agreement-form">

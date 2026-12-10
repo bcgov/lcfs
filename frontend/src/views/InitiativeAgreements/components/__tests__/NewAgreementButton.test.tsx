@@ -7,12 +7,18 @@ import { roles } from '@/constants/roles'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key })
+  useTranslation: () => ({ t: (key: string) => key })
 }))
 
 // Stub Role to record who the button is offered to.
 vi.mock('@/components/Role', () => ({
-  Role: ({ roles: allowed, children }) => (
+  Role: ({
+    roles: allowed,
+    children
+  }: {
+    roles: string[]
+    children: React.ReactNode
+  }) => (
     <div data-test="role-gate" data-roles={allowed.join(',')}>
       {children}
     </div>
@@ -36,7 +42,9 @@ describe('NewAgreementButton', () => {
   }) => {
     render(<NewAgreementButton />, app)
 
-    const offeredTo = screen.getByTestId('role-gate').dataset.roles.split(',')
+    const offeredTo = (
+      screen.getByTestId('role-gate').dataset.roles ?? ''
+    ).split(',')
     expect(offeredTo.sort()).toEqual(
       [roles.ia_analyst, roles.ia_manager, roles.director].sort()
     )
