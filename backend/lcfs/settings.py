@@ -2,7 +2,7 @@ import enum
 import os
 from pathlib import Path
 from tempfile import gettempdir
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings
@@ -134,6 +134,10 @@ class Settings(BaseSettings):
     feature_fuel_code_expiry_email: bool = True
     # Accept .xlsm uploads on CI applications, held for admin approval
     feature_macro_uploads: bool = False
+
+    # BCeID business GUID check at login (#5527): "off" (default), "report"
+    # (record what enforce would reject but allow the login) or "enforce".
+    bceid_business_guid_check: Literal["off", "report", "enforce"] = "off"
 
     # Public API rate limiting settings
     rate_limit_enabled: bool = True
