@@ -112,6 +112,8 @@ export const apiRoutes = {
     '/initiative-agreements/designated-actions/:designatedActionId/recommended-credits',
   designatedActionHistory:
     '/initiative-agreements/designated-actions/:designatedActionId/history',
+  designatedActionUnderReview:
+    '/initiative-agreements/designated-actions/:designatedActionId/under-review',
   // Change orders on an underway agreement (#5555).
   startChangeOrder:
     '/initiative-agreements/agreements/:initiativeAgreementId/change-order',
