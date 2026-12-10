@@ -24,9 +24,10 @@ env:
 jobs:
   builds:
     name: Builds (${{ matrix.package }})
-    # Drafts get no build or preview. builds and deploy-services carry this check;
-    # every later job needs one of them, so it skips too.
-    if: ${{ !github.event.pull_request.draft }}
+    # Drafts get no build or preview. The draft check is on the build step, not the
+    # job: a skipped matrix job reports as "Builds (${{ matrix.package }})", which
+    # never satisfies the required "Builds (backend)"/"Builds (frontend)" checks.
+    # deploy-services skips at job level, so deploys, tests and comment skip too.
     permissions:
       packages: write
       id-token: write
@@ -38,7 +39,8 @@ jobs:
       matrix:
         package: [backend, frontend]
     steps:
-      - uses: bcgov/actions/builder@acc058abf85bb183dad21b839a92a40a4ff47af3 # v0.14.0
+      - if: ${{ !github.event.pull_request.draft }}
+        uses: bcgov/actions/builder@acc058abf85bb183dad21b839a92a40a4ff47af3 # v0.14.0
         with:
           package: ${{ matrix.package }}
           context: ${{ matrix.package }}
@@ -94,7 +96,7 @@ jobs:
             -p ZONE="pr-${{ github.event.number }}"
             -p NAME="lcfs"
             -p IMAGE_TAG="${{ github.event.pull_request.head.sha }}"
-            -p CPU_REQUEST="80m"
+            -p CPU_REQUEST="10m"
             -p MEMORY_REQUEST="700Mi"
             -p LIVENESS_DELAY="120"
             -p VAULT_SECRET_PATH="d2bd59-nonprod/dev"
