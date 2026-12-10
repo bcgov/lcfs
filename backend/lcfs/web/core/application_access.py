@@ -26,6 +26,11 @@ INTERNAL_COMMENT_PORTAL_ROLES = (
     RoleEnum.LCJFIP_ADMINISTRATOR,
 )
 INTERNAL_COMMENT_IA_ROLES = (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
+REGISTERED_EXTERNAL_ORGANIZATION_ACCESS_ROLES = (
+    RoleEnum.TRANSFER,
+    RoleEnum.LCJFIP_APPLICANT,
+    RoleEnum.LCJFIP_ADMINISTRATOR,
+)
 INTERNAL_COMMENT_ACCESS_ROLES = (
     IDIR_GENERAL_ACCESS_ROLES
     + INTERNAL_COMMENT_PORTAL_ROLES
@@ -127,7 +132,7 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
                 return CI_APPLICATION_ACCESS_ROLES
         return IDIR_GENERAL_ACCESS_ROLES
     if path == "/organizations/registered/external":
-        return TRANSACTION_ACCESS_ROLES + LCJFIP_ACCESS_ROLES
+        return REGISTERED_EXTERNAL_ORGANIZATION_ACCESS_ROLES
     if path == "/organizations/search":
         return COMPLIANCE_REPORT_ACCESS_ROLES
     if path in {"/organizations", "/organizations/"}:

@@ -169,17 +169,20 @@ def test_adjustment_path_fallback_does_not_open_other_api_areas():
 
 
 def test_registered_supplier_lookup_requires_a_feature_role():
-    assert not has_application_access(
-        "/api/organizations/registered/external", [RoleEnum.SUPPLIER]
-    )
+    path = "/api/organizations/registered/external"
+    assert not has_application_access(path, [RoleEnum.SUPPLIER])
+    assert has_application_access(path, [RoleEnum.SUPPLIER, RoleEnum.TRANSFER])
+    assert has_application_access(path, [RoleEnum.SUPPLIER, RoleEnum.LCJFIP_APPLICANT])
     assert has_application_access(
-        "/api/organizations/registered/external",
-        [RoleEnum.SUPPLIER, RoleEnum.TRANSFER],
+        path, [RoleEnum.SUPPLIER, RoleEnum.LCJFIP_ADMINISTRATOR]
     )
-    assert has_application_access(
-        "/api/organizations/registered/external",
-        [RoleEnum.SUPPLIER, RoleEnum.LCJFIP_APPLICANT],
-    )
+    for unrelated_roles in (
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+        [RoleEnum.SUPPLIER, RoleEnum.IA_PROPONENT],
+        [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
+        [RoleEnum.GOVERNMENT, RoleEnum.DIRECTOR],
+    ):
+        assert not has_application_access(path, unrelated_roles)
 
 
 def test_report_openings_are_system_admin_only():
