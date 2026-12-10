@@ -1,3 +1,5 @@
+import pytest
+
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.core.application_access import has_application_access
 
@@ -68,6 +70,27 @@ def test_compliance_organization_search_requires_compliance_access():
     assert has_application_access(
         "/api/organizations/search",
         [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/charging-sites/list-all",
+        "/api/charging-equipment/list",
+    ],
+)
+def test_charging_area_routes_require_compliance_reporting(path):
+    assert not has_application_access(path, [RoleEnum.SUPPLIER], ["*"])
+    assert has_application_access(
+        path,
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+        ["*"],
+    )
+    assert has_application_access(
+        "/api/charging-sites/intended-users",
+        [RoleEnum.SUPPLIER],
+        ["*"],
     )
 
 

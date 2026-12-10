@@ -65,6 +65,10 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         return None
     if path == "/charging-sites/intended-users":
         return (RoleEnum.SUPPLIER,) + IDIR_GENERAL_ACCESS_ROLES
+    if path == "/charging-sites" or path.startswith("/charging-sites/"):
+        return COMPLIANCE_REPORT_ACCESS_ROLES
+    if path == "/charging-equipment" or path.startswith("/charging-equipment/"):
+        return COMPLIANCE_REPORT_ACCESS_ROLES
     if path == "/search" or path == "/search/":
         return IDIR_GENERAL_ACCESS_ROLES + INTERNAL_COMMENT_PORTAL_ROLES
     if re.fullmatch(r"/organization_snapshot/\d+", path):
@@ -182,8 +186,6 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         "/fuel-supply",
         "/other-uses",
         "/final-supply-equipments",
-        "/charging-sites",
-        "/charging-equipment",
         "/report-openings",
     } or any(
         path.startswith(prefix + "/")
@@ -194,8 +196,6 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
             "/fuel-supply",
             "/other-uses",
             "/final-supply-equipments",
-            "/charging-sites",
-            "/charging-equipment",
             "/report-openings",
         )
     ):
