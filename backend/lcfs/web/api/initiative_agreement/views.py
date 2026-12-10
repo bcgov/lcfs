@@ -249,6 +249,23 @@ async def set_designated_action_recommended_credits(
     )
 
 
+@router.put(
+    "/designated-actions/{designated_action_id}/under-review",
+    response_model=DesignatedActionSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(IA_IDIR_ROLES)
+async def mark_designated_action_under_review(
+    request: Request,
+    designated_action_id: int,
+    service: InitiativeAgreementServices = Depends(),
+):
+    """Record that the assigned analyst opened the submission for review."""
+    return await service.mark_designated_action_under_review(
+        designated_action_id, request.user
+    )
+
+
 @router.get(
     "/designated-actions/{designated_action_id}/history",
     response_model=List[DesignatedActionHistorySchema],
