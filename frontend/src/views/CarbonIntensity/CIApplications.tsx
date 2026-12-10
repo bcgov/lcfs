@@ -15,7 +15,7 @@ import { Role } from '@/components/Role'
 import { govRoles, roles } from '@/constants/roles'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import withRole from '@/utils/withRole'
-import { LinkRenderer } from '@/utils/grid/cellRenderers.jsx'
+import { LinkRenderer } from '@/utils/grid/cellRenderers'
 import ROUTES from '@/routes/routes'
 
 import { useGetCIApplications } from '@/hooks/useCIApplication'
