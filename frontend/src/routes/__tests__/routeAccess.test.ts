@@ -350,9 +350,18 @@ describe('application route access', () => {
     expect(
       canAccessApplicationRoute('/organizations/12/add-user', director)
     ).toBe(false)
+    expect(
+      canAccessApplicationRoute('/organizations/12/users/42/edit', director)
+    ).toBe(false)
     const administrator = user(roles.administrator)
     expect(
       canAccessApplicationRoute('/organizations/12/add-user', administrator)
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        '/organizations/12/users/42/edit',
+        administrator
+      )
     ).toBe(false)
 
     const analyst = user(roles.government, roles.analyst)
