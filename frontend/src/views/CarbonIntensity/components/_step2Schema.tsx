@@ -64,6 +64,16 @@ export type PathwayGridRow = {
   feedstockTransportMode?: string | string[] | TransportModeDistance[] | null
   finishedFuelTransportMode?: string | string[] | TransportModeDistance[] | null
   coproducts?: string | null
+  coProcessed?: string | null
+  additionalAttributeIds?: number[]
+  additionalAttributes?: AdditionalAttributeOption[]
+}
+export type AdditionalAttributeOption = {
+  additionalAttributeId: number
+  key: string
+  name: string
+  active?: boolean
+  displayOrder?: number | null
 }
 type IdLabelOption = {
   type?: string
@@ -87,6 +97,7 @@ export type PathwayOptions = {
   fuelTypes?: IdLabelOption[]
   transportModes?: string[]
   fuelCodes?: FuelCodeOption[]
+  additionalAttributes?: AdditionalAttributeOption[]
 }
 export type PathwayApplicationType = {
   pathwayApplicationTypeId: number
@@ -269,6 +280,7 @@ const renderNumberPlaceholder = (
   )
 
 const yesNoOptions = ['Yes', 'No']
+const coProcessedOptions = ['No', 'Yes - FCC', 'Yes - DHT', 'Yes - Other']
 
 const boolToYesNo = (value: unknown): string => {
   if (value === true) return 'Yes'
@@ -357,6 +369,7 @@ export const buildPathwayColDefs = ({
   const fuelTypes = optionsData?.fuelTypes || []
   const transportModes = optionsData?.transportModes || []
   const fuelCodes = optionsData?.fuelCodes || []
+  const additionalAttributes = optionsData?.additionalAttributes || []
 
   const isRenewal = (params: { data?: PathwayGridRow }) =>
     isRenewalRow(params.data, applicationTypes)
@@ -666,6 +679,33 @@ export const buildPathwayColDefs = ({
       minWidth: 240
     },
     {
+      field: 'coProcessed',
+      headerName: i18n.t('carbonIntensity:step2.coProcessed'),
+      editable: canEdit,
+      cellEditor: AutocompleteCellEditor,
+      cellEditorParams: {
+        options: coProcessedOptions,
+        multiple: false,
+        disableCloseOnSelect: false,
+        freeSolo: false,
+        openOnFocus: true
+      },
+      suppressKeyboardEvent,
+      valueGetter: (params: ValueGetterParams<PathwayGridRow>) =>
+        params.data?.coProcessed || 'No',
+      valueSetter: (params: ValueSetterParams<PathwayGridRow>) => {
+        if (!params.data) return false
+        params.data.coProcessed = coProcessedOptions.includes(
+          String(params.newValue)
+        )
+          ? String(params.newValue)
+          : 'No'
+        return true
+      },
+      cellRenderer: renderSelectPlaceholder,
+      minWidth: 220
+    },
+    {
       field: 'finishedFuelTransportMode',
       headerName: i18n.t('carbonIntensity:step2.finishedFuelTransportMode'),
       headerComponent: canEdit ? RequiredHeader : undefined,
@@ -680,6 +720,52 @@ export const buildPathwayColDefs = ({
       cellRenderer: transportModeCellRenderer,
       valueSetter: createTransportModeValueSetter(),
       minWidth: 340
+    },
+    {
+      field: 'additionalAttributeIds',
+      headerName: i18n.t('carbonIntensity:step2.additionalAttributes'),
+      editable: canEdit,
+      cellEditor: AutocompleteCellEditor,
+      cellEditorParams: {
+        options: additionalAttributes.map((attribute) => attribute.name),
+        multiple: true,
+        disableCloseOnSelect: false,
+        freeSolo: false,
+        openOnFocus: true
+      },
+      suppressKeyboardEvent,
+      valueGetter: (params: ValueGetterParams<PathwayGridRow>) =>
+        additionalAttributes
+          .filter((attribute) =>
+            (params.data?.additionalAttributeIds || []).includes(
+              attribute.additionalAttributeId
+            )
+          )
+          .map((attribute) => attribute.name),
+      valueSetter: (params: ValueSetterParams<PathwayGridRow>) => {
+        if (!params.data) return false
+        const names = Array.isArray(params.newValue)
+          ? params.newValue
+          : typeof params.newValue === 'string'
+            ? params.newValue
+                .split(',')
+                .map((value) => value.trim())
+                .filter(Boolean)
+            : []
+        params.data.additionalAttributeIds = additionalAttributes
+          .filter((attribute) => names.includes(attribute.name))
+          .map((attribute) => attribute.additionalAttributeId)
+        return true
+      },
+      cellRenderer: (params: ICellRendererParams<PathwayGridRow, unknown>) => {
+        const values = Array.isArray(params.value) ? params.value : []
+        return values.length ? (
+          <CommonArrayRenderer {...params} value={values} disableLink />
+        ) : (
+          <BCTypography variant="body4">Select</BCTypography>
+        )
+      },
+      minWidth: 280
     }
   ].map((colDef) => ({
     cellStyle: cellErrorStyle,
@@ -818,12 +904,36 @@ export const ciApplicationPathwaySummaryColDefs = ({
       minWidth: 240
     },
     {
+      field: 'coProcessed',
+      headerName: i18n.t('carbonIntensity:step2.coProcessed'),
+      minWidth: 220
+    },
+    {
       field: 'finishedFuelTransportMode',
       headerName: i18n.t('carbonIntensity:step2.finishedFuelTransportMode'),
       valueGetter: ({ data }) =>
         normalizeTransportModeDistances(data?.finishedFuelTransportMode),
       cellRenderer: transportModeSummaryRenderer,
       minWidth: 340
+    },
+    {
+      field: 'additionalAttributes',
+      headerName: i18n.t('carbonIntensity:step2.additionalAttributes'),
+      valueGetter: ({ data }) =>
+        (data?.additionalAttributes || []).map((attribute) => attribute.name),
+      cellRenderer: (params: ICellRendererParams) => {
+        const values = Array.isArray(params.value) ? params.value : []
+        return values.length ? (
+          <CommonArrayRenderer
+            {...params}
+            value={values as string[]}
+            disableLink
+          />
+        ) : (
+          ''
+        )
+      },
+      minWidth: 280
     }
   ]
 }
@@ -945,6 +1055,7 @@ const FIELD_LABEL_KEYS: Record<string, string> = {
   feedstockTransportModeDistance:
     'carbonIntensity:step2.feedstockTransportModeDistance',
   finishedFuelTransportMode: 'carbonIntensity:step2.finishedFuelTransportMode',
+  coProcessed: 'carbonIntensity:step2.coProcessed',
   finishedFuelTransportModeDistance:
     'carbonIntensity:step2.finishedFuelTransportModeDistance'
 }
@@ -973,9 +1084,11 @@ export const rowToApiPayload = (row: PathwayGridRow) => ({
   feedstockRegion: row.feedstockRegion?.toString().trim() ?? '',
   feedstockTransportMode: transportModePayloadValue(row.feedstockTransportMode),
   coproducts: row.coproducts?.toString().trim() || null,
+  coProcessed: row.coProcessed || 'No',
   finishedFuelTransportMode: transportModePayloadValue(
     row.finishedFuelTransportMode
-  )
+  ),
+  additionalAttributeIds: (row.additionalAttributeIds || []).map(Number)
 })
 
 export const apiToRow = (pathway: PathwayGridRow & { pathwayId: number }) => ({
@@ -995,9 +1108,20 @@ export const apiToRow = (pathway: PathwayGridRow & { pathwayId: number }) => ({
     ? normalizeTransportModeDistances(pathway.feedstockTransportMode)
     : normalizeTransportModes(pathway.feedstockTransportMode),
   coproducts: pathway.coproducts,
+  coProcessed: pathway.coProcessed || 'No',
   finishedFuelTransportMode: hasModeLevelDistances(
     pathway.finishedFuelTransportMode
   )
     ? normalizeTransportModeDistances(pathway.finishedFuelTransportMode)
-    : normalizeTransportModes(pathway.finishedFuelTransportMode)
+    : normalizeTransportModes(pathway.finishedFuelTransportMode),
+  additionalAttributeIds: (pathway.additionalAttributes || [])
+    .map((attribute: unknown) =>
+      typeof attribute === 'object' && attribute
+        ? Number(
+            (attribute as { additionalAttributeId?: number })
+              .additionalAttributeId
+          )
+        : Number(attribute)
+    )
+    .filter((attributeId: number) => Number.isFinite(attributeId))
 })

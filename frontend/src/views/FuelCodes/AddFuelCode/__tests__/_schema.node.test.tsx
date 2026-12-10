@@ -152,6 +152,18 @@ describe('fuelCodeColDefs', () => {
       }
     ],
     transportModes: [{ transportMode: 'Truck' }],
+    additionalAttributes: [
+      {
+        additionalAttributeId: 1,
+        key: 'carbon_capture_and_storage',
+        name: 'Carbon Capture and Storage (CCS)'
+      },
+      {
+        additionalAttributeId: 2,
+        key: 'enhanced_oil_recovery',
+        name: 'Enhanced Oil Recovery (EOR)'
+      }
+    ],
     fieldOptions: {
       feedstock: ['Corn', 'Soy'],
       feedstockLocation: ['BC', 'AB'],
@@ -172,6 +184,17 @@ describe('fuelCodeColDefs', () => {
       false,
       true
     ) as FuelCodeTestColumn[]
+  })
+
+  it('adds the rightmost Additional attributes multi-select column', () => {
+    const column = columnDefs[columnDefs.length - 1]
+    expect(column.field).toBe('additionalAttributeIds')
+    expect(column.headerName).toBe(
+      'fuelCode:fuelCodeColLabels.additionalAttributes'
+    )
+    expect((column.cellEditorParams as { multiple?: boolean }).multiple).toBe(
+      true
+    )
   })
 
   it('should handle option data that has not loaded yet', () => {

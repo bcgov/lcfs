@@ -860,6 +860,67 @@ export const fuelCodeColDefs = (
         )
       }),
       minWidth: 600
+    },
+    {
+      field: 'additionalAttributeIds',
+      editable: canEdit,
+      headerName: i18n.t('fuelCode:fuelCodeColLabels.additionalAttributes'),
+      cellEditor: AutocompleteCellEditor,
+      cellEditorParams: {
+        options:
+          optionsData?.additionalAttributes?.map(
+            (attribute) => attribute.name
+          ) || [],
+        multiple: true,
+        disableCloseOnSelect: false,
+        freeSolo: false,
+        openOnFocus: true
+      },
+      suppressKeyboardEvent,
+      valueGetter: (params) => {
+        const data = params.data as Record<string, unknown>
+        let ids = (data?.additionalAttributeIds as number[] | undefined) || []
+        if (!ids.length) {
+          ids = (
+            (data?.additionalAttributes as Array<Record<string, unknown>>) || []
+          )
+            .map((attribute) => Number(attribute.additionalAttributeId))
+            .filter((id) => Number.isFinite(id))
+        }
+        return (optionsData?.additionalAttributes || [])
+          .filter((attribute) =>
+            (ids as number[]).includes(attribute.additionalAttributeId)
+          )
+          .map((attribute) => attribute.name)
+      },
+      valueSetter: (params) => {
+        if (!params.data) return false
+        const names = Array.isArray(params.newValue)
+          ? params.newValue
+          : typeof params.newValue === 'string'
+            ? params.newValue
+                .split(',')
+                .map((value) => value.trim())
+                .filter(Boolean)
+            : []
+        params.data.additionalAttributeIds = (
+          optionsData?.additionalAttributes || []
+        )
+          .filter((attribute) => names.includes(attribute.name))
+          .map((attribute) => attribute.additionalAttributeId)
+        return true
+      },
+      cellRenderer: (params) =>
+        params.value?.length ? (
+          <CommonArrayRenderer
+            {...params}
+            value={params.value as string[]}
+            disableLink
+          />
+        ) : (
+          <BCTypography variant="body4">Select</BCTypography>
+        ),
+      minWidth: 280
     }
   ]
 }

@@ -10,6 +10,7 @@ from fastapi import Depends, HTTPException, status as http_status
 
 from lcfs.db.models.fuel.FeedstockFuelTransportMode import FeedstockFuelTransportMode
 from lcfs.db.models.fuel.FinishedFuelTransportMode import FinishedFuelTransportMode
+from lcfs.db.models.fuel.FuelCodeAdditionalAttribute import FuelCodeAdditionalAttribute
 from lcfs.db.models.fuel.FuelCode import FuelCode
 from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatusEnum
 from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
@@ -31,6 +32,7 @@ import json
 from lcfs.db.models import UserProfile
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.fuel_code.schema import (
+    AdditionalAttributeSchema,
     FuelCodeBaseSchema,
     FuelCodeCreateUpdateSchema,
     FuelCodeGroupDetailSchema,
@@ -256,6 +258,7 @@ class FuelCodeServices:
         """
         fuel_types = await self.repo.get_fuel_types()
         transport_modes = await self.repo.get_transport_modes()
+        additional_attributes = await self.repo.get_additional_attributes()
         fuel_code_prefixes = await self.repo.get_fuel_code_prefixes()
         latest_fuel_codes = await self.repo.get_latest_fuel_codes()
         field_options_results = await self.repo.get_fuel_code_field_options()
@@ -306,6 +309,10 @@ class FuelCodeServices:
             field_options=field_options,
             fp_locations=list(set(fp_locations)),
             facility_nameplate_capacity_units=facility_nameplate_capacity_units,
+            additional_attributes=[
+                AdditionalAttributeSchema.model_validate(attribute)
+                for attribute in additional_attributes
+            ],
         )
 
     @service_handler
@@ -381,6 +388,19 @@ class FuelCodeServices:
             else None
         )
         transport_modes = await self.repo.get_transport_modes()
+        additional_attributes = {
+            attribute.additional_attribute_id: attribute
+            for attribute in await self.repo.get_additional_attributes()
+        }
+        invalid_attribute_ids = sorted(
+            set(fuel_code_schema.additional_attribute_ids)
+            - set(additional_attributes)
+        )
+        if invalid_attribute_ids:
+            raise HTTPException(
+                status_code=http_status.HTTP_400_BAD_REQUEST,
+                detail="Invalid additional attribute.",
+            )
         fuel_status = await self.repo.get_fuel_status_by_status(status)
         organization_id = await self.repo.get_organization_by_name(
             fuel_code_schema.company
@@ -401,6 +421,7 @@ class FuelCodeServices:
                     "fuel_suffix",
                     "deleted",
                     "facility_nameplate_capacity_unit",
+                    "additional_attribute_ids",
                 }
             ),
             fuel_code_status=fuel_status,
@@ -413,6 +434,12 @@ class FuelCodeServices:
 
         fuel_code.feedstock_fuel_transport_modes = []
         fuel_code.finished_fuel_transport_modes = []
+        fuel_code.additional_attributes = [
+            FuelCodeAdditionalAttribute(additional_attribute_id=attribute_id)
+            for attribute_id in dict.fromkeys(
+                fuel_code_schema.additional_attribute_ids
+            )
+        ]
         for transport_mode in _transport_mode_details(
             fuel_code_schema.feedstock_fuel_transport_mode
         ):

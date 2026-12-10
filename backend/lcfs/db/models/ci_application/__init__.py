@@ -7,6 +7,7 @@ from .PathwayApplicationType import PathwayApplicationType
 from .PathwayFeedstockTransportMode import PathwayFeedstockTransportMode
 from .PathwayFinishedFuelTransportMode import PathwayFinishedFuelTransportMode
 from .PathwayFuelCodeType import PathwayFuelCodeType
+from .PathwayAdditionalAttribute import PathwayAdditionalAttribute
 
 __all__ = [
     "CIApplication",
@@ -19,4 +20,5 @@ __all__ = [
     "PathwayFeedstockTransportMode",
     "PathwayFinishedFuelTransportMode",
     "PathwayFuelCodeType",
+    "PathwayAdditionalAttribute",
 ]

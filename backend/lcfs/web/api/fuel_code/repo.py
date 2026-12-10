@@ -69,6 +69,7 @@ from lcfs.db.models.fuel.TargetCarbonIntensity import TargetCarbonIntensity
 from lcfs.db.models.fuel.TransportMode import TransportMode
 from lcfs.db.models.fuel.UnitOfMeasure import UnitOfMeasure
 from lcfs.db.models.fuel.FuelCodeListView import FuelCodeListView
+from lcfs.db.models.fuel.AdditionalAttribute import AdditionalAttribute
 from lcfs.db.models.organization.Organization import Organization
 from lcfs.web.api.base import (
     PaginationRequestSchema,
@@ -660,6 +661,24 @@ class FuelCodeRepository:
     async def get_transport_modes(self) -> List[TransportMode]:
         """Get all transport mode options"""
         return (await self.db.execute(select(TransportMode))).scalars().all()
+
+    @repo_handler
+    async def get_additional_attributes(self) -> List[AdditionalAttribute]:
+        """Get active additional attribute options."""
+        return (
+            (
+                await self.db.execute(
+                    select(AdditionalAttribute)
+                    .where(AdditionalAttribute.active.is_(True))
+                    .order_by(
+                        AdditionalAttribute.display_order,
+                        AdditionalAttribute.name,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
 
     @repo_handler
     async def get_transport_mode(self, transport_mode_id: int) -> TransportMode:

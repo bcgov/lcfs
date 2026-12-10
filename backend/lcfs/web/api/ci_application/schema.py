@@ -28,6 +28,7 @@ from fastapi.exceptions import RequestValidationError
 from lcfs.services.s3.schema import FileResponseSchema
 from lcfs.web.api.base import BaseSchema, PaginationResponseSchema
 from lcfs.web.api.fuel_code.schema import (
+    AdditionalAttributeSchema,
     CoProcessedEnumSchema,
     FuelTypeQuantityUnitsEnumSchema,
 )
@@ -191,6 +192,7 @@ class CITableOptionsSchema(BaseSchema):
     fuel_types: List[FuelTypeOptionSchema] = []
     transport_modes: List[str] = []
     fuel_codes: List[FuelCodeOptionSchema] = []
+    additional_attributes: List[AdditionalAttributeSchema] = []
     field_options: Dict[str, List[str]] = {}
 
 
@@ -364,9 +366,11 @@ class PathwayInputSchema(BaseSchema):
         ..., min_length=1
     )
     coproducts: Optional[str] = Field(default=None, max_length=1000)
+    co_processed: CoProcessedEnumSchema = CoProcessedEnumSchema.No
     finished_fuel_transport_mode: List[TransportModeDistanceSchema] = Field(
         ..., min_length=1
     )
+    additional_attribute_ids: List[int] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _validate_dates(self):
@@ -430,7 +434,9 @@ class PathwaySchema(BaseSchema):
     feedstock_region: str
     feedstock_transport_mode: List[TransportModeSelection]
     coproducts: Optional[str] = None
+    co_processed: CoProcessedEnumSchema = CoProcessedEnumSchema.No
     finished_fuel_transport_mode: List[TransportModeSelection]
+    additional_attributes: List[AdditionalAttributeSchema] = Field(default_factory=list)
 
 
 class PathwayChangeLogSchema(BaseSchema):

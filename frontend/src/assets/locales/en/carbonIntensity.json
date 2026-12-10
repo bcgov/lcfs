@@ -91,8 +91,10 @@
     "feedstockTransportMode": "Feedstock transport mode",
     "feedstockTransportModeDistance": "Feedstock transport mode distance",
     "coproducts": "Co-products",
+    "coProcessed": "Co-processed",
     "finishedFuelTransportMode": "Finished fuel transport mode",
     "finishedFuelTransportModeDistance": "Finished fuel transport mode distance",
+    "additionalAttributes": "Additional attributes",
     "descriptionLabel": "Description of distinctive or unique characteristics of the fuel pathway(s) included in this application",
     "descriptionHelp": "e.g. use of carbon capture and sequestration (CCS), novel energy sources for fuel production, upgrades made to facility (for fuel code renewal applications), etc.",
     "validation": {
