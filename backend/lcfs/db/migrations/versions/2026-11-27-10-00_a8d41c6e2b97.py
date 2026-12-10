@@ -4,7 +4,7 @@ Also drops the change order copy of it in initiative_agreement_version
 (#5555).
 
 Revision ID: a8d41c6e2b97
-Revises: aab3c45095c8
+Revises: 3c7d9e1f2a4b
 Create Date: 2026-11-27 10:00:00.000000
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "a8d41c6e2b97"
-down_revision = "aab3c45095c8"
+down_revision = "3c7d9e1f2a4b"
 branch_labels = None
 depends_on = None
 
