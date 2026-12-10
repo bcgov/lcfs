@@ -140,6 +140,10 @@ class Settings(BaseSettings):
     rate_limit_default_times: int = 60  # Number of requests allowed per window
     rate_limit_default_seconds: int = 60  # Window size in seconds
 
+    # Largest request body the API accepts, enforced before the body is read.
+    # Sized to fit the largest permitted upload (50 MB) plus multipart overhead.
+    max_request_body_bytes: int = 55 * 1024 * 1024
+
     def __init__(self, **kwargs):
         # Map APP_ENVIRONMENT to environment if present
         app_env = os.getenv("APP_ENVIRONMENT")

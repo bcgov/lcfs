@@ -395,6 +395,7 @@ export const apiRoutes = {
   loginBgImage: '/login-bg-images/:imageId',
   loginBgImageActivate: '/login-bg-images/:imageId/activate',
   loginBgImageStream: '/login-bg-images/:imageId/stream',
+  loginBgImagePreview: '/login-bg-images/:imageId/preview',
 
   // release notes (System Admin overrides on top of auto-generated content)
   releaseNoteOverrides: '/release-notes/overrides',

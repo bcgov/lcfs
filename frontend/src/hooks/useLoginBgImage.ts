@@ -1,6 +1,7 @@
 import { apiRoutes } from '@/constants/routes'
 import { useApiService } from '@/services/useApiService'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import type { QueryOptions, ExtMutationOptions } from './types'
 
 const QUERY_KEY = 'login-bg-images'
@@ -29,6 +30,36 @@ export const useActiveLoginBgImage = (options: QueryOptions<unknown> = {}) => {
     },
     ...options
   })
+}
+
+/**
+ * Loads an image for the System Admin gallery and returns an object URL for
+ * it. The public stream endpoint only serves the active image, so inactive
+ * images have to be fetched with the signed-in user's credentials.
+ */
+export const useLoginBgImagePreview = (imageId: number) => {
+  const client = useApiService()
+  const { data: blob } = useQuery({
+    queryKey: [QUERY_KEY, 'preview', imageId],
+    queryFn: async () => {
+      const response = await client.get<Blob>(
+        apiRoutes.loginBgImagePreview.replace(':imageId', String(imageId)),
+        { responseType: 'blob' }
+      )
+      return response.data
+    },
+    staleTime: Infinity
+  })
+
+  const [url, setUrl] = useState<string>()
+  useEffect(() => {
+    if (!blob) return
+    const objectUrl = URL.createObjectURL(blob)
+    setUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [blob])
+
+  return url
 }
 
 export const useUploadLoginBgImage = (

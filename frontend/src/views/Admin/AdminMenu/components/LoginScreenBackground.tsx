@@ -19,11 +19,10 @@ import BCBox from '@/components/BCBox'
 import BCButton from '@/components/BCButton'
 import BCTypography from '@/components/BCTypography'
 import Loading from '@/components/Loading'
-import { CONFIG } from '@/constants/config'
-import { apiRoutes } from '@/constants/routes'
 import {
   useActivateLoginBgImage,
   useDeleteLoginBgImage,
+  useLoginBgImagePreview,
   useLoginBgImages,
   useUpdateLoginBgImage,
   useUploadLoginBgImage
@@ -37,8 +36,18 @@ type LoginImage = {
 }
 type EditTarget = { id: number; displayName: string; caption: string }
 
-const imageStreamUrl = (imageId: number) =>
-  `${CONFIG.API_BASE}${apiRoutes.loginBgImageStream.replace(':imageId', String(imageId))}`
+function ImagePreview({ imageId, alt }: { imageId: number; alt: string }) {
+  const src = useLoginBgImagePreview(imageId)
+  return (
+    <CardMedia
+      component="img"
+      height="160"
+      image={src}
+      alt={alt}
+      sx={{ objectFit: 'cover', bgcolor: 'grey.200' }}
+    />
+  )
+}
 
 export function LoginScreenBackground() {
   const { t } = useTranslation(['admin'])
@@ -167,12 +176,9 @@ export function LoginScreenBackground() {
               }}
               onClick={() => setSelectedId(image.loginBgImageId)}
             >
-              <CardMedia
-                component="img"
-                height="160"
-                image={imageStreamUrl(image.loginBgImageId)}
+              <ImagePreview
+                imageId={image.loginBgImageId}
                 alt={image.displayName}
-                sx={{ objectFit: 'cover' }}
               />
 
               {/* Edit button overlay */}

@@ -3,6 +3,7 @@ from fastapi import Depends
 
 from lcfs.web.api.release_notes.repo import ReleaseNoteOverrideRepository
 from lcfs.web.api.release_notes.schema import (
+    ReleaseNoteOverridePublicSchema,
     ReleaseNoteOverrideSchema,
     ReleaseNoteUpdateSchema,
 )
@@ -14,14 +15,14 @@ class ReleaseNotesService:
         self.repo = repo
 
     @service_handler
-    async def get_overrides(self) -> List[ReleaseNoteOverrideSchema]:
+    async def get_overrides(self) -> List[ReleaseNoteOverridePublicSchema]:
         """
         Returns every System Admin edit currently stored for this environment.
         The frontend merges these on top of the static, auto-generated
         release-notes.json so every viewer sees the corrected content.
         """
         overrides = await self.repo.get_all()
-        return [ReleaseNoteOverrideSchema.model_validate(o) for o in overrides]
+        return [ReleaseNoteOverridePublicSchema.model_validate(o) for o in overrides]
 
     @service_handler
     async def update_override(

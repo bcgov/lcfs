@@ -18,8 +18,11 @@ class ReleaseNoteSectionsSchema(BaseSchema):
     other: List[str] = []
 
 
-class ReleaseNoteOverrideSchema(BaseSchema):
-    """Schema for a System Admin edit layered on top of an auto-generated release note."""
+class ReleaseNoteOverridePublicSchema(BaseSchema):
+    """
+    A System Admin edit as shown to anonymous viewers of the release notes
+    page. Carries no audit usernames.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -27,6 +30,11 @@ class ReleaseNoteOverrideSchema(BaseSchema):
     summary: Optional[str] = None
     sections: Optional[ReleaseNoteSectionsSchema] = None
     update_date: Optional[datetime] = None
+
+
+class ReleaseNoteOverrideSchema(ReleaseNoteOverridePublicSchema):
+    """Schema for a System Admin edit, as returned to the System Admin who made it."""
+
     update_user: Optional[str] = None
 
 

@@ -22,6 +22,19 @@ class LoginBgImageSchema(BaseSchema):
     update_user: Optional[str] = None
 
 
+class LoginBgImagePublicSchema(BaseSchema):
+    """
+    What the anonymous login page needs to show the active image. Storage
+    keys, file names and audit usernames stay in the admin-only schema.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    login_bg_image_id: int
+    display_name: str
+    caption: Optional[str] = None
+
+
 class LoginBgImageUpdateSchema(BaseSchema):
     """Schema for updating login background image metadata."""
 

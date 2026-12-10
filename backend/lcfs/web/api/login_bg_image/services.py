@@ -14,7 +14,11 @@ from lcfs.services.file_inspection import inspect_upload
 from lcfs.services.s3.dependency import get_s3_client
 from lcfs.settings import settings
 from lcfs.web.api.login_bg_image.repo import LoginBgImageRepository
-from lcfs.web.api.login_bg_image.schema import LoginBgImageSchema, LoginBgImageUpdateSchema
+from lcfs.web.api.login_bg_image.schema import (
+    LoginBgImagePublicSchema,
+    LoginBgImageSchema,
+    LoginBgImageUpdateSchema,
+)
 from lcfs.web.core.decorators import service_handler
 
 logger = structlog.get_logger(__name__)
@@ -42,10 +46,10 @@ class LoginBgImageService:
         return [LoginBgImageSchema.model_validate(img) for img in images]
 
     @service_handler
-    async def get_active(self) -> Optional[LoginBgImageSchema]:
+    async def get_active(self) -> Optional[LoginBgImagePublicSchema]:
         image = await self.repo.get_active()
         if image:
-            return LoginBgImageSchema.model_validate(image)
+            return LoginBgImagePublicSchema.model_validate(image)
         return None
 
     @service_handler
@@ -140,10 +144,16 @@ class LoginBgImageService:
         image = await self.repo.update(image)
         return LoginBgImageSchema.model_validate(image)
 
-    async def stream_image(self, image_id: int):
-        """Stream an image directly from S3. Used by the login page (no auth required)."""
+    async def stream_image(self, image_id: int, include_inactive: bool = False):
+        """
+        Stream an image directly from S3.
+
+        The login page calls this without sign-in, so by default only the
+        active image is served; anything else is reported as not found.
+        System Admin previews pass include_inactive=True.
+        """
         image = await self.repo.get_by_id(image_id)
-        if not image:
+        if not image or not (image.is_active or include_inactive):
             raise HTTPException(status_code=404, detail="Image not found")
 
         response = self.s3_client.get_object(Bucket=BUCKET_NAME, Key=image.image_key)

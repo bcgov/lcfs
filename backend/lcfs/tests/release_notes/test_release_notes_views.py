@@ -43,7 +43,7 @@ async def test_get_overrides_returns_list_without_authentication(
     mock_release_notes_service,
 ):
     mock_release_notes_service.get_overrides = AsyncMock(
-        return_value=[make_override_schema()]
+        return_value=[make_override_schema(update_user="IDIRUSER")]
     )
     fastapi_app.dependency_overrides[ReleaseNotesService] = (
         lambda: mock_release_notes_service
@@ -57,6 +57,9 @@ async def test_get_overrides_returns_list_without_authentication(
     assert len(data) == 1
     assert data[0]["version"] == "1.3.6"
     assert data[0]["summary"] == "Admin-corrected summary text."
+    # LCFS-SEC-042 regression: no audit usernames for anonymous callers
+    assert "updateUser" not in data[0]
+    assert "IDIRUSER" not in response.text
 
 
 @pytest.mark.anyio
