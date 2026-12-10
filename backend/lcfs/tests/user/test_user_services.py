@@ -914,3 +914,57 @@ async def test_get_user_assigned_work_empty():
 
     assert result.compliance_reports == []
     assert result.ci_applications == []
+
+
+# ---------------------------------------------------------------------------
+# Changing the login identity clears the login binding (#5527)
+# ---------------------------------------------------------------------------
+
+_BOUND_LOGIN = "fedcba9876543210fedcba9876543210@bceidbusiness"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "identity",
+    [
+        {"keycloak_username": "corrected.user"},
+        {"keycloak_email": "corrected.user@example.com"},
+    ],
+)
+async def test_identity_change_clears_the_login_binding(identity):
+    """The account bound to the old identity has to bind again to sign in."""
+    stored_user = _bceid_user_without_ia_signer()
+    stored_user.keycloak_user_id = _BOUND_LOGIN
+    updated = _updated_user_stub([RoleEnum.IA_PROPONENT, RoleEnum.SUPPLIER])
+    service, fake_repo = _make_update_service(
+        stored_user, updated, is_government_caller=True
+    )
+    user_create = _update_payload(
+        [RoleEnum.IA_PROPONENT.value, RoleEnum.SUPPLIER.value], **identity
+    )
+
+    with patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        await service.update_user(user_create, 99)
+
+    assert fake_repo.update_user.call_args[0][0].keycloak_user_id is None
+
+
+@pytest.mark.anyio
+async def test_unchanged_identity_keeps_the_login_binding():
+    """Resubmitting the same identity, in any case, keeps the binding."""
+    stored_user = _bceid_user_without_ia_signer()
+    stored_user.keycloak_user_id = _BOUND_LOGIN
+    updated = _updated_user_stub([RoleEnum.IA_PROPONENT, RoleEnum.SUPPLIER])
+    service, fake_repo = _make_update_service(
+        stored_user, updated, is_government_caller=True
+    )
+    user_create = _update_payload(
+        [RoleEnum.IA_PROPONENT.value, RoleEnum.SUPPLIER.value],
+        keycloak_username=" BCEID.User ",
+        keycloak_email="BCeID.User@Example.com",
+    )
+
+    with patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        await service.update_user(user_create, 99)
+
+    assert fake_repo.update_user.call_args[0][0].keycloak_user_id == _BOUND_LOGIN
