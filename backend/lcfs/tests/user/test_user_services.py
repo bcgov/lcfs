@@ -875,6 +875,211 @@ async def test_administrator_can_change_login_identity():
     assert submitted.keycloak_email == "corrected.user@example.com"
 
 
+# ---------------------------------------------------------------------------
+# Own-profile and System Admin role guards
+# ---------------------------------------------------------------------------
+
+_TARGET_ID = 99
+
+
+def _target_user(role_names, *, government=False, is_active=True):
+    """A stored user profile with the given roles."""
+    user = MagicMock(**_BCEID_IDENTITY)
+    user.user_profile_id = _TARGET_ID
+    user.organization = None if government else MagicMock()
+    user.is_active = is_active
+    user.is_government = government
+    user.role_names = role_names
+    return user
+
+
+def _guard_payload(roles, is_active=True, **fields):
+    """A submitted update; role names are lowercase, as the user form sends them."""
+    payload = _update_payload([role.value.lower() for role in roles])
+    payload.is_active = is_active
+    for field, value in fields.items():
+        setattr(payload, field, value)
+    return payload
+
+
+def _make_guard_service(target, *, government_caller, caller_roles=None, own=False):
+    updated = _updated_user_stub(list(target.role_names))
+    updated.is_government = target.is_government
+    service, fake_repo = _make_update_service(target, updated, government_caller)
+    if caller_roles is not None:
+        service.request.user.role_names = caller_roles
+    service.request.user.user_profile_id = _TARGET_ID if own else 1
+    return service, fake_repo
+
+
+_BCEID_MANAGER_ROLES = [RoleEnum.SUPPLIER, RoleEnum.MANAGE_USERS]
+_IDIR_ADMIN_ROLES = [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR]
+_IDIR_SYSTEM_ADMIN_ROLES = [*_IDIR_ADMIN_ROLES, RoleEnum.SYSTEM_ADMIN]
+
+
+@pytest.mark.anyio
+async def test_user_cannot_change_own_roles():
+    """A Manage Users user cannot add Signing Authority to their own profile."""
+    target = _target_user(_BCEID_MANAGER_ROLES)
+    service, fake_repo = _make_guard_service(target, government_caller=False, own=True)
+    payload = _guard_payload([*_BCEID_MANAGER_ROLES, RoleEnum.SIGNING_AUTHORITY])
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.update_user(payload, _TARGET_ID)
+
+    assert exc_info.value.status_code == 403
+    fake_repo.update_user.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_administrator_cannot_change_own_roles():
+    """An Administrator cannot drop or add roles on their own profile."""
+    target = _target_user(_IDIR_ADMIN_ROLES, government=True)
+    service, fake_repo = _make_guard_service(target, government_caller=True, own=True)
+    payload = _guard_payload([*_IDIR_ADMIN_ROLES, RoleEnum.DIRECTOR])
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.update_user(payload, _TARGET_ID)
+
+    assert exc_info.value.status_code == 403
+    fake_repo.update_user.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_user_cannot_change_own_active_status():
+    target = _target_user(_BCEID_MANAGER_ROLES)
+    service, fake_repo = _make_guard_service(target, government_caller=False, own=True)
+    payload = _guard_payload(_BCEID_MANAGER_ROLES, is_active=False)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.update_user(payload, _TARGET_ID)
+
+    assert exc_info.value.status_code == 403
+    fake_repo.update_user.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_user_can_change_own_name():
+    """Resubmitting the stored roles and status keeps other fields editable."""
+    target = _target_user(_BCEID_MANAGER_ROLES)
+    service, fake_repo = _make_guard_service(target, government_caller=False, own=True)
+    payload = _guard_payload(_BCEID_MANAGER_ROLES, first_name="Renamed")
+
+    with patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        await service.update_user(payload, _TARGET_ID)
+
+    fake_repo.update_user.assert_awaited_once()
+    assert fake_repo.update_user.call_args[0][1].first_name == "Renamed"
+
+
+@pytest.mark.anyio
+async def test_own_edit_without_government_managed_role_is_not_a_role_change():
+    """The user form omits IA Signer for BCeID callers; it is restored, not removed."""
+    stored = [RoleEnum.SUPPLIER, RoleEnum.MANAGE_USERS, RoleEnum.IA_PROPONENT]
+    target = _target_user([*stored, RoleEnum.IA_SIGNER])
+    service, fake_repo = _make_guard_service(target, government_caller=False, own=True)
+
+    with patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        await service.update_user(_guard_payload(stored), _TARGET_ID)
+
+    fake_repo.update_user.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_administrator_cannot_grant_system_admin():
+    target = _target_user([RoleEnum.GOVERNMENT, RoleEnum.ANALYST], government=True)
+    service, fake_repo = _make_guard_service(target, government_caller=True)
+    payload = _guard_payload(
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST, RoleEnum.SYSTEM_ADMIN]
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.update_user(payload, _TARGET_ID)
+
+    assert exc_info.value.status_code == 403
+    fake_repo.update_user.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_system_admin_can_grant_system_admin():
+    target = _target_user([RoleEnum.GOVERNMENT, RoleEnum.ANALYST], government=True)
+    service, fake_repo = _make_guard_service(
+        target, government_caller=True, caller_roles=_IDIR_SYSTEM_ADMIN_ROLES
+    )
+    payload = _guard_payload(
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST, RoleEnum.SYSTEM_ADMIN]
+    )
+
+    with patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        await service.update_user(payload, _TARGET_ID)
+
+    fake_repo.update_user.assert_awaited_once()
+    submitted = fake_repo.update_user.call_args[0][1].roles
+    assert RoleEnum.SYSTEM_ADMIN.value.lower() in submitted
+
+
+@pytest.mark.anyio
+async def test_administrator_cannot_remove_system_admin():
+    target = _target_user(
+        [RoleEnum.GOVERNMENT, RoleEnum.SYSTEM_ADMIN, RoleEnum.ADMINISTRATOR],
+        government=True,
+    )
+    service, fake_repo = _make_guard_service(target, government_caller=True)
+    payload = _guard_payload([RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR])
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.update_user(payload, _TARGET_ID)
+
+    assert exc_info.value.status_code == 403
+    fake_repo.update_user.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_administrator_can_edit_system_admin_user_with_role_unchanged():
+    """The user form resubmits System Admin as stored; that is not a grant."""
+    stored = [RoleEnum.GOVERNMENT, RoleEnum.SYSTEM_ADMIN, RoleEnum.ADMINISTRATOR]
+    target = _target_user(stored, government=True)
+    service, fake_repo = _make_guard_service(target, government_caller=True)
+    payload = _guard_payload(stored, title="Lead")
+
+    with patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        await service.update_user(payload, _TARGET_ID)
+
+    fake_repo.update_user.assert_awaited_once()
+
+
+def _system_admin_create_payload():
+    user_create = MagicMock()
+    user_create.organization_id = None
+    user_create.roles = [
+        RoleEnum.GOVERNMENT.value.lower(),
+        RoleEnum.SYSTEM_ADMIN.value.lower(),
+    ]
+    return user_create
+
+
+@pytest.mark.anyio
+async def test_administrator_cannot_create_user_with_system_admin():
+    service, fake_repo = _make_create_service(is_government_caller=True)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.create_user(_system_admin_create_payload())
+
+    assert exc_info.value.status_code == 403
+    fake_repo.create_user.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_system_admin_can_create_user_with_system_admin():
+    service, fake_repo = _make_create_service(is_government_caller=True)
+    service.request.user.role_names = _IDIR_SYSTEM_ADMIN_ROLES
+
+    with patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        await service.create_user(_system_admin_create_payload())
+
+    fake_repo.create_user.assert_awaited_once()
+
+
 @pytest.mark.anyio
 async def test_get_user_assigned_work_returns_schema():
     raw = {
