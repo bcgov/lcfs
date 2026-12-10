@@ -7,6 +7,8 @@ name: PR
 on:
   pull_request:
     branches: [main]
+    # ready_for_review builds a draft once it is marked ready; drafts skip (see builds)
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.event.number }}
@@ -22,6 +24,9 @@ env:
 jobs:
   builds:
     name: Builds (${{ matrix.package }})
+    # Drafts get no build or preview. builds and deploy-services carry this check;
+    # every later job needs one of them, so it skips too.
+    if: ${{ !github.event.pull_request.draft }}
     permissions:
       packages: write
       id-token: write
@@ -45,6 +50,7 @@ jobs:
 
   deploy-services:
     name: Deploy ${{ matrix.service }}
+    if: ${{ !github.event.pull_request.draft }}
     permissions:
       contents: read
     runs-on: ubuntu-26.04
