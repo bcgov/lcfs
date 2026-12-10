@@ -14,6 +14,7 @@ from lcfs.db.models.initiative_agreement.DaEocSubmission import (
 )
 from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     EVENT_INFORMATION_REQUESTED,
+    EVENT_RETURNED_TO_ANALYST,
     EVENT_STATUS_CHANGE,
     DesignatedActionHistory,
 )
@@ -598,7 +599,7 @@ async def test_ordinary_analyst_edit_does_not_reopen_returned_submission(
                 .where(
                     DesignatedActionHistory.designated_action_id
                     == action.designated_action_id,
-                    DesignatedActionHistory.event == EVENT_STATUS_CHANGE,
+                    DesignatedActionHistory.event == EVENT_RETURNED_TO_ANALYST,
                     DesignatedActionHistory.status_id
                     == await _action_status_id(dbsession, "Returned"),
                 )
