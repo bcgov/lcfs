@@ -22,11 +22,6 @@ jobs:
           POSTGRES_PASSWORD: development_only
         ports:
           - 5432:5432
-      redis:
-        image: redis:8.2.1
-        command: redis-server --requirepass development_only
-        ports:
-          - 6379:6379
     steps:
       - uses: actions/checkout@v6.0.2
 
@@ -37,6 +32,15 @@ jobs:
 
       - name: Build Backend Service
         run: docker build -t backend-service -f ./backend/Dockerfile ./backend
+
+      # Started here rather than under services: because services: can't set the
+      # container command, and the backend authenticates with this password.
+      - name: Start Redis
+        run: |
+          docker run -d --name redis -p 6379:6379 redis:8.2.1 redis-server --requirepass development_only
+          until docker exec redis redis-cli -a development_only --no-auth-warning ping | grep -q PONG; do
+            sleep 1
+          done
 
       - name: Run Backend Service
         run: docker run -d --name backend --network=host -e LCFS_DB_HOST=localhost -e LCFS_REDIS_HOST=localhost -e LCFS_CHES_ENABLED=False backend-service
@@ -120,14 +124,14 @@ jobs:
         id: test_status
         run: |
           if [[ "${{ needs.cypress.result }}" == "cancelled" ]]; then
-            echo "status=cancelled" >> $GITHUB_OUTPUT
-            echo "theme_color=808080" >> $GITHUB_OUTPUT  # Gray
+            echo "status=cancelled" >> "$GITHUB_OUTPUT"
+            echo "theme_color=808080" >> "$GITHUB_OUTPUT"  # Gray
           elif [[ "${{ needs.cypress.result }}" == "failure" ]]; then
-            echo "status=failure" >> $GITHUB_OUTPUT
-            echo "theme_color=FF0000" >> $GITHUB_OUTPUT  # Red
+            echo "status=failure" >> "$GITHUB_OUTPUT"
+            echo "theme_color=FF0000" >> "$GITHUB_OUTPUT"  # Red
           else
-            echo "status=success" >> $GITHUB_OUTPUT
-            echo "theme_color=00FF00" >> $GITHUB_OUTPUT  # Green
+            echo "status=success" >> "$GITHUB_OUTPUT"
+            echo "theme_color=00FF00" >> "$GITHUB_OUTPUT"  # Green
           fi
 
       - name: Send Teams notification

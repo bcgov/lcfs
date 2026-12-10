@@ -106,7 +106,7 @@ jobs:
       - name: Wait for PostgreSQL to be ready
         run: |
           CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
-          until docker exec $CONTAINER_ID pg_isready -U lcfs; do
+          until docker exec "$CONTAINER_ID" pg_isready -U lcfs; do
             echo "Waiting for PostgreSQL..."
             sleep 2
           done
@@ -132,7 +132,7 @@ jobs:
             exit 1
           fi
 
-          docker exec $CONTAINER_ID pg_dump -U lcfs -d lcfs \
+          docker exec "$CONTAINER_ID" pg_dump -U lcfs -d lcfs \
             --no-owner \
             --no-privileges \
             --no-comments \
@@ -220,7 +220,7 @@ jobs:
       - name: Wait for PostgreSQL to be ready
         run: |
           CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
-          until docker exec $CONTAINER_ID pg_isready -U lcfs; do
+          until docker exec "$CONTAINER_ID" pg_isready -U lcfs; do
             echo "Waiting for PostgreSQL..."
             sleep 2
           done
@@ -249,9 +249,9 @@ jobs:
       - name: Setup shard-specific database
         run: |
           CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
-          docker exec $CONTAINER_ID createdb -U lcfs lcfs_shard_${{ matrix.shard }}
-          docker cp lcfs_template.pgdump $CONTAINER_ID:/tmp/lcfs_template.pgdump
-          docker exec $CONTAINER_ID pg_restore \
+          docker exec "$CONTAINER_ID" createdb -U lcfs lcfs_shard_${{ matrix.shard }}
+          docker cp lcfs_template.pgdump "$CONTAINER_ID":/tmp/lcfs_template.pgdump
+          docker exec "$CONTAINER_ID" pg_restore \
             -U lcfs \
             -d lcfs_shard_${{ matrix.shard }} \
             --no-owner \
