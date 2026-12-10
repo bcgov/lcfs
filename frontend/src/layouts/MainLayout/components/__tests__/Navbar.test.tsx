@@ -93,10 +93,7 @@ describe('Navbar', () => {
   test.beforeEach(() => {
     CONFIG.feature_flags.ciApplications = true
     mockUser.isGovernmentUser = true
-    mockUser.roles = [
-      { name: roles.analyst },
-      { name: roles.administrator }
-    ]
+    mockUser.roles = [{ name: roles.analyst }, { name: roles.administrator }]
     mockedUseCurrentUser.mockReturnValue({
       data: mockUser,
       hasRoles: (role: string) =>
