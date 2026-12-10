@@ -179,19 +179,23 @@ export const OrganizationProfile = ({
               : t('org:registeredTransferNo')}
           </BCTypography>
         </SettingRow>
-        <EarlyIssuanceToggle
-          orgID={orgID}
-          hasEarlyIssuance={orgData?.hasEarlyIssuance}
-          canEdit={canEditEarlyIssuance}
-        />
-        <RepresentativeAgreement
-          orgID={orgID}
-          hasRepresentativeAgreement={orgData?.hasRepresentativeAgreement}
-          representativeOrganizationName={
-            orgData?.representativeOrganizationName
-          }
-          canEdit={canEditRepresentativeAgreement}
-        />
+        {hasRoles(roles.government) && (
+          <>
+            <EarlyIssuanceToggle
+              orgID={orgID}
+              hasEarlyIssuance={orgData?.hasEarlyIssuance}
+              canEdit={canEditEarlyIssuance}
+            />
+            <RepresentativeAgreement
+              orgID={orgID}
+              hasRepresentativeAgreement={orgData?.hasRepresentativeAgreement}
+              representativeOrganizationName={
+                orgData?.representativeOrganizationName
+              }
+              canEdit={canEditRepresentativeAgreement}
+            />
+          </>
+        )}
         {isFeatureEnabled(FEATURE_FLAGS.OBFUSCATED_LINKS) && (
           <Role roles={[roles.analyst]}>
             <LinkKeyManagement orgData={orgData} orgID={orgID} />
