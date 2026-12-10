@@ -68,7 +68,7 @@ Both commits contain the same code. The workflows link the `main` commit back to
 3. **Neither works:** `init` fails and nothing is deployed.
 
 Then `init`:
-- checks (in `release.yml`) that `backend:<PR>` and `frontend:<PR>` both exist in GHCR, and writes their digests to the run summary,
+- checks that `backend:<PR>` and `frontend:<PR>` both exist in GHCR, and writes their digests to the run summary,
 - passes the PR number to the deploy job as `IMAGE_TAG`.
 
 ### What each workflow deploys
