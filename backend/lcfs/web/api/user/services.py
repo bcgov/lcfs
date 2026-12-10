@@ -258,6 +258,30 @@ class UserServices:
 
         return user_schema
 
+    @staticmethod
+    def _requested_role_enums(roles: List[str] | None) -> set[RoleEnum]:
+        """Submitted role names as RoleEnum members.
+
+        Matches names case-insensitively, as the repository does when it saves
+        roles, and ignores names that are not roles.
+        """
+        requested = {role.lower() for role in roles or []}
+        return {e for e in RoleEnum if e.value.lower() in requested}
+
+    def _check_system_admin_change(
+        self, requested_roles: set[RoleEnum], existing_roles: set[RoleEnum]
+    ) -> None:
+        """Only a System Admin may grant or remove the System Admin role."""
+        if (RoleEnum.SYSTEM_ADMIN in requested_roles) == (
+            RoleEnum.SYSTEM_ADMIN in existing_roles
+        ):
+            return
+        if not user_has_roles(self.request.user, [RoleEnum.SYSTEM_ADMIN]):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only a System Admin can grant or remove the System Admin role.",
+            )
+
     async def _validate_roles_for_org(
         self, roles: List[str], organization_id: int
     ) -> None:
@@ -271,8 +295,7 @@ class UserServices:
         """
         if not organization_id or not roles:
             return
-        requested = {r.lower() for r in roles}
-        requested_enums = {e for e in RoleEnum if e.value.lower() in requested}
+        requested_enums = self._requested_role_enums(roles)
         available = await self.repo.get_organization_available_roles(organization_id)
         invalid = requested_enums - allowed_roles_for_org(available)
         if invalid:
@@ -305,6 +328,10 @@ class UserServices:
         Other notifications are only auto-subscribed when
         AUTO_SUBSCRIBE_NOTIFICATIONS is True.
         """
+        self._check_system_admin_change(
+            self._requested_role_enums(user_create.roles), set()
+        )
+
         if user_create.organization_id:
             # Only government (IDIR) users may assign these BCeID roles.
             if not self.request.user.is_government:
@@ -393,6 +420,23 @@ class UserServices:
                         if value.lower() != role_value_lower
                     ]
             user_create.roles = submitted_roles
+
+        # Runs after the government-managed role guard, which restores roles a
+        # caller cannot submit, so an unchanged resubmission compares equal.
+        requested_roles = self._requested_role_enums(user_create.roles)
+        existing_roles = set(user.role_names)
+
+        # Users cannot change their own roles or active status. Other fields on
+        # their own profile stay editable.
+        if user.user_profile_id == self.request.user.user_profile_id and (
+            requested_roles != existing_roles or user_create.is_active != user.is_active
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot change your own roles or active status.",
+            )
+
+        self._check_system_admin_change(requested_roles, existing_roles)
 
         # Enforce the organization's available-role set (#4565). Runs after the
         # government-managed role guard so a preserved assignment is validated too.

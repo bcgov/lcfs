@@ -6,6 +6,7 @@ import pytest
 from fastapi import FastAPI, status
 from httpx import AsyncClient
 from datetime import datetime
+from sqlalchemy import select
 
 from lcfs.db.models.transfer.Transfer import Transfer, TransferRecommendationEnum
 from lcfs.db.models.transfer.TransferHistory import TransferHistory
@@ -27,7 +28,9 @@ from lcfs.db.models.compliance.ComplianceReportStatus import (
     ComplianceReportStatus,
     ComplianceReportStatusEnum,
 )
-from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.Role import Role, RoleEnum
+from lcfs.db.models.user.UserRole import UserRole
+from lcfs.web.api.email.services import CHESEmailService
 from lcfs.web.api.user.schema import (
     UserActivitiesResponseSchema,
     UserLoginHistoryResponseSchema,
@@ -689,3 +692,231 @@ async def test_get_user_assigned_work_forbidden_for_bceid(
     response = await client.get(url)
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+# ---------------------------------------------------------------------------
+# Own-profile and System Admin role guards
+# ---------------------------------------------------------------------------
+
+
+async def _profile_with_roles(dbsession, add_models, username, roles):
+    """A government user profile holding the given roles."""
+    result = await dbsession.execute(select(Role).where(Role.name.in_(roles)))
+    user = UserProfile(
+        keycloak_username=username,
+        keycloak_email=f"{username}@example.com",
+        email=f"{username}@example.com",
+        first_name="Test",
+        last_name="Person",
+        title="Analyst",
+        is_active=True,
+        user_roles=[UserRole(role=role) for role in result.scalars().all()],
+    )
+    await add_models([user])
+    return user
+
+
+async def _stored_roles(dbsession, user_profile_id):
+    result = await dbsession.execute(
+        select(Role.name)
+        .join(UserRole, UserRole.role_id == Role.role_id)
+        .where(UserRole.user_profile_id == user_profile_id)
+    )
+    return set(result.scalars().all())
+
+
+def _user_payload(user, roles, **changes):
+    """The update the user form sends: every field, roles in lowercase."""
+    return {
+        "title": user.title,
+        "keycloak_username": user.keycloak_username,
+        "keycloak_email": user.keycloak_email,
+        "email": user.email,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "is_active": True,
+        "roles": [role.value.lower() for role in roles],
+        **changes,
+    }
+
+
+_ADMIN_ROLES = [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR]
+_ANALYST_ROLES = [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]
+
+
+@pytest.fixture
+def no_commit(dbsession):
+    """Saving a role or status change commits before the account-change email.
+
+    Stub that commit and the email so each test's rows roll back with it.
+    """
+    with patch.object(dbsession, "commit", AsyncMock()), patch.object(
+        CHESEmailService, "send_account_change_email", AsyncMock(return_value=True)
+    ), patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        yield
+
+
+@pytest.mark.anyio
+async def test_update_own_roles_forbidden(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+    dbsession,
+    no_commit,
+):
+    user = await _profile_with_roles(dbsession, add_models, "self.admin", _ADMIN_ROLES)
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.ADMINISTRATOR],
+        {"user_profile_id": user.user_profile_id},
+    )
+
+    url = fastapi_app.url_path_for("update_user", user_id=user.user_profile_id)
+    payload = _user_payload(user, [*_ADMIN_ROLES, RoleEnum.DIRECTOR])
+    response = await client.put(url, json=payload)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert await _stored_roles(dbsession, user.user_profile_id) == set(_ADMIN_ROLES)
+
+
+@pytest.mark.anyio
+async def test_update_own_active_status_forbidden(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+    dbsession,
+    no_commit,
+):
+    user = await _profile_with_roles(dbsession, add_models, "self.admin", _ADMIN_ROLES)
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.ADMINISTRATOR],
+        {"user_profile_id": user.user_profile_id},
+    )
+
+    url = fastapi_app.url_path_for("update_user", user_id=user.user_profile_id)
+    response = await client.put(
+        url, json=_user_payload(user, _ADMIN_ROLES, is_active=False)
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    await dbsession.refresh(user)
+    assert user.is_active is True
+
+
+@pytest.mark.anyio
+async def test_update_own_name_allowed(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+    dbsession,
+    no_commit,
+):
+    user = await _profile_with_roles(dbsession, add_models, "self.admin", _ADMIN_ROLES)
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.ADMINISTRATOR],
+        {"user_profile_id": user.user_profile_id},
+    )
+
+    url = fastapi_app.url_path_for("update_user", user_id=user.user_profile_id)
+    response = await client.put(
+        url, json=_user_payload(user, _ADMIN_ROLES, first_name="Renamed")
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    await dbsession.refresh(user)
+    assert user.first_name == "Renamed"
+    assert await _stored_roles(dbsession, user.user_profile_id) == set(_ADMIN_ROLES)
+
+
+@pytest.mark.anyio
+async def test_administrator_cannot_grant_system_admin(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+    dbsession,
+    no_commit,
+):
+    set_mock_user(fastapi_app, [RoleEnum.ADMINISTRATOR])
+    user = await _profile_with_roles(dbsession, add_models, "target", _ANALYST_ROLES)
+
+    url = fastapi_app.url_path_for("update_user", user_id=user.user_profile_id)
+    payload = _user_payload(user, [*_ANALYST_ROLES, RoleEnum.SYSTEM_ADMIN])
+    response = await client.put(url, json=payload)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert await _stored_roles(dbsession, user.user_profile_id) == set(_ANALYST_ROLES)
+
+
+@pytest.mark.anyio
+async def test_system_admin_can_grant_system_admin(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+    dbsession,
+    no_commit,
+):
+    set_mock_user(fastapi_app, [RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN])
+    user = await _profile_with_roles(dbsession, add_models, "target", _ANALYST_ROLES)
+
+    url = fastapi_app.url_path_for("update_user", user_id=user.user_profile_id)
+    payload = _user_payload(user, [*_ANALYST_ROLES, RoleEnum.SYSTEM_ADMIN])
+    response = await client.put(url, json=payload)
+
+    assert response.status_code == status.HTTP_200_OK
+    assert await _stored_roles(dbsession, user.user_profile_id) == {
+        *_ANALYST_ROLES,
+        RoleEnum.SYSTEM_ADMIN,
+    }
+
+
+@pytest.mark.anyio
+async def test_administrator_cannot_remove_system_admin(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+    dbsession,
+    no_commit,
+):
+    set_mock_user(fastapi_app, [RoleEnum.ADMINISTRATOR])
+    stored = [*_ADMIN_ROLES, RoleEnum.SYSTEM_ADMIN]
+    user = await _profile_with_roles(dbsession, add_models, "target", stored)
+
+    url = fastapi_app.url_path_for("update_user", user_id=user.user_profile_id)
+    response = await client.put(url, json=_user_payload(user, _ADMIN_ROLES))
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert await _stored_roles(dbsession, user.user_profile_id) == set(stored)
+
+
+@pytest.mark.anyio
+async def test_administrator_cannot_create_user_with_system_admin(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession, no_commit
+):
+    set_mock_user(fastapi_app, [RoleEnum.ADMINISTRATOR])
+
+    url = fastapi_app.url_path_for("create_user")
+    payload = {
+        "title": "Analyst",
+        "keycloak_username": "new.system.admin",
+        "keycloak_email": "new.system.admin@example.com",
+        "first_name": "New",
+        "last_name": "Person",
+        "is_active": True,
+        "organization_id": None,
+        "roles": ["government", "system admin"],
+    }
+    response = await client.post(url, json=payload)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    created = await dbsession.execute(
+        select(UserProfile).where(UserProfile.keycloak_username == "new.system.admin")
+    )
+    assert created.scalar_one_or_none() is None
