@@ -3,12 +3,16 @@ Tests for geocoder API views.
 """
 
 import pytest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from httpx import AsyncClient
-from fastapi import status
+from fastapi import HTTPException, Request, status
 
 from lcfs.services.geocoder.client import BCGeocoderService, Address, GeocodingResult
 from lcfs.services.geocoder.dependency import get_geocoder_service_async
+from lcfs.settings import settings
+from lcfs.web.api.geocoder import views as geocoder_views
+from lcfs.web.core.rate_limit import RateLimit, enforce_rate_limit
 
 
 @pytest.fixture
@@ -162,6 +166,145 @@ class TestGeocoderViews:
         assert data["successful_count"] == 2
         assert data["failed_count"] == 0
         assert len(data["results"]) == 2
+
+    @pytest.mark.anyio
+    async def test_batch_geocode_rejects_oversized_batch(
+        self, client, mock_geocoder_service
+    ):
+        response = await client.post(
+            "/api/geocoder/batch",
+            json={"addresses": [f"{i} Main St, Vancouver" for i in range(101)]},
+        )
+
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        mock_geocoder_service.batch_geocode.assert_not_called()
+
+    @pytest.mark.anyio
+    async def test_batch_geocode_accepts_maximum_batch(
+        self, client, mock_geocoder_service, sample_geocoding_result
+    ):
+        mock_geocoder_service.batch_geocode.return_value = [
+            sample_geocoding_result
+        ] * 100
+
+        response = await client.post(
+            "/api/geocoder/batch",
+            json={"addresses": [f"{i} Main St, Vancouver" for i in range(100)]},
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json()["total_processed"] == 100
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "addresses",
+        [[], ["x" * 501], [""], ["   "]],
+        ids=["empty", "too-long", "blank", "whitespace-only"],
+    )
+    async def test_batch_geocode_rejects_invalid_addresses(
+        self, client, mock_geocoder_service, addresses
+    ):
+        response = await client.post(
+            "/api/geocoder/batch", json={"addresses": addresses}
+        )
+
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+        mock_geocoder_service.batch_geocode.assert_not_called()
+
+    @pytest.mark.anyio
+    async def test_batch_geocode_disables_nominatim_fallback(
+        self, client, mock_geocoder_service, sample_geocoding_result
+    ):
+        mock_geocoder_service.batch_geocode.return_value = [sample_geocoding_result]
+
+        response = await client.post(
+            "/api/geocoder/batch",
+            json={"addresses": ["123 Main St, Vancouver"], "batch_size": 5},
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        mock_geocoder_service.batch_geocode.assert_called_once_with(
+            ["123 Main St, Vancouver"], 5, use_fallback=False
+        )
+
+    @pytest.mark.anyio
+    async def test_batch_geocode_is_rate_limited_per_user(
+        self, client, mock_geocoder_service, sample_geocoding_result, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "rate_limit_enabled", True)
+        monkeypatch.setattr(
+            geocoder_views,
+            "GEOCODER_BATCH_RATE_LIMIT",
+            RateLimit(times=2, seconds=60, bucket="test:geocoder:batch", scope="user"),
+        )
+        mock_geocoder_service.batch_geocode.return_value = [sample_geocoding_result]
+        payload = {"addresses": ["123 Main St, Vancouver"]}
+
+        for _ in range(2):
+            response = await client.post("/api/geocoder/batch", json=payload)
+            assert response.status_code == status.HTTP_200_OK
+
+        response = await client.post("/api/geocoder/batch", json=payload)
+
+        assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        assert "Retry-After" in response.headers
+        assert mock_geocoder_service.batch_geocode.call_count == 2
+
+    @pytest.mark.anyio
+    async def test_other_geocoder_routes_are_rate_limited_per_user(
+        self, client, mock_geocoder_service, sample_address, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "rate_limit_enabled", True)
+        monkeypatch.setattr(
+            geocoder_views,
+            "GEOCODER_RATE_LIMIT",
+            RateLimit(
+                times=1, seconds=60, bucket="test:geocoder:interactive", scope="user"
+            ),
+        )
+        mock_geocoder_service.validate_address.return_value = [sample_address]
+        payload = {"address_string": "123 Main St, Vancouver"}
+
+        first = await client.post("/api/geocoder/validate", json=payload)
+        second = await client.post("/api/geocoder/validate", json=payload)
+
+        assert first.status_code == status.HTTP_200_OK
+        assert second.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "limit_name",
+        ["GEOCODER_RATE_LIMIT", "GEOCODER_BATCH_RATE_LIMIT"],
+    )
+    async def test_geocoder_limits_are_keyed_per_user_not_per_ip(
+        self, fastapi_app, limit_name, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "rate_limit_enabled", True)
+        limit = getattr(geocoder_views, limit_name)
+        assert limit.scope == "user"
+
+        def request_for(user_profile_id):
+            return Request(
+                {
+                    "type": "http",
+                    "method": "POST",
+                    "path": "/api/geocoder/test",
+                    "headers": [],
+                    "query_string": b"",
+                    "client": ("10.0.0.1", 12345),
+                    "app": fastapi_app,
+                    "user": SimpleNamespace(user_profile_id=user_profile_id),
+                    "state": {},
+                }
+            )
+
+        for _ in range(limit.times):
+            await enforce_rate_limit(request_for(1), limit)
+        with pytest.raises(HTTPException) as exc_info:
+            await enforce_rate_limit(request_for(1), limit)
+        assert exc_info.value.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+
+        await enforce_rate_limit(request_for(2), limit)
 
     @pytest.mark.anyio
     async def test_boundary_check_success(self, client, mock_geocoder_service):
