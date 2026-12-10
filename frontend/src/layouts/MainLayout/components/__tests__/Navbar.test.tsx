@@ -7,8 +7,33 @@ import useTheme from '@mui/material/styles/useTheme'
 import { test } from '@/tests/utils/fixtures'
 import { roles } from '@/constants/roles'
 import { CONFIG } from '@/constants/config'
+import { ROUTES } from '@/routes/routes'
+import type { ReactNode } from 'react'
 
 vi.mock('@/hooks/useCurrentUser')
+vi.mock('@/components/BCNavbar', () => ({
+  default: ({
+    routes,
+    title,
+    menuRightPart
+  }: {
+    routes: Array<{ name: string; route: string; hide?: boolean }>
+    title: string
+    menuRightPart: ReactNode
+  }) => (
+    <nav data-testid="bc-navbar" data-test="bc-navbar">
+      <div>{title}</div>
+      {routes
+        .filter((route) => !route.hide)
+        .map((route) => (
+          <a key={route.name} className="NavLink" href={route.route}>
+            {route.name}
+          </a>
+        ))}
+      {menuRightPart}
+    </nav>
+  )
+}))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => key
@@ -49,6 +74,7 @@ const mockedUseMediaQuery = useMediaQuery as unknown as Mock
 const mockedUseTheme = useTheme as unknown as Mock
 
 describe('Navbar', () => {
+  const initialCiApplicationsFlag = CONFIG.feature_flags.ciApplications
   const mockUser: {
     isGovernmentUser: boolean
     roles: Array<{ name: string }>
@@ -65,6 +91,12 @@ describe('Navbar', () => {
   }
 
   test.beforeEach(() => {
+    CONFIG.feature_flags.ciApplications = true
+    mockUser.isGovernmentUser = true
+    mockUser.roles = [
+      { name: roles.analyst },
+      { name: roles.administrator }
+    ]
     mockedUseCurrentUser.mockReturnValue({
       data: mockUser,
       hasRoles: (role: string) =>
@@ -80,6 +112,117 @@ describe('Navbar', () => {
       breakpoints: {
         down: () => {}
       }
+    })
+  })
+
+  test.afterEach(() => {
+    CONFIG.feature_flags.ciApplications = initialCiApplicationsFlag
+  })
+
+  describe('Fuel code default destination', () => {
+    const mockNavUser = (roleNames: string[], isGovernmentUser: boolean) => {
+      const userRoles = roleNames.map((name) => ({ name }))
+      mockedUseCurrentUser.mockReturnValue({
+        data: { isGovernmentUser, roles: userRoles },
+        hasRoles: (role: string) => userRoles.some((r) => r.name === role),
+        hasAnyRole: (...roleNames: string[]) =>
+          roleNames.some((name) => userRoles.some((r) => r.name === name))
+      })
+    }
+
+    const fuelCodesLink = () =>
+      screen.getByText('FuelCodes').closest('.NavLink')
+
+    test('opens CI applications for IDIR users with an eligible role', ({
+      render,
+      query,
+      theme,
+      router
+    }) => {
+      mockNavUser([roles.government], true)
+      render(<Navbar />, [query, theme, router])
+
+      expect(fuelCodesLink()).toHaveAttribute(
+        'href',
+        ROUTES.CI_APPLICATIONS.LIST
+      )
+    })
+
+    test('opens Current for IDIR users without CI application access', ({
+      render,
+      query,
+      theme,
+      router
+    }) => {
+      mockNavUser([roles.analyst], true)
+      render(<Navbar />, [query, theme, router])
+
+      expect(fuelCodesLink()).toHaveAttribute(
+        'href',
+        `${ROUTES.FUEL_CODES.LIST}?type=current`
+      )
+    })
+
+    test('opens CI applications for BCeID CI applicants', ({
+      render,
+      query,
+      theme,
+      router
+    }) => {
+      mockNavUser([roles.ci_applicant], false)
+      render(<Navbar />, [query, theme, router])
+
+      expect(fuelCodesLink()).toHaveAttribute(
+        'href',
+        ROUTES.CI_APPLICATIONS.LIST
+      )
+    })
+
+    test('opens Current bulletins for BCeID users without CI application access', ({
+      render,
+      query,
+      theme,
+      router
+    }) => {
+      mockNavUser([roles.signing_authority], false)
+      render(<Navbar />, [query, theme, router])
+
+      expect(fuelCodesLink()).toHaveAttribute(
+        'href',
+        ROUTES.FUEL_CODES.BULLETINS
+      )
+    })
+
+    test('opens Current for eligible IDIR users when CI applications are disabled', ({
+      render,
+      query,
+      theme,
+      router
+    }) => {
+      CONFIG.feature_flags.ciApplications = false
+      mockNavUser([roles.government], true)
+      render(<Navbar />, [query, theme, router])
+
+      expect(fuelCodesLink()).toHaveAttribute(
+        'href',
+        `${ROUTES.FUEL_CODES.LIST}?type=current`
+      )
+    })
+
+    test('opens Current bulletins for eligible BCeID users when CI applications are disabled', ({
+      render,
+      query,
+      theme,
+      router
+    }) => {
+      CONFIG.feature_flags.ciApplications = false
+      mockNavUser([roles.ci_applicant], false)
+      render(<Navbar />, [query, theme, router])
+
+      expect(fuelCodesLink()).toHaveAttribute(
+        'href',
+        ROUTES.FUEL_CODES.BULLETINS
+      )
     })
   })
 
