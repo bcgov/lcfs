@@ -20,14 +20,13 @@ vi.mock('react-i18next', async () => {
   await i18n.init({
     lng: 'en',
     resources: { en: { initiativeAgreement } },
-    interpolation: { escapeValue: false },
-    initImmediate: false
+    interpolation: { escapeValue: false }
   })
   return {
     useTranslation: () => ({
       t: (key: string, options?: import('i18next').TOptions) =>
         key === 'initiativeAgreement:actionDetail.upTo'
-          ? i18n.t(key, options)
+          ? i18n.t(key, options ?? {})
           : key
     })
   }
@@ -64,9 +63,13 @@ vi.mock(
 )
 
 const mockProfile = vi.fn()
+const mockMarkUnderReview = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useDesignatedActionProfile: () => mockProfile(),
   useSetRecommendedCredits: () => ({ mutate: vi.fn() }),
+  useMarkDesignatedActionUnderReview: () => ({
+    mutate: mockMarkUnderReview
+  }),
   useRecordVersions: () => ({ data: [], isLoading: false }),
   useRemoveDesignatedAction: () => ({ mutate: vi.fn(), isPending: false }),
   useEvidenceRequirements: () => ({
@@ -227,6 +230,24 @@ describe('DesignatedActionDetail', () => {
     )
     expect(screen.getByText('Up to 1,850')).toBeInTheDocument()
     expect(screen.getByText('DA1-IA5')).toBeInTheDocument()
+  })
+
+  test('records an opening once when the profile refreshes', ({
+    render,
+    app
+  }) => {
+    const { rerender } = render(<DesignatedActionDetail />, app)
+    expect(mockMarkUnderReview).toHaveBeenCalledTimes(1)
+
+    mockProfile.mockReturnValue({
+      data: { ...action, recommendedCredits: 1200 },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+    rerender(<DesignatedActionDetail />)
+
+    expect(mockMarkUnderReview).toHaveBeenCalledTimes(1)
   })
 
   for (const creditAllocation of [null, undefined, 0]) {

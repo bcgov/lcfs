@@ -256,6 +256,7 @@ class DesignatedActionHistorySchema(BaseSchema):
     designated_action_history_id: int
     event: str
     display_name: Optional[str] = None
+    actor_username: Optional[str] = None
     create_date: Optional[datetime] = None
     status: Optional[DesignatedActionStatusSchema] = None
     # Free-form event payload. Its keys are data rather than schema fields,

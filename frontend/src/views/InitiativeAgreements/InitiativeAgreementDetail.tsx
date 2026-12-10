@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router-dom'
 import type { AlertColor } from '@mui/material/Alert'
-import type { AxiosError } from 'axios'
 import type { ReactNode } from 'react'
 import Divider from '@mui/material/Divider'
 import Paper from '@mui/material/Paper'
@@ -39,7 +38,7 @@ import { useInitiativeAgreementPageStore } from '@/stores/useInitiativeAgreement
 import { DesignatedActionsGrid } from './components/DesignatedActionsGrid'
 import { AddDesignatedAction } from './components/AddDesignatedAction'
 import { AgreementEditForm } from './components/AgreementEditForm'
-import { DeletedItems } from './components/DeletedItems'
+import { DeletedItems } from '@/components/Documents/DeletedItems'
 import { NotesAccordion } from './components/NotesAccordion'
 import { DocumentTree } from './components/DocumentTree'
 import { PackageLockNotice } from './components/PackageLockNotice'
@@ -437,6 +436,7 @@ const InitiativeAgreementDetailBase = () => {
           parentType={PARENT_TYPE}
           parentID={initiativeAgreementId}
           deleteToBin
+          showDeletedItems={false}
         />
       )}
 
@@ -536,14 +536,19 @@ const InitiativeAgreementDetailBase = () => {
             })
           })
         }
-        onError={(err: AxiosError<{ detail?: string }>) =>
+        onError={(err) => {
+          const response =
+            err && typeof err === 'object' && 'response' in err
+              ? (err as { response?: { data?: { detail?: unknown } } }).response
+              : undefined
+          const detail = response?.data?.detail
           alertRef.current?.triggerAlert({
             severity: 'error',
             message:
-              err?.response?.data?.detail ||
+              (typeof detail === 'string' && detail) ||
               t('initiativeAgreement:setUnderway.failed')
           })
-        }
+        }}
       />
     </BCBox>
   )

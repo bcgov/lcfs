@@ -5,7 +5,7 @@ import { AuditLog } from '../AuditLog'
 
 // Import the mocked functions
 import { auditLogColDefs, defaultAuditLogSortModel } from '../_schema'
-import { useAuditLogs } from '@/hooks/useAuditLog.js'
+import { useAuditLogs } from '@/hooks/useAuditLog'
 import type { UseQueryResult } from '@tanstack/react-query'
 
 // Mock react-i18next
@@ -15,7 +15,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 // Mock useAuditLogs hook
-vi.mock('@/hooks/useAuditLog.js', () => ({
+vi.mock('@/hooks/useAuditLog', () => ({
   useAuditLogs: vi.fn()
 }))
 

@@ -6,7 +6,7 @@ import { roles, type RoleName } from '@/constants/roles'
 import Comments from '@/components/Comments'
 import DocumentUploadDialog from '@/components/Documents/DocumentUploadDialog'
 import { AddDesignatedAction } from '../components/AddDesignatedAction'
-import { DeletedItems } from '../components/DeletedItems'
+import { DeletedItems } from '@/components/Documents/DeletedItems'
 import { NotesAccordion } from '../components/NotesAccordion'
 import { DesignatedActionsGrid } from '../components/DesignatedActionsGrid'
 import { DocumentTree } from '../components/DocumentTree'
@@ -96,7 +96,7 @@ vi.mock('../components/AddDesignatedAction', () => ({
     ) : null
 }))
 
-vi.mock('../components/DeletedItems', () => ({
+vi.mock('@/components/Documents/DeletedItems', () => ({
   DeletedItems: ({
     parentID,
     heading
@@ -134,12 +134,14 @@ vi.mock('../components/DesignatedActionsGrid', () => ({
 vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
   default: ({
     open,
-    deleteToBin
+    deleteToBin,
+    showDeletedItems
   }: ComponentProps<typeof DocumentUploadDialog>) =>
     open ? (
       <div
         data-test="upload-dialog"
         data-delete-to-bin={String(!!deleteToBin)}
+        data-show-deleted-items={String(showDeletedItems !== false)}
       />
     ) : null
 }))
@@ -509,11 +511,12 @@ describe('InitiativeAgreementDetail', () => {
     expect(screen.getByTestId('set-underway-button')).toBeInTheDocument()
   })
 
-  test.for([
+  const roleStatusCases: [string, RoleName, string][] = [
     ['an IA analyst on a draft', roles.ia_analyst, 'Draft'],
     ['an IA manager on a draft', roles.ia_manager, 'Draft'],
     ['a director once underway', roles.director, 'Underway']
-  ] as Array<[string, RoleName, string]>)(
+  ]
+  test.for(roleStatusCases)(
     'does not offer Set to Underway to %s',
     ([, role, status], { render, app }) => {
       mockRoles = [{ name: role }]
