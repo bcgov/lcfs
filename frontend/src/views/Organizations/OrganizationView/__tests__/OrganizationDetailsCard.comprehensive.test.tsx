@@ -350,7 +350,7 @@ describe('OrganizationDetailsCard Comprehensive Tests', () => {
     expect(screen.getByTestId('early-issuance-value')).toHaveTextContent('Yes')
   })
 
-  it('shows early issuance for non-government user only when true', () => {
+  it('hides early issuance from non-government users when enabled', () => {
     mockCurrentUser.mockImplementation(() => makeUserHook(nonGovUser))
     mockUseOrganization.mockReturnValue({
       data: { ...baseOrg, hasEarlyIssuance: true },
@@ -364,12 +364,12 @@ describe('OrganizationDetailsCard Comprehensive Tests', () => {
       </Wrapper>
     )
     expect(
-      screen.getByText(/Early issuance reporting enabled/)
-    ).toBeInTheDocument()
-    expect(screen.getByTestId('early-issuance-value')).toHaveTextContent('Yes')
+      screen.queryByText(/Early issuance reporting enabled/)
+    ).not.toBeInTheDocument()
+    expect(screen.queryByTestId('early-issuance-value')).not.toBeInTheDocument()
   })
 
-  it('shows early issuance as No for non-government user when false', () => {
+  it('hides early issuance from non-government users when disabled', () => {
     mockCurrentUser.mockImplementation(() => makeUserHook(nonGovUser))
     mockUseOrganization.mockReturnValue({
       data: { ...baseOrg, hasEarlyIssuance: false },
@@ -383,9 +383,9 @@ describe('OrganizationDetailsCard Comprehensive Tests', () => {
       </Wrapper>
     )
     expect(
-      screen.getByText(/Early issuance reporting enabled/)
-    ).toBeInTheDocument()
-    expect(screen.getByTestId('early-issuance-value')).toHaveTextContent('No')
+      screen.queryByText(/Early issuance reporting enabled/)
+    ).not.toBeInTheDocument()
+    expect(screen.queryByTestId('early-issuance-value')).not.toBeInTheDocument()
   })
 
   // User-specific Message Tests
