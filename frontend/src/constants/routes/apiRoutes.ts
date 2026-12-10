@@ -125,6 +125,8 @@ export const apiRoutes = {
     '/initiative-agreements/designated-actions/:designatedActionId/eoc/information-requests/:requestId/documents',
   eocInformationRequestDocument:
     '/initiative-agreements/designated-actions/:designatedActionId/eoc/information-requests/:requestId/documents/:documentId',
+  designatedActionUnderReview:
+    '/initiative-agreements/designated-actions/:designatedActionId/under-review',
   // Change orders on an underway agreement (#5555).
   startChangeOrder:
     '/initiative-agreements/agreements/:initiativeAgreementId/change-order',

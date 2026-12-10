@@ -895,6 +895,7 @@ class ChangeOrderService:
                 "change_order_number": change_order.change_order_number,
                 "accepted_date": accepted_date.isoformat(),
                 "action": event["action"],
+                "actor_username": getattr(user, "keycloak_username", None),
             }
             if event["changed"]:
                 snapshot["changed"] = event["changed"]

@@ -64,11 +64,15 @@ vi.mock(
 const mockProfile = vi.fn()
 const mockEoc = vi.fn<() => { data?: unknown }>(() => ({ data: undefined }))
 let mockRequirementChangeOrderState: string | null = null
+const mockMarkUnderReview = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useDesignatedActionEoc: () => mockEoc(),
   useRequestEocInformation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDesignatedActionProfile: () => mockProfile(),
   useSetRecommendedCredits: () => ({ mutate: vi.fn() }),
+  useMarkDesignatedActionUnderReview: () => ({
+    mutate: mockMarkUnderReview
+  }),
   useRecordVersions: () => ({ data: [], isLoading: false }),
   useRemoveDesignatedAction: () => ({ mutate: vi.fn(), isPending: false }),
   useEvidenceRequirements: () => ({
@@ -233,6 +237,24 @@ describe('DesignatedActionDetail', () => {
     )
     expect(screen.getByText('Up to 1,850')).toBeInTheDocument()
     expect(screen.getByText('DA1-IA5')).toBeInTheDocument()
+  })
+
+  test('records an opening once when the profile refreshes', ({
+    render,
+    app
+  }) => {
+    const { rerender } = render(<DesignatedActionDetail />, app)
+    expect(mockMarkUnderReview).toHaveBeenCalledTimes(1)
+
+    mockProfile.mockReturnValue({
+      data: { ...action, recommendedCredits: 1200 },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+    rerender(<DesignatedActionDetail />)
+
+    expect(mockMarkUnderReview).toHaveBeenCalledTimes(1)
   })
 
   for (const creditAllocation of [null, undefined, 0]) {
