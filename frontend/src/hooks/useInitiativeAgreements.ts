@@ -1286,3 +1286,40 @@ export const useDeleteEocInformationDocument = (
           )
         ).data
   )
+
+/**
+ * Download a file a request lists. A submitted request keeps its files even
+ * if a later revision bins them, so this uses the request's own route: the
+ * DA's document route skips binned files.
+ */
+export const useDownloadEocInformationDocument = (
+  designatedActionId: number | string
+) => {
+  const client = useApiService()
+  return async ({
+    requestId,
+    documentId,
+    fileName
+  }: {
+    requestId: number
+    documentId: number
+    fileName: string
+  }) => {
+    const response = await client.get<Blob>(
+      requestPath(apiRoutes.eocInformationRequestDocument, designatedActionId, {
+        requestId,
+        documentId
+      }),
+      { responseType: 'blob' }
+    )
+    const href = URL.createObjectURL(response.data)
+    const link = window.document.createElement('a')
+    link.href = href
+    link.download = fileName
+    window.document.body.appendChild(link)
+    link.click()
+    window.document.body.removeChild(link)
+    setTimeout(() => URL.revokeObjectURL(href), 100)
+    return response.data
+  }
+}

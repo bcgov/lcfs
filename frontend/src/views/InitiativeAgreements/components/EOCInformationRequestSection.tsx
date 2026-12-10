@@ -76,6 +76,9 @@ export const EOCInformationRequestSection = ({
   const { mutateAsync: submit, isPending: submitting } =
     useSubmitEocInformationResponse(designatedActionId)
   const busy = saving || submitting
+  // Files upload one at a time; submitting mid-batch would freeze a partial
+  // list and refuse the rest, so Submit waits for them.
+  const [filesBusy, setFilesBusy] = useState(false)
 
   useEffect(() => {
     if (!dirty) setResponse({ ...EMPTY_RESPONSE, ...(request.response || {}) })
@@ -189,6 +192,7 @@ export const EOCInformationRequestSection = ({
           requirementNumber={number}
           editable
           onAnnounce={announce}
+          onBusyChange={setFilesBusy}
         />
       </Box>
       {error && (
@@ -224,7 +228,7 @@ export const EOCInformationRequestSection = ({
             variant="contained"
             color="primary"
             size="small"
-            disabled={busy}
+            disabled={busy || filesBusy}
             onClick={handleSubmit}
             aria-label={t(
               'initiativeAgreement:informationRequest.submitButtonFor',

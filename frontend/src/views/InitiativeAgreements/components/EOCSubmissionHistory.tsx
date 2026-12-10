@@ -9,8 +9,10 @@ import BCTypography from '@/components/BCTypography'
 import BCBox from '@/components/BCBox'
 import EOCRequirementSection from './EOCRequirementSection'
 import EOCInformationRequestHistory from './EOCInformationRequestHistory'
+import type { EocInformationRequest } from '@/hooks/useInitiativeAgreements'
 import type {
   EOCInformationRequestsBySubmission,
+  EOCRequirement,
   EOCSubmission,
   EOCSubmissionDownload
 } from './eocTypes'
@@ -25,6 +27,34 @@ interface EOCSubmissionHistoryProps {
 
 const sectionKey = (submissionKey: string, requirementId: string) =>
   `${submissionKey}:${requirementId}`
+
+const requirementKey = (requirement: EOCRequirement) =>
+  String(requirement.id ?? requirement.evidenceRequirementId)
+
+/**
+ * The submission's EOCs as it froze them, then any EOC asked about later
+ * that it does not hold: one a change order added and the Director
+ * accepted after the submission. Its cycles have nowhere else to show.
+ */
+const sectionsFor = (
+  requirements: EOCRequirement[],
+  requests: EocInformationRequest[]
+): EOCRequirement[] => {
+  const shown = new Set(requirements.map(requirementKey))
+  const added: EOCRequirement[] = []
+  for (const request of requests) {
+    const id = String(request.evidenceRequirementId)
+    if (shown.has(id)) continue
+    shown.add(id)
+    added.push({
+      id,
+      requirementNumber: request.requirementNumber ?? null,
+      title: request.requirementTitle ?? null,
+      description: null
+    })
+  }
+  return [...requirements, ...added]
+}
 
 export const EOCSubmissionHistory = ({
   submissions = [],
@@ -67,9 +97,12 @@ export const EOCSubmissionHistory = ({
       </BCTypography>
       {submissions.map((submission, submissionIndex) => {
         const submissionKey = String(submission.id ?? submissionIndex)
-        const requirements = submission.requirements || []
         const evidenceResponses = submission.evidenceResponses || {}
         const requests = informationRequests[String(submission.id)] || []
+        const requirements = sectionsFor(
+          submission.requirements || [],
+          requests
+        )
         return (
           <Accordion
             key={submissionKey}
@@ -105,9 +138,7 @@ export const EOCSubmissionHistory = ({
                 sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}
               >
                 {requirements.map((requirement, index) => {
-                  const id = String(
-                    requirement.id ?? requirement.evidenceRequirementId
-                  )
+                  const id = requirementKey(requirement)
                   const key = sectionKey(submissionKey, id)
                   const eocRequests = requests.filter(
                     (request) => String(request.evidenceRequirementId) === id

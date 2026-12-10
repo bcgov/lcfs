@@ -308,6 +308,38 @@ describe('BCeID proponent', () => {
     )
   })
 
+  test('Submit waits until every file being added has finished', async ({
+    render,
+    app
+  }) => {
+    signer = true
+    let finishUpload: (value: unknown) => void = () => {}
+    api.post.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishUpload = resolve
+        })
+    )
+    render(<ProponentEOC designatedActionId="3" />, app)
+    const submit = await screen.findByRole('button', {
+      name: 'Submit additional information for EOC 1'
+    })
+    expect(submit).toBeEnabled()
+
+    const file = new File(['%PDF-1.4'], 'invoice.pdf', {
+      type: 'application/pdf'
+    })
+    fireEvent.change(screen.getByTestId('eoc-information-file-input-41'), {
+      target: { files: [file] }
+    })
+    await waitFor(() => expect(submit).toBeDisabled())
+    fireEvent.click(submit)
+    expect(api.post).toHaveBeenCalledTimes(1)
+
+    finishUpload({ data: { documentId: 503, fileName: 'invoice.pdf' } })
+    await waitFor(() => expect(submit).toBeEnabled())
+  })
+
   test('a file the portal cannot take is reported, not sent', async ({
     render,
     app
@@ -400,5 +432,73 @@ describe('history', () => {
     // Read-only: no file changes, no save.
     expect(within(history).queryByRole('button', { name: /Rename/ })).toBeNull()
     expect(screen.queryByTestId('eoc-information-save-42')).toBeNull()
+  })
+
+  test('an EOC added after the submission still shows its cycles', async ({
+    render,
+    app
+  }) => {
+    // A change order the Director accepted added EOC 3 after submission 7
+    // froze its EOCs; IDIR asked about it and the signer answered.
+    api.get.mockResolvedValue({
+      data: page([
+        openRequest({
+          id: 43,
+          evidenceRequirementId: 13,
+          requirementNumber: 3,
+          requirementTitle: 'Site photos',
+          status: 'Submitted',
+          missingInformation: '<p>Photos of the installed unit</p>',
+          submittedAt: '2026-11-22T18:00:00Z',
+          response: response('Photos attached'),
+          documents: [{ documentId: 601, fileName: 'photo.pdf' }],
+          canEdit: false,
+          canSubmit: false
+        })
+      ])
+    })
+    render(<ProponentEOC designatedActionId="3" readOnly />, app)
+    const history = await screen.findByTestId('eoc-information-history-7:13')
+    expect(
+      within(history).getByText('Photos of the installed unit')
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Site photos/)).toBeInTheDocument()
+  })
+
+  test("files download from the request's own route", async ({
+    render,
+    app
+  }) => {
+    const objectUrl = vi
+      .spyOn(window.URL, 'createObjectURL')
+      .mockReturnValue('blob:file')
+    vi.spyOn(window.URL, 'revokeObjectURL').mockImplementation(() => {})
+    const submitted = openRequest({
+      status: 'Submitted',
+      submittedAt: '2026-11-21T18:00:00Z',
+      response: response('Answered'),
+      documents: [{ documentId: 501, fileName: 'report.pdf' }],
+      canEdit: false,
+      canSubmit: false
+    })
+    api.get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.includes('/documents/')
+          ? { data: new Blob(['%PDF']) }
+          : { data: page([submitted]) }
+      )
+    )
+    render(<ProponentEOC designatedActionId="3" readOnly />, app)
+    const history = await screen.findByTestId('eoc-information-history-7:11')
+    fireEvent.click(
+      within(history).getByRole('button', { name: 'Download report.pdf' })
+    )
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        `${URL}/information-requests/41/documents/501`,
+        { responseType: 'blob' }
+      )
+    )
+    await waitFor(() => expect(objectUrl).toHaveBeenCalled())
   })
 })

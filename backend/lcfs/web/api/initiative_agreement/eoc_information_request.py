@@ -308,10 +308,12 @@ class EocInformationRequestService:
             "missing_information": row.missing_information,
             "requested_at": row.requested_at,
             "requested_by": (_full_name(row.requested_by) if government else None),
-            # The working copy is the proponent's until they submit it.
+            # The working copy is the proponent's until they submit it. A
+            # request closed without an answer (Superseded or Withdrawn)
+            # keeps that unsent draft, so government reads Submitted only.
             "response": (
                 row.response
-                if row.status != INFORMATION_REQUEST_REQUESTED or not government
+                if row.status == INFORMATION_REQUEST_SUBMITTED or not government
                 else None
             ),
             "submitted_at": row.submitted_at,
@@ -816,6 +818,60 @@ class EocInformationRequestService:
             document_id, designated_action_id, PARENT_TYPE
         )
         await self.db.flush()
+
+    @service_handler
+    async def get_request_document(
+        self, designated_action_id: int, request_id: int, document_id: int
+    ):
+        """One file of a request, exactly as the request lists it: an open
+        request's live files, or the files a submitted one froze.
+
+        A frozen file stays the request's even if the proponent bins it
+        while revising the whole submission later, so it is served from
+        here rather than the DA's document route, which skips binned files.
+        Returns the document and the request's entry for it.
+        """
+        action = await self.ia._get_action_or_404(designated_action_id)
+        organization_id = action.initiative_agreement.to_organization_id
+        submissions = await self.repo.get_portal_evidence_submissions(
+            designated_action_id
+        )
+        row = await self.db.get(DaEocInformationRequest, request_id)
+        if row is None or row.da_eoc_submission_id not in {
+            submission.da_eoc_submission_id
+            for submission in submissions
+            if submission.organization_id == organization_id
+        }:
+            raise HTTPException(status_code=404, detail="Request not found")
+        link = da_eoc_information_request_document_association
+        document = (
+            await self.db.execute(
+                select(Document)
+                .join(link, link.c.document_id == Document.document_id)
+                .where(
+                    link.c.da_eoc_information_request_id == request_id,
+                    Document.document_id == document_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if row.status == INFORMATION_REQUEST_REQUESTED:
+            listed = (
+                self._document_payload(document)
+                if document is not None and document.deleted_date is None
+                else None
+            )
+        else:
+            listed = next(
+                (
+                    entry
+                    for entry in (row.documents or [])
+                    if entry.get("document_id") == document_id
+                ),
+                None,
+            )
+        if document is None or listed is None:
+            raise HTTPException(status_code=404, detail="Document not found")
+        return document, listed
 
     # ------------------------------------------------------------------
     # Notifications: direct, to one person each

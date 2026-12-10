@@ -1232,3 +1232,25 @@ async def test_shared_submission_document_is_not_destroyed(
     assert await document_service.delete_file(1, 1, "compliance_report") is False
     document_service.s3_client.delete_object.assert_not_called()
     db_mock.delete.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_a_file_a_request_holds_is_not_destroyed(
+    document_service, document_mock, db_mock
+):
+    """A file added answering a request for additional information (#5545)
+    is the request's as well as the DA's. Binned during a later revision, it
+    cannot be deleted for good: the request's history still lists it."""
+    counts = [0] * _TABLES
+    keys = list(DOCUMENT_PARENT_ASSOCIATIONS)
+    counts[keys.index("designatedAction")] = 1
+    counts[keys.index("daEocInformationRequest")] = 1
+    _link_document(db_mock, document_mock, counts)
+    assert (
+        await document_service.delete_file(
+            1, 1, "designatedAction", require_physical_delete=True
+        )
+        is False
+    )
+    document_service.s3_client.delete_object.assert_not_called()
+    db_mock.delete.assert_not_called()

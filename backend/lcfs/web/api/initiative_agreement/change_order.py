@@ -409,29 +409,51 @@ class ChangeOrderService:
             )
         return agreement, change_order
 
-    async def _lock_actions_or_409(self, change_order_id: int) -> None:
+    async def _lock_actions_or_409(self, change_order_id: int) -> List[int]:
         """Take the rows of the designated actions this change order will
-        change, without waiting.
+        change, without waiting, and return their IDs.
 
         Acceptance and discard hold the agreement's row (FOR UPDATE) before
         they change actions, while a Director's approval holds an action's
         row before it adds the issued credits to the agreement's. Waiting on
         an action here could deadlock with that approval, so a busy action
         refuses the request instead, and it can be retried.
+
+        An action counts when the change order versions or adds it, or one
+        of its EOCs. Answering a request for additional information (#5545)
+        holds the action, then the request, then updates its EOC, while
+        acceptance updates a removed EOC and then withdraws its open
+        request. Holding the parent action first puts acceptance in the same
+        order, even when only the EOC changes.
         """
         versioned = select(DesignatedActionVersion.designated_action_id).where(
             DesignatedActionVersion.change_order_id == change_order_id
         )
+        versioned_eoc_parents = (
+            select(EvidenceRequirement.designated_action_id)
+            .join(
+                EvidenceRequirementVersion,
+                EvidenceRequirementVersion.evidence_requirement_id
+                == EvidenceRequirement.evidence_requirement_id,
+            )
+            .where(EvidenceRequirementVersion.change_order_id == change_order_id)
+        )
+        added_eoc_parents = select(EvidenceRequirement.designated_action_id).where(
+            EvidenceRequirement.pending_change_order_id == change_order_id
+        )
         try:
-            await self.db.execute(
+            result = await self.db.execute(
                 select(DesignatedAction.designated_action_id)
                 .where(
                     (DesignatedAction.designated_action_id.in_(versioned))
                     | (DesignatedAction.pending_change_order_id == change_order_id)
+                    | (DesignatedAction.designated_action_id.in_(versioned_eoc_parents))
+                    | (DesignatedAction.designated_action_id.in_(added_eoc_parents))
                 )
                 .order_by(DesignatedAction.designated_action_id)
                 .with_for_update(nowait=True)
             )
+            return list(result.scalars().all())
         except DBAPIError as error:
             if _is_lock_not_available(error):
                 raise HTTPException(

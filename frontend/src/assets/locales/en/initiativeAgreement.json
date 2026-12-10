@@ -447,6 +447,7 @@
     "uploaded": "{{name}} added.",
     "uploadFailed": "{{name}} could not be added: {{reason}}",
     "download": "Download {{name}}",
+    "downloadFailed": "{{name}} could not be downloaded.",
     "rename": "Rename",
     "renameFile": "Rename {{name}}",
     "renameLabel": "File name",

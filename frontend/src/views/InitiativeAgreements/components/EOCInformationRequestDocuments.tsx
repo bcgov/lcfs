@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import Alert from '@mui/material/Alert'
@@ -14,9 +14,9 @@ import AttachFileIcon from '@mui/icons-material/AttachFile'
 import BCButton from '@/components/BCButton'
 import BCTypography from '@/components/BCTypography'
 import { DOCUMENT_FILE_TYPES, MAX_FILE_SIZE_BYTES } from '@/constants/common'
-import { useDownloadDocument } from '@/hooks/useDocuments'
 import {
   useDeleteEocInformationDocument,
+  useDownloadEocInformationDocument,
   useRenameEocInformationDocument,
   useUploadEocInformationDocument,
   type EocInformationRequest,
@@ -48,6 +48,9 @@ interface EOCInformationRequestDocumentsProps {
   requirementNumber?: number
   editable?: boolean
   onAnnounce?: (message: string) => void
+  // Whether a file is being added, renamed or removed, so the section holds
+  // Submit until the whole batch has finished.
+  onBusyChange?: (busy: boolean) => void
 }
 
 export const EOCInformationRequestDocuments = ({
@@ -55,7 +58,8 @@ export const EOCInformationRequestDocuments = ({
   request,
   requirementNumber,
   editable = false,
-  onAnnounce = () => {}
+  onAnnounce = () => {},
+  onBusyChange
 }: EOCInformationRequestDocumentsProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const headingId = useId()
@@ -68,7 +72,7 @@ export const EOCInformationRequestDocuments = ({
   const [renameError, setRenameError] = useState('')
   const [removing, setRemoving] =
     useState<EocInformationRequestDocument | null>(null)
-  const download = useDownloadDocument('designatedAction', designatedActionId)
+  const download = useDownloadEocInformationDocument(designatedActionId)
   const { mutateAsync: upload } =
     useUploadEocInformationDocument(designatedActionId)
   const { mutateAsync: rename, isPending: renamePending } =
@@ -76,6 +80,11 @@ export const EOCInformationRequestDocuments = ({
   const { mutateAsync: remove, isPending: removePending } =
     useDeleteEocInformationDocument(designatedActionId)
   const documents = request.documents || []
+  const busy = uploading || renamePending || removePending
+
+  useEffect(() => {
+    onBusyChange?.(busy)
+  }, [busy, onBusyChange])
 
   const addFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? [])
@@ -118,6 +127,24 @@ export const EOCInformationRequestDocuments = ({
     }
     setUploading(false)
     if (failures.length) setError(failures.join('\n'))
+  }
+
+  const downloadFile = async (document: EocInformationRequestDocument) => {
+    setError('')
+    try {
+      await download({
+        requestId: request.id,
+        documentId: document.documentId,
+        fileName: fileLabel(document)
+      })
+    } catch (err) {
+      setError(
+        errorDetail(err) ||
+          t('initiativeAgreement:informationRequest.downloadFailed', {
+            name: fileLabel(document)
+          })
+      )
+    }
   }
 
   const submitRename = async (event: FormEvent<HTMLFormElement>) => {
@@ -201,9 +228,7 @@ export const EOCInformationRequestDocuments = ({
                 component="button"
                 type="button"
                 variant="body2"
-                onClick={() =>
-                  download(document.documentId, fileLabel(document))
-                }
+                onClick={() => downloadFile(document)}
                 aria-label={t(
                   'initiativeAgreement:informationRequest.download',
                   {

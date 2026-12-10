@@ -5,12 +5,17 @@ proponent answers (response and files), the analyst is notified, and the
 cycle repeats without overwriting earlier cycles.
 """
 
-from datetime import date
+from datetime import date, datetime, timezone
+from io import BytesIO
 from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy import select
 
+from lcfs.db.models.document.Document import Document
+from lcfs.db.models.initiative_agreement.ChangeOrderVersion import (
+    DesignatedActionVersion,
+)
 from lcfs.db.models.initiative_agreement.DaEocInformationRequest import (
     DaEocInformationRequest,
     da_eoc_information_request_document_association,
@@ -625,6 +630,12 @@ async def test_whole_resubmission_supersedes_open_requests(scenario):
     assert resubmitted.status_code == 200, resubmitted.text
     [row] = await s.rows()
     assert row.status == "Superseded"
+    # The request closed unanswered: what it holds was never sent, so
+    # government does not read it.
+    s.as_analyst()
+    history = (await s.client.get(s.eoc_url)).json()["submissionInformationRequests"]
+    [closed] = history[str(row.da_eoc_submission_id)]
+    assert closed["status"] == "Superseded" and closed["response"] is None
     # The new submission starts with no open request; IDIR may ask again.
     assert resubmitted.json()["informationRequests"] == []
     assert (await s.request(s.eoc1)).status_code == 201
@@ -769,6 +780,11 @@ async def test_an_eoc_a_change_order_removes_is_not_asked_about_and_its_request_
     assert row.status == "Withdrawn"
     assert row.response["summary_of_work_completed"] == "Draft"
 
+    # The draft was never submitted, so government does not read it.
+    s.as_analyst()
+    [closed] = (await s.client.get(s.eoc_url)).json()["informationRequests"]
+    assert closed["status"] == "Withdrawn" and closed["response"] is None
+
     s.as_proponent()
     assert (
         await s.client.put(s.response_url(request_id), json=_response("Late"))
@@ -776,3 +792,154 @@ async def test_an_eoc_a_change_order_removes_is_not_asked_about_and_its_request_
     page = (await s.client.get(s.eoc_url)).json()
     [shown] = page["informationRequests"]
     assert shown["status"] == "Withdrawn" and shown["canEdit"] is False
+
+
+@pytest.mark.anyio
+async def test_accepting_an_eoc_removal_holds_its_action_first(scenario):
+    """Answering a request holds the action, then the request, then updates
+    its EOC. Accepting a change order that removes only that EOC updates the
+    EOC, then withdraws the request. Without the action in acceptance's
+    lock set the two could deadlock; with it, both take the action first."""
+    from lcfs.tests.initiative_agreement.test_change_orders import ANALYST, DIRECTOR
+
+    s = scenario
+    assert (await s.request(s.eoc1)).status_code == 201
+    analyst = await _change_order_service(s.db, ANALYST)
+    await analyst.start_change_order(s.action.initiative_agreement_id, ANALYST)
+    await analyst.deactivate_evidence_requirement(
+        s.eoc1.evidence_requirement_id, ANALYST
+    )
+
+    director = await _change_order_service(s.db, DIRECTOR)
+    change_order = await director.change_orders.get_open_change_order(
+        s.action.initiative_agreement_id
+    )
+    change_order_id = change_order.initiative_agreement_change_order_id
+    # Only the EOC changes: the action itself has no version.
+    assert (
+        await s.db.execute(
+            select(DesignatedActionVersion).where(
+                DesignatedActionVersion.change_order_id == change_order_id
+            )
+        )
+    ).first() is None
+    locked = await director.change_orders._lock_actions_or_409(change_order_id)
+    assert locked == [s.action.designated_action_id]
+
+
+@pytest.mark.anyio
+async def test_a_submitted_requests_files_outlive_a_later_revision(scenario):
+    """A file submitted with a request stays the request's: binned during a
+    later whole revision it cannot be deleted for good, and the request's
+    own route still serves it for the history, to the agreement's
+    organization and government only."""
+    from lcfs.services.s3.client import DocumentService
+
+    s = scenario
+    storage = MagicMock()
+    s.app.dependency_overrides[get_s3_client] = lambda: storage
+    try:
+        request_id = (await s.request(s.eoc1)).json()["informationRequests"][0]["id"]
+        s.as_proponent()
+        uploaded = await s.client.post(
+            s.documents_url(request_id),
+            files={"file": ("invoice.pdf", b"%PDF-1.4 test", "application/pdf")},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        document_id = uploaded.json()["documentId"]
+        file_url = f"{s.documents_url(request_id)}/{document_id}"
+
+        def stored():
+            storage.get_object.return_value = {
+                "Body": BytesIO(b"%PDF-1.4 test"),
+                "ContentLength": 13,
+                "ContentType": "application/pdf",
+            }
+
+        # While the request is open, its file downloads from here.
+        stored()
+        assert (await s.client.get(file_url)).status_code == 200
+
+        s.as_signer()
+        assert (
+            await s.client.post(
+                f"{s.response_url(request_id)}/submit", json=_response("Files")
+            )
+        ).status_code == 200
+
+        # A later revision: removing the file for good is refused while the
+        # submitted request holds it, and binning it leaves it in place.
+        documents = DocumentService(db=s.db, s3_client=storage)
+        assert (
+            await documents.delete_file(
+                document_id,
+                s.action.designated_action_id,
+                "designatedAction",
+                require_physical_delete=True,
+            )
+            is False
+        )
+        storage.delete_object.assert_not_called()
+        document = await s.db.get(Document, document_id)
+        document.deleted_date = datetime.now(timezone.utc)
+        await s.db.flush()
+
+        # The DA's route skips binned files; the request's still serves it.
+        s.as_analyst()
+        da_route = str(
+            s.app.url_path_for(
+                "stream_document",
+                parent_type="designatedAction",
+                parent_id=s.action.designated_action_id,
+                document_id=document_id,
+            )
+        )
+        assert (await s.client.get(da_route)).status_code == 404
+        stored()
+        downloaded = await s.client.get(file_url)
+        assert downloaded.status_code == 200, downloaded.text
+        assert downloaded.content == b"%PDF-1.4 test"
+        assert "invoice.pdf" in downloaded.headers["Content-Disposition"]
+        assert downloaded.headers["Content-Security-Policy"] == "sandbox"
+
+        # A file the request does not list reads as missing.
+        missing = f"{s.documents_url(request_id)}/{document_id + 999}"
+        assert (await s.client.get(missing)).status_code == 404
+
+        # Another organization cannot reach the action at all.
+        s.as_user(
+            [RoleEnum.IA_PROPONENT],
+            organization_id=s.other_org,
+            user_profile_id=s.signer.user_profile_id,
+        )
+        assert (await s.client.get(file_url)).status_code == 403
+    finally:
+        s.app.dependency_overrides.pop(get_s3_client, None)
+
+
+@pytest.mark.anyio
+async def test_an_unanswered_requests_files_are_not_served(scenario):
+    """A request closed unanswered lists no files, so none download from
+    it, for government or the organization."""
+    s = scenario
+    storage = MagicMock()
+    s.app.dependency_overrides[get_s3_client] = lambda: storage
+    try:
+        request_id = (await s.request(s.eoc1)).json()["informationRequests"][0]["id"]
+        s.as_proponent()
+        uploaded = await s.client.post(
+            s.documents_url(request_id),
+            files={"file": ("draft.pdf", b"%PDF-1.4 test", "application/pdf")},
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        file_url = f"{s.documents_url(request_id)}/{uploaded.json()['documentId']}"
+        [row] = await s.rows()
+        row.status = "Withdrawn"
+        await s.db.flush()
+
+        s.as_analyst()
+        assert (await s.client.get(file_url)).status_code == 404
+        s.as_proponent()
+        assert (await s.client.get(file_url)).status_code == 404
+    finally:
+        s.app.dependency_overrides.pop(get_s3_client, None)
