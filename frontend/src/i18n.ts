@@ -65,6 +65,13 @@ i18n.use(initReactI18next).init({
   defaultNS: 'common',
   lng: 'en',
   interpolation: {
+    // Off on purpose: React escapes text nodes itself, so escaping here would
+    // double-escape values ("A & B" would show as "A &amp; B"). A translation
+    // rendered as HTML (dangerouslySetInnerHTML) skips React's escaping, so it
+    // must go through createHtmlTranslator from '@/utils/translateHtml', which
+    // escapes the interpolated values. The lint rule
+    // lcfs/no-unescaped-html-translation (lint/htmlTranslationPlugin.js)
+    // enforces this.
     escapeValue: false
   }
 })
