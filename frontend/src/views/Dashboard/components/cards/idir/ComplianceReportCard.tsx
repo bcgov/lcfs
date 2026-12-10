@@ -2,6 +2,7 @@ import BCTypography from '@/components/BCTypography'
 import BCWidgetCard from '@/components/BCWidgetCard/BCWidgetCard'
 import Loading from '@/components/Loading'
 import { FILTER_KEYS } from '@/constants/common'
+import { gridCacheKey, removeGridCache } from '@/utils/grid/sessionGridCache'
 import { ROUTES } from '@/routes/routes'
 import { COMPLIANCE_REPORT_STATUSES } from '@/constants/statuses'
 import { useComplianceReportCounts } from '@/hooks/useDashboard'
@@ -21,19 +22,25 @@ export const ComplianceReportCard = () => {
   const handleNavigation = () => {
     const filter = {
       status: {
-        filterType: 'set',
-        type: 'set',
+        filterType: 'text',
+        type: 'equals',
         filter: [
           COMPLIANCE_REPORT_STATUSES.SUBMITTED,
           COMPLIANCE_REPORT_STATUSES.RECOMMENDED_BY_ANALYST,
           COMPLIANCE_REPORT_STATUSES.RECOMMENDED_BY_MANAGER,
           COMPLIANCE_REPORT_STATUSES.ANALYST_ADJUSTMENT
-        ]
+        ].join(',')
       }
     }
     sessionStorage.setItem(
       FILTER_KEYS.COMPLIANCE_REPORT_GRID,
       JSON.stringify(filter)
+    )
+    // A prior visit may have cached a different page and filter list. The
+    // preset's filter model must be allowed to initialize pagination afresh.
+    removeGridCache(
+      gridCacheKey('compliance-reports-grid', 'pagination'),
+      'session'
     )
     navigate(ROUTES.REPORTS.LIST)
   }

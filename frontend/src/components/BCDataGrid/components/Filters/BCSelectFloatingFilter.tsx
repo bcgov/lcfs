@@ -44,25 +44,30 @@ export const BCSelectFloatingFilter = ({
   const [options, setOptions] = useState<FilterOption[]>([])
   const { data: optionsData, isLoading, isError, error } = optionsQuery(params)
   const optionsDataRef = useRef(optionsData)
-  const optionsRef = useRef(options)
   const initialSelectedValuesRef = useRef(initialSelectedValues)
-  const optionKeysRef = useRef({ valueKey, labelKey })
+  const combinedPresetOption =
+    !multiple && model?.filter?.includes(',')
+      ? {
+          [String(valueKey)]: model.filter,
+          [String(labelKey)]: model.filter
+        }
+      : null
+  const renderedOptions =
+    combinedPresetOption &&
+    !options.some(
+      (option) =>
+        option[String(valueKey)]?.toString() === model?.filter?.toString()
+    )
+      ? [...options, combinedPresetOption]
+      : options
 
   useEffect(() => {
     optionsDataRef.current = optionsData
   }, [optionsData])
 
   useEffect(() => {
-    optionsRef.current = options
-  }, [options])
-
-  useEffect(() => {
     initialSelectedValuesRef.current = initialSelectedValues
   }, [initialSelectedValues])
-
-  useEffect(() => {
-    optionKeysRef.current = { valueKey, labelKey }
-  }, [valueKey, labelKey])
 
   useEffect(() => {
     if (optionsDataRef.current) {
@@ -77,28 +82,15 @@ export const BCSelectFloatingFilter = ({
     }
 
     const filterValues = model.filter?.split(',') || []
-    const { valueKey: currentValueKey, labelKey: currentLabelKey } =
-      optionKeysRef.current
-
-    if (filterValues.length > 1) {
-      const optionExists = optionsRef.current.some(
-        (option) =>
-          option[String(currentValueKey)]?.toString() ===
-          model.filter?.toString()
-      )
-
-      if (!optionExists) {
-        const newOptions: FilterOption[] = [
-          {
-            [String(currentValueKey)]: model.filter,
-            [String(currentLabelKey)]: model.filter
-          }
-        ]
-        setOptions((previous) => [...previous, ...newOptions])
-      }
-    }
-    setSelectedValues(filterValues)
-  }, [model])
+    // Combined options are derived at render time so an async options refresh
+    // cannot remove a preset restored before the options request completed.
+    // A single-select filter can still be initialized from a preset containing
+    // several comma-separated values. Display the combined preset as one
+    // temporary option; choosing any regular option replaces the preset.
+    setSelectedValues(
+      multiple ? filterValues : (model.filter ?? filterValues[0] ?? '')
+    )
+  }, [model, multiple])
 
   const handleChange = (event: ChangeEvent<HTMLSelectElement>) => {
     const { options } = event.target
@@ -150,7 +142,7 @@ export const BCSelectFloatingFilter = ({
       )
     }
 
-    return options.map((option) => (
+    return renderedOptions.map((option) => (
       <option
         key={option[String(valueKey)] as string}
         value={option[String(valueKey)] as string}
@@ -158,7 +150,7 @@ export const BCSelectFloatingFilter = ({
         {option[String(labelKey)] as string}
       </option>
     ))
-  }, [isLoading, isError, options, error, valueKey, labelKey])
+  }, [isLoading, isError, renderedOptions, error, valueKey, labelKey])
 
   return (
     <div

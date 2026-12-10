@@ -12,8 +12,11 @@ from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.compliance.OrgComplianceReportCountView import (
     OrgComplianceReportCountView,
 )
-from lcfs.db.models.compliance.ComplianceReportCountView import (
-    ComplianceReportCountView,
+from lcfs.db.models.compliance.ComplianceReportListView import (
+    ComplianceReportListView,
+)
+from lcfs.db.models.compliance.ComplianceReportStatus import (
+    ComplianceReportStatusEnum,
 )
 from lcfs.db.models.fuel.FuelCodeCountView import FuelCodeCountView
 from lcfs.db.models.fuel.FuelCode import FuelCode
@@ -27,6 +30,7 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreementLifecycleStatus impo
 )
 from lcfs.db.models.ci_application.CIApplicationStatus import CIApplicationStatus
 from lcfs.web.api.ci_application.repo import CIApplicationRepository
+from lcfs.web.api.compliance_report.repo import ComplianceReportRepository
 
 logger = structlog.get_logger(__name__)
 
@@ -36,9 +40,13 @@ class DashboardRepository:
         self,
         db: AsyncSession = Depends(get_async_db_session, scope="function"),
         ci_application_repo: CIApplicationRepository = Depends(CIApplicationRepository),
+        compliance_report_repo: ComplianceReportRepository = Depends(
+            ComplianceReportRepository
+        ),
     ):
         self.db = db
         self.ci_application_repo = ci_application_repo
+        self.compliance_report_repo = compliance_report_repo
 
     @repo_handler
     async def get_director_review_counts(self):
@@ -102,17 +110,34 @@ class DashboardRepository:
         }
 
     @repo_handler
-    async def get_compliance_report_counts(self):
-        query = select(
-            func.coalesce(func.sum(ComplianceReportCountView.count), 0).label(
-                "pending_reviews"
+    async def get_compliance_report_counts(self, is_analyst: bool = True):
+        excluded_statuses = []
+        if not is_analyst:
+            excluded_statuses.append(ComplianceReportStatusEnum.Analyst_adjustment)
+        excluded_statuses.append(ComplianceReportStatusEnum.Draft)
+
+        # Reuse the index's version visibility rule. In particular, a manager
+        # sees the previous visible version when an Analyst adjustment is the
+        # latest version, so filtering the pre-aggregated latest-status view
+        # would undercount that report.
+        reports_query = (
+            await self.compliance_report_repo.get_latest_visible_reports_query(
+                excluded_statuses
             )
         )
+        pending_statuses = [
+            ComplianceReportStatusEnum.Submitted,
+            ComplianceReportStatusEnum.Recommended_by_analyst,
+            ComplianceReportStatusEnum.Recommended_by_manager,
+            ComplianceReportStatusEnum.Analyst_adjustment,
+        ]
+        reports_query = reports_query.where(
+            ComplianceReportListView.report_status.in_(pending_statuses)
+        )
+        query = select(func.count()).select_from(reports_query.subquery())
 
         result = await self.db.execute(query)
-        row = result.fetchone()
-
-        return {"pending_reviews": row.pending_reviews}
+        return {"pending_reviews": result.scalar_one()}
 
     @repo_handler
     async def get_fuel_code_counts(self):

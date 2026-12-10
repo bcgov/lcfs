@@ -65,8 +65,10 @@ class DashboardServices:
         )
 
     @service_handler
-    async def get_compliance_report_counts(self) -> ComplianceReportCountsSchema:
-        counts = await self.repo.get_compliance_report_counts()
+    async def get_compliance_report_counts(
+        self, is_analyst: bool = True
+    ) -> ComplianceReportCountsSchema:
+        counts = await self.repo.get_compliance_report_counts(is_analyst)
 
         return ComplianceReportCountsSchema(
             pending_reviews=counts.get("pending_reviews", 0)

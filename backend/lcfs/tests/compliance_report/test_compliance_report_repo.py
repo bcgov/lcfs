@@ -34,6 +34,7 @@ from lcfs.web.api.compliance_report.schema import (
 )
 from lcfs.web.exception.exceptions import DatabaseException
 from lcfs.web.api.compliance_report.repo import ComplianceReportRepository
+from lcfs.web.api.dashboard.repo import DashboardRepository
 
 
 # Fixtures
@@ -436,6 +437,84 @@ async def test_get_reports_paginated_excludes_analyst_adjustment_for_non_supplie
 
 
 @pytest.mark.anyio
+async def test_dashboard_count_matches_latest_visible_report_for_hidden_adjustment(
+    compliance_report_repo,
+    compliance_reports,
+    dbsession,
+):
+    original = compliance_reports[0]
+    submitted_status = (
+        await compliance_report_repo.get_compliance_report_status_by_desc(
+            ComplianceReportStatusEnum.Submitted.value
+        )
+    )
+    adjustment_status = (
+        await compliance_report_repo.get_compliance_report_status_by_desc(
+            ComplianceReportStatusEnum.Analyst_adjustment.value
+        )
+    )
+
+    original.current_status_id = submitted_status.compliance_report_status_id
+    adjustment = ComplianceReport(
+        compliance_report_id=996,
+        compliance_period_id=original.compliance_period_id,
+        organization_id=original.organization_id,
+        nickname="test adjustment",
+        reporting_frequency=ReportingFrequency.ANNUAL,
+        current_status_id=adjustment_status.compliance_report_status_id,
+        compliance_report_group_uuid=original.compliance_report_group_uuid,
+        version=2,
+    )
+    dbsession.add(adjustment)
+    await dbsession.commit()
+
+    dashboard_repo = DashboardRepository(
+        db=dbsession,
+        compliance_report_repo=compliance_report_repo,
+    )
+    pending_statuses = (
+        "Submitted,Recommended by analyst,Recommended by manager,Analyst adjustment"
+    )
+    pagination = PaginationRequestSchema(
+        page=1,
+        size=10,
+        sort_orders=[],
+        filters=[
+            FilterModel(
+                field="status",
+                filter_type="text",
+                type="equals",
+                filter=pending_statuses,
+            )
+        ],
+    )
+
+    for is_analyst, role in (
+        (True, RoleEnum.ANALYST),
+        (False, RoleEnum.COMPLIANCE_MANAGER),
+    ):
+        user = SimpleNamespace(
+            role_names=[RoleEnum.GOVERNMENT, role],
+            organization_id=None,
+        )
+        reports, total_count = await compliance_report_repo.get_reports_paginated(
+            pagination.model_copy(deep=True), user
+        )
+        dashboard_counts = await dashboard_repo.get_compliance_report_counts(is_analyst)
+
+        assert dashboard_counts["pending_reviews"] == total_count == 1
+        assert len(reports) == 1
+        assert (
+            reports[0].compliance_report_group_uuid
+            == original.compliance_report_group_uuid
+        )
+        if is_analyst:
+            assert reports[0].report_status == "Analyst adjustment"
+        else:
+            assert reports[0].report_status == "Submitted"
+
+
+@pytest.mark.anyio
 async def test_get_compliance_report_schema_by_id_success(
     compliance_report_repo,
     compliance_reports,
@@ -769,7 +848,7 @@ async def test_get_active_idir_analysts_success(compliance_report_repo, dbsessio
     existing_role = await dbsession.scalar(
         select(Role).where(Role.name == RoleEnum.ANALYST)
     )
-    
+
     if not existing_role:
         analyst_role = Role(role_id=997, name=RoleEnum.ANALYST, description="Analyst")
         dbsession.add(analyst_role)
@@ -814,12 +893,14 @@ async def test_get_active_idir_analysts_success(compliance_report_repo, dbsessio
 @pytest.mark.anyio
 async def test_get_active_idir_analysts_empty(compliance_report_repo):
     """Test retrieving analysts when none exist"""
-    
+
     analysts = await compliance_report_repo.get_active_idir_analysts()
 
     assert isinstance(analysts, list)
     # Could be empty or have existing test data, but should return a list
     assert isinstance(analysts, list)
+
+
 @pytest.mark.anyio
 async def test_get_latest_comment_for_report_no_comments(
     compliance_report_repo, compliance_reports

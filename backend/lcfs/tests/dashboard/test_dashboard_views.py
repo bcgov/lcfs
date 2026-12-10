@@ -10,6 +10,7 @@ from starlette import status
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.dashboard.schema import (
     CIApplicationCountsSchema,
+    ComplianceReportCountsSchema,
     InitiativeAgreementCountsSchema,
     OrgInitiativeAgreementCountsSchema,
     OrgFuelCodeCountsSchema,
@@ -87,6 +88,34 @@ async def test_ci_application_counts_forbidden_for_non_analyst(
     set_user_role(RoleEnum.CI_APPLICANT)
     response = await client.get("/api/dashboard/ci-application-counts")
     assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("role", "is_analyst"),
+    [
+        (RoleEnum.ANALYST, True),
+        (RoleEnum.COMPLIANCE_MANAGER, False),
+    ],
+)
+async def test_compliance_report_counts_match_index_visibility(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_user_role,
+    role: RoleEnum,
+    is_analyst: bool,
+):
+    """The count query follows the index's Analyst adjustment visibility."""
+    set_user_role(role)
+    with patch(
+        "lcfs.web.api.dashboard.services.DashboardServices.get_compliance_report_counts"
+    ) as mock:
+        mock.return_value = ComplianceReportCountsSchema(pending_reviews=41)
+        response = await client.get("/api/dashboard/compliance-report-counts")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json() == {"pendingReviews": 41}
+        mock.assert_awaited_once_with(is_analyst)
 
 
 @pytest.mark.anyio

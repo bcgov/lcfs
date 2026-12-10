@@ -74,7 +74,8 @@ async def get_compliance_report_counts(
     service: DashboardServices = Depends(),
 ):
     """Endpoint to retrieve count of compliance reports pending review"""
-    return await service.get_compliance_report_counts()
+    is_analyst = RoleEnum.ANALYST in request.user.role_names
+    return await service.get_compliance_report_counts(is_analyst)
 
 
 @router.get("/fuel-code-counts", response_model=FuelCodeCountsSchema)
