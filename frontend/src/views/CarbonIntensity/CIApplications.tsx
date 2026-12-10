@@ -150,7 +150,13 @@ const CIApplicationsBase = () => {
       <BCBox component="div" sx={{ height: '100%', width: '100%' }}>
         <BCGridViewer
           gridRef={gridRef}
-          gridKey="ci-applications-grid"
+          // Keep BCeID's filter cache separate so a previously saved internal
+          // Recommended filter cannot be restored for applicants.
+          gridKey={
+            isGovernment
+              ? 'ci-applications-grid'
+              : 'ci-applications-grid-bceid'
+          }
           columnDefs={columnDefs}
           getRowId={getRowId}
           overlayNoRowsTemplate={t('carbonIntensity:noCIApplicationsFound')}
