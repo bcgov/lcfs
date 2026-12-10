@@ -1680,6 +1680,37 @@ class FuelCodeRepository:
 
         return result.scalar_one_or_none()
 
+    @repo_handler
+    async def is_fuel_code_public_for_year(
+        self, fuel_code_id: int, compliance_year: int
+    ) -> bool:
+        """
+        True when the fuel code is Approved and in effect at some point during
+        the compliance year. These are the codes the public calculator and the
+        public bulletins already show; a missing date is open-ended.
+        """
+        return bool(
+            await self.db.scalar(
+                select(FuelCode.fuel_code_id)
+                .join(
+                    FuelCodeStatus,
+                    FuelCode.fuel_status_id == FuelCodeStatus.fuel_code_status_id,
+                )
+                .where(
+                    FuelCode.fuel_code_id == fuel_code_id,
+                    FuelCodeStatus.status == FuelCodeStatusEnum.Approved,
+                    or_(
+                        FuelCode.effective_date.is_(None),
+                        FuelCode.effective_date <= date(compliance_year, 12, 31),
+                    ),
+                    or_(
+                        FuelCode.expiration_date.is_(None),
+                        FuelCode.expiration_date >= date(compliance_year, 1, 1),
+                    ),
+                )
+            )
+        )
+
     async def ensure_fuel_code_reportable(
         self,
         fuel_code_id: Optional[int],

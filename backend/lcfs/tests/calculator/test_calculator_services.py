@@ -31,6 +31,7 @@ def mock_fs_service():
 def mock_fuel_repo():
     mock = MagicMock()
     mock.get_standardized_fuel_data = AsyncMock()
+    mock.is_fuel_code_public_for_year = AsyncMock(return_value=True)
     return mock
 
 
@@ -825,3 +826,39 @@ async def test_get_lookup_table_data_excludes_other_but_keeps_other_diesel_fuel(
 
     assert len(result.data) == 1
     assert result.data[0].fuel_type == "Other diesel fuel"
+
+
+# LCFS-SEC-043 regression: the public calculator must not resolve fuel codes
+# that are unapproved or outside the compliance period.
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "method", ["get_calculated_data", "get_quantity_from_compliance_units"]
+)
+async def test_calculator_rejects_non_public_fuel_code(
+    calculator_service, mock_fuel_repo, method
+):
+    from fastapi import HTTPException
+
+    mock_fuel_repo.is_fuel_code_public_for_year.return_value = False
+
+    with pytest.raises(HTTPException) as exc_info:
+        await getattr(calculator_service, method)("2024", 1, 1, 1, 42, 1000)
+
+    assert exc_info.value.status_code == 404
+    mock_fuel_repo.is_fuel_code_public_for_year.assert_awaited_once_with(42, 2024)
+    mock_fuel_repo.get_standardized_fuel_data.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_calculator_skips_fuel_code_check_without_fuel_code(
+    calculator_service, mock_fuel_repo
+):
+    mock_fuel_data = MagicMock(
+        target_ci=90.0, eer=1.0, effective_carbon_intensity=75.0, uci=5.0,
+        energy_density=38.5,
+    )
+    mock_fuel_repo.get_standardized_fuel_data.return_value = mock_fuel_data
+
+    await calculator_service.get_calculated_data("2024", 1, 1, 1, None, 1000)
+
+    mock_fuel_repo.is_fuel_code_public_for_year.assert_not_called()
