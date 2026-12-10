@@ -146,7 +146,7 @@ jobs:
             -p RABBITMQ_HOST="tfrs-rabbitmq.0ab226-dev.svc.cluster.local"
             -p WELL_KNOWN_ENDPOINT="https://dev.loginproxy.gov.bc.ca/auth/realms/standard/.well-known/openid-configuration"
             -p CHES_ENABLED="false"
-            -p APP_ENVIRONMENT="prod"
+            -p APP_ENVIRONMENT="dev"
             -p S3_DOCS_PATH="lcfs-docs/pr-${{ github.event.number }}"
 
   tests:

@@ -8,7 +8,6 @@ from sqlalchemy.pool import NullPool
 
 from lcfs.db.seeders.dev_seeder import seed_dev
 from lcfs.db.seeders.prod_seeder import seed_prod
-from lcfs.db.seeders.staging_seeder import seed_staging
 from lcfs.db.seeders.pytest_seeder import seed_pytest
 from lcfs.settings import settings
 
@@ -54,11 +53,10 @@ async def seed_database(environment: str | None = None):
                         )
 
                         await seed_local_keycloak_users(session)
-                elif environment == "test":
-                    # The test seed set still lives in staging_seeder.py and
-                    # the seeders/staging/ package (dev_seeder reuses it).
-                    await seed_staging(session)
-                elif environment == "prod":
+                elif environment in ("test", "prod"):
+                    # Test and prod are long-lived shared databases: never
+                    # load fixture data into them. "test" exists so Test can
+                    # say what it is (email links) without seeding.
                     await seed_prod(session)
                 elif environment == "pytest":
                     await seed_pytest(session)
