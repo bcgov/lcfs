@@ -73,10 +73,7 @@ const useBCeIDCIApplicationStatuses = () => {
   }
 }
 
-const statusCol = (
-  t: (key: string) => string,
-  isGovernment: boolean
-) => ({
+const statusCol = (t: (key: string) => string, isGovernment: boolean) => ({
   field: 'status.status',
   headerName: t('carbonIntensity:columns.status'),
   cellRenderer: CIApplicationStatusDisplayRenderer,
