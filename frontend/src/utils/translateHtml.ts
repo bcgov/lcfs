@@ -1,10 +1,10 @@
-import type { TOptions } from 'i18next'
+import type { TFunction, TOptions } from 'i18next'
 
 /**
  * Any i18next `t` function: the one returned by `useTranslation()`, a
  * `TFunction` prop, or `i18n.t` (i18next binds it to its instance).
  */
-type Translate = (key: string | string[], options?: TOptions) => unknown
+type Translate = TFunction
 
 /** A `t` whose interpolated values are always HTML-escaped. */
 export type HtmlTranslate = (

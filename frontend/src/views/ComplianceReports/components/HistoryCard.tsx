@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
-import BCTypography from '@/components/BCTypography/index.jsx'
+import BCTypography from '@/components/BCTypography/index'
 import { StyledListItem } from '@/components/StyledListItem'
 import { COMPLIANCE_REPORT_STATUSES } from '@/constants/statuses'
-import { useCurrentUser } from '@/hooks/useCurrentUser.js'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { timezoneFormatter, currencyFormatter } from '@/utils/formatters'
 import { createHtmlTranslator } from '@/utils/translateHtml'
 import ExpandMore from '@mui/icons-material/ExpandMore'
@@ -363,7 +363,7 @@ export const HistoryCard = ({
                           // Rendered as HTML for the template's own <i>
                           // markup; tHtml escapes the interpolated values
                           __html: tHtml(
-                            `report:complianceReportHistory.${item.status.status}`,
+                            `report:complianceReportHistory.${item.isReturn ? 'Returned' : item.status.status}`,
                             {
                               createDate: timezoneFormatter({
                                 value: item.createDate

@@ -7,6 +7,16 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
 )
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.services.s3.client import DocumentService
+from lcfs.web.api.admin_adjustment.validation import AdminAdjustmentValidation
+from lcfs.web.api.charging_site.validation import ChargingSiteValidation
+from lcfs.web.api.compliance_report.validation import ComplianceReportValidation
+from lcfs.web.api.document.access import (
+    COMMENT_DOCUMENT_ROLES,
+    DOCUMENT_READ_ROLES,
+    DOCUMENT_WRITE_ROLES,
+    ci_application_validator,
+    validate_parent_access as validate_document_parent_access,
+)
 from lcfs.web.api.document_folder.schema import (
     DeletedDocumentsSchema,
     DocumentFolderTreeSchema,
@@ -15,6 +25,7 @@ from lcfs.web.api.document_folder.schema import (
     FolderSchema,
     FolderUpdateSchema,
 )
+from lcfs.web.api.document_folder.constants import FOLDER_ENABLED_PARENT_TYPES
 from lcfs.web.api.document_folder.services import DocumentFolderServices
 from lcfs.web.api.initiative_agreement.validation import InitiativeAgreementValidation
 from lcfs.web.core.decorators import view_handler
@@ -32,6 +43,10 @@ FOLDER_ROLES = [
     RoleEnum.IA_SIGNER,
 ]
 DOCUMENT_ROLES = FOLDER_ROLES
+DOCUMENT_BIN_READ_ROLES = DOCUMENT_READ_ROLES + COMMENT_DOCUMENT_ROLES + DOCUMENT_ROLES
+DOCUMENT_BIN_WRITE_ROLES = (
+    DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES + DOCUMENT_ROLES
+)
 
 
 async def _validate_parent_access(
@@ -70,10 +85,9 @@ async def _validate_parent_access(
                 detail="Only IDIR users can organize initiative agreement folders.",
             )
         # Legacy credit awards share the table and the parent type, but
-        # their documents are managed on the transaction pages, which have
-        # no bin. A file binned through here would simply vanish there.
+        # their documents have a bin but no folders.
         agreement = await ia_validate.repo.get_initiative_agreement_by_id(parent_id)
-        if agreement.record_kind != RECORD_KIND_AGREEMENT:
+        if agreement is None or agreement.record_kind != RECORD_KIND_AGREEMENT:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Folders are not enabled for legacy credit awards.",
@@ -92,6 +106,75 @@ async def _validate_parent_access(
             document_id,
             folder_change=document_id is None,
         )
+
+
+async def _validate_deleted_bin_parent_access(
+    parent_type: str,
+    parent_id: int,
+    request: Request,
+    service: DocumentFolderServices,
+    document_service: DocumentService,
+    cr_validate: ComplianceReportValidation,
+    ia_validate: InitiativeAgreementValidation,
+    aa_validate: AdminAdjustmentValidation,
+    cs_validate: ChargingSiteValidation,
+    ci_validate,
+    write: bool = False,
+    document_id: Optional[int] = None,
+) -> None:
+    """Use the existing parent-specific document authorization for the bin.
+
+    Folder-enabled agreement pages keep their package rules. Legacy awards
+    share that parent type but use the shared document authorization because
+    they have no folders. Every other upload surface uses the same validation
+    as shared document reads, uploads, and deletes.
+    """
+    service.ensure_bin_parent_type_enabled(parent_type)
+
+    if parent_type in FOLDER_ENABLED_PARENT_TYPES:
+        if parent_type == "initiativeAgreement":
+            agreement = await ia_validate.repo.get_initiative_agreement_by_id(parent_id)
+            if agreement is None or agreement.record_kind != RECORD_KIND_AGREEMENT:
+                await validate_document_parent_access(
+                    parent_type,
+                    parent_id,
+                    request,
+                    document_service,
+                    cr_validate,
+                    ia_validate,
+                    aa_validate,
+                    cs_validate,
+                    ci_validate,
+                    write=write,
+                    document_id=document_id,
+                )
+                return
+
+        await _validate_parent_access(
+            parent_type,
+            parent_id,
+            request,
+            service,
+            document_service,
+            ia_validate,
+            write=write,
+            document_id=document_id,
+        )
+        return
+
+    await validate_document_parent_access(
+        parent_type,
+        parent_id,
+        request,
+        document_service,
+        cr_validate,
+        ia_validate,
+        aa_validate,
+        cs_validate,
+        ci_validate,
+        write=write,
+        document_id=document_id,
+    )
 
 
 @router.get(
@@ -121,7 +204,7 @@ async def get_document_folder_tree(
     response_model=DeletedDocumentsSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler(DOCUMENT_ROLES)
+@view_handler(DOCUMENT_BIN_READ_ROLES)
 async def get_deleted_documents(
     request: Request,
     parent_type: str,
@@ -130,11 +213,24 @@ async def get_deleted_documents(
     offset: int = Query(0, ge=0),
     service: DocumentFolderServices = Depends(),
     document_service: DocumentService = Depends(),
+    cr_validate: ComplianceReportValidation = Depends(),
     ia_validate: InitiativeAgreementValidation = Depends(),
+    aa_validate: AdminAdjustmentValidation = Depends(),
+    cs_validate: ChargingSiteValidation = Depends(),
+    ci_validate=Depends(ci_application_validator),
 ) -> DeletedDocumentsSchema:
     """Deleted documents visible to this user for this parent."""
-    await _validate_parent_access(
-        parent_type, parent_id, request, service, document_service, ia_validate
+    await _validate_deleted_bin_parent_access(
+        parent_type,
+        parent_id,
+        request,
+        service,
+        document_service,
+        cr_validate,
+        ia_validate,
+        aa_validate,
+        cs_validate,
+        ci_validate,
     )
     return await service.get_deleted_documents(
         parent_type, parent_id, request.user, limit=limit, offset=offset
@@ -145,7 +241,7 @@ async def get_deleted_documents(
     "/{parent_type}/{parent_id}/documents/{document_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-@view_handler(DOCUMENT_ROLES)
+@view_handler(DOCUMENT_BIN_WRITE_ROLES)
 async def soft_delete_document(
     request: Request,
     parent_type: str,
@@ -153,25 +249,33 @@ async def soft_delete_document(
     document_id: int,
     service: DocumentFolderServices = Depends(),
     document_service: DocumentService = Depends(),
+    cr_validate: ComplianceReportValidation = Depends(),
     ia_validate: InitiativeAgreementValidation = Depends(),
+    aa_validate: AdminAdjustmentValidation = Depends(),
+    cs_validate: ChargingSiteValidation = Depends(),
+    ci_validate=Depends(ci_application_validator),
 ) -> None:
     """Move a document to the bin.
 
     Deliberately not the shared delete route: that one destroys the S3
     object and the row, which is exactly what must not happen here.
     """
-    await _validate_parent_access(
+    await _validate_deleted_bin_parent_access(
         parent_type,
         parent_id,
         request,
         service,
         document_service,
+        cr_validate,
         ia_validate,
+        aa_validate,
+        cs_validate,
+        ci_validate,
         write=True,
         document_id=document_id,
     )
     await service.soft_delete_document(
-        parent_type, parent_id, document_id, request.user
+        parent_type, parent_id, document_id, request.user, document_service
     )
 
 
@@ -179,7 +283,7 @@ async def soft_delete_document(
     "/{parent_type}/{parent_id}/documents/{document_id}/restore",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-@view_handler(DOCUMENT_ROLES)
+@view_handler(DOCUMENT_BIN_WRITE_ROLES)
 async def restore_document(
     request: Request,
     parent_type: str,
@@ -187,17 +291,25 @@ async def restore_document(
     document_id: int,
     service: DocumentFolderServices = Depends(),
     document_service: DocumentService = Depends(),
+    cr_validate: ComplianceReportValidation = Depends(),
     ia_validate: InitiativeAgreementValidation = Depends(),
+    aa_validate: AdminAdjustmentValidation = Depends(),
+    cs_validate: ChargingSiteValidation = Depends(),
+    ci_validate=Depends(ci_application_validator),
 ) -> None:
     """Return a document to the tree, or to the top level if the folder
     it came from has since been removed."""
-    await _validate_parent_access(
+    await _validate_deleted_bin_parent_access(
         parent_type,
         parent_id,
         request,
         service,
         document_service,
+        cr_validate,
         ia_validate,
+        aa_validate,
+        cs_validate,
+        ci_validate,
         write=True,
         document_id=document_id,
     )
@@ -208,7 +320,7 @@ async def restore_document(
     "/{parent_type}/{parent_id}/documents/{document_id}/hard-delete",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-@view_handler(DOCUMENT_ROLES)
+@view_handler(DOCUMENT_BIN_WRITE_ROLES)
 async def hard_delete_document(
     request: Request,
     parent_type: str,
@@ -216,16 +328,24 @@ async def hard_delete_document(
     document_id: int,
     service: DocumentFolderServices = Depends(),
     document_service: DocumentService = Depends(),
+    cr_validate: ComplianceReportValidation = Depends(),
     ia_validate: InitiativeAgreementValidation = Depends(),
+    aa_validate: AdminAdjustmentValidation = Depends(),
+    cs_validate: ChargingSiteValidation = Depends(),
+    ci_validate=Depends(ci_application_validator),
 ) -> None:
     """Permanently remove a deleted file owned and removed by this user."""
-    await _validate_parent_access(
+    await _validate_deleted_bin_parent_access(
         parent_type,
         parent_id,
         request,
         service,
         document_service,
+        cr_validate,
         ia_validate,
+        aa_validate,
+        cs_validate,
+        ci_validate,
         write=True,
         document_id=document_id,
     )

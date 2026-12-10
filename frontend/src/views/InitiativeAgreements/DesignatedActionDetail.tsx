@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
@@ -27,6 +27,7 @@ import withRole from '@/utils/withRole'
 import {
   useDesignatedActionProfile,
   useEvidenceRequirements,
+  useMarkDesignatedActionUnderReview,
   useSetRecommendedCredits
 } from '@/hooks/useInitiativeAgreements'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
@@ -86,6 +87,21 @@ const DesignatedActionDetailIDIR = () => {
   } = useDesignatedActionProfile(designatedActionId)
 
   const { hasRoles } = useCurrentUser()
+  const { mutate: markUnderReview } =
+    useMarkDesignatedActionUnderReview(designatedActionId)
+  const underReviewMarkedFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (
+      !action ||
+      isLoading ||
+      String(action.designatedActionId) !== String(designatedActionId) ||
+      underReviewMarkedFor.current === designatedActionId
+    ) {
+      return
+    }
+    underReviewMarkedFor.current = designatedActionId
+    markUnderReview()
+  }, [designatedActionId, action, isLoading, markUnderReview])
   const canRecommend =
     hasRoles?.(roles.ia_analyst) || hasRoles?.(roles.ia_manager)
   const canEditCredits =
@@ -178,7 +194,7 @@ const DesignatedActionDetailIDIR = () => {
   // review on this page carries on.
   const packageEditable = action.packageEditable === true
   const creditAllocation = action.creditAllocation ?? 0
-  const formattedCreditAllocation = creditAllocation.toLocaleString()
+  const formattedCreditAllocation = creditAllocation.toLocaleString('en-CA')
   const creditAllocationLabel = t('initiativeAgreement:actionDetail.upTo', {
     count: creditAllocation
   }).replace(String(creditAllocation), formattedCreditAllocation)
@@ -367,7 +383,7 @@ const DesignatedActionDetailIDIR = () => {
                   )}
                   value={
                     action.recommendedCredits != null
-                      ? action.recommendedCredits.toLocaleString()
+                      ? action.recommendedCredits.toLocaleString('en-CA')
                       : null
                   }
                 />
@@ -476,6 +492,7 @@ const DesignatedActionDetailIDIR = () => {
           }}
           parentType={PARENT_TYPE}
           parentID={designatedActionId}
+          showDeletedItems={false}
         />
       )}
 

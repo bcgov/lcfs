@@ -19,7 +19,7 @@ const hmrClientPort = Number(process.env.VITE_HMR_CLIENT_PORT ?? 3000)
 //
 // Thresholds are only enforced when ENFORCE_COVERAGE_THRESHOLDS is set, because
 // Vitest checks them against whatever was collected in the current process:
-//   - a filtered run (`vitest run src/views/Foo.test.jsx`) or a CI shard
+//   - a filtered run (`vitest run src/views/Foo.test.tsx`) or a CI shard
 //     (`--shard=N/M`) only covers a slice of the suite and would always fail;
 //   - `npm run test:coverage` (full run) and the CI `--merge-reports` step
 //     (all shards merged) are the two places that see the whole suite, and
@@ -109,6 +109,7 @@ export default defineConfig({
     categories: { correctness: 'error' },
     options: {
       typeAware: true,
+      // TypeScript diagnostics are enabled in `vp check` through tsrs.
       typeCheck: true,
       maxWarnings: 0,
       reportUnusedDisableDirectives: 'error'
@@ -151,7 +152,7 @@ export default defineConfig({
       include: ['src'],
       exclude: [
         'src/**/*.d.ts',
-        'src/*.{jsx,js,tsx,ts}',
+        'src/*.{tsx,ts}',
         'src/assets',
         'src/constants',
         'src/themes',
@@ -165,7 +166,7 @@ export default defineConfig({
           name: 'node',
           environment: 'node',
           include: [
-            'src/**/*.{node.test,node.spec}.{js,jsx,ts,tsx}',
+            'src/**/*.{node.test,node.spec}.{ts,tsx}',
             'lint/**/*.node.test.js'
           ],
           setupFiles: []
@@ -176,8 +177,8 @@ export default defineConfig({
         test: {
           name: 'jsdom',
           environment: 'jsdom',
-          include: ['src/**/*.{test,spec}.{js,jsx,ts,tsx}'],
-          exclude: ['src/**/*.{node.test,node.spec}.{js,jsx,ts,tsx}'],
+          include: ['src/**/*.{test,spec}.{ts,tsx}'],
+          exclude: ['src/**/*.{node.test,node.spec}.{ts,tsx}'],
           setupFiles: './testSetup.ts'
         }
       }
