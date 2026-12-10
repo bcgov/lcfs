@@ -17,7 +17,7 @@ import type {
 
 const gridFilterTestState = vi.hoisted(() => ({
   filterModel: null as Record<string, unknown> | null,
-  onFilterChanged: null as ((event: { api: unknown }) => void) | null,
+  onFilterChanged: null as unknown,
   pills: [] as Array<{ value?: string; onRemove?: () => void }>
 }))
 
@@ -53,7 +53,10 @@ const mockGridApi = {
   hideOverlay: vi.fn(),
   setFilterModel: vi.fn((model: Record<string, unknown> | null) => {
     gridFilterTestState.filterModel = model
-    gridFilterTestState.onFilterChanged?.({ api: mockGridApi })
+    const onFilterChanged = gridFilterTestState.onFilterChanged as
+      | ((event: { api: typeof mockGridApi }) => void)
+      | null
+    onFilterChanged?.({ api: mockGridApi })
   }),
   getFilterModel: vi.fn(() => gridFilterTestState.filterModel || {}),
   setSortModel: vi.fn(),
@@ -906,7 +909,9 @@ describe('Compound filter pill regressions', () => {
 
   it('removes one preset status and clears all filters with pagination reset', async () => {
     const onPaginationChange = vi.fn()
-    const gridRef = createRef<AgGridReact<BCGridRow>>()
+    const gridRef: { current: AgGridReact<BCGridRow> | null } = {
+      current: null
+    }
     const presetFilter = {
       filterType: 'text',
       type: 'equals',

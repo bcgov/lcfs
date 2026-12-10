@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import IconButton from '@mui/material/IconButton'
 import ClearIcon from '@mui/icons-material/Clear'
 import type { ChangeEvent, MouseEvent } from 'react'
@@ -45,21 +45,27 @@ export const BCSelectFloatingFilter = ({
   const { data: optionsData, isLoading, isError, error } = optionsQuery(params)
   const optionsDataRef = useRef(optionsData)
   const initialSelectedValuesRef = useRef(initialSelectedValues)
-  const combinedPresetOption =
-    !multiple && model?.filter?.includes(',')
-      ? {
-          [String(valueKey)]: model.filter,
-          [String(labelKey)]: model.filter
-        }
-      : null
-  const renderedOptions =
-    combinedPresetOption &&
-    !options.some(
-      (option) =>
-        option[String(valueKey)]?.toString() === model?.filter?.toString()
-    )
-      ? [...options, combinedPresetOption]
-      : options
+  const combinedPresetOption = useMemo(
+    () =>
+      !multiple && model?.filter?.includes(',')
+        ? {
+            [String(valueKey)]: model.filter,
+            [String(labelKey)]: model.filter
+          }
+        : null,
+    [multiple, model?.filter, valueKey, labelKey]
+  )
+  const renderedOptions = useMemo(
+    () =>
+      combinedPresetOption &&
+      !options.some(
+        (option) =>
+          option[String(valueKey)]?.toString() === model?.filter?.toString()
+      )
+        ? [...options, combinedPresetOption]
+        : options,
+    [combinedPresetOption, options, valueKey, model?.filter]
+  )
 
   useEffect(() => {
     optionsDataRef.current = optionsData

@@ -268,7 +268,7 @@ describe('BCSelectFloatingFilter', () => {
         type: 'equals',
         filter: 'option1,option2'
       }
-      mockOptionsQuery.mockReturnValueOnce({
+      vi.mocked(mockOptionsQuery).mockReturnValueOnce({
         data: undefined,
         isLoading: true,
         isError: false,
@@ -278,7 +278,7 @@ describe('BCSelectFloatingFilter', () => {
         <BCSelectFloatingFilter {...defaultProps} model={modelWithFilter} />
       )
 
-      mockOptionsQuery.mockReturnValueOnce({
+      vi.mocked(mockOptionsQuery).mockReturnValueOnce({
         data: [
           { value: 'option1', label: 'Option 1' },
           { value: 'option2', label: 'Option 2' }
