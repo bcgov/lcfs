@@ -1,7 +1,7 @@
 import structlog
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from lcfs.db.models.initiative_agreement.DesignatedAction import DesignatedAction
 from lcfs.db.models.initiative_agreement.DesignatedActionStatus import (
@@ -134,6 +134,27 @@ async def seed_initiative_agreements(session):
     ]
 
     try:
+        # Agreements require an IA holder, so give the seeded orgs that type.
+        await session.execute(
+            text(
+                """
+                INSERT INTO organization_type_association
+                    (organization_id, organization_type_id)
+                SELECT o.organization_id, t.organization_type_id
+                FROM organization o
+                CROSS JOIN organization_type t
+                WHERE t.org_type = 'initiative_agreement_holder'
+                  AND o.organization_id = ANY(:organization_ids)
+                ON CONFLICT DO NOTHING
+                """
+            ),
+            {
+                "organization_ids": sorted(
+                    {a["to_organization_id"] for a in agreements_to_seed}
+                )
+            },
+        )
+
         for agreement_data in agreements_to_seed:
             exists = (
                 (
