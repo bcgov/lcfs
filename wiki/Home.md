@@ -53,10 +53,9 @@ This wiki is organized into the following main sections, broadly covering System
 *   **[Git Workflow and Branching](Git-Workflow-and-Branching.md)**: Details on the Git strategy (GitHub Flow) and contribution process.
 *   **[Coding Standards and Conventions](Coding-Standards-and-Conventions.md)**: Best practices for frontend (React, Vite) and backend (Python, FastAPI) development.
 *   **[Testing Procedures](Testing-Procedures.md)**: Comprehensive guide to frontend (Vitest, React Testing Library, Cypress, Cucumber) and backend (Pytest) testing.
-*   **[CI/CD Pipeline](CI-CD-Pipeline.md)**: Documentation for the Continuous Integration/Continuous Deployment pipeline.
-*   **[Deployment Procedures](Deployment-Procedures.md)**: Step-by-step guide for deploying the application.
 *   **[Release Model](Release-Model.md)**: Trunk Based Release Model.
 *   **[Image Tagging and Deployment](Image-Tagging.md)**: How images are tagged in GHCR and how TEST and PROD deploys pick the image.
+*   **[Releases and Hotfixes](Releases-and-Hotfixes.md)**: How to release to PROD with the quickstart workflows, and how to ship a hotfix when `main` isn't ready.
 *   **[Code Review Process](Code-Review-Process.md)**: Guidelines for conducting and participating in code reviews.
 *   **[Development Tools and Utilities](Development-Tools-and-Utilities.md)**: Overview of tools like Poetry, pre-commit, `migrate.sh`, etc.
 *   **[Backend Logging Guide](Backend-Logging-Guide.md)**: How to use the standardized logging system (Structlog).
