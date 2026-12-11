@@ -596,6 +596,49 @@ async def test_track_logged_in_success(client: AsyncClient, fastapi_app, set_moc
     # Extract the first argument of the first call
     user_profile = mock_track_user_login.call_args[0][0]
     assert isinstance(user_profile, UserProfile)
+    assert mock_track_user_login.call_args.kwargs == {
+        "bceid_business_guid": None,
+        "bceid_business_name": None,
+        "login_note": None,
+    }
+
+
+class _RequestStateMiddleware:
+    """Puts values on request.state, as the authentication backend does."""
+
+    def __init__(self, app, **values):
+        self.app = app
+        self.values = values
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            scope.setdefault("state", {}).update(self.values)
+        await self.app(scope, receive, send)
+
+
+@pytest.mark.anyio
+async def test_track_logged_in_records_bceid_business_claims(
+    client: AsyncClient, fastapi_app, set_mock_user
+):
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    fastapi_app.add_middleware(
+        _RequestStateMiddleware,
+        bceid_business_guid="0123456789ABCDEF0123456789ABCDEF",
+        bceid_business_name="Test Business Ltd.",
+        bceid_business_check="BCeID business check: allowed in report mode.",
+    )
+
+    with patch(
+        "lcfs.web.api.user.services.UserServices.track_user_login"
+    ) as mock_track_user_login:
+        response = await client.post("/api/users/logged-in")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert mock_track_user_login.call_args.kwargs == {
+        "bceid_business_guid": "0123456789ABCDEF0123456789ABCDEF",
+        "bceid_business_name": "Test Business Ltd.",
+        "login_note": "BCeID business check: allowed in report mode.",
+    }
 
 
 @pytest.mark.anyio
