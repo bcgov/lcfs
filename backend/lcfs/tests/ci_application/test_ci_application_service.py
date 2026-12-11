@@ -1255,6 +1255,8 @@ def _existing_pathway(**overrides):
         feedstock_region="Saskatchewan",
         feedstock_transport_modes=[_transport_mode_link("Truck", 100, 1)],
         coproducts=None,
+        co_processed="No",
+        additional_attributes=[],
         finished_fuel_transport_modes=[_transport_mode_link("Rail", 200, 2)],
         group_uuid="pathway-group-1",
         version=0,
@@ -1520,6 +1522,7 @@ async def test_update_step2_records_pathway_versions_for_change_log(
             pathway_id=2,
             group_uuid="pathway-group-2",
             feedstock="Soy",
+            additional_attributes=[SimpleNamespace(additional_attribute_id=7)],
             create_date=second_pathway_create_date,
             create_user="original_user",
         ),
@@ -1577,6 +1580,7 @@ async def test_update_step2_records_pathway_versions_for_change_log(
     assert delete_row.update_date == update_row.update_date
     assert delete_row.update_user == mock_user.keycloak_username
     assert delete_row.feedstock == "Soy"
+    assert [link.additional_attribute_id for link in delete_row.additional_attributes] == [7]
 
 
 @pytest.mark.anyio
@@ -2148,6 +2152,8 @@ def _generation_pathway(**overrides):
         feedstock_region="Saskatchewan",
         feedstock_transport_modes=[_transport_mode_link("Truck", 100, 1)],
         coproducts=None,
+        co_processed="No",
+        additional_attributes=[],
         finished_fuel_transport_modes=[_transport_mode_link("Rail", 200, 2)],
     )
     base.update(overrides)

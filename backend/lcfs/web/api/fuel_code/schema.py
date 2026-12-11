@@ -331,7 +331,6 @@ class FuelCodeBaseSchema(BaseSchema):
             attribute = getattr(item, "additional_attribute", None)
             normalized.append(attribute or item)
         return normalized
-    additional_attribute_ids: Optional[List[int]] = Field(default_factory=list)
 
     @field_validator("co_processed", mode="before")
     @classmethod
@@ -529,6 +528,7 @@ class FuelCodeCreateUpdateSchema(BaseSchema):
     )
     former_company: Optional[str] = None
     notes: Optional[str] = None
+    additional_attribute_ids: List[int] = Field(default_factory=list)
     is_valid: Optional[bool] = False
     validation_msg: Optional[str] = None
     deleted: Optional[bool] = None
