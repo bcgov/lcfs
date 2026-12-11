@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 import hashlib
 import re
 
@@ -994,15 +994,29 @@ class UserRepository:
         ], total_count
 
     @repo_handler
-    async def create_login_history(self, user: UserProfile):
+    async def create_login_history(
+        self,
+        user: UserProfile,
+        bceid_business_guid: Optional[str] = None,
+        bceid_business_name: Optional[str] = None,
+        login_note: Optional[str] = None,
+    ):
         """
         Creates a user login history entry asynchronously.
+
+        The BCeID business claims come from the login token, already
+        normalized by the authentication backend. They are None for IDIR.
+        login_note is the BCeID business check's note for an allowed login
+        (report mode, or an organization without a business GUID).
         """
         login_history = UserLoginHistory(
             keycloak_email=user.keycloak_email if user.keycloak_email else user.email,
             external_username=user.keycloak_username,
             keycloak_user_id=user.keycloak_user_id,
             is_login_successful=True,
+            login_error_message=login_note,
+            bceid_business_guid=bceid_business_guid,
+            bceid_business_name=bceid_business_name,
         )
 
         self.db.add(login_history)
