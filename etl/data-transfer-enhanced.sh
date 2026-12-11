@@ -362,7 +362,8 @@ cleanup_import_dumps() {
         status=1
     fi
     if [[ "$local_dump_copied" == "true" ]] && \
-       ! docker exec "$local_container" rm -f -- "/tmp/${file_suffix}.tar" /tmp/restore_log.txt; then
+       ! docker exec "$local_container" rm -f -- "/tmp/${file_suffix}.tar" \
+           "/tmp/${file_suffix}.tar.restore.list" "/tmp/${file_suffix}.tar.restore.list.all" /tmp/restore_log.txt; then
         print_error "Could not delete the dump in local container $local_container."
         status=1
     fi
@@ -725,9 +726,28 @@ if [ "$direction" = "import" ]; then
     # A protected restore must not proceed after partial/failed SQL execution.
     if [[ "$should_anonymize_prod" == "true" ]]; then
         if ! run_with_activity "Database restoration" docker exec "$local_container" \
-            bash -o pipefail -c '
+            bash -e -o pipefail -c '
+                restore_list="${3}.restore.list"
+                pg_restore --list "$3" > "${restore_list}.all"
+                pgaudit_available=$(psql -X -U "$1" -d "$2" -v ON_ERROR_STOP=1 -Atc \
+                    "SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = \$\$pgaudit\$\$)")
+                if [[ "$pgaudit_available" == "f" ]]; then
+                    echo "WARNING: pgaudit is unavailable locally; skipping its extension and comment."
+                    awk '"'"'
+                        / EXTENSION - pgaudit$/ || / COMMENT - EXTENSION pgaudit$/ {
+                            print ";" $0
+                            next
+                        }
+                        { print }
+                    '"'"' "${restore_list}.all" > "$restore_list"
+                elif [[ "$pgaudit_available" == "t" ]]; then
+                    cp "${restore_list}.all" "$restore_list"
+                else
+                    echo "ERROR: Could not determine local pgaudit availability." >&2
+                    exit 1
+                fi
                 pg_restore -U "$1" --dbname="$2" --no-owner --clean --if-exists \
-                    --exit-on-error --verbose "$3" 2>&1 | tee /tmp/restore_log.txt
+                    --use-list="$restore_list" --exit-on-error --verbose "$3" 2>&1 | tee /tmp/restore_log.txt
             ' bash "$local_db_user" "$db_name" "/tmp/${file_suffix}.tar"; then
             print_error "Protected restore failed; the restored local database will be deleted."
             exit 1
