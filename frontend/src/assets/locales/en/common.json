@@ -90,7 +90,7 @@
     "marketData": {
       "title": "Credit Market Report",
       "titleWithMonth": "Credit Market Report {{month}}",
-      "subtitle": "Credit transfer activity under the Low Carbon Fuel Standard. Prices are volume-weighted averages across all reported transfers.",
+      "subtitle": "Credit transfer activity under the BC Low Carbon Fuel Standard. Prices are volume-weighted averages across all reported transfers.",
       "disclaimer": "Credit market data are presented in aggregated and anonymized form. Data are updated monthly, with annual and quarterly statistics reflecting data reported through the end of the previous month. Published data may be updated to reflect additional information or corrections.",
       "downloadExcel": "Download Excel",
       "downloadAllExcel": "Download all Excel",
