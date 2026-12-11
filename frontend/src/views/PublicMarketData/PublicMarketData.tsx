@@ -2276,6 +2276,7 @@ export const PublicMarketData = () => {
         <BCBox
           className="pdf-classifications-section"
           data-test="transfer-classifications"
+          sx={{ pb: 3 }}
         >
           <BCTypography sx={{ fontSize: 14, color: DARK, mb: 2 }}>
             {t('publicDashboard.marketData.classifications.historicalNote')}
