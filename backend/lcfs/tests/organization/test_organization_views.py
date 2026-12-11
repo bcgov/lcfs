@@ -244,6 +244,44 @@ async def test_export_transactions_for_org_success(
 
 
 @pytest.mark.anyio
+async def test_organization_transactions_require_a_bceid_organization(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_organization_services,
+):
+    set_mock_user(fastapi_app, [RoleEnum.TRANSFER], {"organization_id": None})
+    fastapi_app.dependency_overrides[OrganizationService] = (
+        lambda: mock_organization_services
+    )
+
+    url = fastapi_app.url_path_for("get_transactions_paginated_for_org")
+    response = await client.post(url, json={"page": 1, "size": 10})
+
+    assert response.status_code == 403
+    mock_organization_services.get_transactions_paginated.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_organization_transaction_export_requires_a_bceid_organization(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_transactions_services,
+):
+    set_mock_user(fastapi_app, [RoleEnum.TRANSFER], {"organization_id": None})
+    fastapi_app.dependency_overrides[TransactionsService] = (
+        lambda: mock_transactions_services
+    )
+
+    url = fastapi_app.url_path_for("export_transactions_for_org")
+    response = await client.post(url)
+
+    assert response.status_code == 403
+    mock_transactions_services.export_transactions.assert_not_awaited()
+
+
+@pytest.mark.anyio
 async def test_create_transfer_success(
     client: AsyncClient,
     fastapi_app: FastAPI,

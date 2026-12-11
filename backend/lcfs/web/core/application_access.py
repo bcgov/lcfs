@@ -11,6 +11,7 @@ from lcfs.db.models.user.role_domains import (
     INITIATIVE_AGREEMENT_ACCESS_ROLES,
     LEGACY_AWARD_READ_ACCESS_ROLES,
     LEGACY_AWARD_WRITE_ACCESS_ROLES,
+    ORGANIZATION_TRANSACTION_ACCESS_ROLES,
     LCJFIP_ACCESS_ROLES,
     TRANSACTION_ACCESS_ROLES,
 )
@@ -168,7 +169,7 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
     if path == "/organization/transactions" or path.startswith(
         "/organization/transactions/"
     ):
-        return TRANSACTION_ACCESS_ROLES
+        return ORGANIZATION_TRANSACTION_ACCESS_ROLES
     if (
         path.startswith("/organization/")
         and path.endswith("/supplemental")

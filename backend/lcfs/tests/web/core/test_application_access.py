@@ -16,6 +16,17 @@ def test_bceid_transaction_access_is_additive_without_supplier_wildcard():
     )
 
 
+def test_organization_transaction_endpoints_do_not_admit_idir_roles():
+    assert not has_application_access(
+        "/api/organization/transactions", [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]
+    )
+    assert not has_application_access(
+        "/api/organization/transactions/export",
+        [RoleEnum.GOVERNMENT, RoleEnum.DIRECTOR],
+    )
+    assert has_application_access("/api/organization/transactions", [RoleEnum.TRANSFER])
+
+
 def test_idir_base_role_does_not_grant_general_application_access():
     assert not has_application_access("/api/organizations/", [RoleEnum.GOVERNMENT])
     assert not has_application_access("/api/transactions/", [RoleEnum.GOVERNMENT])

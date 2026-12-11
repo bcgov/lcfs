@@ -46,11 +46,24 @@ from .services import OrganizationService
 from .validation import OrganizationValidation
 from lcfs.web.api.transfer.services import TransferServices
 from lcfs.db.models.user.Role import RoleEnum
-from lcfs.db.models.user.role_domains import TRANSACTION_ACCESS_ROLES
+from lcfs.db.models.user.role_domains import ORGANIZATION_TRANSACTION_ACCESS_ROLES
 
 logger = structlog.get_logger(__name__)
 router = APIRouter()
 get_async_db = dependencies.get_async_db_session
+
+
+def _require_user_organization_id(request: Request) -> int:
+    organization_id = getattr(request.user, "organization_id", None)
+    if organization_id is None:
+        organization = getattr(request.user, "organization", None)
+        organization_id = getattr(organization, "organization_id", None)
+    if organization_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="An organization is required for this endpoint.",
+        )
+    return organization_id
 
 
 @router.post(
@@ -175,7 +188,7 @@ async def update_user(
     response_model=TransactionListSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler(list(TRANSACTION_ACCESS_ROLES))
+@view_handler(list(ORGANIZATION_TRANSACTION_ACCESS_ROLES))
 async def get_transactions_paginated_for_org(
     request: Request,
     pagination: PaginationRequestSchema = Body(..., embed=False),
@@ -185,7 +198,7 @@ async def get_transactions_paginated_for_org(
     """
     Fetches a combined list of Issuances and Transfers, sorted by create_date, with pagination.
     """
-    organization_id = request.user.organization.organization_id
+    organization_id = _require_user_organization_id(request)
     paginated_transactions = await org_service.get_transactions_paginated(
         pagination, organization_id
     )
@@ -202,7 +215,7 @@ async def get_transactions_paginated_for_org(
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(extended_statement_timeout)],
 )
-@view_handler(list(TRANSACTION_ACCESS_ROLES))
+@view_handler(list(ORGANIZATION_TRANSACTION_ACCESS_ROLES))
 async def export_transactions_for_org(
     request: Request,
     format: str = Query(default="xlsx", description="File export format"),
@@ -212,7 +225,7 @@ async def export_transactions_for_org(
     """
     Endpoint to export information of all transactions for a specific organization
     """
-    organization_id = request.user.organization.organization_id
+    organization_id = _require_user_organization_id(request)
     return await txn_service.export_transactions(format, pagination, organization_id)
 
 
