@@ -46,7 +46,7 @@ const isOrganizationTypeOption = (
     typeof value.description === 'string' ||
     value.description === null)
 
-const useOrganizationTypeFilterOptions = () => {
+export const useOrganizationTypeFilterOptions = () => {
   const result = useOrganizationTypes()
   const labeledData = Array.isArray(result.data)
     ? result.data.filter(isOrganizationTypeOption).map((type) => ({
