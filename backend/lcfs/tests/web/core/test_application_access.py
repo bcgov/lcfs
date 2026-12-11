@@ -27,6 +27,14 @@ def test_organization_transaction_endpoints_do_not_admit_idir_roles():
     assert has_application_access("/api/organization/transactions", [RoleEnum.TRANSFER])
 
 
+def test_manage_users_has_access_to_only_organization_user_mutations():
+    assert has_application_access("/api/organization/1/users", [RoleEnum.MANAGE_USERS])
+    assert has_application_access(
+        "/api/organization/1/users/8", [RoleEnum.MANAGE_USERS]
+    )
+    assert not has_application_access("/api/organization/1", [RoleEnum.MANAGE_USERS])
+
+
 def test_idir_base_role_does_not_grant_general_application_access():
     assert not has_application_access("/api/organizations/", [RoleEnum.GOVERNMENT])
     assert not has_application_access("/api/transactions/", [RoleEnum.GOVERNMENT])

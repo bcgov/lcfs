@@ -170,6 +170,11 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         "/organization/transactions/"
     ):
         return ORGANIZATION_TRANSACTION_ACCESS_ROLES
+    if re.fullmatch(r"/organization/\d+/users(?:/\d+)?", path):
+        return (
+            RoleEnum.SUPPLIER,
+            RoleEnum.MANAGE_USERS,
+        ) + IDIR_GENERAL_ACCESS_ROLES
     if (
         path.startswith("/organization/")
         and path.endswith("/supplemental")

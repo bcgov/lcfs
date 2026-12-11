@@ -841,17 +841,17 @@ async def test_government_opens_a_submitted_transfer(
 
 
 @pytest.mark.anyio
-async def test_rescinded_before_submission_is_visible_only_to_parties(
+async def test_rescinded_before_submission_remains_hidden_from_all_viewers(
     transfer_service, mock_transfer_repo
 ):
     from lcfs.web.exception.exceptions import DataNotFoundException
 
     transfer = _transfer_in("Rescinded")
+    transfer.current_status.status = TransferStatusEnum.Rescinded
     mock_transfer_repo.get_transfer_by_id.return_value = transfer
 
-    result = await transfer_service.get_transfer(_make_signer(org_id=1), 7)
-    assert result.transfer_id == 7
-
+    with pytest.raises(DataNotFoundException):
+        await transfer_service.get_transfer(_make_signer(org_id=1), 7)
     with pytest.raises(DataNotFoundException):
         await transfer_service.get_transfer(_make_govt_user(), 7)
 

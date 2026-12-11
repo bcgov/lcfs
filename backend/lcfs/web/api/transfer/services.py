@@ -83,10 +83,6 @@ class TransferServices:
         transfers = await self.repo.get_all_transfers(organization_id)
         result_list = []
         for t in transfers:
-            if self._status_hidden_from(
-                t, user, user_has_roles(user, [RoleEnum.GOVERNMENT])
-            ):
-                continue
             # Convert to schema
             transfer_schema = TransferSchema.model_validate(t)
             if not _is_government_user(user):
@@ -112,31 +108,16 @@ class TransferServices:
         """
         status = transfer.current_status
         if is_government_viewer:
-            if not status.visible_to_government:
-                return True
-            status_name = getattr(status.status, "value", status.status)
-            if status_name == TransferStatusEnum.Rescinded.value:
-                return not any(
-                    getattr(
-                        history.transfer_status.status,
-                        "value",
-                        history.transfer_status.status,
-                    )
-                    == TransferStatusEnum.Submitted.value
-                    and history.create_date < transfer.update_date
-                    for history in transfer.transfer_history
-                )
-            return False
+            return not status.visible_to_government
         # The organization as TransferValidation.get_transfer reads it.
         organization = getattr(user, "organization", None)
         organization_id = organization.organization_id if organization else None
-        if organization_id is None:
-            return True
-        if transfer.from_organization_id == organization_id:
-            return not status.visible_to_transferor
-        if transfer.to_organization_id == organization_id:
+        if (
+            organization_id is not None
+            and transfer.to_organization_id == organization_id
+        ):
             return not status.visible_to_transferee
-        return True
+        return False
 
     @service_handler
     async def get_transfer(self, user: UserProfile, transfer_id: int) -> TransferSchema:
@@ -145,8 +126,16 @@ class TransferServices:
         # Check if the current viewer is a gov user
         is_government_viewer = user_has_roles(user, [RoleEnum.GOVERNMENT])
         is_internal_viewer = _is_government_user(user)
-        if not transfer or self._status_hidden_from(
-            transfer, user, is_government_viewer
+        if not transfer or (
+            self._status_hidden_from(transfer, user, is_government_viewer)
+            or (
+                transfer.current_status.status == TransferStatusEnum.Rescinded
+                and not any(
+                    history.transfer_status.status == TransferStatusEnum.Submitted
+                    and history.create_date < transfer.update_date
+                    for history in transfer.transfer_history
+                )
+            )
         ):
             raise DataNotFoundException(f"Transfer with ID {transfer_id} not found")
 
