@@ -106,6 +106,14 @@ Supplier). The IA Signer fixture also has IA Proponent. The existing
 `lcfstest` account remains available with its seeded Government,
 Administrator, and Analyst roles.
 
+The BCeID accounts all belong to organization 1 and carry the same made-up
+business in their `bceid_business_guid` and `bceid_business_name` claims. To
+try the BCeID business check, set `LCFS_BCEID_BUSINESS_GUID_CHECK` to `report`
+or `enforce` for the backend (default `off`). In `enforce` mode, the first
+BCeID account to bind stores that business on organization 1 if it has none.
+A stack whose Keycloak volume is older than these claims needs its realm
+re-imported first (see [Stop and reset](#stop-and-reset)).
+
 The local override seeds matching profiles and LCFS role assignments in the
 local override's dedicated database volume. Its PostgreSQL, Redis, and RustFS
 volumes are separate from a normal Compose run, even if both use the same
