@@ -8,6 +8,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review runs the checks once a draft is marked ready; drafts skip
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 concurrency:
@@ -19,6 +21,8 @@ permissions: {}
 jobs:
   trivy:
     name: Trivy Security Scan
+    # Skip draft PRs only; pushes to main and manual runs always run
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     permissions:
       contents: read
       security-events: write
@@ -66,6 +70,8 @@ jobs:
 
   frontend-checks:
     name: Frontend Checks
+    # Skip draft PRs only; pushes to main and manual runs always run
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -95,6 +101,8 @@ jobs:
 
   backend-checks:
     name: Backend Checks
+    # Skip draft PRs only; pushes to main and manual runs always run
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     permissions:
       contents: read
     runs-on: ubuntu-latest

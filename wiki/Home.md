@@ -56,6 +56,7 @@ This wiki is organized into the following main sections, broadly covering System
 *   **[CI/CD Pipeline](CI-CD-Pipeline.md)**: Documentation for the Continuous Integration/Continuous Deployment pipeline.
 *   **[Deployment Procedures](Deployment-Procedures.md)**: Step-by-step guide for deploying the application.
 *   **[Release Model](Release-Model.md)**: Trunk Based Release Model.
+*   **[Image Tagging and Deployment](Image-Tagging.md)**: How images are tagged in GHCR and how TEST and PROD deploys pick the image.
 *   **[Code Review Process](Code-Review-Process.md)**: Guidelines for conducting and participating in code reviews.
 *   **[Development Tools and Utilities](Development-Tools-and-Utilities.md)**: Overview of tools like Poetry, pre-commit, `migrate.sh`, etc.
 *   **[Backend Logging Guide](Backend-Logging-Guide.md)**: How to use the standardized logging system (Structlog).
