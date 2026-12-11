@@ -11,6 +11,7 @@ import os
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 
+from lcfs.logging_config import request_log_context
 from lcfs.services.clamav.client import FileScanException
 from lcfs.web.exception.exceptions import (
     ServiceException,
@@ -34,17 +35,18 @@ session_var = contextvars.ContextVar("session")
 def extract_context():
     """Extract context for logging."""
     frame = sys._getframe(3)
-    local_vars = {k: repr(v) for k, v in frame.f_locals.items()}
+    # Only variable names and types: values can hold tokens, keys and PII.
+    local_var_types = {k: type(v).__name__ for k, v in frame.f_locals.items()}
     request = request_var.get(None)
     user = user_var.get(None)
     session = session_var.get(None)
     return {
-        "local_vars": local_vars,
-        "request": {
-            "url": str(request.url) if request else None,
-            "method": request.method if request else None,
-            "headers": dict(request.headers) if request else None,
-        },
+        "local_var_types": local_var_types,
+        "request": (
+            request_log_context(request)
+            if request
+            else {"path": None, "method": None, "headers": None}
+        ),
         "user": {
             # Public endpoints run with Starlette's UnauthenticatedUser, which is
             # truthy but carries none of our profile attributes. Never let the

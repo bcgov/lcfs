@@ -1,5 +1,6 @@
 import sys
 import logging
+import re
 import warnings
 import io
 import structlog
@@ -242,23 +243,115 @@ def add_correlation_id(logger, method_name, event_dict):
     return event_dict
 
 
+REDACTED = "***"
+
+# Matched as substrings of the lower-cased key, with "-" normalised to "_",
+# so e.g. "keycloak_email", "X-Forwarded-For" and "Set-Cookie" are all caught.
+SENSITIVE_KEY_FRAGMENTS = (
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "authorization",
+    "api_key",
+    "apikey",
+    "credential",
+    "private_key",
+    "cookie",
+    "link_key",
+    "x_forwarded",
+    "email",
+    "phone",
+)
+
+# Request headers that are safe and useful to include in error logs.
+LOGGABLE_HEADERS = {
+    "accept",
+    "content-length",
+    "content-type",
+    "origin",
+    "user-agent",
+    "x-correlation-id",
+}
+
+_SENSITIVE_TEXT_PATTERNS = (
+    # JSON Web Tokens
+    (re.compile(r"\beyJ[\w-]+\.[\w-]+\.[\w-]*"), REDACTED),
+    # Bearer credentials
+    (re.compile(r"(?i)\bbearer\s+[\w\-.~+/]+=*"), f"Bearer {REDACTED}"),
+    # Link keys in form URLs: /forms/<slug>/<link_key>[/export], but not route
+    # templates such as /forms/{form_slug}/{link_key}
+    (
+        re.compile(r"(/forms/[^/\s?#\"']+/)(?!export\b|\{)[^/\s?#\"']+"),
+        rf"\g<1>{REDACTED}",
+    ),
+    # Email addresses
+    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), REDACTED),
+    # North American phone numbers written with separators
+    (
+        re.compile(r"(?<!\d)(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\d)"),
+        REDACTED,
+    ),
+)
+
+
+def is_sensitive_key(key) -> bool:
+    normalised = str(key).lower().replace("-", "_")
+    return any(fragment in normalised for fragment in SENSITIVE_KEY_FRAGMENTS)
+
+
+def scrub_text(text: str) -> str:
+    """Mask tokens, link keys, emails and phone numbers inside free text."""
+    for pattern, replacement in _SENSITIVE_TEXT_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+def request_log_context(request) -> dict:
+    """
+    Request details that are safe to log: the route template instead of the
+    concrete URL (path parameters such as link keys and the query string are
+    dropped) and only allow-listed headers.
+    """
+    route = request.scope.get("route")
+    path = getattr(route, "path_format", None) or getattr(route, "path", None)
+    if not path:
+        path = request.url.path
+        for value in request.path_params.values():
+            path = path.replace(str(value), REDACTED)
+    return {
+        "path": path,
+        "method": request.method,
+        "headers": {
+            name: value
+            for name, value in request.headers.items()
+            if name.lower() in LOGGABLE_HEADERS
+        },
+    }
+
+
 def censor_sensitive_data_processor(_, __, event_dict):
     """Censor sensitive information in logs."""
-    sensitive_keys = {"password", "token",
-                      "secret_key", "authorization", "api_key"}
+
+    def censor_entry(key, value):
+        return REDACTED if is_sensitive_key(key) else censor(value)
 
     def censor(obj):
         if isinstance(obj, dict):
-            return {
-                k: "***" if k.lower() in sensitive_keys else censor(v)
-                for k, v in obj.items()
-            }
+            return {k: censor_entry(k, v) for k, v in obj.items()}
         elif isinstance(obj, list):
             return [censor(item) for item in obj]
+        elif isinstance(obj, tuple):
+            return tuple(censor(item) for item in obj)
+        elif isinstance(obj, str):
+            return scrub_text(obj)
         else:
             return obj
 
-    return censor(event_dict)
+    # exc_info holds the live exception tuple; the renderer scrubs its message.
+    return {
+        k: v if k == "exc_info" else censor_entry(k, v) for k, v in event_dict.items()
+    }
 
 
 def add_timestamp(logger, method_name, event_dict):
@@ -300,6 +393,8 @@ def custom_console_renderer():
                 rich_traceback = Traceback.from_exception(
                     exc_type, exc_value, exc_traceback, width=console.width, max_frames=5
                 )
+                for stack in rich_traceback.trace.stacks:
+                    stack.exc_value = scrub_text(stack.exc_value)
                 console.print(rich_traceback)
             # For other key-value pairs, show details selectively
             elif level_num >= logging.ERROR or level_num <= logging.DEBUG or key == "correlation_id" or (key not in ["level", "pathname", "func_name", "lineno"]):
