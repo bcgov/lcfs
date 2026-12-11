@@ -203,6 +203,7 @@ export const apiRoutes = {
   // reports
   getCompliancePeriods: '/reports/compliance-periods',
   getComplianceReports: '/reports/list',
+  getOrganizationsMissingReports: '/reports/organizations-missing-reports',
   getComplianceReportStatuses: '/reports/statuses',
   getComplianceReport: '/reports/:reportID',
   getComplianceReportScheduleOverview: '/reports/:reportID/schedule-overview',

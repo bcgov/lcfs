@@ -77,6 +77,11 @@ export function ReportsMenu() {
 
     if (isIDIR) {
       baseTabs.push({
+        key: 'organizationsMissingReports',
+        label: t('tabs.organizationsMissingReports'),
+        path: ROUTES.REPORTS.ORGANIZATIONS_MISSING_REPORTS
+      })
+      baseTabs.push({
         key: 'allocationAgreements',
         label: t('tabs.allocationAgreements'),
         path: ROUTES.REPORTS.ALLOCATION_AGREEMENTS_INDEX
@@ -148,6 +153,16 @@ export function ReportsMenu() {
       )
     }
 
+    if (
+      location.pathname.startsWith(ROUTES.REPORTS.ORGANIZATIONS_MISSING_REPORTS)
+    ) {
+      return (
+        <Role roles={govRoles}>
+          <Outlet />
+        </Role>
+      )
+    }
+
     if (location.pathname.includes('/charging-sites')) {
       return (
         <Role roles={[...govRoles, roles.compliance_reporting]}>
@@ -183,9 +198,13 @@ export function ReportsMenu() {
           <Tabs
             sx={{
               background: 'rgb(0, 0, 0, 0.08)',
-              width: { xs: '100%', md: '60%' }
+              width: 'fit-content',
+              maxWidth: '100%',
+              '& .MuiTabs-flexContainer': { flexWrap: 'nowrap' }
             }}
             orientation={tabsOrientation}
+            variant="scrollable"
+            scrollButtons="auto"
             value={tabIndex}
             aria-label="Tabs for selection of administration options"
             onChange={handleSetTabValue}
@@ -194,7 +213,7 @@ export function ReportsMenu() {
               <Tab
                 key={tab.key}
                 label={tab.label}
-                wrapped={tab.key === 'complianceReports'}
+                sx={{ flex: '0 0 auto', whiteSpace: 'nowrap', px: 2 }}
                 {...a11yProps(index)}
               />
             ))}
