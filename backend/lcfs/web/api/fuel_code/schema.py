@@ -280,11 +280,11 @@ class FuelCodeBaseSchema(BaseSchema):
     carbon_intensity: float
     edrms: str
     last_updated: datetime
-    application_date: datetime
-    approval_date: Optional[datetime] = None
+    application_date: date
+    approval_date: Optional[date] = None
     create_date: Optional[datetime] = None
-    effective_date: Optional[datetime] = None
-    expiration_date: Optional[datetime] = None
+    effective_date: Optional[date] = None
+    expiration_date: Optional[date] = None
     effective_status: Optional[bool] = None
     feedstock: str
     feedstock_location: str

@@ -1,4 +1,4 @@
-from sqlalchemy import ARRAY, Boolean, Column, DateTime, Float, Integer, String
+from sqlalchemy import ARRAY, Boolean, Column, Date, DateTime, Float, Integer, String
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
@@ -26,11 +26,11 @@ class FuelCodeListView(Base):
     carbon_intensity = Column(Float)
     edrms = Column(String)
     last_updated = Column(DateTime)
-    application_date = Column(DateTime)
-    approval_date = Column(DateTime)
+    application_date = Column(Date)
+    approval_date = Column(Date)
     create_date = Column(DateTime)
-    effective_date = Column(DateTime)
-    expiration_date = Column(DateTime)
+    effective_date = Column(Date)
+    expiration_date = Column(Date)
     effective_status = Column(Boolean)
     feedstock = Column(String)
     feedstock_location = Column(String)
