@@ -35,7 +35,6 @@ from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
     EvidenceRequirement,
 )
 from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
-    AGREEMENT_TYPES,
     RECORD_KIND_AGREEMENT,
     RECORD_KIND_LEGACY_AWARD,
     InitiativeAgreement,
@@ -115,6 +114,7 @@ from lcfs.web.api.initiative_agreement.workflow import (
     IN_REVIEW_STATUSES,
     LIFECYCLE_STATUS_UNDERWAY,
     LIFECYCLE_STATUSES_SETTABLE_UNDERWAY,
+    ORG_TYPE_INITIATIVE_AGREEMENT_HOLDER,
     PACKAGE_EDITOR_ROLES,
     SET_UNDERWAY_ROLES,
     STATUS_APPROVED,
@@ -135,6 +135,7 @@ from lcfs.web.api.initiative_agreement.workflow import (
     is_hidden_from,
     is_package_editable,
     lifecycle_status_aliases,
+    may_edit_package,
 )
 from lcfs.web.api.internal_comment.schema import (
     AudienceScopeEnum,
@@ -298,7 +299,6 @@ class InitiativeAgreementServices:
         return dict(
             initiative_agreement_id=agreement.initiative_agreement_id,
             ia_code=agreement.ia_code,
-            agreement_type=agreement.agreement_type,
             title=agreement.title,
             contact_name=agreement.contact_name,
             entry_date=agreement.entry_date,
@@ -435,6 +435,7 @@ class InitiativeAgreementServices:
                 user,
             ),
             package_editable=is_package_editable(agreement),
+            can_edit_package=self._may_edit_package(agreement, user),
         )
         return view.apply(AGREEMENT, agreement, profile)
 
@@ -446,22 +447,21 @@ class InitiativeAgreementServices:
     ) -> InitiativeAgreementProfileSchema:
         """Start a new agreement.
 
-        The record is deliberately thin at birth: an analyst opening a file
-        typically has the agreement code and little else, sometimes not
-        even the organization (#5186). Everything else is filled in as the
-        agreement is negotiated.
+        Only the organization (which must be an IA holder) and the agreement
+        code are required; everything else is filled in as the agreement is
+        negotiated.
 
         The starting lifecycle status depends on who creates it (see
         INITIAL_LIFECYCLE_STATUS_RULES). An agreement government enters
         starts as a Draft, hidden from the organization until a Director
         sets it Underway (#5553).
         """
-        if data.organization_id is not None:
-            organization = await self.org_service.get_organization(data.organization_id)
-            if not organization:
-                raise DataNotFoundException(
-                    f"Organization with id {data.organization_id} not found"
-                )
+        organization = await self.org_service.get_organization(data.organization_id)
+        if not organization:
+            raise DataNotFoundException(
+                f"Organization with id {data.organization_id} not found"
+            )
+        self._require_ia_holder(organization)
 
         ia_code = (data.ia_code or "").strip()
         if not ia_code:
@@ -472,12 +472,6 @@ class InitiativeAgreementServices:
             raise HTTPException(
                 status_code=400,
                 detail=f"Agreement code '{ia_code}' is already in use.",
-            )
-
-        if data.agreement_type not in AGREEMENT_TYPES:
-            raise HTTPException(
-                status_code=400,
-                detail=f"'{data.agreement_type}' is not a valid agreement type.",
             )
 
         if (
@@ -509,7 +503,6 @@ class InitiativeAgreementServices:
                 record_kind=RECORD_KIND_AGREEMENT,
                 to_organization_id=data.organization_id,
                 ia_code=ia_code,
-                agreement_type=data.agreement_type,
                 title=(data.title or None),
                 project_description=(data.project_description or None),
                 project_location=(data.project_location or None),
@@ -532,6 +525,38 @@ class InitiativeAgreementServices:
         return await self.get_initiative_agreement_profile(
             agreement.initiative_agreement_id
         )
+
+    @staticmethod
+    def _require_ia_holder(organization) -> None:
+        """An agreement can only be made with an IA holder."""
+        if not any(
+            org_type.org_type == ORG_TYPE_INITIATIVE_AGREEMENT_HOLDER
+            for org_type in (organization.org_types or [])
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="The organization must be an initiative agreement holder.",
+            )
+
+    @staticmethod
+    def _may_edit_package(agreement, user) -> bool:
+        """Whether this caller's role may edit the agreement's package in its
+        lifecycle status: analysts and managers, and the Director only in a
+        Draft (#5552) or a change order draft (#5555). Whether the package
+        is open to edits at all is is_package_editable (#5554)."""
+        lifecycle = (
+            agreement.lifecycle_status.status if agreement.lifecycle_status else None
+        )
+        return user is not None and may_edit_package(user, lifecycle)
+
+    def _require_package_editor(self, agreement, user) -> None:
+        """Refuse a caller whose role may not edit this agreement's package
+        in its lifecycle status (see _may_edit_package)."""
+        if not self._may_edit_package(agreement, user):
+            raise HTTPException(
+                status_code=403,
+                detail="You are not permitted to edit this initiative agreement.",
+            )
 
     async def _record_lifecycle_status(self, agreement, lifecycle_status, user):
         """Append the status the agreement just entered, and who put it
@@ -669,9 +694,9 @@ class InitiativeAgreementServices:
                     status_code=400,
                     detail="The agreement's organization is already set and cannot be changed.",
                 )
-            agreement.to_organization = await self.org_service.get_organization(
-                data.organization_id
-            )
+            organization = await self.org_service.get_organization(data.organization_id)
+            self._require_ia_holder(organization)
+            agreement.to_organization = organization
 
         values = (
             await self.change_orders.working_values(change_order, AGREEMENT, agreement)
@@ -698,14 +723,6 @@ class InitiativeAgreementServices:
                         detail=f"Agreement code '{ia_code}' is already in use.",
                     )
             changes["ia_code"] = ia_code
-
-        if "agreement_type" in provided and data.agreement_type is not None:
-            if data.agreement_type not in AGREEMENT_TYPES:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"'{data.agreement_type}' is not a valid agreement type.",
-                )
-            changes["agreement_type"] = data.agreement_type
 
         for field in (
             "title",
@@ -1125,6 +1142,7 @@ class InitiativeAgreementServices:
                 if action.initiative_agreement.lifecycle_status
                 else None
             ),
+            can_edit_package=self._may_edit_package(action.initiative_agreement, user),
         )
 
     async def _get_action_or_404(
@@ -1499,7 +1517,6 @@ class InitiativeAgreementServices:
         award = await self.repo.create_initiative_agreement(
             InitiativeAgreement(
                 record_kind=RECORD_KIND_LEGACY_AWARD,
-                agreement_type=agreement.agreement_type,
                 compliance_units=credits,
                 to_organization_id=agreement.to_organization_id,
                 current_status_id=approved.initiative_agreement_status_id,
@@ -2970,6 +2987,8 @@ class InitiativeAgreementServices:
     async def get_next_note_number(self, initiative_agreement_id: int, user) -> Decimal:
         """The number the add-note form starts from."""
         agreement = await self._agreement_or_404(initiative_agreement_id, user)
+        # Only someone who may add a note needs the number (#5552).
+        self._require_package_editor(agreement, user)
         number = await self.repo.next_note_number(initiative_agreement_id)
         change_order = await self.change_orders.open_change_order_for(agreement)
         if change_order is not None:
