@@ -100,6 +100,15 @@ def get_short_org_type_label(org_type_key: str | None, description: str | None) 
     return description or ""
 
 
+# Minimum trimmed length of a partner-organization search query.
+ORG_SEARCH_MIN_LENGTH = 3
+
+
+def _escape_like(value: str) -> str:
+    """Escape LIKE wildcards so user input is matched literally."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 class OrganizationsRepository:
     def __init__(
         self, db: AsyncSession = Depends(get_async_db_session, scope="function")
@@ -786,7 +795,16 @@ class OrganizationsRepository:
         Search for organizations based on a query string.
         Return exact match first if found, followed by partial matches.
         Only returns organizations with type 'fuel_supplier'.
+
+        The query is matched literally (LIKE wildcards are escaped) and must
+        be at least ORG_SEARCH_MIN_LENGTH characters once trimmed, so the
+        partner lookup cannot be used to enumerate the organization directory.
         """
+        search_query = (search_query or "").strip()
+        if len(search_query) < ORG_SEARCH_MIN_LENGTH:
+            return []
+        pattern = f"%{_escape_like(search_query)}%"
+
         query = (
             select(Organization)
             .options(
@@ -796,8 +814,8 @@ class OrganizationsRepository:
             .filter(
                 and_(
                     or_(
-                        Organization.name.ilike(f"%{search_query}%"),
-                        Organization.operating_name.ilike(f"%{search_query}%"),
+                        Organization.name.ilike(pattern, escape="\\"),
+                        Organization.operating_name.ilike(pattern, escape="\\"),
                     ),
                     OrganizationType.org_type == "fuel_supplier",
                 )

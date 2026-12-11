@@ -37,6 +37,7 @@ from lcfs.web.api.allocation_agreement.services import AllocationAgreementServic
 from lcfs.web.api.allocation_agreement.validation import AllocationAgreementValidation
 from lcfs.web.api.base import ComplianceReportRequestSchema, PaginationRequestSchema
 from lcfs.web.api.compliance_report.validation import ComplianceReportValidation
+from lcfs.web.api.organizations.repo import ORG_SEARCH_MIN_LENGTH
 from lcfs.web.api.organizations.services import OrganizationsService
 from lcfs.web.api.allocation_agreement.importer import AllocationAgreementImporter
 from lcfs.web.api.allocation_agreement.export import AllocationAgreementExporter
@@ -256,6 +257,7 @@ async def search_table_options_strings(
     transaction_partner: Optional[str] = Query(
         None,
         alias="transactionPartner",
+        min_length=ORG_SEARCH_MIN_LENGTH,
         description="Trading partner (company) for filtering options",
     ),
     service: OrganizationsService = Depends(),

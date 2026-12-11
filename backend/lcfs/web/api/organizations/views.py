@@ -27,6 +27,7 @@ from lcfs.db.models.organization.OrganizationStatus import OrgStatusEnum
 from .credit_market_service import OrganizationCreditMarketService
 from .link_key_service import OrganizationLinkKeyService
 from .penalty_service import OrganizationPenaltyService
+from .repo import ORG_SEARCH_MIN_LENGTH
 from .services import OrganizationsService
 from .schema import (
     OrganizationTypeSchema,
@@ -117,17 +118,28 @@ async def create_organization(
     response_model=List[OrganizationDetailsSchema],
     status_code=status.HTTP_200_OK,
 )
-@view_handler(["*"])
+@view_handler(
+    [RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY, RoleEnum.GOVERNMENT]
+)
 async def search_organizations(
     request: Request,
     org_name: str = Query(
-        ..., min_length=1, description="Company name or operating name"
+        ...,
+        min_length=ORG_SEARCH_MIN_LENGTH,
+        description="Company name or operating name",
     ),
     service: OrganizationsService = Depends(),
 ):
     """
     Search for organizations based on a query string.
     Returns a list of organizations with their names and formatted addresses.
+
+    Intended exposure: this is the trading-partner lookup behind the
+    notional transfer and allocation agreement schedules, so it is limited
+    to the roles that can edit those schedules. Email and phone are returned
+    because the allocation agreement grid pre-fills the partner contact
+    columns from them. Queries must be at least ORG_SEARCH_MIN_LENGTH
+    characters, are matched literally, and return at most 10 rows.
     """
     return await service.search_organization_details(org_name)
 

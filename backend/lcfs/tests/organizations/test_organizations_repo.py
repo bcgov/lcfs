@@ -272,14 +272,55 @@ async def test_get_externally_registered_organizations_excludes_unregistered(
 
 
 @pytest.mark.anyio
-async def test_search_organizations_with_empty_query(organizations_repo):
-    # Perform the search with an empty query
-    results = await organizations_repo.search_organizations_by_name("")
+@pytest.mark.parametrize("query", ["", "   ", "T", "Te", " Te  "])
+async def test_search_organizations_rejects_short_query(organizations_repo, query):
+    """LCFS-SEC-041 regression: queries under 3 trimmed characters match nothing."""
+    results = await organizations_repo.search_organizations_by_name(query)
 
-    # Assert that all results are returned
-    assert (
-        len(results) > 1
-    ), f"Expected more than 1 result for empty query, got {len(results)}"
+    assert results == [], f"Expected no results for {query!r}, got {len(results)}"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("query", ["%%%", "___", "T%t", "Te_t", "%Test%"])
+async def test_search_organizations_treats_wildcards_literally(
+    organizations_repo, add_models, query
+):
+    """LCFS-SEC-041 regression: % and _ must not act as LIKE wildcards."""
+    await add_models(
+        [
+            Organization(
+                organization_id=110,
+                name="Test Wildcard Company",
+                operating_name="Test Wildcard Co.",
+                organization_type_id=1,
+            )
+        ]
+    )
+
+    results = await organizations_repo.search_organizations_by_name(query)
+
+    assert results == [], f"Expected no results for {query!r}, got {len(results)}"
+
+
+@pytest.mark.anyio
+async def test_search_organizations_matches_literal_wildcard_characters(
+    organizations_repo, add_models
+):
+    """Names that really contain % or _ are still searchable."""
+    await add_models(
+        [
+            Organization(
+                organization_id=111,
+                name="100% Renewable_Fuels Ltd",
+                operating_name="100% Renewable_Fuels",
+                organization_type_id=1,
+            )
+        ]
+    )
+
+    for query in ["100%", "able_Fuel"]:
+        results = await organizations_repo.search_organizations_by_name(query)
+        assert [org.organization_id for org in results] == [111], query
 
 
 @pytest.mark.anyio
