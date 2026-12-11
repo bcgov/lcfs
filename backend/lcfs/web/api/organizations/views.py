@@ -205,6 +205,14 @@ async def get_organization(
     request: Request, organization_id: int, service: OrganizationsService = Depends()
 ):
     """Fetch a single organization by id"""
+    if not request.user.is_government and (
+        not request.user.organization
+        or request.user.organization.organization_id != organization_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to view this organization.",
+        )
     org = await service.get_organization(organization_id)
     return OrganizationResponseSchema.model_validate(org)
 

@@ -62,6 +62,30 @@ async def test_get_org_users_success(
 
 
 @pytest.mark.anyio
+async def test_get_org_users_other_org_forbidden(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_organization_services,
+):
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], {"organization_id": 99})
+
+    fastapi_app.dependency_overrides[OrganizationService] = (
+        lambda: mock_organization_services
+    )
+    url = fastapi_app.url_path_for("get_org_users", organization_id=1)
+
+    response = await client.post(
+        url,
+        params={"status": "Active"},
+        json={"page": 1, "size": 10, "sort_orders": [], "filters": []},
+    )
+
+    assert response.status_code == 403
+    mock_organization_services.get_organization_users_list.assert_not_awaited()
+
+
+@pytest.mark.anyio
 async def test_get_user_by_id_success(
     client: AsyncClient,
     fastapi_app: FastAPI,
@@ -95,6 +119,23 @@ async def test_get_user_by_id_success(
     assert data["userProfileId"] == user_id
     assert data["keycloakUsername"] == "testuser"
     assert data["keycloakEmail"] == "testuser@example.com"
+
+
+@pytest.mark.anyio
+async def test_get_org_user_other_org_forbidden(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_user_services,
+):
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], {"organization_id": 99})
+    fastapi_app.dependency_overrides[UserServices] = lambda: mock_user_services
+    url = fastapi_app.url_path_for("get_user_by_id", organization_id=1, user_id=42)
+
+    response = await client.get(url)
+
+    assert response.status_code == 403
+    mock_user_services.get_user_by_id.assert_not_awaited()
 
 
 @pytest.mark.anyio
@@ -326,6 +367,53 @@ async def test_create_transfer_success(
 
     assert response.status_code == 201
     assert response.json()["recommendation"] is None
+
+
+@pytest.mark.anyio
+async def test_create_transfer_signing_authority_only_success(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_transfer_services,
+    mock_organization_validation,
+):
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
+        {"organization_id": 1},
+    )
+
+    organization_id = 1
+    url = fastapi_app.url_path_for("create_transfer", organization_id=organization_id)
+    payload = {
+        "from_organization_id": 1,
+        "to_organization_id": 2,
+        "quantity": 1,
+        "price_per_unit": 1,
+        "agreement_date": date.today().isoformat(),
+        "current_status": "Sent",
+    }
+
+    mock_organization_validation.create_transfer.return_value = None
+    mock_transfer_services.create_transfer.return_value = {
+        "transfer_id": 1,
+        "from_organization": {"organization_id": 1, "name": "org1"},
+        "to_organization": {"organization_id": 2, "name": "org2"},
+        "agreement_date": date.today(),
+        "quantity": 1,
+        "price_per_unit": 1,
+        "current_status": {"transfer_status_id": 1, "status": "Sent"},
+        "recommendation": None,
+    }
+
+    fastapi_app.dependency_overrides[OrganizationValidation] = (
+        lambda: mock_organization_validation
+    )
+    fastapi_app.dependency_overrides[TransferServices] = lambda: mock_transfer_services
+
+    response = await client.post(url, json=payload)
+
+    assert response.status_code == 201
 
 
 @pytest.mark.anyio

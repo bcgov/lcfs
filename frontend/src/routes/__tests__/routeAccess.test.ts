@@ -456,10 +456,17 @@ describe('application route access', () => {
 
   test('keeps BCeID Manage Users on singular organization routes', () => {
     const manager = user(roles.supplier, roles.manage_users)
+    const baseSupplier = user(roles.supplier)
     expect(
       canAccessApplicationRoute(
         ROUTES.ORGANIZATIONS.VIEW.replace(':orgID', '42'),
         manager
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.ORGANIZATIONS.VIEW.replace(':orgID', '42'),
+        baseSupplier
       )
     ).toBe(false)
     expect(

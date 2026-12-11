@@ -160,7 +160,7 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         if path.startswith("/organizations/") and "/transactions" in path:
             return TRANSACTION_ACCESS_ROLES
         if path.startswith("/organizations/") and "/transfers" in path:
-            return (RoleEnum.TRANSFER,)
+            return (RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY)
         if path.count("/") == 2:
             return (RoleEnum.SUPPLIER,) + IDIR_GENERAL_ACCESS_ROLES
         if "/credit-market" in path:
@@ -170,7 +170,7 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         "/organization/transactions/"
     ):
         return ORGANIZATION_TRANSACTION_ACCESS_ROLES
-    if re.fullmatch(r"/organization/\d+/users(?:/\d+)?", path):
+    if re.fullmatch(r"/organization/\d+/users(?:/list|/\d+)?", path):
         return (
             RoleEnum.SUPPLIER,
             RoleEnum.MANAGE_USERS,
@@ -188,7 +188,9 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
     if path.startswith("/organization/") and "/transfers" in path:
         return (RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY)
     if path == "/organization" or path.startswith("/organization/"):
-        return (RoleEnum.SUPPLIER,) + IDIR_GENERAL_ACCESS_ROLES
+        # Keep unknown singular-organization endpoints closed until their
+        # feature-specific roles are explicitly classified above.
+        return ()
     if path == "/transactions" or path.startswith("/transactions/"):
         return TRANSACTION_ACCESS_ROLES
     if path in {"/transfers", "/transfers/"}:

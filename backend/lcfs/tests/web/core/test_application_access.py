@@ -32,7 +32,17 @@ def test_manage_users_has_access_to_only_organization_user_mutations():
     assert has_application_access(
         "/api/organization/1/users/8", [RoleEnum.MANAGE_USERS]
     )
+    assert has_application_access("/api/organization/1/users/list", [RoleEnum.SUPPLIER])
     assert not has_application_access("/api/organization/1", [RoleEnum.MANAGE_USERS])
+
+
+def test_unclassified_organization_endpoints_fail_closed():
+    for path in (
+        "/api/organization/1/unclassified",
+        "/api/organization/unclassified",
+    ):
+        assert not has_application_access(path, [RoleEnum.SUPPLIER])
+        assert not has_application_access(path, [RoleEnum.ANALYST])
 
 
 def test_idir_base_role_does_not_grant_general_application_access():
@@ -55,6 +65,10 @@ def test_transfer_mutations_require_transfer_role():
     )
     assert has_application_access(
         "/api/organization/1/transfers", [RoleEnum.SUPPLIER, RoleEnum.TRANSFER]
+    )
+    assert has_application_access(
+        "/api/organization/1/transfers",
+        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
     )
 
 

@@ -97,6 +97,14 @@ async def get_org_users(
         - filter: the actual filter value
         - field: Database Field that needs filtering.
     """
+    if not request.user.is_government and (
+        not request.user.organization
+        or request.user.organization.organization_id != organization_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to view users in this organization.",
+        )
     return await org_service.get_organization_users_list(
         organization_id, status, pagination
     )
@@ -119,6 +127,14 @@ async def get_user_by_id(
     Endpoint to get information of a user by ID
     This endpoint returns the information of a user by ID, including their roles and organization.
     """
+    if not request.user.is_government and (
+        not request.user.organization
+        or request.user.organization.organization_id != organization_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to view users in this organization.",
+        )
     return await user_service.get_user_by_id(user_id)
 
 
@@ -234,7 +250,7 @@ async def export_transactions_for_org(
     response_model=TransferSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler([RoleEnum.TRANSFER])
+@view_handler([RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY])
 async def create_transfer(
     request: Request,
     organization_id: int,
