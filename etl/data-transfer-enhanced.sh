@@ -333,7 +333,7 @@ if [[ "$direction" == "import" ]]; then
         print_status "Audit-log data excluded (table schemas retained). Use --include-audit-logs to include it."
     fi
     if [[ "$should_anonymize_prod" == "true" ]]; then
-        file_suffix="${file_suffix}_sanitized_v2"
+        file_suffix="${file_suffix}_sanitized_v3"
         print_status "Excluding unsanitized contact/history tables and their dependent data."
     fi
 fi
@@ -498,13 +498,64 @@ anonymize_import() {
     anonymizer_work_dir=$(mktemp -d) || return 1
     python3 - "$SCRIPT_DIR/anonymize_nonprod.sql" "$anonymizer_work_dir/anonymize_nonprod.sql" <<'PY'
 import pathlib
+import re
 import sys
 
 sql = pathlib.Path(sys.argv[1]).read_text()
 if sql.count("BEGIN;") != 1 or sql.count("COMMIT;") != 1:
     raise SystemExit("Unexpected anonymizer transaction structure; refusing to retain originals.")
+# This import is irreversible: mask existing rows without copying their originals.
+sql, creates = re.subn(
+    r"CREATE TABLE IF NOT EXISTS anonymizer_original_values \(.*?\n\);\n",
+    "", sql, flags=re.S,
+)
+sql, backups = re.subn(
+    r"INSERT INTO anonymizer_original_values .*?DO NOTHING;\n",
+    "", sql, flags=re.S,
+)
+sql, joins = re.subn(
+    r"    LEFT JOIN anonymizer_original_values a\n.*?AND a.record_id = src.organization_id\n",
+    "", sql, flags=re.S,
+)
+if (creates, backups, joins) != (1, 4, 1):
+    raise SystemExit("Unexpected anonymizer backup structure; refusing to copy originals.")
+sql = sql.replace("a.original_value AS original_name", "src.name AS original_name")
+sql = sql.replace("(SELECT COUNT(*) FROM anonymizer_original_values) AS backup_values_stored",
+                  "0 AS backup_values_stored")
+if "anonymizer_original_values" in sql:
+    raise SystemExit("Unexpected remaining originals backup reference.")
+
+snapshots = """
+-- Keep report snapshots and all IDs; use the already-masked linked organization.
+UPDATE compliance_report_organization_snapshot s
+SET name = CASE WHEN s.name IS NULL THEN NULL
+                ELSE coalesce(o.name, 'Example Organization ' || s.organization_snapshot_id) END,
+    operating_name = CASE WHEN s.operating_name IS NULL THEN NULL
+                          ELSE coalesce(o.operating_name, 'Example Operating Name') END,
+    email = CASE WHEN s.email IS NULL THEN NULL
+                 ELSE coalesce(o.email, 'snapshot' || s.organization_snapshot_id || '@example.com') END,
+    phone = CASE WHEN s.phone IS NULL THEN NULL
+                 ELSE coalesce(o.phone, pg_temp.mask_phone(s.organization_snapshot_id)) END,
+    contact_name = CASE WHEN s.contact_name IS NULL THEN NULL
+                        ELSE coalesce(o.credit_market_contact_name, 'Example Contact') END,
+    head_office_address = CASE WHEN s.head_office_address IS NULL THEN NULL
+                               ELSE 'Example Head Office Address' END,
+    service_address = CASE WHEN s.service_address IS NULL THEN NULL
+                           ELSE 'Example Service Address' END,
+    records_address = CASE WHEN s.records_address IS NULL THEN NULL
+                           ELSE coalesce(o.records_address, 'Example Records Address') END,
+    latitude = NULL,
+    longitude = NULL,
+    create_user = 'ANONYMIZER',
+    update_user = 'ANONYMIZER',
+    update_date = now()
+FROM compliance_report_organization_snapshot original
+LEFT JOIN compliance_report r ON r.compliance_report_id = original.compliance_report_id
+LEFT JOIN organization o ON o.organization_id = r.organization_id
+WHERE s.organization_snapshot_id = original.organization_snapshot_id;
+"""
 sql = sql.replace("BEGIN;", "BEGIN;\nSET LOCAL session_replication_role = replica;", 1)
-sql = sql.replace("COMMIT;", "DROP TABLE IF EXISTS public.anonymizer_original_values;\nCOMMIT;", 1)
+sql = sql.replace("COMMIT;", snapshots + "\nCOMMIT;", 1)
 pathlib.Path(sys.argv[2]).write_text(sql)
 PY
     if [[ $? -ne 0 ]]; then return 1; fi
@@ -586,7 +637,7 @@ dump_with_retry() {
                         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                         WHERE n.nspname = \$\$public\$\$
                           AND (c.relname = ANY(ARRAY[
-                              \$\$compliance_report_organization_snapshot\$\$, \$\$user_login_history\$\$,
+                              \$\$user_login_history\$\$,
                               \$\$fuel_code\$\$, \$\$allocation_agreement\$\$, \$\$anonymizer_original_values\$\$
                           ]) OR c.relname LIKE ANY(ARRAY[
                               \$\$ci_application%\$\$, \$\$pathway%\$\$, \$\$initiative_agreement%\$\$,
