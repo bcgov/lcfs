@@ -1,10 +1,11 @@
 import json
+from typing import Optional
 
 import httpx
 import jwt
 from fastapi import HTTPException
 from redis.asyncio import Redis
-from sqlalchemy import func
+from sqlalchemy import func, text, update
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.future import select
@@ -12,10 +13,42 @@ from sqlalchemy.orm import joinedload
 from starlette.authentication import AuthenticationBackend, AuthCredentials
 
 from lcfs.db.models import UserLoginHistory
+from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.user.UserRole import UserRole
-from lcfs.services.keycloak.dependencies import parse_external_username
+from lcfs.services.keycloak.dependencies import (
+    parse_bceid_business,
+    parse_external_username,
+)
 from lcfs.settings import Settings
+
+NO_MATCHING_USER = "No User with that configuration exists."
+INACTIVE_ACCOUNT = "The account is currently inactive."
+
+BUSINESS_CHECK_OFF = "off"
+BUSINESS_CHECK_REPORT = "report"
+BUSINESS_CHECK_ENFORCE = "enforce"
+BUSINESS_GUID_MISSING = "BCeID business check: the login token has no business GUID."
+BUSINESS_GUID_MISMATCH = (
+    "BCeID business check: the business does not match the organization."
+)
+BUSINESS_GUID_NOT_SET = "BCeID business check: the organization has no business GUID."
+BUSINESS_GUID_SET_AT_FIRST_SIGN_IN = (
+    "BCeID business check: organization business GUID set at its first sign in."
+)
+BUSINESS_GUID_WOULD_BE_SET = (
+    "BCeID business check: would set the organization business GUID at its "
+    "first sign in."
+)
+
+
+class RecordedLoginRejection(HTTPException):
+    """
+    A rejected login whose attempt is already in the login history.
+
+    Raised inside the authentication transaction and caught before it ends,
+    so the history row is committed instead of rolled back with the error.
+    """
 
 
 class UserAuthentication(AuthenticationBackend):
@@ -184,105 +217,232 @@ class UserAuthentication(AuthenticationBackend):
             ),
         ).lower()
 
-        # Use a single session for all authentication database operations
+        # Keep the token's BCeID business claims on the request so that
+        # POST /users/logged-in can record them in the login history.
+        bceid_business_guid, bceid_business_name = parse_bceid_business(user_token)
+        request.state.bceid_business_guid = bceid_business_guid
+        request.state.bceid_business_name = bceid_business_name
+
+        # Use a single session for all authentication database operations.
+        # A rejection that wrote a login history row is caught inside the
+        # transaction block, so the row is committed before the error is raised.
         async with self.session_factory() as session:
+            rejection = None
             async with session.begin():
-                user = None
-
-                # Attempt #1: look up by keycloak_user_id
-                if preferred_username:
-                    try:
-                        result = await session.execute(
-                            select(UserProfile)
-                            .options(
-                                joinedload(UserProfile.organization),
-                                joinedload(UserProfile.user_roles).joinedload(
-                                    UserRole.role
-                                ),
-                            )
-                            .where(
-                                func.lower(UserProfile.keycloak_user_id)
-                                == preferred_username
-                            )
-                        )
-                        user = result.unique().scalar_one_or_none()
-                        if user:
-                            # Check if the user is active
-                            if not user.is_active:
-                                error_text = "The account is currently inactive."
-                                await self._create_login_history_in_session(
-                                    session, user_token, False, error_text
-                                )
-                                raise HTTPException(status_code=403, detail=error_text)
-                            else:
-                                # Already found by keycloak_user_id => return
-                                return AuthCredentials(["authenticated"]), user
-
-                    except NoResultFound:
-                        pass
-
-                # Attempt #2: if user was not found by keycloak_user_id, look up by email + username
-                if email and not user:
-                    user_query = (
-                        select(UserProfile)
-                        .options(
-                            joinedload(UserProfile.organization),
-                            joinedload(UserProfile.user_roles).joinedload(
-                                UserRole.role
-                            ),
-                        )
-                        .where(
-                            func.lower(UserProfile.keycloak_email) == email,
-                            func.lower(UserProfile.keycloak_username)
-                            == parse_external_username(user_token),
-                        )
+                try:
+                    user = await self._match_user(
+                        session, request, user_token, preferred_username, email
                     )
-                    # Check for Government or Supplier affiliation
-                    if user_token["identity_provider"] == "idir":
-                        user_query = user_query.where(
-                            UserProfile.organization_id.is_(None)
-                        )
-                    elif user_token["identity_provider"] == "bceidbusiness":
-                        user_query = user_query.where(
-                            UserProfile.organization_id.isnot(None)
-                        )
-                    else:
-                        error_text = "Unknown identity provider."
-                        raise HTTPException(status_code=401, detail=error_text)
+                except RecordedLoginRejection as exc:
+                    rejection = exc
+            if rejection is not None:
+                raise HTTPException(
+                    status_code=rejection.status_code, detail=rejection.detail
+                )
+            return AuthCredentials(["authenticated"]), user
 
-                    user_result = await session.execute(user_query)
-                    user = user_result.unique().scalar_one_or_none()
+    async def _match_user(
+        self, session, request, user_token, preferred_username, email
+    ) -> UserProfile:
+        """Find the LCFS user for a token, binding it on the first sign in."""
+        user = None
 
-                    if user is None:
-                        error_text = "No User with that configuration exists."
-                        await self._create_login_history_in_session(
-                            session, user_token, False, error_text
-                        )
-                        raise HTTPException(status_code=403, detail=error_text)
-
+        # Attempt #1: look up by keycloak_user_id
+        if preferred_username:
+            try:
+                result = await session.execute(
+                    select(UserProfile)
+                    .options(
+                        joinedload(UserProfile.organization),
+                        joinedload(UserProfile.user_roles).joinedload(UserRole.role),
+                    )
+                    .where(
+                        func.lower(UserProfile.keycloak_user_id) == preferred_username
+                    )
+                )
+                user = result.unique().scalar_one_or_none()
+                if user:
                     # Check if the user is active
                     if not user.is_active:
-                        error_text = "The account is currently inactive."
-                        await self._create_login_history_in_session(
-                            session, user_token, False, error_text
-                        )
-                        raise HTTPException(status_code=403, detail=error_text)
-                else:
-                    if not user:
-                        error_text = (
-                            "preferred_username or email is required in JWT payload."
-                        )
-                        raise HTTPException(status_code=401, detail=error_text)
+                        await self._reject(session, user_token, INACTIVE_ACCOUNT)
+                    await self._check_bceid_business(
+                        session, request, user_token, user, first_bind=False
+                    )
+                    # Already found by keycloak_user_id => return
+                    return user
 
-                # Map the keycloak user id to the user for future login caching
-                if user and user.keycloak_user_id != user_token["preferred_username"]:
-                    user.keycloak_user_id = user_token["preferred_username"]
-                    session.add(user)
+            except NoResultFound:
+                pass
 
-                # Create successful login history
-                await self._create_login_history_in_session(session, user_token, True)
+        # Attempt #2: if user was not found by keycloak_user_id, look up by email + username
+        if email and not user:
+            user_query = (
+                select(UserProfile)
+                .options(
+                    joinedload(UserProfile.organization),
+                    joinedload(UserProfile.user_roles).joinedload(UserRole.role),
+                )
+                .where(
+                    func.lower(UserProfile.keycloak_email) == email,
+                    func.lower(UserProfile.keycloak_username)
+                    == parse_external_username(user_token),
+                )
+            )
+            # Check for Government or Supplier affiliation
+            if user_token["identity_provider"] == "idir":
+                user_query = user_query.where(UserProfile.organization_id.is_(None))
+            elif user_token["identity_provider"] == "bceidbusiness":
+                user_query = user_query.where(UserProfile.organization_id.isnot(None))
+            else:
+                error_text = "Unknown identity provider."
+                raise HTTPException(status_code=401, detail=error_text)
 
-                return AuthCredentials(["authenticated"]), user
+            user_result = await session.execute(user_query)
+            user = user_result.unique().scalar_one_or_none()
+
+            if user is None:
+                await self._reject(session, user_token, NO_MATCHING_USER)
+
+            # Check if the user is active
+            if not user.is_active:
+                await self._reject(session, user_token, INACTIVE_ACCOUNT)
+
+            note = await self._check_bceid_business(
+                session, request, user_token, user, first_bind=True
+            )
+        else:
+            if not user:
+                error_text = "preferred_username or email is required in JWT payload."
+                raise HTTPException(status_code=401, detail=error_text)
+
+        # Map the keycloak user id to the user for future login caching
+        if user and user.keycloak_user_id != user_token["preferred_username"]:
+            user.keycloak_user_id = user_token["preferred_username"]
+            session.add(user)
+
+        # Create successful login history
+        await self._create_login_history_in_session(session, user_token, True, note)
+
+        return user
+
+    async def _reject(self, session, user_token, error_text, detail=None):
+        """Record a failed attempt, then reject the login with a 403."""
+        await self._create_login_history_in_session(
+            session, user_token, False, error_text
+        )
+        raise RecordedLoginRejection(status_code=403, detail=detail or error_text)
+
+    def _business_check_mode(self) -> str:
+        mode = getattr(self.settings, "bceid_business_guid_check", None)
+        if mode in (BUSINESS_CHECK_REPORT, BUSINESS_CHECK_ENFORCE):
+            return mode
+        return BUSINESS_CHECK_OFF
+
+    async def _check_bceid_business(
+        self, session, request, user_token, user, first_bind
+    ) -> Optional[str]:
+        """
+        Check that a Business BCeID login belongs to the organization's business.
+
+        LCFS_BCEID_BUSINESS_GUID_CHECK sets the mode:
+        - off (default): no check.
+        - report: never rejects. What enforce would do is returned as a note
+          for the login history, and kept on request.state.bceid_business_check
+          so POST /users/logged-in records it once per sign in.
+        - enforce: a token without a business GUID, or with a different one
+          from the organization's, is rejected. When an organization with no
+          GUID gets its first bound BCeID user, the token's GUID is stored on it.
+
+        Every request of a bound user is checked, not only the first sign in.
+        The person signing in only sees the usual "no user" message; the
+        reason is in the login history.
+        """
+        mode = self._business_check_mode()
+        organization = user.organization
+        if (
+            mode == BUSINESS_CHECK_OFF
+            or user_token.get("identity_provider") != "bceidbusiness"
+            or organization is None
+        ):
+            return None
+
+        token_guid, token_name = parse_bceid_business(user_token)
+        organization_guid = (organization.bceid_business_guid or "").strip().upper()
+
+        problem = None
+        if not token_guid:
+            problem = BUSINESS_GUID_MISSING
+        elif organization_guid and organization_guid != token_guid:
+            problem = BUSINESS_GUID_MISMATCH
+
+        if problem and mode == BUSINESS_CHECK_ENFORCE:
+            await self._reject(session, user_token, problem, detail=NO_MATCHING_USER)
+
+        if problem:
+            note = f"{problem} Allowed in report mode."
+        elif organization_guid:
+            note = None
+        elif first_bind and not await self._organization_has_other_bceid_users(
+            session, user
+        ):
+            if mode == BUSINESS_CHECK_ENFORCE:
+                await self._store_organization_business(
+                    session, user_token, user, token_guid, token_name
+                )
+                note = BUSINESS_GUID_SET_AT_FIRST_SIGN_IN
+            else:
+                note = BUSINESS_GUID_WOULD_BE_SET
+        else:
+            note = BUSINESS_GUID_NOT_SET
+
+        request.state.bceid_business_check = note
+        return note
+
+    async def _organization_has_other_bceid_users(self, session, user) -> bool:
+        count = await session.scalar(
+            select(func.count())
+            .select_from(UserProfile)
+            .where(
+                UserProfile.organization_id == user.organization_id,
+                UserProfile.user_profile_id != user.user_profile_id,
+                func.lower(UserProfile.keycloak_user_id).like("%@bceidbusiness"),
+            )
+        )
+        return bool(count)
+
+    async def _store_organization_business(
+        self, session, user_token, user, token_guid, token_name
+    ):
+        """Store the token's business on the organization, if it has none yet."""
+        organization_id = user.organization_id
+        await session.execute(
+            text("SELECT set_config('app.username', :username, true)"),
+            {"username": user.keycloak_username or ""},
+        )
+        result = await session.execute(
+            update(Organization)
+            .where(
+                Organization.organization_id == organization_id,
+                Organization.bceid_business_guid.is_(None),
+            )
+            .values(
+                bceid_business_guid=token_guid,
+                bceid_business_name=token_name,
+                update_user=user.keycloak_username,
+            )
+        )
+        if result.rowcount:
+            return
+        # Another sign in stored a GUID first: it has to be this business.
+        stored_guid = await session.scalar(
+            select(Organization.bceid_business_guid).where(
+                Organization.organization_id == organization_id
+            )
+        )
+        if (stored_guid or "").strip().upper() != token_guid:
+            await self._reject(
+                session, user_token, BUSINESS_GUID_MISMATCH, detail=NO_MATCHING_USER
+            )
 
     async def _create_login_history_in_session(
         self, session, user_token, is_success, error_msg=None
@@ -293,6 +453,7 @@ class UserAuthentication(AuthenticationBackend):
         email = user_token.get("email", "").lower()
         username = parse_external_username(user_token)
         preferred_username = user_token.get("preferred_username", "").lower()
+        bceid_business_guid, bceid_business_name = parse_bceid_business(user_token)
 
         login_history = UserLoginHistory(
             keycloak_email=email,
@@ -300,5 +461,7 @@ class UserAuthentication(AuthenticationBackend):
             keycloak_user_id=preferred_username,
             is_login_successful=is_success,
             login_error_message=error_msg,
+            bceid_business_guid=bceid_business_guid,
+            bceid_business_name=bceid_business_name,
         )
         session.add(login_history)

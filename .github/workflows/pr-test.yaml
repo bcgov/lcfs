@@ -6,6 +6,8 @@ on:
       # "**" also matches base branches containing a slash. With "*" a pull
       # request targeting e.g. feat/some-branch runs no checks at all.
       - "**"
+    # ready_for_review runs the suites once a draft is marked ready; drafts skip
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -17,6 +19,7 @@ permissions:
 jobs:
   alembic-heads:
     name: "Alembic Single Head"
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6.0.2
@@ -69,6 +72,7 @@ jobs:
 
   backend-setup:
     name: "Backend Setup"
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     outputs:
       # Add output to signal completion
@@ -387,7 +391,7 @@ jobs:
 
   post-backend-tests:
     name: "Publish Backend Test Results"
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft }}
     needs: backend-tests
     runs-on: ubuntu-latest
     steps:
@@ -430,6 +434,7 @@ jobs:
 
   frontend-setup:
     name: "Frontend Setup"
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     outputs:
       setup-complete: ${{ steps.setup-complete.outputs.complete }}
@@ -581,7 +586,7 @@ jobs:
 
   post-frontend-tests:
     name: "Publish Frontend Test Results"
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft }}
     needs: [frontend-setup, frontend-tests]
     runs-on: ubuntu-latest
     steps:
@@ -676,7 +681,7 @@ jobs:
     needs:
       [post-backend-tests, post-frontend-tests]
     runs-on: ubuntu-latest
-    if: always()
+    if: ${{ always() && !github.event.pull_request.draft }}
     steps:
       - name: Determine Test Status
         id: test_status
