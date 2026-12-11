@@ -1003,6 +1003,63 @@ async def test_comment_log_hides_agreement_attachments_from_portal_users():
 
 
 @pytest.mark.anyio
+async def test_general_idir_comment_log_hides_modern_agreement_public_comments():
+    service = _build_service_with_user_roles([RoleEnum.ANALYST])
+    service.request.user = SimpleNamespace(
+        role_names=[RoleEnum.ANALYST],
+        keycloak_username="analyst",
+        organization=None,
+    )
+    row = {
+        "internal_comment_id": 101,
+        "comment": "Feature scoped public comment",
+        "plain_text_comment": "Feature scoped public comment",
+        "organization_id": 7,
+        "organization_name": "Org",
+        "compliance_year": 2025,
+        "visibility": "Public",
+        "audience_scope": None,
+        "create_user": "staff",
+        "create_date": None,
+        "update_date": None,
+        "category": "Feature comment",
+        "full_name": "Staff User",
+        "entity_type": EntityTypeEnum.INITIATIVE_AGREEMENT.value,
+        "entity_id": 42,
+        "record_kind": "agreement",
+        "documents": [],
+    }
+    service.repo.get_comments_for_organization.return_value = ([row], 1)
+
+    result = await service.get_organization_comments(organization_id=7)
+
+    assert result.comments == []
+    call_kwargs = service.repo.get_comments_for_organization.await_args.kwargs
+    assert call_kwargs["can_view_modern_ia_comments"] is False
+    assert call_kwargs["can_view_legacy_ia_comments"] is True
+    assert call_kwargs["can_view_unapproved_legacy_awards"] is True
+
+
+@pytest.mark.parametrize(
+    "entity_type",
+    [EntityTypeEnum.DESIGNATED_ACTION, EntityTypeEnum.LCJFIP_APPLICATION],
+)
+def test_general_idir_roles_do_not_bypass_feature_comment_roles(entity_type):
+    service = _build_service_with_user_roles([RoleEnum.ANALYST])
+    service.request.user = SimpleNamespace(role_names=[RoleEnum.ANALYST])
+
+    with pytest.raises(HTTPException):
+        service._require_comment_entity_role(
+            entity_type,
+            agreement=(
+                SimpleNamespace(record_kind="agreement")
+                if entity_type == EntityTypeEnum.DESIGNATED_ACTION
+                else None
+            ),
+        )
+
+
+@pytest.mark.anyio
 async def test_get_organization_comments_idir_sees_internal_and_public():
     """AC: IDIR sees Internal + Public (no visibility filter)."""
     service = _build_service_with_user_roles([RoleEnum.GOVERNMENT])

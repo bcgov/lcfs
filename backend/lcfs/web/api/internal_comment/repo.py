@@ -1151,6 +1151,7 @@ class InternalCommentRepository:
         sort_order: str = "desc",
         hidden_lifecycle_statuses: Tuple[str, ...] = (),
         can_view_modern_ia_comments: bool = True,
+        can_view_legacy_ia_comments: bool = True,
         can_view_unapproved_legacy_awards: bool = True,
     ) -> Tuple[List[dict], int]:
         """
@@ -1202,8 +1203,14 @@ class InternalCommentRepository:
             where_clauses.append(
                 or_(
                     sa.not_(is_initiative_agreement),
-                    InternalComment.visibility != "Internal",
                     entity_meta.c.record_kind == RECORD_KIND_LEGACY_AWARD,
+                )
+            )
+        if not can_view_legacy_ia_comments:
+            where_clauses.append(
+                or_(
+                    sa.not_(is_initiative_agreement),
+                    entity_meta.c.record_kind != RECORD_KIND_LEGACY_AWARD,
                 )
             )
         if not can_view_unapproved_legacy_awards:

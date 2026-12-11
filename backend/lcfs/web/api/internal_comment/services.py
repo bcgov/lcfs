@@ -16,6 +16,7 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
 from lcfs.db.models.user.role_domains import (
     IDIR_GENERAL_ACCESS_ROLES,
     INITIATIVE_AGREEMENT_ACCESS_ROLES,
+    LCJFIP_ACCESS_ROLES,
     LEGACY_AWARD_READ_ACCESS_ROLES,
     LEGACY_AWARD_STAFF_READ_ACCESS_ROLES,
 )
@@ -272,7 +273,10 @@ class InternalCommentService:
         self, entity_type: EntityTypeEnum, agreement=None, record_kind=None
     ) -> None:
         """Keep portal comment roles scoped to the entity types they serve."""
-        if entity_type == EntityTypeEnum.INITIATIVE_AGREEMENT:
+        if entity_type in (
+            EntityTypeEnum.INITIATIVE_AGREEMENT,
+            EntityTypeEnum.DESIGNATED_ACTION,
+        ):
             required_roles = (
                 LEGACY_AWARD_READ_ACCESS_ROLES
                 if (record_kind or getattr(agreement, "record_kind", None))
@@ -280,6 +284,12 @@ class InternalCommentService:
                 else INITIATIVE_AGREEMENT_ACCESS_ROLES
             )
             if not any(role in self.request.user.role_names for role in required_roles):
+                raise HTTPException(status_code=403, detail="Forbidden resource")
+            return
+        if entity_type == EntityTypeEnum.LCJFIP_APPLICATION:
+            if not any(
+                role in self.request.user.role_names for role in LCJFIP_ACCESS_ROLES
+            ):
                 raise HTTPException(status_code=403, detail="Forbidden resource")
             return
         if self._is_government_user(entity_type):
@@ -291,15 +301,6 @@ class InternalCommentService:
                 RoleEnum.SIGNING_AUTHORITY,
             ),
             EntityTypeEnum.CI_APPLICATION: (RoleEnum.CI_APPLICANT,),
-            EntityTypeEnum.DESIGNATED_ACTION: (
-                RoleEnum.IA_PROPONENT,
-                RoleEnum.IA_SIGNER,
-            ),
-            # The roles develop's comment routes admit for LCJFIP threads.
-            EntityTypeEnum.LCJFIP_APPLICATION: (
-                RoleEnum.LCJFIP_APPLICANT,
-                RoleEnum.LCJFIP_ADMINISTRATOR,
-            ),
         }
         required_roles = roles_by_entity.get(entity_type, ())
         if not any(role in role_names for role in required_roles):
@@ -1146,6 +1147,10 @@ class InternalCommentService:
                 role in current_user.role_names
                 for role in INITIATIVE_AGREEMENT_ACCESS_ROLES
             ),
+            can_view_legacy_ia_comments=any(
+                role in current_user.role_names
+                for role in LEGACY_AWARD_READ_ACCESS_ROLES
+            ),
             can_view_unapproved_legacy_awards=any(
                 role in current_user.role_names
                 for role in LEGACY_AWARD_STAFF_READ_ACCESS_ROLES
@@ -1195,9 +1200,14 @@ class InternalCommentService:
                     can_access_entity = False
                     continue
 
-            if (
-                not can_access_entity
-                and row.get("visibility") == CommentVisibilityEnum.INTERNAL.value
+            if not can_access_entity and (
+                row.get("visibility") == CommentVisibilityEnum.INTERNAL.value
+                or entity_type
+                in {
+                    EntityTypeEnum.INITIATIVE_AGREEMENT,
+                    EntityTypeEnum.DESIGNATED_ACTION,
+                    EntityTypeEnum.LCJFIP_APPLICATION,
+                }
             ):
                 continue
 
