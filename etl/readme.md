@@ -59,6 +59,17 @@ for installation of Openshift CLI, refer: https://console.apps.silver.devops.gov
 for login token, refer: https://oauth-openshift.apps.silver.devops.gov.bc.ca/oauth/token/request
 You will also need your LCFS postgres docker container running
 
+### Enhanced production imports
+
+`./etl/data-transfer-enhanced.sh lcfs prod import <local_container>` automatically
+anonymizes the imported data. If local PostgreSQL does not provide `pgaudit`, the
+restore skips its extension and comment entries, including entries with trailing
+whitespace in the archive's table of contents.
+
+If a protected restore or anonymization fails or is interrupted, cleanup drops
+and recreates only the local database's `public` schema to remove imported data.
+The database itself is preserved. Cleanup errors are reported explicitly.
+
 ## 7. Start NiFi Flow:
 
 Click the Start icon to begin the data flow.

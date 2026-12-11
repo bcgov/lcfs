@@ -5,7 +5,7 @@ set -e
 # Imports reuse valid dumps from today (UTC), resume interrupted downloads, and
 # delete dump files on completion, failure, or interruption.
 # Protected PROD imports omit unsupported sensitive data, discard originals,
-# and delete the restored local database if sanitization does not finish.
+# and reset the local public schema if sanitization does not finish.
 #
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -342,10 +342,11 @@ cleanup_import_dumps() {
     local status=$?
     trap - EXIT INT TERM
     if [[ "${production_restore_pending:-false}" == "true" ]]; then
-        print_error "Protected production import did not finish; deleting the restored local database."
-        if ! docker exec "$local_container" dropdb -U "$local_db_user" \
-            --maintenance-db=postgres --if-exists --force -- "$db_name"; then
-            print_error "CRITICAL: Could not delete local database $db_name in $local_container. It may contain production data."
+        print_error "Protected production import did not finish; resetting the local public schema."
+        if ! docker exec "$local_container" psql -X -U "$local_db_user" \
+            -d "$db_name" -v ON_ERROR_STOP=1 --single-transaction \
+            -c 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; GRANT USAGE ON SCHEMA public TO PUBLIC;'; then
+            print_error "CRITICAL: Could not reset the public schema in local database $db_name in $local_container. It may contain production data."
         fi
         if ((status == 0)); then status=1; fi
     fi
@@ -717,7 +718,7 @@ if [ "$direction" = "import" ]; then
     
     print_status "Starting database restoration (this may take several minutes)..."
     if [[ "$should_anonymize_prod" == "true" ]]; then
-        print_warning "Any protected restore or anonymization failure deletes local database $db_name in $local_container."
+        print_warning "Any protected restore or anonymization failure resets the public schema in local database $db_name in $local_container; the database itself is preserved."
         production_restore_pending=true
     else
         print_warning "You may see some errors during restoration - this is normal when importing into an existing database"
@@ -734,7 +735,7 @@ if [ "$direction" = "import" ]; then
                 if [[ "$pgaudit_available" == "f" ]]; then
                     echo "WARNING: pgaudit is unavailable locally; skipping its extension and comment."
                     awk '"'"'
-                        / EXTENSION - pgaudit$/ || / COMMENT - EXTENSION pgaudit$/ {
+                        / EXTENSION - pgaudit[[:space:]]*$/ || / COMMENT - EXTENSION pgaudit[[:space:]]*$/ {
                             print ";" $0
                             next
                         }
@@ -749,7 +750,7 @@ if [ "$direction" = "import" ]; then
                 pg_restore -U "$1" --dbname="$2" --no-owner --clean --if-exists \
                     --use-list="$restore_list" --exit-on-error --verbose "$3" 2>&1 | tee /tmp/restore_log.txt
             ' bash "$local_db_user" "$db_name" "/tmp/${file_suffix}.tar"; then
-            print_error "Protected restore failed; the restored local database will be deleted."
+            print_error "Protected restore failed; the local public schema will be reset."
             exit 1
         fi
     else
@@ -768,7 +769,7 @@ if [ "$direction" = "import" ]; then
     if [[ "$should_anonymize_prod" == "true" ]]; then
         print_status "Anonymizing the production import in the local database..."
         if ! anonymize_import; then
-            print_error "Anonymization failed; the restored local database will be deleted."
+            print_error "Anonymization failed; the local public schema will be reset."
             exit 1
         fi
     fi
