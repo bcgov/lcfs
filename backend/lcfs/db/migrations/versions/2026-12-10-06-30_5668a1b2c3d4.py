@@ -1,7 +1,7 @@
 """Add additional attributes for pathways and fuel codes.
 
 Revision ID: 5668a1b2c3d4
-Revises: aab3c45095c8
+Revises: a8d41c6e2b97
 Create Date: 2026-12-10 06:30:00.000000
 """
 
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 
 revision = "5668a1b2c3d4"
-down_revision = "aab3c45095c8"
+down_revision = "a8d41c6e2b97"
 branch_labels = None
 depends_on = None
 
