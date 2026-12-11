@@ -1,6 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { Blocker } from 'react-router-dom'
+import type { EocInformationRequest } from '@/hooks/useInitiativeAgreements'
 import { useTranslation } from 'react-i18next'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -28,6 +29,7 @@ import DocumentUploadDialog from '@/components/Documents/DocumentUploadDialog'
 import InitiativeAgreementTabs from './InitiativeAgreementTabs'
 import DocumentTree from './DocumentTree'
 import EOCRequirementSection from './EOCRequirementSection'
+import EOCInformationRequestSection from './EOCInformationRequestSection'
 import EOCSubmissionHistory from './EOCSubmissionHistory'
 import DesignatedActionNavigation from './DesignatedActionNavigation'
 import { constructAddress } from '@/utils/constructAddress'
@@ -35,6 +37,7 @@ import { dateFormatter } from '@/utils/formatters'
 import type {
   EOCCurrentUser,
   EOCData,
+  EOCInformationRequestsBySubmission,
   EOCResponseField,
   EOCResponseMap,
   EOCResponseSection,
@@ -133,6 +136,19 @@ type ResponseChange = (
   value: string
 ) => void
 
+/** Saves one unsaved answer to a request for additional information. */
+export type RequestDraftSave = () => Promise<void>
+export type RequestDraftChange = (
+  requestId: number,
+  saveDraft: RequestDraftSave | null
+) => void
+
+const errorDetail = (error: unknown): string | undefined => {
+  const detail = (error as { response?: { data?: { detail?: unknown } } })
+    ?.response?.data?.detail
+  return typeof detail === 'string' && detail ? detail : undefined
+}
+
 interface EOCSubmissionPageProps {
   data: EOCData
   designatedActionId: number | string
@@ -158,6 +174,13 @@ interface EOCSubmissionPageProps {
   onUploadClose?: () => void
   blocker?: Blocker
   dirty?: MutableRefObject<boolean>
+  // Unsaved answers to requests for additional information (#5545), keyed
+  // by request ID.
+  requestDrafts?: MutableRefObject<Map<number, RequestDraftSave>>
+  onRequestDraftChange?: RequestDraftChange
+  informationRequests?: EocInformationRequest[]
+  submissionInformationRequests?: EOCInformationRequestsBySubmission
+  onAnnounce?: (message: string) => void
 }
 
 export const EOCSubmissionPage = ({
@@ -184,9 +207,48 @@ export const EOCSubmissionPage = ({
   onUploadOpen = () => {},
   onUploadClose = () => {},
   blocker,
-  dirty
+  dirty,
+  requestDrafts,
+  onRequestDraftChange = () => {},
+  informationRequests = [],
+  submissionInformationRequests = {},
+  onAnnounce = () => {}
 }: EOCSubmissionPageProps) => {
   const { t } = useTranslation(['initiativeAgreement', 'report'])
+  const [leaveFailure, setLeaveFailure] = useState('')
+  const [leaving, setLeaving] = useState(false)
+  const unsavedFailure = failure || leaveFailure
+  const stayOnPage = () => {
+    setLeaveFailure('')
+    blocker?.reset?.()
+  }
+  const discardAndLeave = () => {
+    if (dirty) dirty.current = false
+    requestDrafts?.current?.clear()
+    setLeaveFailure('')
+    blocker?.proceed?.()
+  }
+  const saveAndLeave = async () => {
+    setLeaveFailure('')
+    setLeaving(true)
+    try {
+      if (dirty?.current) await onSave(false)
+      // Answers to requests for additional information (#5545) save on
+      // their own route.
+      for (const saveDraft of [...(requestDrafts?.current?.values() ?? [])]) {
+        await saveDraft()
+      }
+      blocker?.proceed?.()
+    } catch (err) {
+      // Keep navigation blocked so the user can retry or discard.
+      setLeaveFailure(
+        errorDetail(err) ||
+          t('initiativeAgreement:informationRequest.saveFailed')
+      )
+    } finally {
+      setLeaving(false)
+    }
+  }
   const actionLabel =
     data.actionLabel || `DA${data.actionNumber}-IA${data.initiativeAgreementId}`
   const summaryDate =
@@ -200,6 +262,36 @@ export const EOCSubmissionPage = ({
     return 2
   }, [data.daStatus, data.status])
 
+  // The EOCs government asked more about, open to this user (#5545).
+  const openRequests = useMemo<Record<string, EocInformationRequest>>(
+    () =>
+      Object.fromEntries(
+        informationRequests
+          .filter(
+            (request) => request.status === 'Requested' && request.canEdit
+          )
+          .map((request) => [String(request.evidenceRequirementId), request])
+      ),
+    [informationRequests]
+  )
+  const openSections = sections.filter((section) =>
+    Boolean(openRequests[String(section.id)])
+  )
+  const setSectionExpanded = (id: string, open: boolean) =>
+    setExpanded((previous) =>
+      open
+        ? previous.includes(id)
+          ? previous
+          : [...previous, id]
+        : previous.filter((expandedId) => expandedId !== id)
+    )
+  const goToSection = (id: string) => {
+    setSectionExpanded(id, true)
+    window.setTimeout(() => {
+      document.getElementById(`eoc-response-heading-${id}`)?.focus()
+    }, 0)
+  }
+
   const renderResponseSections = (
     responseData: EOCResponseMap,
     isReadOnly = false,
@@ -208,6 +300,22 @@ export const EOCSubmissionPage = ({
     <Stack spacing={1.5}>
       {sections.map((requirement, index) => {
         const id = String(requirement.id)
+        if (!isReadOnly && openRequests[id]) {
+          return (
+            <EOCInformationRequestSection
+              key={`${id}-request-${openRequests[id].id}`}
+              designatedActionId={designatedActionId}
+              requirement={requirement}
+              index={index}
+              request={openRequests[id]}
+              isSigner={isSigner}
+              expanded={expanded.includes(id)}
+              setExpanded={(open: boolean) => setSectionExpanded(id, open)}
+              onAnnounce={onAnnounce}
+              onDraftChange={onRequestDraftChange}
+            />
+          )
+        }
         return (
           <EOCRequirementSection
             key={id}
@@ -253,6 +361,8 @@ export const EOCSubmissionPage = ({
           <EOCSubmissionHistory
             submissions={submissions}
             onDownload={onDownload}
+            designatedActionId={designatedActionId}
+            informationRequests={submissionInformationRequests}
           />
         }
       />
@@ -366,6 +476,52 @@ export const EOCSubmissionPage = ({
                 />
               </BCBox>
             </BCBox>
+
+            {openSections.length > 0 && (
+              <Alert
+                severity="warning"
+                // Present on load, so a status, not an interrupting alert.
+                role="status"
+                sx={{ mb: 2 }}
+                data-test="eoc-information-request-banner"
+              >
+                <BCTypography component="p" sx={{ fontWeight: 700 }}>
+                  {t('initiativeAgreement:informationRequest.bannerTitle')}
+                </BCTypography>
+                <BCTypography component="p">
+                  {t('initiativeAgreement:informationRequest.bannerBody', {
+                    numbers: openSections
+                      .map(
+                        (section) =>
+                          section.requirementNumber ??
+                          sections.indexOf(section) + 1
+                      )
+                      .join(', ')
+                  })}
+                </BCTypography>
+                <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                  {openSections.map((section) => {
+                    const number =
+                      section.requirementNumber ?? sections.indexOf(section) + 1
+                    return (
+                      <Link
+                        key={section.id}
+                        component="button"
+                        type="button"
+                        variant="body2"
+                        onClick={() => goToSection(String(section.id))}
+                        sx={{ textDecoration: 'underline' }}
+                        data-test={`eoc-information-go-to-${section.id}`}
+                      >
+                        {t('initiativeAgreement:informationRequest.goToEoc', {
+                          number
+                        })}
+                      </Link>
+                    )
+                  })}
+                </Stack>
+              </Alert>
+            )}
 
             {data.revisionRequest && (
               <Alert severity="info" sx={{ mb: 2 }}>
@@ -511,6 +667,8 @@ export const EOCSubmissionPage = ({
       <EOCSubmissionHistory
         submissions={serverData.submissions || []}
         onDownload={onDownload}
+        designatedActionId={designatedActionId}
+        informationRequests={submissionInformationRequests}
       />
 
       <BCBox mt={3} data-test="eoc-comments-section">
@@ -529,7 +687,7 @@ export const EOCSubmissionPage = ({
 
       <Dialog
         open={blocker?.state === 'blocked'}
-        onClose={() => blocker?.reset?.()}
+        onClose={stayOnPage}
         aria-labelledby="eoc-navigation-dialog-title"
       >
         <DialogTitle id="eoc-navigation-dialog-title">
@@ -537,38 +695,25 @@ export const EOCSubmissionPage = ({
         </DialogTitle>
         <DialogContent>
           <BCTypography component="p">
-            {failure
+            {unsavedFailure
               ? t('initiativeAgreement:submission.unsavedFailed')
               : t('initiativeAgreement:submission.unsavedPrompt')}
           </BCTypography>
-          {failure && <Alert severity="error">{failure}</Alert>}
+          {unsavedFailure && <Alert severity="error">{unsavedFailure}</Alert>}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => blocker?.reset?.()}>
+          <Button onClick={stayOnPage}>
             {t('initiativeAgreement:submission.stayOnPage')}
           </Button>
-          <Button
-            color="error"
-            onClick={() => {
-              if (dirty) dirty.current = false
-              blocker?.proceed?.()
-            }}
-          >
+          <Button color="error" onClick={discardAndLeave}>
             {t('initiativeAgreement:submission.discardAndLeave')}
           </Button>
           <Button
             variant="contained"
-            disabled={saving}
-            onClick={async () => {
-              try {
-                if (dirty?.current) await onSave(false)
-                blocker?.proceed?.()
-              } catch {
-                // Keep navigation blocked so the user can retry or discard.
-              }
-            }}
+            disabled={saving || leaving}
+            onClick={saveAndLeave}
           >
-            {saving
+            {saving || leaving
               ? t('initiativeAgreement:submission.saving')
               : t('initiativeAgreement:submission.saveAndLeave')}
           </Button>

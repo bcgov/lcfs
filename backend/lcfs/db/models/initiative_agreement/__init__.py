@@ -4,6 +4,7 @@ from .ChangeOrderVersion import (
     InitiativeAgreementNoteVersion,
     InitiativeAgreementVersion,
 )
+from .DaEocInformationRequest import DaEocInformationRequest
 from .DaEocSubmission import DaEocSubmission, DaEocSubmissionHistory
 from .DesignatedAction import DesignatedAction
 from .DesignatedActionHistory import DesignatedActionHistory
@@ -24,6 +25,7 @@ from .InitiativeAgreementNote import (
 from .InitiativeAgreementStatus import InitiativeAgreementStatus
 
 __all__ = [
+    "DaEocInformationRequest",
     "DaEocSubmission",
     "DaEocSubmissionHistory",
     "DesignatedAction",
