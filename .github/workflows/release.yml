@@ -4,11 +4,8 @@ name: Release
 # merged PR number by pr-open.yml); nothing is rebuilt.
 #
 # Runs when a GitHub release is published, and can be re-run manually (e.g. to
-# redeploy a specific PR's images with the 'pr' input). Release runs have no
-# inputs, so the host fallbacks below must match the input defaults.
-# prod-ci.yaml must be retired before this reaches main, or PROD deploys twice.
-# At cutover: switch the host defaults/fallbacks to the real hosts, POST_LOGOUT_URL
-# to https://lowcarbonfuels.gov.bc.ca/, and SUSPEND to "false".
+# redeploy a specific PR's images with the 'pr' input).
+# At cutover: set the scheduler's SUSPEND to "false".
 
 on:
   release:
@@ -20,9 +17,11 @@ on:
         required: false
         type: string
 
-# Same group as merge.yml (its workflow name), so the two never deploy at once
+# Own group: TEST (merge.yml) and PROD share no resources, and a shared group would
+# let a new merge cancel a pending release. One release deploys at a time; a newer
+# pending release replaces an older pending one.
 concurrency:
-  group: Merge
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 permissions: {}
