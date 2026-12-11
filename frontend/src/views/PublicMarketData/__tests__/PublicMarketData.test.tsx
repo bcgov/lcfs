@@ -416,6 +416,32 @@ describe('PublicMarketData', () => {
     expect(screen.queryByTestId('download-annual-xlsx')).not.toBeInTheDocument()
   })
 
+  test('shows total transfer value for each year only in the yearly report', ({
+    render,
+    theme
+  }) => {
+    const { container } = render(<PublicMarketData />, [theme])
+    const annual = container.querySelector(
+      '[data-pdf-table="annual"]'
+    ) as HTMLElement
+    const quarterly = container.querySelector(
+      '[data-pdf-table="quarterly"]'
+    ) as HTMLElement
+    expect(
+      within(annual).getByText(
+        'publicDashboard.marketData.tables.transferValue'
+      )
+    ).toBeInTheDocument()
+    expect(within(annual).getByText('2026').closest('tr')).toHaveTextContent(
+      '$129,371,924.00'
+    )
+    expect(
+      within(quarterly).queryByText(
+        'publicDashboard.marketData.tables.transferValue'
+      )
+    ).not.toBeInTheDocument()
+  })
+
   test('exports compressed PDFs without replacing lossless page images', async ({
     render,
     theme
@@ -1014,6 +1040,11 @@ describe('PublicMarketData', () => {
     expect(
       agreementRows[0]['publicDashboard.marketData.tables.maxUnitPriceCad']
     ).toBe(155)
+    const annualRows = vi.mocked(XLSX.utils.json_to_sheet).mock
+      .calls[3][0] as Array<Record<string, unknown>>
+    expect(
+      annualRows[0]['publicDashboard.marketData.tables.transferValue']
+    ).toBe(129371924)
     expect(XLSX.utils.book_append_sheet).toHaveBeenCalledTimes(4)
     expect(XLSX.writeFile).toHaveBeenCalledWith(
       expect.anything(),

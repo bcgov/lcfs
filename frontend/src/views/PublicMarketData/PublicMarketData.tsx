@@ -1035,8 +1035,23 @@ export const PublicMarketData = () => {
     }
   ]
 
-  const columnsForReport = (key: ReportKey) =>
-    key === 'monthly' ? monthlyTableColumns : summaryTableColumns
+  const columnsForReport = (key: ReportKey) => {
+    if (key === 'monthly') return monthlyTableColumns
+    if (key === 'annual') {
+      return [
+        ...summaryTableColumns,
+        {
+          key: 'transferValue',
+          header: t('publicDashboard.marketData.tables.transferValue'),
+          value: (r: MarketReportPeriod) =>
+            formatNullablePrice(r.transferValue),
+          exportValue: (r: MarketReportPeriod) =>
+            nullableNumber(r.transferValue)
+        }
+      ]
+    }
+    return summaryTableColumns
+  }
 
   const displayRows = (rows: MarketReportPeriod[]) => [...rows].reverse()
 
