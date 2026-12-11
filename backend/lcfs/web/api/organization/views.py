@@ -58,7 +58,7 @@ def _require_user_organization_id(request: Request) -> int:
     if organization_id is None:
         organization = getattr(request.user, "organization", None)
         organization_id = getattr(organization, "organization_id", None)
-    if organization_id is None:
+    if not organization_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="An organization is required for this endpoint.",

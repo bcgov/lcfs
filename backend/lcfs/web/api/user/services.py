@@ -241,9 +241,10 @@ class UserServices:
         if user_has_roles(self.request.user, [RoleEnum.GOVERNMENT]):
             pass
         elif (
-            not user.organization
-            or self.request.user.organization.organization_id
-            != user.organization.organization_id
+            not getattr(self.request.user, "organization", None)
+            or not user.organization
+            or getattr(self.request.user.organization, "organization_id", None)
+            != getattr(user.organization, "organization_id", None)
         ):
             raise HTTPException(
                 status_code=403,

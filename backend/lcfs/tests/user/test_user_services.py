@@ -21,6 +21,31 @@ def _caller_request(is_government: bool):
 
 
 @pytest.mark.anyio
+async def test_get_user_by_id_rejects_bceid_user_without_organization():
+    caller = MagicMock()
+    caller.is_government = False
+    caller.role_names = [RoleEnum.SUPPLIER]
+    caller.organization = None
+    request = MagicMock()
+    request.user = caller
+
+    target = MagicMock()
+    target.organization = MagicMock()
+    target.organization.organization_id = 1
+    target.keycloak_username = "target"
+
+    fake_repo = MagicMock()
+    fake_repo.get_user_by_id = AsyncMock(return_value=target)
+    service = UserServices(request=request)
+    service.repo = fake_repo
+
+    with pytest.raises(HTTPException) as exc:
+        await service.get_user_by_id(42)
+
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.anyio
 async def test_remove_user_success():
     # Create fake user and set it as safe to remove.
     fake_user = MagicMock()
@@ -879,10 +904,19 @@ async def test_administrator_can_change_login_identity():
 async def test_get_user_assigned_work_returns_schema():
     raw = {
         "compliance_reports": [
-            {"compliance_report_id": 1, "organization": "Acme Corp", "period": "2024", "status": "Submitted"}
+            {
+                "compliance_report_id": 1,
+                "organization": "Acme Corp",
+                "period": "2024",
+                "status": "Submitted",
+            }
         ],
         "ci_applications": [
-            {"ci_application_id": 10, "organization": "Acme Corp", "status": "In Review"}
+            {
+                "ci_application_id": 10,
+                "organization": "Acme Corp",
+                "status": "In Review",
+            }
         ],
     }
     fake_repo = MagicMock()

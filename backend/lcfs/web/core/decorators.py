@@ -169,7 +169,7 @@ def view_handler(required_roles: List[Union[RoleEnum, Literal["*"]]]):
                 org_id = kwargs.get("organization_id", None)
                 if (
                     RoleEnum.SUPPLIER in user_roles
-                    and org_id
+                    and org_id is not None
                     and int(org_id) != user.organization_id
                 ):
                     raise HTTPException(

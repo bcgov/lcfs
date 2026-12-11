@@ -244,13 +244,19 @@ async def test_export_transactions_for_org_success(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("organization_id", [None, 0])
 async def test_organization_transactions_require_a_bceid_organization(
     client: AsyncClient,
     fastapi_app: FastAPI,
     set_mock_user,
     mock_organization_services,
+    organization_id,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.TRANSFER], {"organization_id": None})
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.TRANSFER],
+        {"organization_id": organization_id},
+    )
     fastapi_app.dependency_overrides[OrganizationService] = (
         lambda: mock_organization_services
     )
