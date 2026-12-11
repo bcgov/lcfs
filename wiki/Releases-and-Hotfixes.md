@@ -32,7 +32,7 @@ Use this whenever everything on `main` is ready for PROD. Keeping `main` releasa
 ```
 
 Details:
-- **Step 1:** Actions → **Release Notes** → Run workflow, with the new tag. It generates the entry in `frontend/public/release-notes.json` from the PRs merged since the previous tag, and opens a **draft** PR titled `chore(release): release notes for v1.3.16`.
+- **Step 1:** Actions → **Release Notes** → Run workflow, with the new tag and, optionally, the planned release date (`YYYY-MM-DD`; defaults to today in Pacific time). It generates the entry in `frontend/public/release-notes.json` from the PRs merged since the previous tag, and opens a **draft** PR titled `chore(release): release notes for v1.3.16`. PRs titled `chore:`, `ci:`, `test:`, `docs:`, `build:` or `style:` are left out, except dependency updates.
 - **Step 2:** you can edit the wording in the PR. The PR was opened by GitHub Actions, so **no checks run until a person clicks "Ready for review"**.
 - **Step 4:** publish the release on the **notes PR's merge commit**. The Release Notes page is baked into the frontend image, so PROD has to get that PR's image. If more PRs merge after the notes PR and you tag a later commit, those PRs ship but are missing from the notes. `release.yml` warns if the released commit has no release-notes entry for the tag.
 
@@ -182,7 +182,7 @@ main   ─────●──────────●───────�
 - **Release notes:** the Release Notes workflow only works against `main`. For a hotfix, either run the script on the hotfix branch before opening the PR in step 3, or skip it; `release.yml` will just warn.
   ```bash
   # on hotfix/v1.3.17; save GitHub's generated notes for the release to notes.md first
-  node scripts/build-release-notes.mjs --tag v1.3.17 --display-version 1.3.17 --native-notes notes.md
+  node scripts/build-release-notes.mjs --tag v1.3.17 --display-version 1.3.17 --native-notes notes.md --date 2026-12-15
   ```
 - **Next normal release notes:** v1.3.18's notes compare against the v1.3.17 tag, which isn't in `main`'s history, so the fix may be listed again. You can edit that out in the notes PR.
 
