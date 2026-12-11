@@ -57,7 +57,7 @@ This document provides essential security guidelines and best practices for deve
 
 *   **Backend (Poetry)**: Regularly run `poetry show --outdated` and `poetry update` (cautiously) to update dependencies. Consider tools like `safety` or `pip-audit` for vulnerability scanning.
 *   **Frontend (npm)**: Regularly run `npm outdated` and `npm update` (cautiously). Use `npm audit` to check for vulnerabilities.
-*   **CI/CD Integration**: Incorporate automated dependency vulnerability scans into the [CI/CD Pipeline](CI-CD-Pipeline.md).
+*   **CI/CD Integration**: Incorporate automated dependency vulnerability scans into CI (`analysis.yml` runs Trivy on every pull request; see [Deployment Architecture](Deployment-Architecture.md#3-cicd-github-actions)).
 
 ## 7. HTTPS
 
