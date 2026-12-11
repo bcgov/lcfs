@@ -37,7 +37,8 @@ vi.mock('xlsx', () => ({
       A1: { v: 'Period' },
       B1: { v: 'Transfers' },
       A2: { v: 'June 2026' },
-      B2: { v: 6 }
+      B2: { v: 6 },
+      G2: { v: 129371924 }
     })),
     book_new: vi.fn(() => ({})),
     book_append_sheet: vi.fn(),
@@ -142,6 +143,9 @@ vi.mock('@/hooks/useCreditMarket', () => ({
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, string>) => {
+      if (key === 'publicDashboard.marketData.tables.transferValue') {
+        return 'Total Value'
+      }
       if (
         (key === 'publicDashboard.marketData.snapshot.allDetails' ||
           key === 'publicDashboard.marketData.titleWithMonth') &&
@@ -337,6 +341,9 @@ describe('PublicMarketData', () => {
     render(<PublicMarketData />, [theme])
     const section = screen.getByTestId('transfer-classifications')
     expect(section).toHaveClass('pdf-classifications-section')
+    expect(section.firstElementChild).toHaveTextContent(
+      'publicDashboard.marketData.classifications.historicalNote'
+    )
     for (const category of ['a', 'b', 'c']) {
       expect(
         within(section).getByText(
@@ -371,6 +378,9 @@ describe('PublicMarketData', () => {
     const quarterly = clone.querySelector('[data-pdf-table="quarterly"]')
     const annual = clone.querySelector('[data-pdf-table="annual"]')
     expect(classifications).toHaveClass('pdf-landscape')
+    expect(classifications?.firstElementChild).toHaveTextContent(
+      'publicDashboard.marketData.classifications.historicalNote'
+    )
     expect(monthly?.parentElement).toBe(classifications)
     expect(monthly).not.toHaveClass('pdf-landscape')
     expect(quarterly?.parentElement).toHaveClass('pdf-fit-page')
@@ -408,6 +418,38 @@ describe('PublicMarketData', () => {
     ).not.toBeInTheDocument()
     expect(screen.getByTestId('download-annual-csv')).toBeInTheDocument()
     expect(screen.queryByTestId('download-annual-xlsx')).not.toBeInTheDocument()
+  })
+
+  test('shows total transfer value for each year only in the yearly report', ({
+    render,
+    theme
+  }) => {
+    const { container } = render(<PublicMarketData />, [theme])
+    const annual = container.querySelector(
+      '[data-pdf-table="annual"]'
+    ) as HTMLElement
+    const quarterly = container.querySelector(
+      '[data-pdf-table="quarterly"]'
+    ) as HTMLElement
+    expect(within(annual).getByText('Total Value')).toBeInTheDocument()
+    expect(within(annual).getByText('2026').closest('tr')).toHaveTextContent(
+      '$129,371,924.00'
+    )
+    expect(within(quarterly).queryByText('Total Value')).not.toBeInTheDocument()
+  })
+
+  test('centres column headers and data in all report tables', ({
+    render,
+    theme
+  }) => {
+    const { container } = render(<PublicMarketData />, [theme])
+    const tables = container.querySelectorAll('[data-pdf-table] table')
+    expect(tables).toHaveLength(4)
+    tables.forEach((table) => {
+      table.querySelectorAll('th, td').forEach((cell) => {
+        expect(getComputedStyle(cell).textAlign).toBe('center')
+      })
+    })
   })
 
   test('exports compressed PDFs without replacing lossless page images', async ({
@@ -460,6 +502,8 @@ describe('PublicMarketData', () => {
       text: string
       hasMonthlyTable: boolean
     } | null = null
+    let capturedTitleStyles: { whiteSpace: string; fontSize: string }[] = []
+    let capturedCardAlignment = ''
     vi.mocked(html2canvas).mockImplementation(async (element, options) => {
       const clonedDoc = document.implementation.createHTMLDocument()
       clonedDoc.body.innerHTML = document.body.innerHTML
@@ -470,6 +514,15 @@ describe('PublicMarketData', () => {
         '.pdf-classifications-section'
       )
       if (!root || !classifications) throw new Error('Missing PDF sections')
+      const titles = Array.from(
+        root.querySelectorAll<HTMLElement>('.pdf-detail-card-title')
+      )
+      titles.forEach((title, index) => {
+        Object.defineProperties(title, {
+          clientWidth: { value: 400 },
+          scrollWidth: { value: index === 0 ? 600 : 300 }
+        })
+      })
       root.getBoundingClientRect = () =>
         ({ top: 0, bottom: 100, width: 100 }) as DOMRect
       classifications.getBoundingClientRect = () =>
@@ -478,6 +531,15 @@ describe('PublicMarketData', () => {
         ? classifications
         : root
       await options?.onclone?.(clonedDoc, target)
+      if (target === root) {
+        capturedCardAlignment =
+          root.querySelector<HTMLElement>('.pdf-snapshot-cards')?.style
+            .alignItems ?? ''
+        capturedTitleStyles = titles.map((title) => ({
+          whiteSpace: title.style.whiteSpace,
+          fontSize: title.style.fontSize
+        }))
+      }
       if (target === classifications) {
         capturedLandscape = {
           hasLandscapeClass: target.classList.contains('pdf-landscape'),
@@ -507,6 +569,21 @@ describe('PublicMarketData', () => {
     })
     const pdf = vi.mocked(JsPdf).mock.results[0]?.value
     expect(pdf?.addPage).toHaveBeenCalledWith('a4', 'l')
+    expect(capturedCardAlignment).toBe('stretch')
+    expect(capturedTitleStyles).toEqual([
+      { whiteSpace: 'nowrap', fontSize: '9.8px' },
+      { whiteSpace: 'nowrap', fontSize: '9.8px' }
+    ])
+    expect(
+      document.querySelector<HTMLElement>('.pdf-snapshot-cards')?.style
+        .alignItems
+    ).toBe('')
+    for (const title of document.querySelectorAll<HTMLElement>(
+      '.pdf-detail-card-title'
+    )) {
+      expect(title.style.whiteSpace).toBe('')
+      expect(title.style.fontSize).toBe('')
+    }
     expect(screen.getByTestId('transfer-classifications')).not.toHaveClass(
       'pdf-landscape'
     )
@@ -973,6 +1050,9 @@ describe('PublicMarketData', () => {
     expect(
       agreementRows[0]['publicDashboard.marketData.tables.maxUnitPriceCad']
     ).toBe(155)
+    const annualRows = vi.mocked(XLSX.utils.json_to_sheet).mock
+      .calls[3][0] as Array<Record<string, unknown>>
+    expect(annualRows[0]['Total Value']).toBe(129371924)
     expect(XLSX.utils.book_append_sheet).toHaveBeenCalledTimes(4)
     expect(XLSX.writeFile).toHaveBeenCalledWith(
       expect.anything(),
@@ -988,5 +1068,8 @@ describe('PublicMarketData', () => {
       '!autofilter': { ref: 'A1:B2' },
       '!cols': expect.any(Array)
     })
+    const annualWorksheet = vi.mocked(XLSX.utils.book_append_sheet).mock
+      .calls[3][1]
+    expect(annualWorksheet.G2.z).toBe('$#,##0.00')
   })
 })

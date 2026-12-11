@@ -284,7 +284,10 @@ const DetailCard = ({
   highlightFirst?: boolean
 }) => (
   <CardShell dataTest={dataTest} sx={{ minHeight: 172 }}>
-    <BCTypography sx={{ fontSize: 15, color: DARK, fontWeight: 700, mb: 2.5 }}>
+    <BCTypography
+      className={highlightFirst ? 'pdf-detail-card-title' : undefined}
+      sx={{ fontSize: 15, color: DARK, fontWeight: 700, mb: 2.5 }}
+    >
       {title}
     </BCTypography>
     <DetailItems items={items} highlightFirst={highlightFirst} />
@@ -391,7 +394,7 @@ const MarketReportTable = ({
           zIndex: 2,
           background: '#F2F2F2',
           '& th': {
-            textAlign: 'right',
+            textAlign: 'center',
             p: '10px 16px',
             fontWeight: 700,
             fontSize: 13,
@@ -401,7 +404,6 @@ const MarketReportTable = ({
             background: '#F2F2F2'
           },
           '& th:first-of-type': {
-            textAlign: 'left',
             ...(reportKey === 'monthly'
               ? {
                   position: 'sticky',
@@ -424,7 +426,7 @@ const MarketReportTable = ({
         component="tbody"
         sx={{
           '& td': {
-            textAlign: 'right',
+            textAlign: 'center',
             p: '9px 16px',
             color: DARK,
             borderBottom: '1px solid #ECECEC',
@@ -432,7 +434,6 @@ const MarketReportTable = ({
             background: '#fff'
           },
           '& td:first-of-type': {
-            textAlign: 'left',
             color: LINK,
             ...(reportKey === 'monthly'
               ? {
@@ -448,10 +449,7 @@ const MarketReportTable = ({
       >
         {rows.length === 0 ? (
           <tr className="pdf-avoid-row">
-            <td
-              colSpan={columns.length + 1}
-              style={{ textAlign: 'left', color: MUTED }}
-            >
+            <td colSpan={columns.length + 1} style={{ color: MUTED }}>
               {noDataLabel}
             </td>
           </tr>
@@ -1032,8 +1030,23 @@ export const PublicMarketData = () => {
     }
   ]
 
-  const columnsForReport = (key: ReportKey) =>
-    key === 'monthly' ? monthlyTableColumns : summaryTableColumns
+  const columnsForReport = (key: ReportKey) => {
+    if (key === 'monthly') return monthlyTableColumns
+    if (key === 'annual') {
+      return [
+        ...summaryTableColumns,
+        {
+          key: 'transferValue',
+          header: t('publicDashboard.marketData.tables.transferValue'),
+          value: (r: MarketReportPeriod) =>
+            formatNullablePrice(r.transferValue),
+          exportValue: (r: MarketReportPeriod) =>
+            nullableNumber(r.transferValue)
+        }
+      ]
+    }
+    return summaryTableColumns
+  }
 
   const displayRows = (rows: MarketReportPeriod[]) => [...rows].reverse()
 
@@ -1062,7 +1075,8 @@ export const PublicMarketData = () => {
       lower.includes('price') ||
       lower.includes('cad') ||
       lower.includes('$') ||
-      lower.includes('transfer value')
+      lower.includes('transfer value') ||
+      lower.includes('total value')
     )
   }
 
@@ -1283,6 +1297,29 @@ export const PublicMarketData = () => {
         if (clonedRoot) {
           clonedRoot.style.maxWidth = 'none'
           clonedRoot.style.width = `${widthPx}px`
+          const snapshotCards = clonedRoot.querySelector<HTMLElement>(
+            '.pdf-snapshot-cards'
+          )
+          if (snapshotCards) {
+            snapshotCards.style.alignItems = 'stretch'
+            const titles = Array.from(
+              snapshotCards.querySelectorAll<HTMLElement>(
+                '.pdf-detail-card-title'
+              )
+            )
+            titles.forEach((title) => {
+              title.style.whiteSpace = 'nowrap'
+            })
+            const titleFontSize = titles.reduce((size, title) => {
+              const { clientWidth, scrollWidth } = title
+              return clientWidth > 0 && scrollWidth > clientWidth
+                ? Math.min(size, (15 * clientWidth * 0.98) / scrollWidth)
+                : size
+            }, 15)
+            titles.forEach((title) => {
+              title.style.fontSize = `${titleFontSize}px`
+            })
+          }
         }
         return clonedRoot
       }
@@ -1856,6 +1893,7 @@ export const PublicMarketData = () => {
           title={t('publicDashboard.marketData.sections.currentSnapshot')}
         >
           <BCBox
+            className="pdf-snapshot-cards"
             sx={{
               display: 'grid',
               gridTemplateColumns: {
@@ -2235,32 +2273,39 @@ export const PublicMarketData = () => {
             </BCBox>
           </BCBox>
         </ReportSection>
-        <ReportSection
-          title={t(
-            'publicDashboard.marketData.sections.transferClassifications'
-          )}
+        <BCBox
           className="pdf-classifications-section"
-          dataTest="transfer-classifications"
+          data-test="transfer-classifications"
+          sx={{ pb: 3 }}
         >
-          <BCBox
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: {
-                xs: '1fr',
-                md: 'repeat(3, minmax(0, 1fr))'
-              },
-              gap: 1.5
-            }}
+          <BCTypography sx={{ fontSize: 14, color: DARK, mb: 2 }}>
+            {t('publicDashboard.marketData.classifications.historicalNote')}
+          </BCTypography>
+          <ReportSection
+            title={t(
+              'publicDashboard.marketData.sections.transferClassifications'
+            )}
           >
-            {classificationItems.map((item) => (
-              <DefinitionCard
-                key={item.key}
-                title={item.title}
-                body={item.body}
-              />
-            ))}
-          </BCBox>
-        </ReportSection>
+            <BCBox
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: '1fr',
+                  md: 'repeat(3, minmax(0, 1fr))'
+                },
+                gap: 1.5
+              }}
+            >
+              {classificationItems.map((item) => (
+                <DefinitionCard
+                  key={item.key}
+                  title={item.title}
+                  body={item.body}
+                />
+              ))}
+            </BCBox>
+          </ReportSection>
+        </BCBox>
 
         <ReportSection
           title={t('publicDashboard.marketData.sections.detailedReports')}
