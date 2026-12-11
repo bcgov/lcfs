@@ -116,7 +116,7 @@
         "a1Details": "Monthly Category A1 Details",
         "a1Unavailable": "Published A1 price not available",
         "agreementMonthly": "Recorded transfers by agreement month",
-        "twoMonthAgreementDetails": "Summary of transfers agreed to in the last two months",
+        "twoMonthAgreementDetails": "Summary of transfers with the price agreed to in the last two months",
         "agreementMonths": "Agreement months",
         "agreementNote": "The graph and table represent the average price of credit transfers by the month the two parties agreed on the selling price. Data for earlier months may change as future transfers are recorded."
       },
