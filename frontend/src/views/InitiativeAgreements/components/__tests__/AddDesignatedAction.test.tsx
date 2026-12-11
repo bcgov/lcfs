@@ -4,20 +4,10 @@ import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 
 import { AddDesignatedAction } from '../AddDesignatedAction'
-import { roles } from '@/constants/roles'
 import { test } from '@/tests/utils/fixtures'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key })
-}))
-
-let mockRoles: string[] = [roles.ia_analyst]
-vi.mock('@/hooks/useCurrentUser', () => ({
-  useCurrentUser: () => ({
-    data: { roles: mockRoles.map((name) => ({ name })) },
-    hasRoles: (...names: string[]) => names.some((n) => mockRoles.includes(n)),
-    hasAnyRole: (...names: string[]) => names.some((n) => mockRoles.includes(n))
-  })
 }))
 
 const mockCreate = vi.fn()
@@ -33,11 +23,13 @@ const open = () => fireEvent.click(screen.getByTestId('add-designated-action'))
 describe('AddDesignatedAction', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockRoles = [roles.ia_analyst]
   })
 
   test('offers the control on an open agreement', ({ render, app }) => {
-    render(<AddDesignatedAction initiativeAgreementId="1" canAdd />, app)
+    render(
+      <AddDesignatedAction initiativeAgreementId="1" canAdd canEditPackage />,
+      app
+    )
 
     expect(screen.getByTestId('add-designated-action')).toBeInTheDocument()
   })
@@ -47,7 +39,11 @@ describe('AddDesignatedAction', () => {
     app
   }) => {
     render(
-      <AddDesignatedAction initiativeAgreementId="1" canAdd={false} />,
+      <AddDesignatedAction
+        initiativeAgreementId="1"
+        canAdd={false}
+        canEditPackage
+      />,
       app
     )
 
@@ -60,11 +56,10 @@ describe('AddDesignatedAction', () => {
     )
   })
 
-  test('is absent for a director, who approves rather than drafts', ({
+  test('is absent when the caller may not edit the package', ({
     render,
     app
   }) => {
-    mockRoles = [roles.director]
     render(<AddDesignatedAction initiativeAgreementId="1" canAdd />, app)
 
     expect(
@@ -73,7 +68,10 @@ describe('AddDesignatedAction', () => {
   })
 
   test('will not create an action without a name', ({ render, app }) => {
-    render(<AddDesignatedAction initiativeAgreementId="1" canAdd />, app)
+    render(
+      <AddDesignatedAction initiativeAgreementId="1" canAdd canEditPackage />,
+      app
+    )
     open()
 
     // Asserting the behaviour rather than the button's disabled attribute:
@@ -85,7 +83,10 @@ describe('AddDesignatedAction', () => {
   })
 
   test('creates an action with the details given', ({ render, app }) => {
-    render(<AddDesignatedAction initiativeAgreementId="1" canAdd />, app)
+    render(
+      <AddDesignatedAction initiativeAgreementId="1" canAdd canEditPackage />,
+      app
+    )
     open()
 
     fireEvent.change(screen.getByTestId('new-action-name'), {
@@ -113,7 +114,10 @@ describe('AddDesignatedAction', () => {
     render,
     app
   }) => {
-    render(<AddDesignatedAction initiativeAgreementId="1" canAdd />, app)
+    render(
+      <AddDesignatedAction initiativeAgreementId="1" canAdd canEditPackage />,
+      app
+    )
     open()
 
     fireEvent.change(screen.getByTestId('new-action-name'), {
@@ -134,7 +138,10 @@ describe('AddDesignatedAction', () => {
     // A number input sanitises garbage to '' in a browser, so this cannot
     // happen from a keyboard; the guard is for the day something else
     // feeds the field, when NaN must not slip through as "no allocation".
-    render(<AddDesignatedAction initiativeAgreementId="1" canAdd />, app)
+    render(
+      <AddDesignatedAction initiativeAgreementId="1" canAdd canEditPackage />,
+      app
+    )
     open()
 
     fireEvent.change(screen.getByTestId('new-action-name'), {
@@ -162,7 +169,10 @@ describe('AddDesignatedAction', () => {
         }
       })
     )
-    render(<AddDesignatedAction initiativeAgreementId="1" canAdd />, app)
+    render(
+      <AddDesignatedAction initiativeAgreementId="1" canAdd canEditPackage />,
+      app
+    )
     open()
     fireEvent.change(screen.getByTestId('new-action-name'), {
       target: { value: 'Too late' }

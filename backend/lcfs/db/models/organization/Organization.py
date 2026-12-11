@@ -155,6 +155,16 @@ class Organization(BaseModel, Auditable, EffectiveDates):
         nullable=True,
         comment="Name of the third-party organization that reports on behalf of this organization",
     )
+    bceid_business_guid = Column(
+        String(64),
+        nullable=True,
+        comment="BCeID business GUID that the organization's BCeID users belong to, stored in upper case. Null until populated.",
+    )
+    bceid_business_name = Column(
+        String(500),
+        nullable=True,
+        comment="BCeID business legal name recorded with the GUID, for display and review only",
+    )
 
     org_type = relationship(
         "OrganizationType", back_populates="organizations", lazy="joined"

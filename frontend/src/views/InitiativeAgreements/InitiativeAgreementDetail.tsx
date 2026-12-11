@@ -50,7 +50,6 @@ import {
 import { ChangeOrderHistory } from './components/ChangeOrderHistory'
 import { ChangeOrderStateChip } from './components/ChangeOrderStateChip'
 import { VersionHistoryButton } from './components/RecordVersions'
-import { packageEditorRoles } from './components/packageEditors'
 import type {
   InitiativeAgreementProfile,
   InitiativeAgreementRestoreTarget
@@ -172,6 +171,10 @@ const InitiativeAgreementDetailBase = () => {
   // would change it goes. The API says so, and enforces it too. A change
   // order draft opens it again (#5555), and the Director may edit too.
   const packageEditable = agreement.packageEditable === true
+  // Edits are offered when the package is open and the API says the
+  // caller's role may make them (#5552): analysts and managers, and the
+  // Director in a Draft or a change order draft.
+  const canEditPackage = packageEditable && agreement.canEditPackage === true
   // IDIR only: the API leaves an organization the accepted package (#5555).
   const inChangeOrder = Boolean(agreement.changeOrder)
   const notify = (severity: AlertColor, message: string) =>
@@ -217,16 +220,14 @@ const InitiativeAgreementDetailBase = () => {
         data-test="initiative-agreement-header-section"
         headerAction={
           !isEditing &&
-          packageEditable && (
-            <Role roles={packageEditorRoles(inChangeOrder)}>
-              <WidgetEditButton
-                type="button"
-                data-test="edit-agreement"
-                onClick={() => setIsEditing(true)}
-              >
-                {t('initiativeAgreement:edit.button')}
-              </WidgetEditButton>
-            </Role>
+          canEditPackage && (
+            <WidgetEditButton
+              type="button"
+              data-test="edit-agreement"
+              onClick={() => setIsEditing(true)}
+            >
+              {t('initiativeAgreement:edit.button')}
+            </WidgetEditButton>
           )
         }
         content={
@@ -466,13 +467,12 @@ const InitiativeAgreementDetailBase = () => {
         </BCBox>
       </Role>
 
-      {/* Notes are IDIR-only: the API refuses proponents. Directors read;
-          only the two review roles can change them. */}
+      {/* Notes are IDIR-only. Directors can change them only in a Draft or
+          a change order draft. */}
       <Role roles={[roles.ia_analyst, roles.ia_manager, roles.director]}>
         <NotesAccordion
           initiativeAgreementId={initiativeAgreementId}
-          readOnly={!packageEditable}
-          inChangeOrder={inChangeOrder}
+          canEdit={canEditPackage}
         />
       </Role>
 
@@ -499,8 +499,8 @@ const InitiativeAgreementDetailBase = () => {
             </BCTypography>
             <AddDesignatedAction
               initiativeAgreementId={initiativeAgreementId}
-              inChangeOrder={inChangeOrder}
               canAdd={packageEditable}
+              canEditPackage={agreement.canEditPackage === true}
             />
           </BCBox>
           <DesignatedActionsGrid
