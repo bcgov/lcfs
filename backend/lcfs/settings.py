@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     reload: bool = False
     # App timeout matching OpenShift's ROUTER_DEFAULT_SERVER_TIMEOUT
     timeout_keep_alive: int = 30
+    # Host names the API answers to, comma-separated. "*.example.com" matches
+    # subdomains and "*" (the default) accepts any well-formed host. Requests
+    # with a malformed Host header are always rejected.
+    allowed_hosts: str = "*"
 
     # Current environment
     environment: str = "dev"
