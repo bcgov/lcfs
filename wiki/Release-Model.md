@@ -67,7 +67,7 @@ TRUNK   o----o----o----o----o----o----o---->
 
 **Hotfix tips:** keep the fix as small as possible. Don't skip CI or review. The only time you fix on the release branch alone is when the bug no longer exists on the trunk, and you should say so in the pull request.
 
-See [Hotfix process](#hotfix-process) below for the detailed steps.
+See [Hotfix process](#hotfix-process) below for the detailed steps, and [Releases and Hotfixes](Releases-and-Hotfixes.md) for how to do it with the LCFS quickstart workflows.
 
 ## 7. Trunk-based development vs Gitflow
 

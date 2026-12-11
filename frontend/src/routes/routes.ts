@@ -77,6 +77,8 @@ export const ROUTES = {
 
   REPORTS: {
     LIST: '/compliance-reporting',
+    ORGANIZATIONS_MISSING_REPORTS:
+      '/compliance-reporting/organizations-missing-reports',
     VIEW: '/compliance-reporting/:compliancePeriod/:complianceReportId',
     COMPARE: '/compare-reporting',
     REPORT_OPENINGS: '/compliance-reporting/report-openings',
@@ -158,6 +160,7 @@ export const ROUTES = {
     // Static, so the router ranks it above the :initiativeAgreementId
     // pattern beneath it.
     ACTIONS_LIST: '/initiative-agreements/designated-actions',
+    NEW: '/initiative-agreements/new',
     VIEW: '/initiative-agreements/:initiativeAgreementId',
     ACTION_VIEW:
       '/initiative-agreements/:initiativeAgreementId/designated-actions/:designatedActionId'
