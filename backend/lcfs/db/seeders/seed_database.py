@@ -8,21 +8,39 @@ from sqlalchemy.pool import NullPool
 
 from lcfs.db.seeders.dev_seeder import seed_dev
 from lcfs.db.seeders.prod_seeder import seed_prod
-from lcfs.db.seeders.staging_seeder import seed_staging
 from lcfs.db.seeders.pytest_seeder import seed_pytest
 from lcfs.settings import settings
 
 logger = structlog.get_logger(__name__)
 
+SEED_ENVIRONMENTS = ("dev", "test", "prod", "pytest")
 
-async def seed_database(environment):
+
+def resolve_seed_environment(environment: str | None = None) -> str:
+    """
+    Pick the seed set to run.
+
+    An explicit value wins (pytest passes "pytest"). Otherwise follow
+    APP_ENVIRONMENT, which settings maps onto ``settings.environment``.
+    """
+    resolved = (environment or settings.environment or "").strip().lower()
+    if resolved not in SEED_ENVIRONMENTS:
+        raise ValueError(
+            f"Unknown environment: {resolved!r}. "
+            f"Expected one of: {', '.join(SEED_ENVIRONMENTS)}"
+        )
+    return resolved
+
+
+async def seed_database(environment: str | None = None):
+    environment = resolve_seed_environment(environment)
     engine = create_async_engine(str(settings.db_url), poolclass=NullPool)
     AsyncSessionLocal = sessionmaker(bind=engine, class_=AsyncSession)
 
     async with AsyncSessionLocal() as session:
         async with session.begin():
             try:
-                logger.info("Database seeding started.")
+                logger.info("Database seeding started.", environment=environment)
 
                 if environment == "dev":
                     await seed_dev(session)
@@ -35,14 +53,13 @@ async def seed_database(environment):
                         )
 
                         await seed_local_keycloak_users(session)
-                elif environment == "prod":
+                elif environment in ("test", "prod"):
+                    # Test and prod are long-lived shared databases: never
+                    # load fixture data into them. "test" exists so Test can
+                    # say what it is (email links) without seeding.
                     await seed_prod(session)
-                elif environment == "staging":
-                    await seed_staging(session)
                 elif environment == "pytest":
                     await seed_pytest(session)
-                else:
-                    raise ValueError(f"Unknown environment: {environment}")
 
                 # commit all seeders
                 await session.commit()
@@ -62,5 +79,6 @@ async def seed_database(environment):
 
 
 if __name__ == "__main__":
-    env = sys.argv[1] if len(sys.argv) > 1 else "dev"
+    # No argument: follow APP_ENVIRONMENT (settings.environment, default "dev").
+    env = sys.argv[1] if len(sys.argv) > 1 else None
     asyncio.run(seed_database(env))

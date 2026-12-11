@@ -41,7 +41,7 @@ parameters:
   - name: WELL_KNOWN_ENDPOINT
     required: true
   - name: APP_ENVIRONMENT
-    description: Backend environment ("prod" in TEST/PROD, as today; "dev" for PRs)
+    description: Environment label for email links ("test" in TEST, "prod" in PROD)
     value: prod
   - name: S3_DOCS_PATH
     description: Object-storage prefix for documents (lcfs-docs/pr-<N> for PRs)
