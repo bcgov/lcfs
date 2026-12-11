@@ -7,8 +7,9 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from redis.asyncio import Redis, ConnectionPool
 
-from lcfs.db.models import UserProfile
+from lcfs.db.models import UserLoginHistory, UserProfile
 from lcfs.services.keycloak.authentication import UserAuthentication
+from lcfs.services.keycloak.dependencies import parse_bceid_business
 from lcfs.settings import Settings
 
 
@@ -182,3 +183,138 @@ async def test_authenticate_rejects_token_from_another_authorized_party(auth_bac
 
     assert exc_info.value.status_code == 401
     assert exc_info.value.detail == "Token client is not authorized"
+
+
+# BCeID business claims (#5525)
+
+FAKE_BUSINESS_GUID = "0123456789abcdef0123456789abcdef"
+FAKE_BUSINESS_NAME = "Test Business Ltd."
+
+
+def _bceid_token(**overrides):
+    token = {
+        "identity_provider": "bceidbusiness",
+        "preferred_username": "fedcba9876543210fedcba9876543210@bceidbusiness",
+        "bceid_username": "testbceiduser",
+        "email": "bceid.user@example.com",
+        "bceid_business_guid": FAKE_BUSINESS_GUID,
+        "bceid_business_name": FAKE_BUSINESS_NAME,
+    }
+    token.update(overrides)
+    return token
+
+
+def _idir_token():
+    return {
+        "identity_provider": "idir",
+        "preferred_username": "abcdef0123456789abcdef0123456789@idir",
+        "idir_username": "TESTIDIR",
+        "email": "idir.user@example.com",
+    }
+
+
+class _AsyncContext:
+    def __init__(self, value):
+        self.value = value
+
+    async def __aenter__(self):
+        return self.value
+
+    async def __aexit__(self, *exc_info):
+        return False
+
+
+def _session_returning(user):
+    """A session whose first lookup (match on keycloak_user_id) finds `user`."""
+    session = MagicMock()
+    session.begin = MagicMock(return_value=_AsyncContext(session))
+    result = MagicMock()
+    result.unique.return_value.scalar_one_or_none.return_value = user
+    session.execute = AsyncMock(return_value=result)
+    return session
+
+
+def test_parse_bceid_business_normalizes_guid():
+    guid, name = parse_bceid_business(
+        _bceid_token(bceid_business_guid=f"  {FAKE_BUSINESS_GUID}  ")
+    )
+    assert guid == FAKE_BUSINESS_GUID.upper()
+    assert name == FAKE_BUSINESS_NAME
+
+
+def test_parse_bceid_business_returns_none_for_idir():
+    assert parse_bceid_business(_idir_token()) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "guid_claim, name_claim",
+    [(None, None), ("", "   "), (["not", "a", "string"], 123)],
+)
+def test_parse_bceid_business_ignores_missing_or_malformed_claims(
+    guid_claim, name_claim
+):
+    token = _bceid_token(bceid_business_guid=guid_claim, bceid_business_name=name_claim)
+    assert parse_bceid_business(token) == (None, None)
+
+
+def test_parse_bceid_business_truncates_to_column_lengths():
+    guid, name = parse_bceid_business(
+        _bceid_token(bceid_business_guid="a" * 100, bceid_business_name="b" * 900)
+    )
+    assert guid == "A" * 64
+    assert name == "b" * 500
+
+
+@pytest.mark.anyio
+async def test_login_history_records_bceid_business_claims(auth_backend):
+    session = MagicMock()
+
+    await auth_backend._create_login_history_in_session(
+        session, _bceid_token(), False, "No User with that configuration exists."
+    )
+
+    history = session.add.call_args[0][0]
+    assert isinstance(history, UserLoginHistory)
+    assert history.bceid_business_guid == FAKE_BUSINESS_GUID.upper()
+    assert history.bceid_business_name == FAKE_BUSINESS_NAME
+    assert history.is_login_successful is False
+
+
+@pytest.mark.anyio
+async def test_login_history_leaves_business_claims_null_for_idir(auth_backend):
+    session = MagicMock()
+
+    await auth_backend._create_login_history_in_session(session, _idir_token(), True)
+
+    history = session.add.call_args[0][0]
+    assert history.bceid_business_guid is None
+    assert history.bceid_business_name is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "token, expected_guid, expected_name",
+    [
+        (_bceid_token(), FAKE_BUSINESS_GUID.upper(), FAKE_BUSINESS_NAME),
+        (_idir_token(), None, None),
+    ],
+)
+async def test_authenticate_exposes_business_claims_on_request(
+    auth_backend, token, expected_guid, expected_name
+):
+    user = UserProfile(is_active=True, keycloak_user_id=token["preferred_username"])
+    session = _session_returning(user)
+    auth_backend.session_factory = MagicMock(return_value=_AsyncContext(session))
+    auth_backend.refresh_jwk = AsyncMock()
+    auth_backend.test_keycloak_user = token
+
+    request = MagicMock(spec=Request)
+    request.headers = {"Authorization": "Bearer test-token"}
+
+    _, authenticated_user = await auth_backend.authenticate(request)
+
+    assert authenticated_user is user
+    assert request.state.bceid_business_guid == expected_guid
+    assert request.state.bceid_business_name == expected_name
+    # An already-bound login does not change binding or add history here.
+    session.add.assert_not_called()
