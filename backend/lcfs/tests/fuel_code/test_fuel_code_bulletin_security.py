@@ -2,6 +2,7 @@
 
 import csv
 import json
+import time
 from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
 from unittest.mock import AsyncMock, MagicMock
@@ -17,6 +18,7 @@ from lcfs.db.dependencies import get_async_db_session
 from lcfs.db.models.user.Role import Role, RoleEnum
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.user.UserRole import UserRole
+from lcfs.services.keycloak import authentication
 from lcfs.settings import settings
 from lcfs.web.api.fuel_code.bulletin_export import FuelCodeBulletinExporter
 from lcfs.web.api.fuel_code.services import FuelCodeServices
@@ -78,14 +80,13 @@ async def bulletin_app(fake_redis_client, bulletin_signing_key):
         jwt.algorithms.RSAAlgorithm.to_jwk(bulletin_signing_key.public_key())
     )
     public_key["kid"] = "bulletin-test-key"
-    await fake_redis_client.set(
-        "jwks_data",
-        json.dumps(
-            {
-                "jwks": {"keys": [public_key]},
-                "jwks_uri": "https://identity.example.test/jwks",
-            }
-        ),
+    authentication._signing_keys[settings.well_known_endpoint] = (
+        authentication.OidcSigningKeys(
+            jwks={"keys": [public_key]},
+            jwks_uri="https://identity.example.test/jwks",
+            issuer=None,
+            fetched_at=time.monotonic(),
+        )
     )
 
     def build(role=None):
@@ -133,7 +134,8 @@ async def bulletin_app(fake_redis_client, bulletin_signing_key):
         )
         return app, repo, headers
 
-    return build
+    yield build
+    authentication.clear_signing_key_cache()
 
 
 def read_export(response, export_format):
