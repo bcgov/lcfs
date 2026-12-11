@@ -23,20 +23,27 @@ class TransferValidation:
     async def government_update_transfer(
         self, request: Request, transfer_create: TransferCreateSchema
     ):
-        # Double-check government role in validation.
-        if not user_has_roles(request.user, [RoleEnum.GOVERNMENT]):
+        is_government = user_has_roles(request.user, [RoleEnum.GOVERNMENT])
+        if not is_government:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Validation for authorization failed.",
             )
         # Ensure only the valid statuses are passed.
-        if transfer_create.current_status not in LCFS_Constants.GOV_TRANSFER_STATUSES:
+        if (
+            is_government
+            and transfer_create.current_status
+            not in LCFS_Constants.GOV_TRANSFER_STATUSES
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Validation for authorization failed.",
             )
         # Before recording the transfer ensure both the organizations are still registered for transfer.
-        if TransferStatusEnum.Recorded.value == transfer_create.current_status:
+        if (
+            is_government
+            and TransferStatusEnum.Recorded.value == transfer_create.current_status
+        ):
             is_to_org_registered = await self.org_repo.is_registered_for_transfer(
                 transfer_create.to_organization_id
             )

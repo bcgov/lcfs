@@ -38,10 +38,15 @@ COMPLIANCE_PERIOD_ID = 15
 AUTHOR = "IDIRUSER"
 
 
-def _set_bceid_user(fastapi_app, set_mock_user, organization_id: int = 1):
+def _set_bceid_user(
+    fastapi_app, set_mock_user, organization_id: int = 1, feature_role=None
+):
+    roles = [RoleEnum.SUPPLIER]
+    if feature_role is not None:
+        roles.append(feature_role)
     set_mock_user(
         fastapi_app,
-        [RoleEnum.SUPPLIER],
+        roles,
         user_details={
             "keycloak_username": "BCEIDUSER",
             "organization_id": organization_id,
@@ -176,7 +181,12 @@ async def test_bceid_can_list_attachments_on_own_orgs_comment(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, add_models
 ):
     """Control: the supplier still reaches its own report's attachments."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        feature_role=RoleEnum.COMPLIANCE_REPORTING,
+    )
     await _seed_author(add_models)
     ic = await _seed_comment_with_attachment(add_models, file_name="own-org.pdf")
     await _attach_to_report(
@@ -194,7 +204,12 @@ async def test_bceid_cannot_list_attachments_on_another_orgs_comment(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, add_models
 ):
     """Public visibility is not an organization scope."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        feature_role=RoleEnum.COMPLIANCE_REPORTING,
+    )
     await _seed_author(add_models)
     ic = await _seed_comment_with_attachment(add_models, file_name="other-org.pdf")
     await _attach_to_report(
@@ -211,7 +226,12 @@ async def test_bceid_can_list_attachments_on_own_orgs_ci_application_comment(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, add_models
 ):
     """Control: the CI applicant still reaches its own application's attachments."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        feature_role=RoleEnum.CI_APPLICANT,
+    )
     await _seed_author(add_models)
     ic = await _seed_comment_with_attachment(add_models, file_name="own-ci.pdf")
     await _attach_to_ci_application(
@@ -225,11 +245,31 @@ async def test_bceid_can_list_attachments_on_own_orgs_ci_application_comment(
 
 
 @pytest.mark.anyio
+async def test_baseline_supplier_cannot_read_ci_application_attachments(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, add_models
+):
+    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    await _seed_author(add_models)
+    ic = await _seed_comment_with_attachment(add_models, file_name="ci-no-role.pdf")
+    await _attach_to_ci_application(
+        add_models, ic, ci_application_id=7707, organization_id=1
+    )
+
+    response = await client.get(_list_url(fastapi_app, ic.internal_comment_id))
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
 async def test_bceid_cannot_list_attachments_on_another_orgs_ci_application_comment(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, add_models
 ):
     """Same gap on the CI application thread."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        feature_role=RoleEnum.CI_APPLICANT,
+    )
     await _seed_author(add_models)
     ic = await _seed_comment_with_attachment(add_models, file_name="other-ci.pdf")
     await _attach_to_ci_application(
@@ -278,7 +318,12 @@ async def test_bceid_cannot_list_attachments_on_an_internal_comment(
 ):
     """Regression guard: the existing visibility check still applies to a
     comment on the caller's own report."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        feature_role=RoleEnum.COMPLIANCE_REPORTING,
+    )
     await _seed_author(add_models)
     ic = await _seed_comment_with_attachment(
         add_models,
@@ -301,7 +346,9 @@ async def test_government_can_list_attachments_on_any_orgs_comment(
     """Government behaviour is unchanged: IDIR reaches any organization, any
     visibility, any entity type."""
     set_mock_user(
-        fastapi_app, [RoleEnum.GOVERNMENT], user_details={"keycloak_username": AUTHOR}
+        fastapi_app,
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
+        user_details={"keycloak_username": AUTHOR},
     )
     await _seed_author(add_models)
     ic = await _seed_comment_with_attachment(
@@ -327,7 +374,12 @@ async def test_bceid_cannot_stream_attachment_on_another_orgs_comment(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, add_models
 ):
     """Listing is only the first half — the download must be refused too."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        feature_role=RoleEnum.COMPLIANCE_REPORTING,
+    )
     await _seed_author(add_models)
     ic = await _seed_comment_with_attachment(add_models, file_name="other-stream.pdf")
     await _attach_to_report(

@@ -742,6 +742,15 @@ async def test_save_fuel_code_unauthorized(
     assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
+@pytest.mark.anyio
+async def test_get_internal_fuel_code_detail_rejects_bceid_feature_roles(
+    client: AsyncClient, set_user_role
+):
+    set_user_role(RoleEnum.CI_APPLICANT)
+    response = await client.get("/api/fuel-codes/1")
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
 # delete_fuel_code
 @pytest.mark.anyio
 async def test_delete_fuel_code_success(

@@ -426,7 +426,7 @@ async def delete_compliance_report(
     "/{compliance_report_group_uuid}/changelog/{data_type}",
     status_code=status.HTTP_200_OK,
 )
-@view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT])
+@view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY])
 async def get_changelog(
     request: Request,
     compliance_report_group_uuid: str,

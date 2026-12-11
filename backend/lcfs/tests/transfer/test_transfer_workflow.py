@@ -108,6 +108,8 @@ def test_moves_the_transfer_page_offers_are_allowed(user, current, target):
         # Someone who is not a party sees no transfer at all.
         (_signer(OTHER_ORG), S.Sent, S.Submitted, 404),
         (_signer(OTHER_ORG), S.Draft, S.Draft, 404),
+        (_signer(FROM_ORG), S.Draft, S.Draft, 403),
+        (_signer(FROM_ORG), S.Draft, S.Deleted, 403),
         # Read Only cannot accept, decline or rescind.
         (_read_only(TO_ORG), S.Sent, S.Submitted, 403),
         (_read_only(TO_ORG), S.Sent, S.Declined, 403),

@@ -28,6 +28,11 @@ from lcfs.db.models.compliance.CompliancePeriod import CompliancePeriod
 from lcfs.db.models.transfer.Transfer import Transfer
 from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
     InitiativeAgreement,
+    RECORD_KIND_LEGACY_AWARD,
+)
+from lcfs.db.models.initiative_agreement.InitiativeAgreementStatus import (
+    InitiativeAgreementStatus,
+    InitiativeAgreementStatusEnum,
 )
 from lcfs.db.models.admin_adjustment.AdminAdjustment import AdminAdjustment
 from lcfs.db.models.ci_application.CIApplication import CIApplication
@@ -786,7 +791,10 @@ class InternalCommentRepository:
         )
         stmt = (
             select(InitiativeAgreement)
-            .options(selectinload(InitiativeAgreement.lifecycle_status))
+            .options(
+                selectinload(InitiativeAgreement.lifecycle_status),
+                selectinload(InitiativeAgreement.current_status),
+            )
             .where(
                 or_(
                     InitiativeAgreement.initiative_agreement_id.in_(on_agreement),
@@ -805,7 +813,8 @@ class InternalCommentRepository:
         thread belongs to, with its lifecycle status loaded.
         """
         stmt = select(InitiativeAgreement).options(
-            selectinload(InitiativeAgreement.lifecycle_status)
+            selectinload(InitiativeAgreement.lifecycle_status),
+            selectinload(InitiativeAgreement.current_status),
         )
         if entity_type == EntityTypeEnum.DESIGNATED_ACTION:
             stmt = stmt.join(
@@ -997,6 +1006,8 @@ class InternalCommentRepository:
                     PenaltyLogInternalComment.organization_id,
                 ).label("live_org_id"),
                 cp_year.label("live_year"),
+                InitiativeAgreement.record_kind.label("record_kind"),
+                InitiativeAgreementStatus.status.label("current_status"),
             )
             .outerjoin(
                 TransferInternalComment,
@@ -1016,6 +1027,11 @@ class InternalCommentRepository:
                 InitiativeAgreement,
                 InitiativeAgreement.initiative_agreement_id
                 == InitiativeAgreementInternalComment.initiative_agreement_id,
+            )
+            .outerjoin(
+                InitiativeAgreementStatus,
+                InitiativeAgreementStatus.initiative_agreement_status_id
+                == InitiativeAgreement.current_status_id,
             )
             .outerjoin(
                 AdminAdjustmentInternalComment,
@@ -1134,6 +1150,8 @@ class InternalCommentRepository:
         sort_by: str = "create_date",
         sort_order: str = "desc",
         hidden_lifecycle_statuses: Tuple[str, ...] = (),
+        can_view_modern_ia_comments: bool = True,
+        can_view_unapproved_legacy_awards: bool = True,
     ) -> Tuple[List[dict], int]:
         """
         Paginated organization comments with live-derived org/year, server-side
@@ -1176,6 +1194,26 @@ class InternalCommentRepository:
             )
             where_clauses.append(
                 InternalComment.internal_comment_id.not_in(hidden_agreement_comment_ids)
+            )
+        is_initiative_agreement = (
+            entity_meta.c.entity_type == EntityTypeEnum.INITIATIVE_AGREEMENT.value
+        )
+        if not can_view_modern_ia_comments:
+            where_clauses.append(
+                or_(
+                    sa.not_(is_initiative_agreement),
+                    InternalComment.visibility != "Internal",
+                    entity_meta.c.record_kind == RECORD_KIND_LEGACY_AWARD,
+                )
+            )
+        if not can_view_unapproved_legacy_awards:
+            where_clauses.append(
+                or_(
+                    sa.not_(is_initiative_agreement),
+                    entity_meta.c.record_kind != RECORD_KIND_LEGACY_AWARD,
+                    entity_meta.c.current_status
+                    == InitiativeAgreementStatusEnum.Approved.value,
+                )
             )
         if compliance_year is not None:
             where_clauses.append(
@@ -1297,6 +1335,8 @@ class InternalCommentRepository:
                 full_name_col,
                 entity_meta.c.entity_type,
                 entity_meta.c.entity_id,
+                entity_meta.c.record_kind,
+                entity_meta.c.current_status,
                 group_type,
                 group_id,
                 group_latest,
@@ -1352,6 +1392,7 @@ class InternalCommentRepository:
                 inner_q.c.full_name,
                 inner_q.c.entity_type,
                 inner_q.c.entity_id,
+                inner_q.c.record_kind,
             )
             # 1. Sort conversations by activity (group_latest).
             # 2. Keep rows in the same conversation together.

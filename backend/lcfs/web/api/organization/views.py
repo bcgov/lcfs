@@ -48,7 +48,6 @@ from lcfs.web.api.transfer.services import TransferServices
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.db.models.user.role_domains import TRANSACTION_ACCESS_ROLES
 
-
 logger = structlog.get_logger(__name__)
 router = APIRouter()
 get_async_db = dependencies.get_async_db_session
@@ -246,7 +245,7 @@ async def create_transfer(
     response_model=TransferSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler([RoleEnum.TRANSFER])
+@view_handler([RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY])
 async def update_transfer(
     request: Request,
     organization_id: int,

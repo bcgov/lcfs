@@ -14,7 +14,11 @@ import pytest
 from fastapi import HTTPException
 
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
+    RECORD_KIND_AGREEMENT,
+)
 from lcfs.services.s3.client import DocumentService
+from lcfs.web.api.internal_comment.schema import EntityTypeEnum
 from lcfs.web.api.initiative_agreement.workflow import (
     LIFECYCLE_STATUS_DRAFT,
     LIFECYCLE_STATUS_UNDERWAY,
@@ -22,7 +26,11 @@ from lcfs.web.api.initiative_agreement.workflow import (
 
 
 def _service_with_comment(
-    comment, owner_organization_ids=(), agreement=None, on_draft_lcjfip=False
+    comment,
+    owner_organization_ids=(),
+    agreement=None,
+    on_draft_lcjfip=False,
+    entity_type=None,
 ):
     """Build a DocumentService with a mocked db.
 
@@ -46,11 +54,26 @@ def _service_with_comment(
     service._is_comment_on_draft_lcjfip_application = AsyncMock(
         return_value=on_draft_lcjfip
     )
+    if entity_type is None:
+        entity_type = (
+            EntityTypeEnum.INITIATIVE_AGREEMENT
+            if agreement is not None
+            else (
+                EntityTypeEnum.LCJFIP_APPLICATION
+                if on_draft_lcjfip
+                else EntityTypeEnum.CI_APPLICATION
+            )
+        )
+    service._get_internal_comment_entity = AsyncMock(return_value=(entity_type, 1))
     return service
 
 
 def _agreement(lifecycle_status):
-    return SimpleNamespace(lifecycle_status=SimpleNamespace(status=lifecycle_status))
+    return SimpleNamespace(
+        record_kind=RECORD_KIND_AGREEMENT,
+        current_status=SimpleNamespace(status="Approved"),
+        lifecycle_status=SimpleNamespace(status=lifecycle_status),
+    )
 
 
 def _comment(create_user="author", visibility="Internal"):
@@ -110,7 +133,11 @@ async def test_non_government_can_read_public_on_own_organization():
     )
     result = await service.verify_internal_comment_access(
         1,
-        _user(username="bceid", roles=[RoleEnum.SUPPLIER], organization_id=5),
+        _user(
+            username="bceid",
+            roles=[RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
+            organization_id=5,
+        ),
         write=False,
     )
     assert result is not None
@@ -125,7 +152,11 @@ async def test_non_government_cannot_read_public_on_another_organization():
     with pytest.raises(HTTPException) as exc:
         await service.verify_internal_comment_access(
             1,
-            _user(username="bceid", roles=[RoleEnum.SUPPLIER], organization_id=6),
+            _user(
+                username="bceid",
+                roles=[RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
+                organization_id=6,
+            ),
             write=False,
         )
     assert exc.value.status_code == 403
@@ -141,7 +172,11 @@ async def test_non_government_cannot_read_comment_with_no_readable_entity():
     with pytest.raises(HTTPException) as exc:
         await service.verify_internal_comment_access(
             1,
-            _user(username="bceid", roles=[RoleEnum.SUPPLIER], organization_id=5),
+            _user(
+                username="bceid",
+                roles=[RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
+                organization_id=5,
+            ),
             write=False,
         )
     assert exc.value.status_code == 403
@@ -155,7 +190,11 @@ async def test_non_government_without_an_organization_cannot_read():
     with pytest.raises(HTTPException) as exc:
         await service.verify_internal_comment_access(
             1,
-            _user(username="bceid", roles=[RoleEnum.SUPPLIER], organization_id=None),
+            _user(
+                username="bceid",
+                roles=[RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
+                organization_id=None,
+            ),
             write=False,
         )
     assert exc.value.status_code == 403
@@ -169,7 +208,11 @@ async def test_non_government_cannot_read_internal():
     with pytest.raises(HTTPException) as exc:
         await service.verify_internal_comment_access(
             1,
-            _user(username="bceid", roles=[RoleEnum.SUPPLIER], organization_id=5),
+            _user(
+                username="bceid",
+                roles=[RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
+                organization_id=5,
+            ),
             write=False,
         )
     assert exc.value.status_code == 403
@@ -237,7 +280,12 @@ async def test_government_reads_attachments_on_a_draft_agreements_comment():
         _comment(), agreement=_agreement(LIFECYCLE_STATUS_DRAFT)
     )
     result = await service.verify_internal_comment_access(
-        1, _user(username="reader", roles=[RoleEnum.GOVERNMENT]), write=False
+        1,
+        _user(
+            username="reader",
+            roles=[RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
+        ),
+        write=False,
     )
     assert result is not None
 
@@ -267,7 +315,13 @@ async def test_the_applicant_reads_attachments_on_its_draft_lcjfip_application()
         on_draft_lcjfip=True,
     )
     result = await service.verify_internal_comment_access(
-        1, _user(username="reader", organization_id=7), write=False
+        1,
+        _user(
+            username="reader",
+            roles=[RoleEnum.LCJFIP_APPLICANT],
+            organization_id=7,
+        ),
+        write=False,
     )
     assert result is not None
     service._is_comment_on_draft_lcjfip_application.assert_not_awaited()
@@ -279,6 +333,30 @@ async def test_government_reads_attachments_on_an_underway_agreements_comment():
         _comment(), agreement=_agreement(LIFECYCLE_STATUS_UNDERWAY)
     )
     result = await service.verify_internal_comment_access(
-        1, _user(username="reader", roles=[RoleEnum.GOVERNMENT]), write=False
+        1,
+        _user(
+            username="reader",
+            roles=[RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
+        ),
+        write=False,
     )
     assert result is not None
+
+
+@pytest.mark.anyio
+async def test_general_analyst_cannot_read_modern_ia_comment_attachments():
+    service = _service_with_comment(
+        _comment(visibility="Public"),
+        owner_organization_ids=(7,),
+        agreement=_agreement(LIFECYCLE_STATUS_UNDERWAY),
+    )
+    with pytest.raises(HTTPException) as exc:
+        await service.verify_internal_comment_access(
+            1,
+            _user(
+                username="analyst",
+                roles=[RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
+            ),
+            write=False,
+        )
+    assert exc.value.status_code == 403

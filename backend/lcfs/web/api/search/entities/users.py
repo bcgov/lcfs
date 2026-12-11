@@ -42,6 +42,13 @@ async def search_users(
     audiences = requested_audiences & KNOWN_AUDIENCES
     if requested_audiences and not audiences:
         return []
+    if context.is_government and not context.can_search_idir_users:
+        if "idir" in audiences:
+            audiences.remove("idir")
+            if not audiences:
+                return []
+        elif not audiences:
+            audiences = {"bceid"}
     if not context.is_government and (
         context.organization_id is None or audiences == {"idir"}
     ):

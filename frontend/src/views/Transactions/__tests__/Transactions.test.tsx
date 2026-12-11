@@ -122,6 +122,9 @@ type GridMockProps = {
   getRowId?: (params: { data: TransactionRow }) => string
   defaultColDef?: {
     cellRenderer?: (props: { data: { data: TransactionRow } }) => ReactNode
+    cellRendererParams?: {
+      url?: (params: { data: TransactionRow }) => string | undefined
+    }
   }
   onRowClicked?: (params: {
     data: { transactionId: string; transactionType: string }
@@ -157,13 +160,18 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
     }
 
     // Test defaultColDef if provided
+    let transactionLinkUrl: string | undefined
     if (defaultColDef?.cellRenderer && queryData?.data?.transactions?.[0]) {
-      const mockProps = { data: { data: queryData.data.transactions[0] } }
+      const transaction = queryData.data.transactions[0]
+      const mockProps = { data: { data: transaction } }
       try {
         defaultColDef.cellRenderer(mockProps)
       } catch {
         // Ignore rendering errors in tests
       }
+      transactionLinkUrl = defaultColDef.cellRendererParams?.url?.({
+        data: transaction
+      })
     }
 
     return (
@@ -175,6 +183,11 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
           })
         }
       >
+        {transactionLinkUrl && (
+          <a data-test="transaction-link-url" href={transactionLinkUrl}>
+            Transaction
+          </a>
+        )}
         <button
           onClick={() => onPaginationChange?.({ page: 2, size: 20 })}
           data-test="pagination-button"
@@ -380,7 +393,7 @@ vi.mock('@/routes/routes', () => ({
     TRANSFERS: {
       ADD: '/transfers/add',
       VIEW: '/transfers/:transferId',
-      EDIT: '/transfers/:transferId/edit'
+      EDIT: '/transfers/edit/:transferId'
     },
     TRANSACTIONS: {
       LIST: '/transactions',
@@ -584,6 +597,58 @@ describe('Transactions Component', () => {
 
       expect(screen.getAllByText('Transactions')).toHaveLength(2)
       expect(screen.getByTestId('bc-grid-viewer')).toBeInTheDocument()
+    })
+
+    it('routes a non-Transfer reader to a draft transfer view', () => {
+      mockUseCurrentUser.data = {
+        organization: {
+          name: 'Test Org',
+          orgStatus: { status: 'Registered' }
+        },
+        roles: [{ name: 'compliance_reporting' }],
+        isGovernmentUser: false
+      }
+      mockUseCurrentUser.hasRoles.mockImplementation((name: string) =>
+        mockUseCurrentUser.data?.roles.some((role) => role.name === name) ??
+        false
+      )
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(screen.getByTestId('transaction-link-url')).toHaveAttribute(
+        'href',
+        '/transfers/123'
+      )
+    })
+
+    it('keeps a Transfer role user on the draft edit route', () => {
+      mockUseCurrentUser.data = {
+        organization: {
+          name: 'Test Org',
+          orgStatus: { status: 'Registered' }
+        },
+        roles: [{ name: 'transfers' }],
+        isGovernmentUser: false
+      }
+      mockUseCurrentUser.hasRoles.mockImplementation((name: string) =>
+        mockUseCurrentUser.data?.roles.some((role) => role.name === name) ??
+        false
+      )
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(screen.getByTestId('transaction-link-url')).toHaveAttribute(
+        'href',
+        '/transfers/edit/123'
+      )
     })
 
     it('should render download button', () => {

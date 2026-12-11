@@ -56,12 +56,39 @@ from .schema import (
     PenaltyLogEntrySchema,
 )
 from lcfs.db.models.user.Role import RoleEnum
-from lcfs.db.models.user.role_domains import IDIR_GENERAL_ACCESS_ROLES
+from lcfs.db.models.user.role_domains import (
+    IDIR_GENERAL_ACCESS_ROLES,
+    TRANSACTION_ACCESS_ROLES,
+)
 
 logger = structlog.get_logger(__name__)
 router = APIRouter()
 ORGANIZATION_NAMES_CACHE_SECONDS = 60
 get_async_db = dependencies.get_async_db_session
+
+
+async def _require_registered_credit_market_user(
+    request: Request, service: OrganizationCreditMarketService
+) -> None:
+    if any(role in request.user.role_names for role in IDIR_GENERAL_ACCESS_ROLES):
+        return
+    organization_id = getattr(request.user, "organization_id", None)
+    if not organization_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Registered organizations can access the credit market.",
+        )
+    organization = await service.repo.get_organization(organization_id)
+    organization_status = getattr(
+        getattr(organization, "org_status", None), "status", None
+    )
+    if getattr(organization_status, "value", organization_status) != (
+        OrgStatusEnum.Registered.value
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Registered organizations can access the credit market.",
+        )
 
 
 @router.get(
@@ -138,7 +165,7 @@ async def search_organizations(
     response_model=List[OrganizationCreditMarketListingSchema],
     status_code=status.HTTP_200_OK,
 )
-@view_handler(["*"])
+@view_handler(list(TRANSACTION_ACCESS_ROLES))
 async def get_credit_market_listings(
     request: Request,
     service: OrganizationCreditMarketService = Depends(),
@@ -147,6 +174,7 @@ async def get_credit_market_listings(
     Fetch organizations that have opted to display in the credit trading market.
     Returns organizations with credit market details for public visibility.
     """
+    await _require_registered_credit_market_user(request, service)
     return await service.get_credit_market_listings()
 
 
@@ -599,7 +627,7 @@ async def get_current_org_early_issuance(
     response_model=OrganizationResponseSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler([RoleEnum.SUPPLIER])
+@view_handler([RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY])
 async def update_current_org_credit_market_details(
     request: Request,
     credit_market_data: OrganizationCreditMarketUpdateSchema,
@@ -609,6 +637,7 @@ async def update_current_org_credit_market_details(
     Update credit market contact details for the current user's organization.
     This endpoint allows BCeID users to update their organization's credit trading market contact information.
     """
+    await _require_registered_credit_market_user(request, service)
     organization_id = request.user.organization_id
     if not organization_id:
         raise HTTPException(

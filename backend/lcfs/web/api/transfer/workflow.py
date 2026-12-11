@@ -36,8 +36,9 @@ class TransferTransition:
         self.roles = roles
 
 
-_DRAFTERS = (RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY)
+_DRAFTERS = (RoleEnum.TRANSFER,)
 _SIGNERS = (RoleEnum.SIGNING_AUTHORITY,)
+_ORG_ACTORS = (RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY)
 _EITHER_ORG = (PARTY_FROM, PARTY_TO)
 
 TRANSITIONS = {
@@ -62,7 +63,7 @@ TRANSITIONS = {
         parties=(PARTY_TO,), roles=_SIGNERS
     ),
     (TransferStatusEnum.Sent, TransferStatusEnum.Declined): TransferTransition(
-        parties=(PARTY_TO,), roles=_DRAFTERS
+        parties=(PARTY_TO,), roles=_ORG_ACTORS
     ),
     # Until it is recorded, a signing authority on either side can rescind.
     # While it is only Sent, that is the sender's call alone.

@@ -242,7 +242,7 @@ async def test_create_ci_application_public_comment_for_non_government_user():
     service = InternalCommentService(
         request=SimpleNamespace(
             user=SimpleNamespace(
-                role_names=[RoleEnum.SUPPLIER],
+                role_names=[RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
                 keycloak_username="BCEIDUSER",
                 user_profile_id=12,
                 organization_id=7,
@@ -374,6 +374,9 @@ def _build_service_with_user_roles(role_names):
     service.repo.create_internal_comment = AsyncMock()
     service.repo.get_internal_comments = AsyncMock()
     service.repo.get_internal_comment_by_id = AsyncMock()
+    service.repo.get_comment_entity = AsyncMock(
+        return_value=(EntityTypeEnum.CI_APPLICATION, 123)
+    )
     service.repo.update_internal_comment = AsyncMock()
     # Metadata helpers used by ``_populate_comment_metadata``. Tests that
     # care about specific values can override these on the returned service.
@@ -390,7 +393,9 @@ def _build_service_with_user_roles(role_names):
 
 @pytest.mark.anyio
 async def test_create_internal_comment_non_gov_rejects_non_compliance_report():
-    service = _build_service_with_user_roles([RoleEnum.SUPPLIER])
+    service = _build_service_with_user_roles(
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING]
+    )
     payload = InternalCommentCreateSchema(
         entity_type=EntityTypeEnum.TRANSFER,
         entity_id=1,
@@ -408,7 +413,9 @@ async def test_create_internal_comment_non_gov_rejects_non_compliance_report():
 
 @pytest.mark.anyio
 async def test_create_internal_comment_non_gov_rejects_internal_visibility():
-    service = _build_service_with_user_roles([RoleEnum.SUPPLIER])
+    service = _build_service_with_user_roles(
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING]
+    )
     payload = InternalCommentCreateSchema(
         entity_type=EntityTypeEnum.COMPLIANCE_REPORT,
         entity_id=1,
@@ -426,7 +433,9 @@ async def test_create_internal_comment_non_gov_rejects_internal_visibility():
 
 @pytest.mark.anyio
 async def test_create_internal_comment_non_gov_public_forces_audience_scope_none():
-    service = _build_service_with_user_roles([RoleEnum.SUPPLIER])
+    service = _build_service_with_user_roles(
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING]
+    )
     service.repo.create_internal_comment.return_value = SimpleNamespace(
         internal_comment_id=99,
         comment="Public supplier comment",
@@ -484,7 +493,9 @@ async def test_create_internal_comment_government_defaults_audience_scope_to_ana
 
 @pytest.mark.anyio
 async def test_get_internal_comments_non_gov_enforces_public_visibility_filter():
-    service = _build_service_with_user_roles([RoleEnum.SUPPLIER])
+    service = _build_service_with_user_roles(
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING]
+    )
     service.repo.get_internal_comments.return_value = []
 
     await service.get_internal_comments(
@@ -501,7 +512,7 @@ async def test_get_internal_comments_non_gov_enforces_public_visibility_filter()
 
 @pytest.mark.anyio
 async def test_get_internal_comments_non_gov_rejects_non_compliance_report():
-    service = _build_service_with_user_roles([RoleEnum.SUPPLIER])
+    service = _build_service_with_user_roles([RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT])
 
     with pytest.raises(HTTPException) as exc:
         await service.get_internal_comments(EntityTypeEnum.TRANSFER.value, 555)
@@ -518,12 +529,17 @@ async def test_update_internal_comment_non_gov_clamps_to_public():
     to None regardless of what the payload contains. Creator-ownership is
     enforced upstream in the view.
     """
-    service = _build_service_with_user_roles([RoleEnum.SUPPLIER])
+    service = _build_service_with_user_roles(
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING]
+    )
     service.repo.get_internal_comment_by_id.return_value = SimpleNamespace(
         internal_comment_id=1,
         comment="existing",
         audience_scope="Analyst",
         visibility="Internal",
+    )
+    service.repo.get_comment_entity = AsyncMock(
+        return_value=(EntityTypeEnum.COMPLIANCE_REPORT, 123)
     )
     service.repo.update_internal_comment.return_value = SimpleNamespace(
         internal_comment_id=1,
@@ -557,6 +573,9 @@ async def test_create_organization_comment_is_forced_internal():
     the visibility so a client cannot file one as Public (#4608).
     """
     service = _build_service_with_user_roles([RoleEnum.GOVERNMENT])
+    service.repo.get_comment_entity = AsyncMock(
+        return_value=(EntityTypeEnum.ORGANIZATION, 5)
+    )
     service.repo.create_internal_comment.return_value = SimpleNamespace(
         internal_comment_id=101,
         comment="Overview note",
@@ -897,6 +916,90 @@ async def test_get_organization_comments_bcid_own_org_public_only():
     assert call_kwargs["page"] == 1
     assert call_kwargs["size"] == 25
     assert call_kwargs["visibility_filter"] == "Public"
+
+
+@pytest.mark.anyio
+async def test_comment_log_hides_ci_attachments_and_edit_action_without_ci_role():
+    service = _build_service_with_user_roles([RoleEnum.SUPPLIER])
+    service.request.user = SimpleNamespace(
+        role_names=[RoleEnum.SUPPLIER],
+        keycloak_username="mockuser",
+        organization=SimpleNamespace(organization_id=7),
+    )
+    service.repo.get_comments_for_organization.return_value = (
+        [
+            {
+                "internal_comment_id": 99,
+                "comment": "Public CI comment",
+                "plain_text_comment": "Public CI comment",
+                "organization_id": 7,
+                "organization_name": "Org",
+                "compliance_year": 2025,
+                "visibility": "Public",
+                "audience_scope": None,
+                "create_user": "mockuser",
+                "create_date": None,
+                "update_date": None,
+                "category": "CI Application",
+                "full_name": "Mock User",
+                "entity_type": EntityTypeEnum.CI_APPLICATION.value,
+                "entity_id": 123,
+                "documents": [
+                    {
+                        "document_id": 1,
+                        "file_name": "evidence.pdf",
+                        "file_size": 100,
+                    }
+                ],
+            }
+        ],
+        1,
+    )
+
+    result = await service.get_organization_comments(organization_id=7)
+
+    assert result.comments[0].comment == "Public CI comment"
+    assert result.comments[0].documents == []
+    assert result.comments[0].can_edit is False
+
+
+@pytest.mark.anyio
+async def test_comment_log_hides_agreement_attachments_from_portal_users():
+    service = _build_service_with_user_roles([RoleEnum.SUPPLIER, RoleEnum.IA_PROPONENT])
+    service.request.user = SimpleNamespace(
+        role_names=[RoleEnum.SUPPLIER, RoleEnum.IA_PROPONENT],
+        keycloak_username="proponent",
+        organization=SimpleNamespace(organization_id=7),
+    )
+    service.repo.get_comments_for_organization.return_value = (
+        [
+            {
+                "internal_comment_id": 100,
+                "comment": "Public agreement comment",
+                "plain_text_comment": "Public agreement comment",
+                "organization_id": 7,
+                "organization_name": "Org",
+                "compliance_year": 2025,
+                "visibility": "Public",
+                "audience_scope": None,
+                "create_user": "staff",
+                "create_date": None,
+                "update_date": None,
+                "category": "Agreement",
+                "full_name": "Staff User",
+                "entity_type": EntityTypeEnum.INITIATIVE_AGREEMENT.value,
+                "entity_id": 42,
+                "record_kind": "agreement",
+                "documents": [{"document_id": 2, "file_name": "internal.pdf"}],
+            }
+        ],
+        1,
+    )
+
+    result = await service.get_organization_comments(organization_id=7)
+
+    assert result.comments[0].comment == "Public agreement comment"
+    assert result.comments[0].documents == []
 
 
 @pytest.mark.anyio

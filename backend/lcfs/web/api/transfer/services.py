@@ -76,12 +76,17 @@ class TransferServices:
         """
         organization_id = None
         if not user_has_roles(user, [RoleEnum.GOVERNMENT]):
-            if user.organization:
-                organization_id = user.organization.organization_id
+            if not user.organization:
+                raise HTTPException(status_code=403, detail="Forbidden resource")
+            organization_id = user.organization.organization_id
 
         transfers = await self.repo.get_all_transfers(organization_id)
         result_list = []
         for t in transfers:
+            if self._status_hidden_from(
+                t, user, user_has_roles(user, [RoleEnum.GOVERNMENT])
+            ):
+                continue
             # Convert to schema
             transfer_schema = TransferSchema.model_validate(t)
             if not _is_government_user(user):
@@ -107,16 +112,31 @@ class TransferServices:
         """
         status = transfer.current_status
         if is_government_viewer:
-            return not status.visible_to_government
+            if not status.visible_to_government:
+                return True
+            status_name = getattr(status.status, "value", status.status)
+            if status_name == TransferStatusEnum.Rescinded.value:
+                return not any(
+                    getattr(
+                        history.transfer_status.status,
+                        "value",
+                        history.transfer_status.status,
+                    )
+                    == TransferStatusEnum.Submitted.value
+                    and history.create_date < transfer.update_date
+                    for history in transfer.transfer_history
+                )
+            return False
         # The organization as TransferValidation.get_transfer reads it.
         organization = getattr(user, "organization", None)
         organization_id = organization.organization_id if organization else None
-        if (
-            organization_id is not None
-            and transfer.to_organization_id == organization_id
-        ):
+        if organization_id is None:
+            return True
+        if transfer.from_organization_id == organization_id:
+            return not status.visible_to_transferor
+        if transfer.to_organization_id == organization_id:
             return not status.visible_to_transferee
-        return False
+        return True
 
     @service_handler
     async def get_transfer(self, user: UserProfile, transfer_id: int) -> TransferSchema:
@@ -125,16 +145,8 @@ class TransferServices:
         # Check if the current viewer is a gov user
         is_government_viewer = user_has_roles(user, [RoleEnum.GOVERNMENT])
         is_internal_viewer = _is_government_user(user)
-        if not transfer or (
-            self._status_hidden_from(transfer, user, is_government_viewer)
-            or (
-                transfer.current_status.status == TransferStatusEnum.Rescinded
-                and not any(
-                    history.transfer_status.status == TransferStatusEnum.Submitted
-                    and history.create_date < transfer.update_date
-                    for history in transfer.transfer_history
-                )
-            )
+        if not transfer or self._status_hidden_from(
+            transfer, user, is_government_viewer
         ):
             raise DataNotFoundException(f"Transfer with ID {transfer_id} not found")
 
@@ -285,12 +297,22 @@ class TransferServices:
         # its counterparties, and the move from its current status. The body's
         # organizations must be the stored ones; only a draft's recipient can
         # still change.
-        ensure_transfer_transition(user, transfer, transfer_data.current_status)
+        party = ensure_transfer_transition(user, transfer, transfer_data.current_status)
         ensure_matches(
             transfer.from_organization_id,
             transfer_data.from_organization_id,
             field="fromOrganizationId",
         )
+        is_transfer_user = user_has_roles(user, [RoleEnum.TRANSFER])
+        if (
+            transfer.current_status.status == TransferStatusEnum.Draft
+            and not is_transfer_user
+        ):
+            ensure_matches(
+                transfer.to_organization_id,
+                transfer_data.to_organization_id,
+                field="toOrganizationId",
+            )
         if transfer.current_status.status != TransferStatusEnum.Draft:
             ensure_matches(
                 transfer.to_organization_id,
@@ -308,7 +330,7 @@ class TransferServices:
             and new_status.status == TransferStatusEnum.Recommended
         )
         # if the transfer status is Draft or Sent then update all the fields within the transfer
-        if transfer_data.current_status in [
+        if is_transfer_user and transfer_data.current_status in [
             TransferStatusEnum.Draft,
             TransferStatusEnum.Sent,
         ]:
@@ -323,21 +345,26 @@ class TransferServices:
                 transfer.price_per_unit = transfer_data.price_per_unit
 
         # Upsert the comments
-        if transfer_data.from_org_comment is not None:
+        is_government = user_has_roles(user, [RoleEnum.GOVERNMENT])
+        if transfer_data.from_org_comment is not None and (
+            is_government or party == "from"
+        ):
             await self.repo.upsert_transfer_comment(
                 transfer_id=transfer.transfer_id,
                 comment=transfer_data.from_org_comment,
                 comment_source=TransferCommentSourceEnum.FROM_ORG,
             )
 
-        if transfer_data.to_org_comment is not None:
+        if transfer_data.to_org_comment is not None and (
+            is_government or party == "to"
+        ):
             await self.repo.upsert_transfer_comment(
                 transfer_id=transfer.transfer_id,
                 comment=transfer_data.to_org_comment,
                 comment_source=TransferCommentSourceEnum.TO_ORG,
             )
 
-        if transfer_data.gov_comment is not None:
+        if transfer_data.gov_comment is not None and is_government:
             await self.repo.upsert_transfer_comment(
                 transfer_id=transfer.transfer_id,
                 comment=transfer_data.gov_comment,
@@ -350,7 +377,7 @@ class TransferServices:
             and transfer.current_status.status == TransferStatusEnum.Recommended
         ) or re_recommended:
             status_has_changed = False
-        if (
+        if is_government and (
             transfer_data.recommendation
             and transfer_data.recommendation != transfer.recommendation
         ):
@@ -364,10 +391,8 @@ class TransferServices:
             )
         # Update transfer history and handle status-specific actions if the status has changed
         if status_has_changed:
-            logger.info(
-                f"Status change: \
-                  {transfer.current_status.status} -> {new_status.status}"
-            )
+            logger.info(f"Status change: \
+                  {transfer.current_status.status} -> {new_status.status}")
 
             # Matching the current status with enums directly is safer if they are comparable
             if new_status.status == TransferStatusEnum.Sent:
@@ -500,10 +525,8 @@ class TransferServices:
             raise HTTPException(status_code=403, detail="Forbidden.")
 
         if transfer.from_transaction is None:
-            raise ServiceException(
-                f"From transaction not found for transfer \
-                                   {transfer.transfer_id}. Contact support."
-            )
+            raise ServiceException(f"From transaction not found for transfer \
+                                   {transfer.transfer_id}. Contact support.")
 
         # Confirm transaction of sending organization
         confirm_result = await self.transaction_repo.confirm_transaction(

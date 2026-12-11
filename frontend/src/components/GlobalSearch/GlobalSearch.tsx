@@ -31,7 +31,15 @@ import {
   type SearchResultItem
 } from '@/hooks/useSearch'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
+import { ROUTES } from '@/routes/routes'
+import { canAccessApplicationRoute } from '@/routes/routeAccess'
 import { findPages } from './pages'
+
+const PUBLIC_SEARCH_ROUTES = new Set<string>([
+  ROUTES.APPROVED_CARBON_INTENSITIES,
+  ROUTES.CREDIT_CALCULATOR,
+  ROUTES.CALCULATION_DATA
+])
 
 const BC_NAVY = '#013366'
 const BC_GOLD = '#fcba19'
@@ -435,14 +443,19 @@ export const GlobalSearch = () => {
   }, [debouncedQuery, data, sectionFilter])
   const hasQuery = debouncedQuery.length >= 2
   const pageItems: SearchResultItem[] = hasQuery
-    ? findPages(debouncedQuery, isGov, hasAnyRole).map((page, index) => ({
-        entityType: 'page',
-        entityId: index,
-        title: page.label,
-        subtitle: page.section,
-        details: [{ label: 'Section', value: page.section }],
-        route: page.route
-      }))
+    ? findPages(debouncedQuery, isGov, hasAnyRole)
+        .filter((page) =>
+          PUBLIC_SEARCH_ROUTES.has(page.route) ||
+          canAccessApplicationRoute(page.route, currentUser ?? {})
+        )
+        .map((page, index) => ({
+          entityType: 'page',
+          entityId: index,
+          title: page.label,
+          subtitle: page.section,
+          details: [{ label: 'Section', value: page.section }],
+          route: page.route
+        }))
     : []
   const pageGroups: SearchGroup[] = pageItems.length
     ? [{ entityType: 'page', label: 'Pages', items: pageItems }]

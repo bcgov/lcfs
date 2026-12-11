@@ -11,6 +11,7 @@ from lcfs.web.api.admin_adjustment.services import AdminAdjustmentServices
 from lcfs.db.models.admin_adjustment.AdminAdjustmentStatus import (
     AdminAdjustmentStatusEnum,
 )
+from lcfs.db.models.user.role_domains import IDIR_GENERAL_ACCESS_ROLES
 
 
 class AdminAdjustmentValidation:
@@ -75,17 +76,30 @@ class AdminAdjustmentValidation:
             )
 
         organization_id = admin_adjustment.to_organization.organization_id
+        is_general_idir = any(
+            role in self.request.user.role_names for role in IDIR_GENERAL_ACCESS_ROLES
+        )
         user_organization_id = (
             self.request.user.organization.organization_id
             if self.request.user.organization
             else None
         )
 
-        if (
-            not user_has_roles(self.request.user, [RoleEnum.GOVERNMENT])
-            and organization_id != user_organization_id
-        ):
+        if not is_general_idir and organization_id != user_organization_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="User does not have access to this transaction.",
+            )
+        current_status = getattr(
+            admin_adjustment.current_status.status,
+            "value",
+            admin_adjustment.current_status.status,
+        )
+        if (
+            not is_general_idir
+            and current_status != AdminAdjustmentStatusEnum.Approved.value
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Transaction not found.",
             )

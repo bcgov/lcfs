@@ -18,7 +18,16 @@ from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     EVENT_INFORMATION_REQUESTED,
     EVENT_STATUS_CHANGE,
 )
+from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
+    RECORD_KIND_LEGACY_AWARD,
+)
+from lcfs.db.models.initiative_agreement.InitiativeAgreementStatus import (
+    InitiativeAgreementStatusEnum,
+)
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.role_domains import (
+    LEGACY_AWARD_STAFF_READ_ACCESS_ROLES,
+)
 from lcfs.web.api.role.schema import user_has_roles
 
 # Agreement lifecycle, distinct from the designated action statuses below.
@@ -182,6 +191,20 @@ def is_hidden_from(agreement, user) -> bool:
     """Whether this agreement's lifecycle status keeps it from this user.
     The agreement's lifecycle_status must already be loaded."""
     return _lifecycle(agreement) in hidden_lifecycle_statuses(user)
+
+
+def is_legacy_award_hidden_from_portal(agreement, user) -> bool:
+    """Portal transaction readers see only approved legacy award records."""
+    if agreement.record_kind != RECORD_KIND_LEGACY_AWARD or any(
+        role in user.role_names for role in LEGACY_AWARD_STAFF_READ_ACCESS_ROLES
+    ):
+        return False
+    status = getattr(
+        agreement.current_status.status,
+        "value",
+        agreement.current_status.status,
+    )
+    return status != InitiativeAgreementStatusEnum.Approved.value
 
 
 def is_package_editable(agreement, user=None) -> bool:

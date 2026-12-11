@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from fastapi import Depends, HTTPException
 from starlette.concurrency import run_in_threadpool
@@ -740,6 +741,9 @@ class DocumentService:
         )
         return (await self.db.execute(stmt)).scalar_one_or_none() is not None
 
+    async def _get_internal_comment_entity(self, parent_id):
+        return await InternalCommentRepository(db=self.db).get_comment_entity(parent_id)
+
     async def verify_internal_comment_access(self, parent_id, user, write=False):
         """Authorise attachment access for an internal comment.
 
@@ -764,7 +768,37 @@ class DocumentService:
         agreement = await comment_repo.get_parent_initiative_agreement_of_comment(
             parent_id
         )
-        entity = await comment_repo.get_comment_entity(parent_id)
+        entity = await self._get_internal_comment_entity(parent_id)
+        if entity is None:
+            raise HTTPException(status_code=403, detail="Forbidden comment")
+        from lcfs.web.api.internal_comment.schema import EntityTypeEnum
+        from lcfs.web.api.internal_comment.services import InternalCommentService
+
+        try:
+            entity_type = EntityTypeEnum(entity[0])
+        except ValueError as exc:
+            raise HTTPException(status_code=403, detail="Forbidden comment") from exc
+        if (
+            entity_type
+            in (EntityTypeEnum.INITIATIVE_AGREEMENT, EntityTypeEnum.DESIGNATED_ACTION)
+            and agreement is None
+        ):
+            raise HTTPException(status_code=404, detail="Internal comment not found")
+        comment_access = InternalCommentService(
+            request=SimpleNamespace(user=user),
+            repo=comment_repo,
+            notification_service=None,
+        )
+        # Use the same feature-role policy as thread reads and mutations.
+        comment_access._require_comment_entity_role(entity_type, agreement)
+        from lcfs.web.api.initiative_agreement.workflow import (
+            is_legacy_award_hidden_from_portal,
+        )
+
+        if agreement is not None and is_legacy_award_hidden_from_portal(
+            agreement, user
+        ):
+            raise HTTPException(status_code=404, detail="Internal comment not found")
         if agreement is not None and is_hidden_from(agreement, user):
             raise HTTPException(status_code=404, detail="Internal comment not found")
 
@@ -774,7 +808,7 @@ class DocumentService:
             role in role_names for role in (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
         )
         ia_only = ia_staff and not is_general_idir
-        entity_type = getattr(entity[0], "value", entity[0]) if entity else None
+        entity_type = getattr(entity[0], "value", entity[0])
         ia_comment_types = {
             "initiativeAgreement",
             "designatedAction",

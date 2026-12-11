@@ -115,6 +115,12 @@ describe('application route access', () => {
     expect(
       canAccessApplicationRoute(ROUTES.CI_APPLICATIONS.LIST, signingAuthority)
     ).toBe(false)
+    expect(
+      canAccessApplicationRoute(ROUTES.TRANSFERS.LIST, signingAuthority)
+    ).toBe(false)
+    expect(canAccessApplicationRoute('/transfers/42', signingAuthority)).toBe(
+      true
+    )
 
     const reporting = user(roles.supplier, roles.compliance_reporting)
     expect(canAccessApplicationRoute(ROUTES.REPORTS.LIST, reporting)).toBe(true)
@@ -419,5 +425,32 @@ describe('application route access', () => {
       )
       expect(canAccessApplicationRoute(ROUTES.ADMIN.MAIN, admin)).toBe(true)
     }
+  })
+
+  test('keeps the allocation agreement index internal-only', () => {
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.REPORTS.ALLOCATION_AGREEMENTS_INDEX,
+        user(roles.supplier, roles.compliance_reporting)
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.REPORTS.ALLOCATION_AGREEMENTS_INDEX,
+        user(roles.analyst)
+      )
+    ).toBe(true)
+  })
+
+  test('scopes user search destinations to profiles the role can open', () => {
+    expect(
+      canAccessApplicationRoute('/organizations/42/users/8', user(roles.analyst))
+    ).toBe(true)
+    expect(
+      canAccessApplicationRoute('/admin/users/8', user(roles.analyst))
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute('/admin/users/8', user(roles.administrator))
+    ).toBe(true)
   })
 })

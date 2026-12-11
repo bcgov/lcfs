@@ -10,7 +10,15 @@ from sqlalchemy import func
 
 from lcfs.web.core.decorators import service_handler
 from lcfs.db.models.user.Role import RoleEnum
-from lcfs.db.models.user.role_domains import IDIR_GENERAL_ACCESS_ROLES
+from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
+    RECORD_KIND_LEGACY_AWARD,
+)
+from lcfs.db.models.user.role_domains import (
+    IDIR_GENERAL_ACCESS_ROLES,
+    INITIATIVE_AGREEMENT_ACCESS_ROLES,
+    LEGACY_AWARD_READ_ACCESS_ROLES,
+    LEGACY_AWARD_STAFF_READ_ACCESS_ROLES,
+)
 from lcfs.db.models.comment.InternalComment import InternalComment
 from lcfs.services.comment_permissions import can_manage_penalty_comment
 from lcfs.db.models.comment.ComplianceReportInternalComment import (
@@ -260,61 +268,45 @@ class InternalCommentService:
             return getattr(user_org, "organization_id", None)
         return getattr(current_user, "organization_id", None)
 
-    def _require_comment_entity_role(self, entity_type: EntityTypeEnum) -> None:
+    def _require_comment_entity_role(
+        self, entity_type: EntityTypeEnum, agreement=None, record_kind=None
+    ) -> None:
         """Keep portal comment roles scoped to the entity types they serve."""
+        if entity_type == EntityTypeEnum.INITIATIVE_AGREEMENT:
+            required_roles = (
+                LEGACY_AWARD_READ_ACCESS_ROLES
+                if (record_kind or getattr(agreement, "record_kind", None))
+                == RECORD_KIND_LEGACY_AWARD
+                else INITIATIVE_AGREEMENT_ACCESS_ROLES
+            )
+            if not any(role in self.request.user.role_names for role in required_roles):
+                raise HTTPException(status_code=403, detail="Forbidden resource")
+            return
         if self._is_government_user(entity_type):
             return
         role_names = self.request.user.role_names
-        has_ia_role = any(
-            role in role_names for role in (RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER)
-        )
         roles_by_entity = {
             EntityTypeEnum.COMPLIANCE_REPORT: (
-                RoleEnum.SUPPLIER,
-                RoleEnum.CI_APPLICANT,
+                RoleEnum.COMPLIANCE_REPORTING,
+                RoleEnum.SIGNING_AUTHORITY,
             ),
-            EntityTypeEnum.CI_APPLICATION: (
-                RoleEnum.SUPPLIER,
-                RoleEnum.CI_APPLICANT,
-            ),
+            EntityTypeEnum.CI_APPLICATION: (RoleEnum.CI_APPLICANT,),
             EntityTypeEnum.DESIGNATED_ACTION: (
                 RoleEnum.IA_PROPONENT,
                 RoleEnum.IA_SIGNER,
             ),
             # The roles develop's comment routes admit for LCJFIP threads.
             EntityTypeEnum.LCJFIP_APPLICATION: (
-                RoleEnum.SUPPLIER,
                 RoleEnum.LCJFIP_APPLICANT,
                 RoleEnum.LCJFIP_ADMINISTRATOR,
             ),
         }
         required_roles = roles_by_entity.get(entity_type, ())
-        if has_ia_role and entity_type == EntityTypeEnum.COMPLIANCE_REPORT:
-            # IA roles must not grant access to non-DA threads. Preserve the
-            # legacy portal access for users who also hold another BCeID role,
-            # but ignore Supplier here because the auth layer may add it as a
-            # baseline role for IA users.
-            ia_roles = {RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER}
-            legacy_portal_roles = {
-                RoleEnum.SUPPLIER,
-                RoleEnum.MANAGE_USERS,
-                RoleEnum.TRANSFER,
-                RoleEnum.COMPLIANCE_REPORTING,
-                RoleEnum.SIGNING_AUTHORITY,
-                RoleEnum.READ_ONLY,
-                RoleEnum.CI_APPLICANT,
-                RoleEnum.LCJFIP_APPLICANT,
-            }
-            required_roles = tuple(
-                role for role in legacy_portal_roles - ia_roles - {RoleEnum.SUPPLIER}
-            )
-        elif has_ia_role and entity_type == EntityTypeEnum.CI_APPLICATION:
-            required_roles = (RoleEnum.CI_APPLICANT,)
         if not any(role in role_names for role in required_roles):
             raise HTTPException(status_code=403, detail="Forbidden resource")
 
     async def _require_own_organization(
-        self, entity_type: EntityTypeEnum, entity_id: int
+        self, entity_type: EntityTypeEnum, entity_id: int, agreement=None
     ) -> None:
         """
         Assert a non-government caller owns the entity a comment thread hangs
@@ -325,7 +317,7 @@ class InternalCommentService:
         resolves to no organization fails closed rather than revealing
         whether it exists.
         """
-        self._require_comment_entity_role(entity_type)
+        self._require_comment_entity_role(entity_type, agreement)
         org_id, _ = await self.repo.get_entity_org_and_year(entity_type, entity_id)
         user_org_id = self._user_organization_id()
         if org_id is None or user_org_id is None or org_id != user_org_id:
@@ -333,7 +325,7 @@ class InternalCommentService:
 
     async def _require_visible_initiative_agreement(
         self, entity_type: EntityTypeEnum, entity_id: int
-    ) -> None:
+    ):
         """
         A draft agreement that government is still preparing is hidden from
         the organization (#5553). Its comment thread, and those of its
@@ -341,18 +333,24 @@ class InternalCommentService:
         """
         # Imported here: the initiative agreement package imports this
         # service, so a module-level import would be circular.
-        from lcfs.web.api.initiative_agreement.workflow import is_hidden_from
+        from lcfs.web.api.initiative_agreement.workflow import (
+            is_hidden_from,
+            is_legacy_award_hidden_from_portal,
+        )
 
         if entity_type not in (
             EntityTypeEnum.INITIATIVE_AGREEMENT,
             EntityTypeEnum.DESIGNATED_ACTION,
         ):
-            return
+            return None
         agreement = await self.repo.get_parent_initiative_agreement(
             entity_type, entity_id
         )
         if agreement is None or is_hidden_from(agreement, self.request.user):
             raise HTTPException(status_code=404, detail="Not found")
+        if is_legacy_award_hidden_from_portal(agreement, self.request.user):
+            raise HTTPException(status_code=404, detail="Not found")
+        return agreement
 
     async def _require_visible_lcjfip_application(
         self, entity_type: EntityTypeEnum, entity_id: int
@@ -386,12 +384,16 @@ class InternalCommentService:
                 entity_type = EntityTypeEnum(entity[0])
             except ValueError:
                 raise HTTPException(status_code=403, detail="Forbidden resource")
+        if entity_type == EntityTypeEnum.INITIATIVE_AGREEMENT and agreement is None:
+            raise HTTPException(status_code=404, detail="Not found")
+        if entity_type == EntityTypeEnum.INITIATIVE_AGREEMENT:
+            self._require_comment_entity_role(entity_type, agreement)
         is_government_user = self._is_government_user(entity_type)
 
         if not is_government_user:
             if entity is None:
                 raise HTTPException(status_code=403, detail="Forbidden resource")
-            await self._require_own_organization(entity_type, entity[1])
+            await self._require_own_organization(entity_type, entity[1], agreement)
             if entity[0] in (
                 EntityTypeEnum.COMPLIANCE_REPORT,
                 EntityTypeEnum.CI_APPLICATION,
@@ -646,8 +648,13 @@ class InternalCommentService:
         Returns:
             InternalCommentResponseSchema: The created internal comment as a data transfer object.
         """
+        agreement = await self._require_visible_initiative_agreement(
+            data.entity_type, data.entity_id
+        )
         is_government_user = self._is_government_user(data.entity_type)
-        if is_government_user:
+        if data.entity_type == EntityTypeEnum.INITIATIVE_AGREEMENT:
+            self._require_comment_entity_role(data.entity_type, agreement)
+        elif is_government_user:
             self._require_comment_entity_role(data.entity_type)
 
         if data.entity_type == EntityTypeEnum.PENALTY_LOG:
@@ -677,7 +684,9 @@ class InternalCommentService:
                 raise HTTPException(status_code=403, detail="Forbidden resource")
             if data.visibility != CommentVisibilityEnum.PUBLIC:
                 raise HTTPException(status_code=403, detail="Forbidden resource")
-            await self._require_own_organization(data.entity_type, data.entity_id)
+            await self._require_own_organization(
+                data.entity_type, data.entity_id, agreement
+            )
             data.audience_scope = None
         elif (
             data.visibility == CommentVisibilityEnum.INTERNAL
@@ -689,9 +698,6 @@ class InternalCommentService:
                     status_code=422,
                     detail="audience_scope is required for internal comments.",
                 )
-        await self._require_visible_initiative_agreement(
-            data.entity_type, data.entity_id
-        )
         await self._require_visible_lcjfip_application(data.entity_type, data.entity_id)
 
         # Enforced here as well as in the editor.
@@ -815,6 +821,9 @@ class InternalCommentService:
             comment_entity_type = EntityTypeEnum(entity_type)
         except ValueError:
             comment_entity_type = None
+        agreement = await self._require_visible_initiative_agreement(
+            comment_entity_type, entity_id
+        )
         is_government_user = self._is_government_user(comment_entity_type)
         if not is_government_user:
             if comment_entity_type not in (
@@ -824,11 +833,14 @@ class InternalCommentService:
                 EntityTypeEnum.LCJFIP_APPLICATION,
             ):
                 raise HTTPException(status_code=403, detail="Forbidden resource")
-            await self._require_own_organization(comment_entity_type, entity_id)
+            await self._require_own_organization(
+                comment_entity_type, entity_id, agreement
+            )
             visibility_filter = CommentVisibilityEnum.PUBLIC.value
+        elif comment_entity_type == EntityTypeEnum.INITIATIVE_AGREEMENT:
+            self._require_comment_entity_role(comment_entity_type, agreement)
         else:
             self._require_comment_entity_role(comment_entity_type)
-        await self._require_visible_initiative_agreement(comment_entity_type, entity_id)
         await self._require_visible_lcjfip_application(comment_entity_type, entity_id)
 
         comments = await self.repo.get_internal_comments(
@@ -883,9 +895,13 @@ class InternalCommentService:
                 entity_type = EntityTypeEnum(entity[0])
             except ValueError:
                 raise HTTPException(status_code=403, detail="Forbidden resource")
+        agreement = await self._require_visible_initiative_agreement(
+            entity_type, entity[1] if entity is not None else 0
+        )
+        if entity_type is None:
+            raise HTTPException(status_code=403, detail="Forbidden resource")
+        self._require_comment_entity_role(entity_type, agreement)
         is_government_user = self._is_government_user(entity_type)
-        if is_government_user and entity_type is not None:
-            self._require_comment_entity_role(entity_type)
 
         existing_comment = await self.repo.get_internal_comment_by_id(
             internal_comment_id
@@ -1126,47 +1142,113 @@ class InternalCommentService:
             # A draft agreement's comments are hidden from the organization
             # (#5553).
             hidden_lifecycle_statuses=tuple(hidden_lifecycle_statuses(current_user)),
+            can_view_modern_ia_comments=any(
+                role in current_user.role_names
+                for role in INITIATIVE_AGREEMENT_ACCESS_ROLES
+            ),
+            can_view_unapproved_legacy_awards=any(
+                role in current_user.role_names
+                for role in LEGACY_AWARD_STAFF_READ_ACCESS_ROLES
+            ),
         )
 
         username = getattr(current_user, "keycloak_username", None)
-        records = [
-            OrganizationCommentRecordSchema(
-                internal_comment_id=row["internal_comment_id"],
-                comment=row["comment"],
-                plain_text_comment=row["plain_text_comment"],
-                entity_type=row["entity_type"],
-                entity_id=row["entity_id"],
-                category=row["category"],
-                compliance_year=row["compliance_year"],
-                organization_id=row["organization_id"],
-                organization_name=row["organization_name"],
-                visibility=row["visibility"],
-                audience_scope=row["audience_scope"],
-                create_user=row["create_user"],
-                full_name=row["full_name"],
-                create_date=row["create_date"],
-                update_date=row["update_date"],
-                update_user=row.get("update_user"),
-                update_full_name=row.get("update_full_name"),
-                documents=row.get("documents", []),
-                can_edit=bool(
-                    username is not None
-                    and (
-                        row["create_user"] == username
-                        or (
-                            is_government_user
-                            and row["entity_type"] == EntityTypeEnum.PENALTY_LOG.value
-                            and RoleEnum.ADMINISTRATOR in current_user.role_names
-                        )
-                        or (
-                            is_government_user
-                            and row["entity_type"] == EntityTypeEnum.ORGANIZATION.value
-                        )
+        records = []
+        for row in rows:
+            entity_type = row.get("entity_type")
+            try:
+                entity_type = EntityTypeEnum(entity_type)
+            except (TypeError, ValueError):
+                entity_type = None
+
+            agreement = None
+            if entity_type == EntityTypeEnum.DESIGNATED_ACTION:
+                agreement = await self.repo.get_parent_initiative_agreement(
+                    entity_type, row["entity_id"]
+                )
+                if agreement is None:
+                    can_access_entity = False
+                else:
+                    can_access_entity = True
+            else:
+                can_access_entity = entity_type is not None
+
+            if can_access_entity:
+                try:
+                    self._require_comment_entity_role(
+                        entity_type,
+                        agreement,
+                        record_kind=row.get("record_kind"),
                     )
-                ),
+                except HTTPException:
+                    can_access_entity = False
+
+            if agreement is not None:
+                from lcfs.web.api.initiative_agreement.workflow import (
+                    is_hidden_from,
+                    is_legacy_award_hidden_from_portal,
+                )
+
+                if is_hidden_from(agreement, current_user) or (
+                    is_legacy_award_hidden_from_portal(agreement, current_user)
+                ):
+                    can_access_entity = False
+                    continue
+
+            if (
+                not can_access_entity
+                and row.get("visibility") == CommentVisibilityEnum.INTERNAL.value
+            ):
+                continue
+
+            can_edit = bool(
+                can_access_entity
+                and username is not None
+                and (
+                    row["create_user"] == username
+                    or (
+                        is_government_user
+                        and entity_type == EntityTypeEnum.PENALTY_LOG
+                        and RoleEnum.ADMINISTRATOR in current_user.role_names
+                    )
+                    or (
+                        is_government_user
+                        and entity_type == EntityTypeEnum.ORGANIZATION
+                    )
+                )
             )
-            for row in rows
-        ]
+            records.append(
+                OrganizationCommentRecordSchema(
+                    internal_comment_id=row["internal_comment_id"],
+                    comment=row["comment"],
+                    plain_text_comment=row["plain_text_comment"],
+                    entity_type=row["entity_type"],
+                    entity_id=row["entity_id"],
+                    entity_record_kind=row.get("record_kind"),
+                    category=row["category"],
+                    compliance_year=row["compliance_year"],
+                    organization_id=row["organization_id"],
+                    organization_name=row["organization_name"],
+                    visibility=row["visibility"],
+                    audience_scope=row["audience_scope"],
+                    create_user=row["create_user"],
+                    full_name=row["full_name"],
+                    create_date=row["create_date"],
+                    update_date=row["update_date"],
+                    update_user=row.get("update_user"),
+                    update_full_name=row.get("update_full_name"),
+                    documents=(
+                        row.get("documents", [])
+                        if can_access_entity
+                        and (
+                            is_government_user
+                            or entity_type != EntityTypeEnum.INITIATIVE_AGREEMENT
+                        )
+                        else []
+                    ),
+                    can_edit=can_edit,
+                )
+            )
 
         refreshed = await self._refresh_mention_names([r.comment for r in records])
         for record, comment_html in zip(records, refreshed):

@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from httpx import AsyncClient
 from fastapi import status
@@ -9,6 +11,12 @@ from lcfs.web.api.organizations.schema import (
     CreditMarketAuditLogListResponseSchema,
     CreditMarketAuditLogItemSchema,
 )
+
+
+def _allow_registered_credit_market_user(mock_service_instance):
+    mock_service_instance.repo.get_organization.return_value = SimpleNamespace(
+        org_status=SimpleNamespace(status="Registered")
+    )
 
 
 class TestCreditMarketViews:
@@ -83,6 +91,7 @@ class TestCreditMarketViews:
         def mock_service_dependency():
             mock_service_instance = AsyncMock()
             mock_service_instance.get_credit_market_listings.return_value = mock_listings
+            _allow_registered_credit_market_user(mock_service_instance)
             return mock_service_instance
         
         from lcfs.web.api.organizations.credit_market_service import (
@@ -114,6 +123,7 @@ class TestCreditMarketViews:
         with patch('lcfs.web.api.organizations.views.OrganizationCreditMarketService') as mock_service:
             mock_service_instance = AsyncMock()
             mock_service.return_value = mock_service_instance
+            _allow_registered_credit_market_user(mock_service_instance)
             
             # Mock return organization
             mock_org = MagicMock()
@@ -253,6 +263,7 @@ class TestCreditMarketViews:
         def mock_service_dependency():
             mock_service_instance = AsyncMock()
             mock_service_instance.get_credit_market_listings.return_value = mock_listings
+            _allow_registered_credit_market_user(mock_service_instance)
             return mock_service_instance
         
         from lcfs.web.api.organizations.credit_market_service import (
@@ -322,6 +333,7 @@ class TestCreditMarketViews:
         def mock_service_dependency():
             mock_service_instance = AsyncMock()
             mock_service_instance.get_credit_market_listings.return_value = mock_listings
+            _allow_registered_credit_market_user(mock_service_instance)
             return mock_service_instance
         
         from lcfs.web.api.organizations.credit_market_service import (
@@ -391,6 +403,7 @@ class TestCreditMarketViews:
         # Create a shared mock instance that we can assert on
         mock_service_instance = AsyncMock()
         mock_service_instance.get_credit_market_listings.return_value = mock_listings
+        _allow_registered_credit_market_user(mock_service_instance)
         
         # Mock the service dependency directly
         def mock_service_dependency():

@@ -245,10 +245,13 @@ export const Transactions = () => {
           }
 
           // Determine if it's an edit scenario
+          const canEditTransfer =
+            transactionType !== 'Transfer' || hasRoles(roles.transfers)
           const isEditScenario =
-            (userOrgName === fromOrganization &&
+            canEditTransfer &&
+            ((userOrgName === fromOrganization &&
               status === TRANSFER_STATUSES.DRAFT) ||
-            (!fromOrganization && status === TRANSACTION_STATUSES.DRAFT)
+              (!fromOrganization && status === TRANSACTION_STATUSES.DRAFT))
 
           const routeType = isEditScenario ? 'edit' : 'view'
 
@@ -269,7 +272,7 @@ export const Transactions = () => {
         }
       }
     }),
-    [currentUser, shouldRenderLink]
+    [currentUser, hasRoles, shouldRenderLink]
   )
 
   // Determine the appropriate export API endpoint

@@ -134,11 +134,11 @@ export const canAccessApplicationRoute = (
     return hasAnyRole(user, [roles.transfers])
   }
 
-  if (
-    pathname === ROUTES.TRANSFERS.LIST ||
-    /^\/transfers\/[^/]+$/.test(pathname)
-  ) {
+  if (pathname === ROUTES.TRANSFERS.LIST) {
     return canReadTransactions
+  }
+  if (/^\/transfers\/[^/]+$/.test(pathname)) {
+    return canReadTransactions || hasAnyRole(user, [roles.signing_authority])
   }
 
   if (
@@ -180,6 +180,9 @@ export const canAccessApplicationRoute = (
       ))
   ) {
     return true
+  }
+  if (isPathWithin(pathname, ROUTES.REPORTS.ALLOCATION_AGREEMENTS_INDEX)) {
+    return isIdirGeneral
   }
   if (isPathWithin(pathname, ROUTES.REPORTS.LIST)) {
     return isIdirGeneral || hasAnyRole(user, [roles.compliance_reporting])

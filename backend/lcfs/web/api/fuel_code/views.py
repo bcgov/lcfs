@@ -21,6 +21,7 @@ from starlette.responses import StreamingResponse
 from lcfs.db import dependencies
 from lcfs.db.dependencies import extended_statement_timeout
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.role_domains import IDIR_GENERAL_ACCESS_ROLES
 from lcfs.web.api.base import PaginationRequestSchema
 from lcfs.web.api.fuel_code.bulletin_export import FuelCodeBulletinExporter
 from lcfs.web.api.fuel_code.export import FuelCodeExporter
@@ -375,7 +376,7 @@ async def get_fuel_code_group_detail(
 
 
 @router.get("/{fuel_code_id}", status_code=status.HTTP_200_OK)
-@view_handler(["*"])
+@view_handler(list(IDIR_GENERAL_ACCESS_ROLES))
 async def get_fuel_code(
     request: Request,
     fuel_code_id: int,

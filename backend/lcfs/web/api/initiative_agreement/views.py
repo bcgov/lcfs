@@ -48,6 +48,9 @@ from lcfs.web.api.initiative_agreement.schema import (
     RecordVersionSchema,
 )
 from lcfs.web.api.initiative_agreement.services import InitiativeAgreementServices
+from lcfs.web.api.initiative_agreement.workflow import (
+    is_legacy_award_hidden_from_portal,
+)
 from lcfs.web.api.initiative_agreement.validation import InitiativeAgreementValidation
 from lcfs.web.api.initiative_agreement.workflow import SET_UNDERWAY_ROLES
 from lcfs.web.core.decorators import view_handler
@@ -636,6 +639,11 @@ async def get_initiative_agreement(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Insufficient permissions",
+        )
+    if is_legacy_award_hidden_from_portal(agreement, request.user):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Initiative agreement not found.",
         )
     return await service.get_initiative_agreement(initiative_agreement_id)
 

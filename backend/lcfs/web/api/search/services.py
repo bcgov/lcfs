@@ -5,13 +5,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lcfs.db.dependencies import get_async_db_session
 from lcfs.db.models.user.Role import RoleEnum
-from lcfs.db.models.user.role_domains import IDIR_GENERAL_ACCESS_ROLES
+from lcfs.db.models.user.role_domains import (
+    CI_APPLICATION_ACCESS_ROLES,
+    COMPLIANCE_REPORT_ACCESS_ROLES,
+    IDIR_GENERAL_ACCESS_ROLES,
+    LEGACY_AWARD_READ_ACCESS_ROLES,
+    TRANSACTION_ACCESS_ROLES,
+)
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.web.api.role.schema import user_has_roles
 from lcfs.web.api.search.entities import SEARCH_ENTITIES
 from lcfs.web.api.search.entities.base import SearchContext
 from lcfs.web.api.search.query import parse_query
 from lcfs.web.api.search.schema import SearchGroup, SearchResponse
+
+SEARCH_ENTITY_ACCESS_ROLES = {
+    "organization": IDIR_GENERAL_ACCESS_ROLES,
+    "report": COMPLIANCE_REPORT_ACCESS_ROLES + (RoleEnum.SIGNING_AUTHORITY,),
+    "transfer": TRANSACTION_ACCESS_ROLES,
+    "fuel_code": IDIR_GENERAL_ACCESS_ROLES,
+    "ci_application": CI_APPLICATION_ACCESS_ROLES,
+    "initiative_agreement": LEGACY_AWARD_READ_ACCESS_ROLES,
+    "admin_adjustment": TRANSACTION_ACCESS_ROLES,
+    "user": IDIR_GENERAL_ACCESS_ROLES + (RoleEnum.SUPPLIER,),
+}
 
 
 class SearchService:
@@ -28,9 +45,11 @@ class SearchService:
         if query.is_empty:
             return SearchResponse(query=raw_query, groups=[], total=0)
 
-        government_user = any(
-            role in user.role_names for role in IDIR_GENERAL_ACCESS_ROLES
+        idir_roles = IDIR_GENERAL_ACCESS_ROLES + (
+            RoleEnum.IA_ANALYST,
+            RoleEnum.IA_MANAGER,
         )
+        government_user = any(role in user.role_names for role in idir_roles)
         context = SearchContext(
             query=query,
             organization_id=(
@@ -38,8 +57,12 @@ class SearchService:
             ),
             is_government=government_user,
             is_analyst=user_has_roles(user, [RoleEnum.ANALYST]),
+            can_search_idir_users=any(
+                role in user.role_names
+                for role in (RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN)
+            ),
         )
-        groups = await self._search_entities(context)
+        groups = await self._search_entities(context, user.role_names)
         return SearchResponse(
             query=raw_query,
             groups=groups,
@@ -47,10 +70,15 @@ class SearchService:
             applied_filters=query.applied_filters,
         )
 
-    async def _search_entities(self, context: SearchContext) -> list[SearchGroup]:
+    async def _search_entities(
+        self, context: SearchContext, user_roles: list[RoleEnum]
+    ) -> list[SearchGroup]:
         """Execute the registry sequentially on this request's DB session."""
         groups = []
         for entity in SEARCH_ENTITIES:
+            allowed_roles = SEARCH_ENTITY_ACCESS_ROLES.get(entity.entity_type, ())
+            if not any(role in user_roles for role in allowed_roles):
+                continue
             items = await entity.execute(self.db, context)
             if items:
                 groups.append(

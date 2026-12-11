@@ -152,7 +152,7 @@ export const buttonClusterConfigFn = ({
 }: ButtonClusterConfigParams): Record<string, TransferButtonConfig[]> => {
   const toOrganization = toOrgData?.find(
     (org) => org?.organizationId === methods.getValues('toOrganizationId')
-  )
+  ) ?? transferData?.toOrganization
   const fromOrgId = methods.getValues('fromOrganizationId')
   const isDirector = hasRoles(roles.director)
 
@@ -402,8 +402,9 @@ export const buttonClusterConfigFn = ({
   const buttons = {
     New: [transferButtons.saveDraft, transferButtons.signAndSend],
     Draft: [
-      transferButtons.deleteDraft,
-      transferButtons.saveDraft,
+      ...(hasRoles(roles.transfers)
+        ? [transferButtons.deleteDraft, transferButtons.saveDraft]
+        : []),
       transferButtons.signAndSend
     ],
     Deleted: [],
@@ -421,11 +422,11 @@ export const buttonClusterConfigFn = ({
     Rescinded: [],
     Declined: [],
     Submitted: [
-      ...(currentUser?.isGovernmentUser && hasRoles(roles.analyst)
-        ? [transferButtons.saveComment, transferButtons.recommendTransfer]
-        : currentUser?.isGovernmentUser && hasRoles(roles.director)
+      ...(currentUser?.isGovernmentUser
+        ? hasRoles(roles.analyst) || hasRoles(roles.director)
           ? [transferButtons.saveComment, transferButtons.recommendTransfer]
-          : [transferButtons.saveComment]),
+          : [transferButtons.saveComment]
+        : []),
       // Until the transfer is recorded, Org user has ability to rescind transfer
       ...((currentUser?.organization?.organizationId === fromOrgId ||
         currentUser?.organization?.organizationId ===

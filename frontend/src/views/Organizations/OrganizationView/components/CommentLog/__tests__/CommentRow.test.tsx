@@ -3,8 +3,10 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { useDownloadDocument } from '@/hooks/useDocuments'
+import { roles } from '@/constants/roles'
 
 import { CommentRow } from '../CommentRow'
+import { getEntityLink } from '../entityLink'
 import type { OrganizationCommentRecord } from '@/hooks/useOrganizationComments'
 import type { TestRender, ProviderValue } from '@/tests/utils/fixtures'
 import type { CommentRowProps } from '../CommentRow'
@@ -14,6 +16,10 @@ vi.unmock('@/components/BCBox')
 const downloadDocument = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/useDocuments', () => ({
   useDownloadDocument: vi.fn(() => downloadDocument)
+}))
+
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: vi.fn(() => ({ data: { roles: [] } }))
 }))
 
 vi.mock('@/components/Documents/DocumentPreviewDialog', () => ({
@@ -52,6 +58,7 @@ const comment = (id: number, html: string): OrganizationCommentRecord => ({
   plainTextComment: null,
   entityType: null,
   entityId: null,
+  entityRecordKind: null,
   category: null,
   complianceYear: null,
   organizationId: null,
@@ -66,6 +73,50 @@ const comment = (id: number, html: string): OrganizationCommentRecord => ({
   fullName: 'Test User',
   canEdit: false,
   documents: []
+})
+
+describe('CommentRow entity links', () => {
+  test('hides CI links from users without CI Applicant and uses the CI route', () => {
+    const row = {
+      ...comment(1, 'CI note'),
+      entityType: 'ciApplication',
+      entityId: 123
+    }
+
+    expect(getEntityLink(row, { roles: [{ name: roles.supplier }] })).toBeNull()
+    expect(
+      getEntityLink(row, {
+        roles: [{ name: roles.supplier }, { name: roles.ci_applicant }]
+      })
+    ).toEqual({ label: 'CI App #123', to: '/ci-applications/123' })
+  })
+
+  test('routes a transaction reader to its authorized adjustment view', () => {
+    const row = {
+      ...comment(2, 'Adjustment note'),
+      entityType: 'administrativeAdjustment',
+      entityId: 456
+    }
+
+    expect(
+      getEntityLink(row, {
+        roles: [{ name: roles.supplier }, { name: roles.compliance_reporting }]
+      })
+    ).toEqual({ label: 'Admin Adj #456', to: '/org-admin-adjustment/456' })
+  })
+
+  test('routes modern agreements to the modern agreement view', () => {
+    const row = {
+      ...comment(3, 'Agreement note'),
+      entityType: 'initiativeAgreement',
+      entityId: 789,
+      entityRecordKind: 'agreement'
+    }
+
+    expect(
+      getEntityLink(row, { roles: [{ name: roles.ia_proponent }] })
+    ).toEqual({ label: 'IA #789', to: '/initiative-agreements/789' })
+  })
 })
 
 describe('CommentRow search highlighting', () => {
