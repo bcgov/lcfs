@@ -105,7 +105,6 @@ class InitiativeAgreementVersion(ChangeOrderVersionMixin, BaseModel, Auditable):
     RECORD_ID_COLUMN = "initiative_agreement_id"
     VERSIONED_FIELDS = (
         "ia_code",
-        "agreement_type",
         "title",
         "project_description",
         "project_location",
@@ -130,7 +129,6 @@ class InitiativeAgreementVersion(ChangeOrderVersionMixin, BaseModel, Auditable):
         comment="Agreement this is a version of",
     )
     ia_code = Column(String(50), nullable=True, comment="Agreement code")
-    agreement_type = Column(String(100), nullable=True, comment="Kind of agreement")
     title = Column(String(500), nullable=True, comment="Project title")
     project_description = Column(Text, nullable=True, comment="Project summary")
     project_location = Column(Text, nullable=True, comment="Project location")
