@@ -47,6 +47,10 @@ logger = structlog.get_logger(__name__)
 get_async_db = dependencies.get_async_db_session
 
 
+# Largest page the anonymous bulletin list returns; the grid offers up to 100.
+MAX_PUBLIC_BULLETIN_PAGE_SIZE = 100
+
+
 def resolve_bulletin_type(
     bulletin_type: Optional[str], bulletin_type_snake: Optional[str]
 ) -> str:
@@ -264,6 +268,10 @@ async def get_fuel_code_bulletins(
 ) -> FuelCodeBulletinsSchema:
     """Fetch paginated Bulletin 12 (current) or Bulletin 12a (archived) fuel code data."""
     resolved_bulletin_type = resolve_bulletin_type(bulletin_type, bulletin_type_snake)
+    # Clamp rather than reject, as PaginationRequestSchema does for `page`.
+    pagination = pagination.model_copy(
+        update={"size": min(pagination.size, MAX_PUBLIC_BULLETIN_PAGE_SIZE)}
+    )
 
     return await service.get_fuel_code_bulletins(resolved_bulletin_type, pagination)
 

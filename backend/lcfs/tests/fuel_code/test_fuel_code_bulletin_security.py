@@ -340,3 +340,21 @@ async def test_government_bulletin_rejects_invalid_token(bulletin_app, suffix):
         )
     assert response.status_code == 401
     repo.get_fuel_code_bulletin_rows.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("requested", "expected"), [(25, 25), (100, 100), (101, 100), (1_000_000, 100)]
+)
+async def test_anonymous_bulletin_page_size_is_capped(bulletin_app, requested, expected):
+    """LCFS-SEC-043 regression: the public bulletin list has a page-size ceiling."""
+    app, repo, _ = bulletin_app()
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/api/fuel-codes/bulletins?bulletinType=current",
+            json={"page": 1, "size": requested},
+        )
+    assert response.status_code == 200
+    assert repo.get_fuel_code_bulletin_rows.await_args.kwargs["limit"] == expected
