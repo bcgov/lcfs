@@ -3,7 +3,8 @@ import {
   DesignatedActionDetail,
   DesignatedActions,
   InitiativeAgreementDetail,
-  InitiativeAgreements
+  InitiativeAgreements,
+  NewInitiativeAgreement
 } from '@/views/InitiativeAgreements'
 import { FEATURE_FLAGS } from '@/constants/config'
 import withFeatureFlag from '@/utils/withFeatureFlag'
@@ -34,6 +35,14 @@ export const initiativeAgreementRoutes: AppRouteObject[] = [
     handle: {
       title: 'Designated actions',
       crumb: () => 'Designated actions'
+    }
+  },
+  {
+    path: ROUTES.INITIATIVE_AGREEMENTS.NEW,
+    element: createGatedElement(NewInitiativeAgreement),
+    handle: {
+      title: 'New initiative agreement',
+      crumb: () => 'New initiative agreement'
     }
   },
   {
