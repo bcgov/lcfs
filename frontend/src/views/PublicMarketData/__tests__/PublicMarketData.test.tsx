@@ -37,7 +37,8 @@ vi.mock('xlsx', () => ({
       A1: { v: 'Period' },
       B1: { v: 'Transfers' },
       A2: { v: 'June 2026' },
-      B2: { v: 6 }
+      B2: { v: 6 },
+      G2: { v: 129371924 }
     })),
     book_new: vi.fn(() => ({})),
     book_append_sheet: vi.fn(),
@@ -142,6 +143,9 @@ vi.mock('@/hooks/useCreditMarket', () => ({
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, string>) => {
+      if (key === 'publicDashboard.marketData.tables.transferValue') {
+        return 'Total Value'
+      }
       if (
         (key === 'publicDashboard.marketData.snapshot.allDetails' ||
           key === 'publicDashboard.marketData.titleWithMonth') &&
@@ -427,19 +431,25 @@ describe('PublicMarketData', () => {
     const quarterly = container.querySelector(
       '[data-pdf-table="quarterly"]'
     ) as HTMLElement
-    expect(
-      within(annual).getByText(
-        'publicDashboard.marketData.tables.transferValue'
-      )
-    ).toBeInTheDocument()
+    expect(within(annual).getByText('Total Value')).toBeInTheDocument()
     expect(within(annual).getByText('2026').closest('tr')).toHaveTextContent(
       '$129,371,924.00'
     )
-    expect(
-      within(quarterly).queryByText(
-        'publicDashboard.marketData.tables.transferValue'
-      )
-    ).not.toBeInTheDocument()
+    expect(within(quarterly).queryByText('Total Value')).not.toBeInTheDocument()
+  })
+
+  test('centres column headers and data in all report tables', ({
+    render,
+    theme
+  }) => {
+    const { container } = render(<PublicMarketData />, [theme])
+    const tables = container.querySelectorAll('[data-pdf-table] table')
+    expect(tables).toHaveLength(4)
+    tables.forEach((table) => {
+      table.querySelectorAll('th, td').forEach((cell) => {
+        expect(getComputedStyle(cell).textAlign).toBe('center')
+      })
+    })
   })
 
   test('exports compressed PDFs without replacing lossless page images', async ({
@@ -1042,9 +1052,7 @@ describe('PublicMarketData', () => {
     ).toBe(155)
     const annualRows = vi.mocked(XLSX.utils.json_to_sheet).mock
       .calls[3][0] as Array<Record<string, unknown>>
-    expect(
-      annualRows[0]['publicDashboard.marketData.tables.transferValue']
-    ).toBe(129371924)
+    expect(annualRows[0]['Total Value']).toBe(129371924)
     expect(XLSX.utils.book_append_sheet).toHaveBeenCalledTimes(4)
     expect(XLSX.writeFile).toHaveBeenCalledWith(
       expect.anything(),
@@ -1060,5 +1068,8 @@ describe('PublicMarketData', () => {
       '!autofilter': { ref: 'A1:B2' },
       '!cols': expect.any(Array)
     })
+    const annualWorksheet = vi.mocked(XLSX.utils.book_append_sheet).mock
+      .calls[3][1]
+    expect(annualWorksheet.G2.z).toBe('$#,##0.00')
   })
 })

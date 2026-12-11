@@ -225,7 +225,7 @@
         "allMaxUnitPriceCad": "All Max of Price Per Unit (CAD)",
         "minA1": "Min A1",
         "maxA1": "Max A1",
-        "transferValue": "Transfer value",
+        "transferValue": "Total Value",
         "noData": "No published periods for this granularity yet."
       },
       "about": {

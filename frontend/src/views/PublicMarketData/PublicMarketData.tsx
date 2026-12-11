@@ -394,7 +394,7 @@ const MarketReportTable = ({
           zIndex: 2,
           background: '#F2F2F2',
           '& th': {
-            textAlign: 'right',
+            textAlign: 'center',
             p: '10px 16px',
             fontWeight: 700,
             fontSize: 13,
@@ -404,7 +404,6 @@ const MarketReportTable = ({
             background: '#F2F2F2'
           },
           '& th:first-of-type': {
-            textAlign: 'left',
             ...(reportKey === 'monthly'
               ? {
                   position: 'sticky',
@@ -427,7 +426,7 @@ const MarketReportTable = ({
         component="tbody"
         sx={{
           '& td': {
-            textAlign: 'right',
+            textAlign: 'center',
             p: '9px 16px',
             color: DARK,
             borderBottom: '1px solid #ECECEC',
@@ -435,7 +434,6 @@ const MarketReportTable = ({
             background: '#fff'
           },
           '& td:first-of-type': {
-            textAlign: 'left',
             color: LINK,
             ...(reportKey === 'monthly'
               ? {
@@ -451,10 +449,7 @@ const MarketReportTable = ({
       >
         {rows.length === 0 ? (
           <tr className="pdf-avoid-row">
-            <td
-              colSpan={columns.length + 1}
-              style={{ textAlign: 'left', color: MUTED }}
-            >
+            <td colSpan={columns.length + 1} style={{ color: MUTED }}>
               {noDataLabel}
             </td>
           </tr>
@@ -1080,7 +1075,8 @@ export const PublicMarketData = () => {
       lower.includes('price') ||
       lower.includes('cad') ||
       lower.includes('$') ||
-      lower.includes('transfer value')
+      lower.includes('transfer value') ||
+      lower.includes('total value')
     )
   }
 
