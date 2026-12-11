@@ -355,6 +355,17 @@ class UserServices:
         if not user:
             raise DataNotFoundException("User not found")
 
+        if not user_has_roles(self.request.user, [RoleEnum.GOVERNMENT]) and (
+            not getattr(self.request.user, "organization", None)
+            or not getattr(user, "organization", None)
+            or getattr(self.request.user.organization, "organization_id", None)
+            != getattr(user.organization, "organization_id", None)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to update this user's information.",
+            )
+
         # Only government administrators may change identity fields. Other
         # callers must resubmit the stored values, which are written back as-is.
         changed_identity = self._changed_identity_fields(user, user_create)

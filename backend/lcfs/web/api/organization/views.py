@@ -262,6 +262,13 @@ async def create_transfer(
     Endpoint to create a new transfer
     This endpoint creates a new transfer and returns the information of the created transfer.
     """
+    if not request.user.is_government:
+        caller_organization_id = _require_user_organization_id(request)
+        if caller_organization_id != organization_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to create transfers in this organization.",
+            )
     await validate.create_transfer(organization_id, transfer_create)
     transfer = await transfer_service.create_transfer(transfer_create, request.user)
     return TransferSchema.model_validate(transfer).model_copy(
@@ -287,6 +294,13 @@ async def update_transfer(
     Endpoint to create a new transfer
     This endpoint creates a new transfer and returns the information of the created transfer.
     """
+    if not request.user.is_government:
+        caller_organization_id = _require_user_organization_id(request)
+        if caller_organization_id != organization_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to update transfers in this organization.",
+            )
     await validate.update_transfer(organization_id, transfer_create)
     transfer_create.transfer_id = transfer_id
     transfer = await transfer_service.update_transfer(transfer_create, request.user)

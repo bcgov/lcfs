@@ -417,6 +417,43 @@ async def test_create_transfer_signing_authority_only_success(
 
 
 @pytest.mark.anyio
+async def test_create_transfer_other_org_forbidden(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_transfer_services,
+    mock_organization_validation,
+):
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.SUPPLIER, RoleEnum.TRANSFER],
+        {"organization_id": 99},
+    )
+    url = fastapi_app.url_path_for("create_transfer", organization_id=1)
+
+    fastapi_app.dependency_overrides[OrganizationValidation] = (
+        lambda: mock_organization_validation
+    )
+    fastapi_app.dependency_overrides[TransferServices] = lambda: mock_transfer_services
+
+    response = await client.post(
+        url,
+        json={
+            "from_organization_id": 1,
+            "to_organization_id": 2,
+            "quantity": 1,
+            "price_per_unit": 1,
+            "agreement_date": date.today().isoformat(),
+            "current_status": "Draft",
+        },
+    )
+
+    assert response.status_code == 403
+    mock_organization_validation.create_transfer.assert_not_awaited()
+    mock_transfer_services.create_transfer.assert_not_awaited()
+
+
+@pytest.mark.anyio
 async def test_update_transfer_success(
     client: AsyncClient,
     fastapi_app: FastAPI,
@@ -459,6 +496,36 @@ async def test_update_transfer_success(
     assert "transferId" in data
     assert data["transferId"] == 1
     assert data["recommendation"] is None
+
+
+@pytest.mark.anyio
+async def test_update_transfer_other_org_forbidden(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_transfer_services,
+    mock_organization_validation,
+):
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.SUPPLIER, RoleEnum.TRANSFER],
+        {"organization_id": 99},
+    )
+    url = fastapi_app.url_path_for("update_transfer", organization_id=1, transfer_id=1)
+
+    fastapi_app.dependency_overrides[OrganizationValidation] = (
+        lambda: mock_organization_validation
+    )
+    fastapi_app.dependency_overrides[TransferServices] = lambda: mock_transfer_services
+
+    response = await client.put(
+        url,
+        json={"from_organization_id": 1, "to_organization_id": 2},
+    )
+
+    assert response.status_code == 403
+    mock_organization_validation.update_transfer.assert_not_awaited()
+    mock_transfer_services.update_transfer.assert_not_awaited()
 
 
 @pytest.mark.anyio
