@@ -4,9 +4,6 @@ from typing import Annotated, List, Optional, Union
 
 from pydantic import Field, PlainSerializer, field_validator
 
-from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
-    AGREEMENT_TYPE_INITIATIVE_AGREEMENT,
-)
 from lcfs.web.api.base import BaseSchema, PaginationResponseSchema
 
 
@@ -302,10 +299,15 @@ class DesignatedActionProfileSchema(DesignatedActionSchema):
     sibling_action_ids: List[int] = []
     # Whether the agreement's package can be edited directly (#5554): a
     # Draft or a change order draft (#5555). The page reads this rather than
-    # repeating the lifecycle rule, so the two cannot disagree. Who may edit
-    # stays a role rule (the Director only inside a change order), which the
-    # API enforces in ensure_package_editable. Defaults closed.
+    # repeating the lifecycle rule, so the two cannot disagree. Defaults
+    # closed.
     package_editable: bool = False
+    # Whether this caller's role may edit the package in the agreement's
+    # lifecycle status (#5552): analysts and managers, and the Director only
+    # in a Draft or a change order draft (#5555). The page reads this rather
+    # than guessing from roles, and offers edits only when package_editable
+    # says the package is open too; ensure_package_editable enforces both.
+    can_edit_package: bool = False
     # The agreement's lifecycle status, which the read-only notice names.
     agreement_lifecycle_status: Optional[str] = None
 
@@ -374,7 +376,6 @@ class InitiativeAgreementLifecycleStatusSchema(BaseSchema):
 class InitiativeAgreementListItemSchema(BaseSchema):
     initiative_agreement_id: int
     ia_code: Optional[str] = None
-    agreement_type: str
     title: Optional[str] = None
     contact_name: Optional[str] = None
     entry_date: Optional[date] = None
@@ -411,8 +412,10 @@ class InitiativeAgreementProfileSchema(InitiativeAgreementListItemSchema):
     contact_phone: Optional[str] = None
     create_date: datetime
     designated_actions: List[DesignatedActionSchema] = []
-    # See DesignatedActionProfileSchema.package_editable.
+    # See DesignatedActionProfileSchema.package_editable and
+    # can_edit_package.
     package_editable: bool = False
+    can_edit_package: bool = False
     # IDIR only, and only during a change order (#5555): whether the
     # agreement's own details are edited in it, the open change order, and
     # the change-order actions this caller can take.
@@ -422,18 +425,14 @@ class InitiativeAgreementProfileSchema(InitiativeAgreementListItemSchema):
 
 
 class AgreementCreateSchema(BaseSchema):
-    """A new agreement-management record, entered by an analyst.
+    """A new agreement-management record, entered by government.
 
-    Only the agreement code is required. The organization may not be
-    settled when an analyst opens the file (#5186), and the title, dates,
-    contact and description are filled in as the agreement takes shape, so
-    demanding them up front would only push analysts into typing
-    placeholders.
+    Only the organization (an IA holder) and the agreement code are
+    required; the rest is filled in as the agreement takes shape.
     """
 
-    organization_id: Optional[int] = None
+    organization_id: int
     ia_code: str
-    agreement_type: str = AGREEMENT_TYPE_INITIATIVE_AGREEMENT
     title: Optional[str] = None
     project_description: Optional[str] = None
     project_location: Optional[str] = None
@@ -452,7 +451,6 @@ class AgreementUpdateSchema(BaseSchema):
 
     organization_id: Optional[int] = None
     ia_code: Optional[str] = Field(None, max_length=50)
-    agreement_type: Optional[str] = None
     title: Optional[str] = Field(None, max_length=500)
     project_description: Optional[str] = None
     project_location: Optional[str] = None

@@ -67,7 +67,10 @@ const WORKFLOW_STEPS = [
     labelKey: 'initiativeAgreement:actionDetail.steps.underway',
     threshold: 30
   },
-  { labelKey: 'initiativeAgreement:actionDetail.steps.approved', threshold: 70 }
+  {
+    labelKey: 'initiativeAgreement:actionDetail.steps.approved',
+    threshold: 70
+  }
 ]
 
 const LabelValue = ({ label, value }: { label: string; value?: ReactNode }) => (
@@ -211,12 +214,12 @@ const DesignatedActionDetailIDIR = () => {
     count: creditAllocation
   }).replace(String(creditAllocation), formattedCreditAllocation)
   // The open change order's number while the agreement is in a change
-  // order draft (#5555); edits made here wait for the Director, who may
-  // make them too.
+  // order draft (#5555); edits made here wait for the Director's acceptance.
   const inChangeOrder = action.changeOrderNumber != null
-  const canEditWording =
-    packageEditable &&
-    (canRecommend || (inChangeOrder && Boolean(hasRoles?.(roles.director))))
+  // Edits to the package are offered when it is open and the API says the
+  // caller's role may make them (#5552): analysts and managers, and the
+  // Director in a Draft or a change order draft.
+  const canEditPackage = packageEditable && action.canEditPackage === true
   const displayOrder = action.currentStatus?.displayOrder ?? 0
   const actionLabel = `DA${action.actionNumber}-IA${action.initiativeAgreementId}`
   const renderRequestAction = (
@@ -319,8 +322,8 @@ const DesignatedActionDetailIDIR = () => {
               <RemoveDesignatedAction action={action} />
               <EditDesignatedAction
                 action={action}
-                inChangeOrder={inChangeOrder}
                 onChanged={refreshAction}
+                canEditPackage={canEditPackage}
               />
             </BCBox>
           )
@@ -496,12 +499,11 @@ const DesignatedActionDetailIDIR = () => {
             <Role roles={[roles.ia_analyst, roles.ia_manager, roles.director]}>
               <EvidenceOfCompletion
                 designatedActionId={designatedActionId}
-                // The API takes evidence edits from analysts and managers
-                // only; directors see the review without controls that
-                // would be refused.
+                // The review is the analysts' and managers' (the API
+                // refuses directors); the requirements themselves follow
+                // the package (#5552, #5554).
                 canEdit={canRecommend}
-                canEditWording={canEditWording}
-                inChangeOrder={inChangeOrder}
+                canEditWording={canEditPackage}
                 missingInformationReadOnly={!canRecommend}
                 renderRequestAction={renderRequestAction}
                 perEocRequests={perEocRequests}

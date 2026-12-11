@@ -64,6 +64,9 @@ export interface InitiativeAgreementProfile {
   changeOrderActions?: string[]
   initiativeAgreementId: number
   packageEditable?: boolean
+  // Whether the caller's role may edit the package in its lifecycle status
+  // (#5552); the page also needs packageEditable before offering edits.
+  canEditPackage?: boolean
   changeOrderState?: string | null
   iaCode?: string | null
   lifecycleStatus?: { status?: string | null } | null
@@ -96,6 +99,8 @@ export interface DesignatedActionProfile {
   actionNumber: number
   name: string
   packageEditable?: boolean
+  // See InitiativeAgreementProfile.canEditPackage.
+  canEditPackage?: boolean
   changeOrderState?: string | null
   iaCode?: string | null
   creditAllocation?: number | null
@@ -607,7 +612,6 @@ export const useUpdateAgreement = (initiativeAgreementId: number | string) => {
     mutationFn: async (payload: {
       organizationId?: number | null
       iaCode?: string
-      agreementType?: string
       title?: string | null
       projectDescription?: string | null
       projectLocation?: string | null
@@ -664,16 +668,14 @@ export const useSetAgreementUnderway = (
   })
 }
 
-/** Start a new initiative agreement (analysts and managers). It starts as
- * a Draft, and the organization may be left unset (#5553). */
+/** Start a new initiative agreement, as a Draft, with an IA holder. */
 export const useCreateAgreement = () => {
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: {
-      organizationId?: number | null
+      organizationId: number
       iaCode: string
-      agreementType?: string
       title?: string | null
       projectDescription?: string | null
       projectLocation?: string | null

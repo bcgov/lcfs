@@ -158,6 +158,7 @@ export const ROUTES = {
     // Static, so the router ranks it above the :initiativeAgreementId
     // pattern beneath it.
     ACTIONS_LIST: '/initiative-agreements/designated-actions',
+    NEW: '/initiative-agreements/new',
     VIEW: '/initiative-agreements/:initiativeAgreementId',
     ACTION_VIEW:
       '/initiative-agreements/:initiativeAgreementId/designated-actions/:designatedActionId'

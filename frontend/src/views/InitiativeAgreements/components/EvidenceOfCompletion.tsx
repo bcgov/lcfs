@@ -8,8 +8,6 @@ import AddIcon from '@mui/icons-material/Add'
 import BCButton from '@/components/BCButton'
 import BCTypography from '@/components/BCTypography'
 import Loading from '@/components/Loading'
-import { Role } from '@/components/Role'
-import { packageEditorRoles } from './packageEditors'
 import {
   useCreateEvidenceRequirement,
   useDeleteEvidenceRequirement,
@@ -26,7 +24,6 @@ interface EvidenceOfCompletionProps {
   designatedActionId: number | string
   canEdit?: boolean
   canEditWording?: boolean
-  inChangeOrder?: boolean
   renderRequestAction?:
     | ((
         requirement: EvidenceRequirement,
@@ -44,11 +41,11 @@ export const EvidenceOfCompletion = ({
   canEdit = true,
   // The requirements themselves (adding, rewording, removing) are part of
   // the agreement's package (#5554): whether this caller may change them
-  // now. Read-only once the package is; in a change order draft the
-  // Director may change them too (#5555). The review that canEdit governs
+  // now. Read-only once the package is; the page says who may (the API's
+  // canEditPackage, #5552), which lets the Director change them in a Draft
+  // or a change order draft (#5555). The review that canEdit governs
   // carries on either way.
   canEditWording = canEdit,
-  inChangeOrder = false,
   renderRequestAction = null,
   missingInformationReadOnly = false,
   // Per-EOC requests (#5545): the cards ask one EOC at a time, so the
@@ -155,19 +152,17 @@ export const EvidenceOfCompletion = ({
           </Link>
         </BCTypography>
         {canEditWording && (
-          <Role roles={packageEditorRoles(inChangeOrder)}>
-            <BCButton
-              type="button"
-              variant="outlined"
-              color="primary"
-              size="small"
-              startIcon={<AddIcon sx={{ width: '1rem', height: '1rem' }} />}
-              data-test="eoc-add-button"
-              onClick={() => setAdding(true)}
-            >
-              {t('initiativeAgreement:evidence.addEoc')}
-            </BCButton>
-          </Role>
+          <BCButton
+            type="button"
+            variant="outlined"
+            color="primary"
+            size="small"
+            startIcon={<AddIcon sx={{ width: '1rem', height: '1rem' }} />}
+            data-test="eoc-add-button"
+            onClick={() => setAdding(true)}
+          >
+            {t('initiativeAgreement:evidence.addEoc')}
+          </BCButton>
         )}
       </Box>
 

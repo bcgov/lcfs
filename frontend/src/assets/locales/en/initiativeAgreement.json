@@ -318,7 +318,6 @@
   "edit": {
     "button": "Edit details",
     "descriptionLabel": "Project description",
-    "organizationHint": "Once saved, the organization cannot be changed.",
     "tooLong": "Must be {{max}} characters or fewer.",
     "codeRequired": "Initiative agreement code is required.",
     "endBeforeStart": "The end date cannot be before the start date.",
@@ -335,11 +334,11 @@
   },
   "create": {
     "button": "New initiative agreement",
-    "title": "New initiative agreement",
-    "confirm": "Create agreement",
+    "pageTitle": "New initiative agreement",
     "organizationLabel": "Organization",
+    "organizationRequired": "Select an organization.",
+    "noOrganizations": "No initiative agreement holder organizations found.",
     "codeLabel": "Initiative agreement code",
-    "typeLabel": "Agreement type",
     "titleLabel": "Project title",
     "locationLabel": "Project location",
     "startLabel": "Start date",
@@ -525,7 +524,6 @@
     "loadFailed": "The version history could not be loaded.",
     "fields": {
       "iaCode": "Initiative agreement code",
-      "agreementType": "Agreement type",
       "title": "Title",
       "projectDescription": "Project description",
       "projectLocation": "Project location",
