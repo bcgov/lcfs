@@ -35,12 +35,18 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
   BCGridViewer: ({
     overlayNoRowsTemplate,
-    dataKey
+    dataKey,
+    gridKey
   }: {
     overlayNoRowsTemplate?: React.ReactNode
     dataKey?: string
+    gridKey?: string
   }) => (
-    <div data-test="bc-grid-container" data-grid-key={dataKey}>
+    <div
+      data-test="bc-grid-container"
+      data-grid-key={dataKey}
+      data-persistence-key={gridKey}
+    >
       {overlayNoRowsTemplate}
     </div>
   )
@@ -116,6 +122,10 @@ describe('CIApplications listing', () => {
     await waitFor(() => {
       expect(screen.getByTestId('title')).toBeInTheDocument()
       expect(screen.getByTestId('bc-grid-container')).toBeInTheDocument()
+      expect(screen.getByTestId('bc-grid-container')).toHaveAttribute(
+        'data-persistence-key',
+        'ci-applications-grid-bceid'
+      )
     })
   })
 
@@ -160,6 +170,10 @@ describe('CIApplications listing', () => {
       ).not.toBeInTheDocument()
       // grid still visible
       expect(screen.getByTestId('bc-grid-container')).toBeInTheDocument()
+      expect(screen.getByTestId('bc-grid-container')).toHaveAttribute(
+        'data-persistence-key',
+        'ci-applications-grid'
+      )
     })
   })
 
