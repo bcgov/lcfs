@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 from tempfile import gettempdir
 from typing import Optional
+from urllib.parse import urlsplit
 
 from pydantic import Field
 from pydantic_settings import BaseSettings
@@ -29,6 +30,16 @@ class LogLevel(str, enum.Enum):  # noqa: WPS600
     WARNING = "WARNING"
     ERROR = "ERROR"
     FATAL = "FATAL"
+
+
+def _is_https_url(value: str) -> bool:
+    """An https URL that names a host. ``https://`` alone, or followed only
+    by a port or a path, is not one."""
+    try:
+        parts = urlsplit(value or "")
+    except ValueError:
+        return False
+    return parts.scheme == "https" and bool(parts.hostname)
 
 
 class Settings(BaseSettings):
@@ -178,9 +189,8 @@ class Settings(BaseSettings):
             problems.append("LCFS_S3_ACCESS_KEY")
         # Each deployment names its own identity provider; the default points
         # at the development realm.
-        if (
-            "well_known_endpoint" not in self.model_fields_set
-            or not self.well_known_endpoint.startswith("https://")
+        if "well_known_endpoint" not in self.model_fields_set or not _is_https_url(
+            self.well_known_endpoint
         ):
             problems.append("LCFS_WELL_KNOWN_ENDPOINT")
         return problems

@@ -61,6 +61,12 @@ def test_each_development_value_is_reported(clean_env, missing):
         ("LCFS_S3_SECRET_KEY", "development_only"),
         ("LCFS_S3_ACCESS_KEY", "s3_access_key"),
         ("LCFS_WELL_KNOWN_ENDPOINT", "http://idp.example.test/.well-known/x"),
+        # https with no host is not an identity provider either.
+        ("LCFS_WELL_KNOWN_ENDPOINT", "https://"),
+        ("LCFS_WELL_KNOWN_ENDPOINT", "https:///.well-known/openid-configuration"),
+        ("LCFS_WELL_KNOWN_ENDPOINT", "https://:443/.well-known/x"),
+        ("LCFS_WELL_KNOWN_ENDPOINT", "https://[::1/.well-known/x"),
+        ("LCFS_WELL_KNOWN_ENDPOINT", "idp.example.test/.well-known/x"),
     ],
 )
 def test_explicit_development_values_are_refused(clean_env, name, value):
