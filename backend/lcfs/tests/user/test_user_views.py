@@ -618,7 +618,12 @@ async def test_update_email_success(
 async def test_get_user_assigned_work_government(client, fastapi_app, set_mock_user):
     mock_work = {
         "compliance_reports": [
-            {"compliance_report_id": 1, "organization": "Acme Corp", "period": "2024", "status": "Submitted"}
+            {
+                "compliance_report_id": 1,
+                "organization": "Acme Corp",
+                "period": "2024",
+                "status": "Submitted",
+            }
         ],
         "ci_applications": [],
     }
@@ -626,7 +631,7 @@ async def test_get_user_assigned_work_government(client, fastapi_app, set_mock_u
         "lcfs.web.api.user.views.UserServices.get_user_assigned_work",
         return_value=mock_work,
     ) as mock_svc:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR])
 
         url = fastapi_app.url_path_for("get_user_assigned_work", user_id=7)
         response = await client.get(url)

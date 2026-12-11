@@ -62,7 +62,7 @@ async def test_export_falls_back_to_keycloak_email_when_email_is_missing() -> No
 async def test_export_success(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR])
     url = fastapi_app.url_path_for("export_users")
     response = await client.get(url)
 
@@ -111,7 +111,7 @@ async def test_export_unauthorized_access(
 async def test_get_users_with_pagination(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR])
     url = fastapi_app.url_path_for("get_users")
     request_data = {"page": 1, "size": 5, "sortOrders": [], "filters": []}
     response = await client.post(url, json=request_data)
@@ -128,7 +128,7 @@ async def test_get_users_with_pagination(
 async def test_get_users_with_sort_order(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR])
     url = fastapi_app.url_path_for("get_users")
     request_data = {
         "page": 1,
@@ -151,7 +151,7 @@ async def test_get_users_with_sort_order(
 async def test_get_users_with_filter(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR])
     url = fastapi_app.url_path_for("get_users")
     request_data = {
         "page": 1,
@@ -183,7 +183,7 @@ async def test_get_users_with_filter(
 async def test_get_user_by_id(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR])
     url = fastapi_app.url_path_for("get_user_by_id", user_id=1)
     response = await client.get(url)
 
@@ -191,6 +191,26 @@ async def test_get_user_by_id(
     assert response.status_code == status.HTTP_200_OK
     # check the user_profile_id
     assert response.json()["userProfileId"] == 1
+
+
+@pytest.mark.anyio
+async def test_general_idir_cannot_access_user_directory(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user
+) -> None:
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
+
+    list_response = await client.post(
+        fastapi_app.url_path_for("get_users"),
+        json={"page": 1, "size": 10, "sortOrders": [], "filters": []},
+    )
+    detail_response = await client.get(
+        fastapi_app.url_path_for("get_user_by_id", user_id=1)
+    )
+    export_response = await client.get(fastapi_app.url_path_for("export_users"))
+
+    assert list_response.status_code == status.HTTP_403_FORBIDDEN
+    assert detail_response.status_code == status.HTTP_403_FORBIDDEN
+    assert export_response.status_code == status.HTTP_403_FORBIDDEN
 
 
 @pytest.mark.anyio

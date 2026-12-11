@@ -36,6 +36,37 @@ def test_manage_users_has_access_to_only_organization_user_mutations():
     assert not has_application_access("/api/organization/1", [RoleEnum.MANAGE_USERS])
 
 
+def test_idir_user_directory_is_admin_only():
+    paths = (
+        "/api/users/list",
+        "/api/users/export",
+        "/api/users/42",
+        "/api/users/42/roles",
+        "/api/users/42/assigned-work",
+    )
+    general_idir_roles = [
+        RoleEnum.ANALYST,
+        RoleEnum.DIRECTOR,
+        RoleEnum.COMPLIANCE_MANAGER,
+    ]
+
+    for path in paths:
+        for role in general_idir_roles:
+            assert not has_application_access(
+                path, [RoleEnum.GOVERNMENT, role], [RoleEnum.GOVERNMENT]
+            )
+        assert has_application_access(
+            path,
+            [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR],
+            [RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN],
+        )
+        assert has_application_access(
+            path,
+            [RoleEnum.GOVERNMENT, RoleEnum.SYSTEM_ADMIN],
+            [RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN],
+        )
+
+
 def test_unclassified_organization_endpoints_fail_closed():
     for path in (
         "/api/organization/1/unclassified",

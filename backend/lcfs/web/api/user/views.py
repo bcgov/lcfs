@@ -22,6 +22,7 @@ from lcfs.web.api.user.schema import (
     ResolveOrgNameResponseSchema,
 )
 from lcfs.web.api.user.services import UserServices
+from lcfs.web.core.application_access import USER_DIRECTORY_ACCESS_ROLES
 from lcfs.web.core.decorators import view_handler
 
 router = APIRouter()
@@ -35,7 +36,7 @@ get_async_db = dependencies.get_async_db_session
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(extended_statement_timeout)],
 )
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(list(USER_DIRECTORY_ACCESS_ROLES))
 async def export_users(
     request: Request,
     format: str = Query(default="xlsx", description="File export format"),
@@ -63,7 +64,7 @@ async def export_users(
 
 
 @router.post("/list", response_model=UsersSchema, status_code=status.HTTP_200_OK)
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(list(USER_DIRECTORY_ACCESS_ROLES))
 async def get_users(
     request: Request,
     pagination: PaginationRequestSchema = Body(..., embed=False),
@@ -166,7 +167,7 @@ async def resolve_org_name(
 
 
 @router.get("/{user_id}", response_model=UserBaseSchema, status_code=status.HTTP_200_OK)
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(list(USER_DIRECTORY_ACCESS_ROLES))
 async def get_user_by_id(
     request: Request,
     user_id: int,
@@ -232,7 +233,7 @@ async def delete_user(
 @router.get(
     "/{user_id}/roles", response_model=List[RoleSchema], status_code=status.HTTP_200_OK
 )
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(list(USER_DIRECTORY_ACCESS_ROLES))
 async def get_user_roles(
     request: Request,
     response: Response = None,
@@ -250,7 +251,7 @@ async def get_user_roles(
     response_model=UserAssignedWorkSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler([RoleEnum.GOVERNMENT])
+@view_handler(list(USER_DIRECTORY_ACCESS_ROLES))
 async def get_user_assigned_work(
     request: Request,
     user_id: int,

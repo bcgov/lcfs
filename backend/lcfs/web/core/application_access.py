@@ -43,6 +43,7 @@ GLOBAL_SEARCH_ACCESS_ROLES = (
     + INTERNAL_COMMENT_IA_ROLES
     + (RoleEnum.SIGNING_AUTHORITY,)
 )
+USER_DIRECTORY_ACCESS_ROLES = (RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN)
 
 
 def _path_after_api_prefix(path: str) -> str:
@@ -64,6 +65,10 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         return IDIR_GENERAL_ACCESS_ROLES
     if path in {"/report-openings", "/report-openings/"}:
         return (RoleEnum.SYSTEM_ADMIN,)
+    if path in {"/users/list", "/users/export"} or re.fullmatch(
+        r"/users/\d+(?:/(?:roles|assigned-work))?", path
+    ):
+        return USER_DIRECTORY_ACCESS_ROLES
     if path in {"/organizations/names/all", "/organizations/names/all/"}:
         return IDIR_GENERAL_ACCESS_ROLES + (
             RoleEnum.IA_ANALYST,
