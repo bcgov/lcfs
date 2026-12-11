@@ -1412,6 +1412,14 @@ class ComplianceReportSummaryService:
         return await self._compliance_units_calculator().calculate_fuel_supply(report)
 
     @service_handler
+    async def calculate_fuel_supply_compliance_units_by_category(
+        self, report: ComplianceReport
+    ) -> dict[str, int]:
+        return await self._compliance_units_calculator().calculate_fuel_supply_by_category(
+            report
+        )
+
+    @service_handler
     async def calculate_quarterly_fuel_supply_compliance_units(
         self, report: ComplianceReport
     ) -> list[int]:

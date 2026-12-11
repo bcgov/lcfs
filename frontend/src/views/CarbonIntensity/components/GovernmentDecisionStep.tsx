@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Box from '@mui/material/Box'
+import CircularProgress from '@mui/material/CircularProgress'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import FormHelperText from '@mui/material/FormHelperText'
 import OutlinedInput from '@mui/material/OutlinedInput'
@@ -15,9 +16,11 @@ import BCTypography from '@/components/BCTypography'
 import Comments from '@/components/Comments'
 import { Role } from '@/components/Role'
 import { CIApplicationReturnHistory } from './CIApplicationReturnHistory'
+import { ApprovalSummaryContent } from './ApprovalSummarySection'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { roles } from '@/constants/roles'
 import {
+  useCIApprovalSummaryPreview,
   useCompleteCIApplicationVerification1,
   useCompleteCIApplicationVerification2,
   useGenerateCIApplicationFuelCodes,
@@ -120,6 +123,10 @@ export const GovernmentDecisionStep = ({
 
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const [isApprovalPreviewOpen, setIsApprovalPreviewOpen] = useState(false)
+  const approvalPreview = useCIApprovalSummaryPreview(ciApplicationId, {
+    enabled: isApprovalPreviewOpen
+  })
   const status = ciApplication?.status?.status
   const isDirector = hasAnyRole?.(roles.director)
   const isAnalyst = hasAnyRole?.(roles.analyst)
@@ -863,6 +870,17 @@ export const GovernmentDecisionStep = ({
                 <>
                   <BCButton
                     type="button"
+                    variant="outlined"
+                    color="primary"
+                    sx={workflowButtonSx}
+                    disabled={isDeciding}
+                    onClick={() => setIsApprovalPreviewOpen(true)}
+                    data-test="ci-approval-summary-preview-btn"
+                  >
+                    {t('carbonIntensity:approvalSummary.previewBtn')}
+                  </BCButton>
+                  <BCButton
+                    type="button"
                     variant="contained"
                     color="primary"
                     sx={workflowButtonSx}
@@ -919,6 +937,35 @@ export const GovernmentDecisionStep = ({
           )}
         </Box>
       )}
+      <BCModal
+        open={isApprovalPreviewOpen}
+        onClose={() => setIsApprovalPreviewOpen(false)}
+        data={{
+          title: t('carbonIntensity:approvalSummary.previewTitle'),
+          secondaryButtonText: t('carbonIntensity:approvalSummary.closeBtn'),
+          content: (
+            <Stack spacing={2} data-test="ci-approval-summary-preview">
+              <BCTypography variant="body2" color="text.secondary">
+                {t('carbonIntensity:approvalSummary.previewIntro')}
+              </BCTypography>
+              {approvalPreview.isError ? (
+                <BCAlert severity="error" noFade>
+                  {t('carbonIntensity:approvalSummary.previewError')}
+                </BCAlert>
+              ) : approvalPreview.data ? (
+                <ApprovalSummaryContent
+                  html={approvalPreview.data.contentHtml}
+                  dataTest="ci-approval-summary-preview-content"
+                />
+              ) : (
+                <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
+                  <CircularProgress size={28} />
+                </Box>
+              )}
+            </Stack>
+          )
+        }}
+      />
       <BCModal
         open={isRequestDocumentationConfirmOpen}
         onClose={() => setIsRequestDocumentationConfirmOpen(false)}

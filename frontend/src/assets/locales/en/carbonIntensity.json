@@ -231,6 +231,20 @@
   "stepStub": {
     "comingSoon": "This step is not yet available."
   },
+  "approvalSummary": {
+    "header": "Approval summary",
+    "issuedMeta": "Document {{reference}} · Issued {{date}}",
+    "downloadPdf": "Download PDF",
+    "downloading": "Preparing PDF…",
+    "downloadError": "The PDF could not be downloaded. Please try again.",
+    "loadError": "The approval summary could not be loaded. Please refresh the page.",
+    "notIssued": "No approval summary was issued for this application.",
+    "previewBtn": "Preview approval summary",
+    "previewTitle": "Approval summary preview",
+    "previewIntro": "This is the approval summary that will be issued if you approve the application now.",
+    "previewError": "The preview could not be loaded. Please try again.",
+    "closeBtn": "Close"
+  },
   "documents": {
     "uploadTitle": "Upload supporting documents for application",
     "documentLabel": "Supporting documents help provide additional context and evidence for this application.",

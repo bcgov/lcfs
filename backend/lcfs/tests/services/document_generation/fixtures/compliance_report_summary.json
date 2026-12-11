@@ -1,0 +1,310 @@
+{
+  "_comment": "Invented sample data for the compliance report summary template. Not real organizations or figures.",
+  "report": {
+    "organization_name": "Example Fuels Ltd.",
+    "compliance_period": "2025",
+    "report_label": "Original report",
+    "status": "Assessed",
+    "status_tone": "positive",
+    "submitted_on": "2026-03-20",
+    "assessed_on": "2026-05-14"
+  },
+  "readouts": [
+    {
+      "label": "Compliance unit balance",
+      "value": 70056,
+      "format": "units",
+      "unit": "units",
+      "note": "Available at March 31, 2026 (Line 22)",
+      "tone": "neutral"
+    },
+    {
+      "label": "Change from assessment",
+      "value": 21846,
+      "format": "units",
+      "signed": true,
+      "unit": "units",
+      "note": "Issued for fuel supplied in 2025 (Line 20)",
+      "tone": "positive"
+    },
+    {
+      "label": "Renewable requirement",
+      "value": 100.3,
+      "format": "percent",
+      "note": "Met in every fuel category with a requirement",
+      "tone": "positive"
+    },
+    {
+      "label": "Non-compliance penalty",
+      "value": 0,
+      "format": "currency",
+      "note": "None payable (Lines 11 and 21)",
+      "tone": "positive"
+    }
+  ],
+  "renewable_progress": [
+    {
+      "label": "Gasoline",
+      "percent": 100.0,
+      "met": true,
+      "detail": "9,602,500 L supplied of 9,602,500 L required"
+    },
+    {
+      "label": "Diesel",
+      "percent": 100.9,
+      "met": true,
+      "detail": "4,070,000 L supplied of 4,034,800 L required"
+    },
+    {
+      "label": "Jet fuel",
+      "percent": null,
+      "met": true,
+      "detail": "No requirement for this period"
+    }
+  ],
+  "history": [
+    {
+      "label": "Submitted",
+      "date": "2026-03-20",
+      "done": true
+    },
+    {
+      "label": "Recommended by analyst",
+      "date": "2026-04-28",
+      "done": true
+    },
+    {
+      "label": "Recommended by manager",
+      "date": "2026-05-06",
+      "done": true
+    },
+    {
+      "label": "Assessed",
+      "date": "2026-05-14",
+      "done": true
+    }
+  ],
+  "renewable_lines": [
+    {
+      "line": 1,
+      "description": "Volume of fossil-derived base fuel supplied",
+      "gasoline": 182400000,
+      "diesel": 96750000,
+      "jet_fuel": 12300000,
+      "format": "volume"
+    },
+    {
+      "line": 2,
+      "description": "Volume of eligible renewable fuel supplied",
+      "gasoline": 9650000,
+      "diesel": 4120000,
+      "jet_fuel": 0,
+      "format": "volume"
+    },
+    {
+      "line": 3,
+      "description": "Total volume of tracked fuel supplied (Line 1 + Line 2)",
+      "gasoline": 192050000,
+      "diesel": 100870000,
+      "jet_fuel": 12300000,
+      "format": "volume"
+    },
+    {
+      "line": 4,
+      "description": "Volume of eligible renewable fuel required (Gasoline = 5%, Diesel = 4%)",
+      "gasoline": 9602500,
+      "diesel": 4034800,
+      "jet_fuel": 0,
+      "format": "volume",
+      "key": true
+    },
+    {
+      "line": 5,
+      "description": "Net volume of eligible renewable fuel notionally transferred",
+      "gasoline": 0,
+      "diesel": -50000,
+      "jet_fuel": 0,
+      "format": "volume"
+    },
+    {
+      "line": 6,
+      "description": "Volume of eligible renewable fuel retained (up to lesser of excess and 5% of Line 4)",
+      "gasoline": 47500,
+      "diesel": 0,
+      "jet_fuel": 0,
+      "format": "volume"
+    },
+    {
+      "line": 7,
+      "description": "Volume of eligible renewable fuel previously retained (from Line 6 of previous compliance period)",
+      "gasoline": 0,
+      "diesel": 0,
+      "jet_fuel": 0,
+      "format": "volume"
+    },
+    {
+      "line": 8,
+      "description": "Volume of eligible renewable obligation deferred (up to lesser of deficiency and 5% of Line 4)",
+      "gasoline": 0,
+      "diesel": 0,
+      "jet_fuel": 0,
+      "format": "volume"
+    },
+    {
+      "line": 9,
+      "description": "Volume of renewable obligation added (from Line 8 of previous compliance period)",
+      "gasoline": 0,
+      "diesel": 0,
+      "jet_fuel": 0,
+      "format": "volume"
+    },
+    {
+      "line": 10,
+      "description": "Net volume of eligible renewable fuel supplied (Line 2 + Line 5 - Line 6 + Line 7 + Line 8 - Line 9)",
+      "gasoline": 9602500,
+      "diesel": 4070000,
+      "jet_fuel": 0,
+      "format": "volume",
+      "key": true
+    },
+    {
+      "line": 11,
+      "description": "Non-compliance penalty payable [(Line 4 - Line 10) x prescribed penalty rate]",
+      "gasoline": 0,
+      "diesel": 0,
+      "jet_fuel": 0,
+      "format": "currency"
+    }
+  ],
+  "low_carbon_lines": [
+    {
+      "line": 12,
+      "description": "Compliance units transferred away",
+      "value": 5000,
+      "format": "units"
+    },
+    {
+      "line": 13,
+      "description": "Compliance units received through transfers",
+      "value": 12500,
+      "format": "units"
+    },
+    {
+      "line": 14,
+      "description": "Compliance units issued under initiative agreements",
+      "value": 0,
+      "format": "units"
+    },
+    {
+      "line": 15,
+      "description": "Compliance units previously issued for the supply of fuel in the compliance period",
+      "value": 0,
+      "format": "units"
+    },
+    {
+      "line": 16,
+      "description": "Compliance units previously issued for the export of fuel for the compliance period",
+      "value": 0,
+      "format": "units"
+    },
+    {
+      "line": 17,
+      "description": "Available compliance unit balance for the compliance period",
+      "value": 48210,
+      "format": "units"
+    },
+    {
+      "line": 18,
+      "description": "Compliance units being issued for the supply of fuel in the compliance period",
+      "value": 21846,
+      "format": "units"
+    },
+    {
+      "line": 19,
+      "description": "Compliance units being issued for the export of fuel for the compliance period",
+      "value": 0,
+      "format": "units"
+    },
+    {
+      "line": 20,
+      "description": "Compliance unit balance change from assessment",
+      "value": 21846,
+      "format": "units",
+      "key": true
+    },
+    {
+      "line": 21,
+      "description": "Non-compliance penalty payable (0 units x $600 CAD per unit)",
+      "value": 0,
+      "format": "currency"
+    },
+    {
+      "line": 22,
+      "description": "Available compliance unit balance at the end of the compliance date for the period (March 31, 2026)",
+      "value": 70056,
+      "format": "units",
+      "key": true
+    }
+  ],
+  "penalty_lines": [
+    {
+      "line": 11,
+      "description": "Renewable fuel target non-compliance penalty total (Line 11, Gasoline + Diesel + Jet fuel)",
+      "value": 0
+    },
+    {
+      "line": 21,
+      "description": "Low carbon fuel target non-compliance penalty total (Line 21)",
+      "value": 0
+    }
+  ],
+  "penalty_total": 0,
+  "supply_by_category": [
+    {
+      "label": "Gasoline",
+      "value": -3118,
+      "percent": 12.5
+    },
+    {
+      "label": "Diesel",
+      "value": 24964,
+      "percent": 100
+    },
+    {
+      "label": "Jet fuel",
+      "value": 0,
+      "percent": 0
+    }
+  ],
+  "schedule_counts": [
+    {
+      "label": "Fuel supply records",
+      "value": 46
+    },
+    {
+      "label": "Notional transfers",
+      "value": 2
+    },
+    {
+      "label": "Other uses",
+      "value": 5
+    },
+    {
+      "label": "Fuel exports",
+      "value": 0
+    },
+    {
+      "label": "Allocation agreements",
+      "value": 3
+    },
+    {
+      "label": "Final supply equipment",
+      "value": 12
+    }
+  ],
+  "assessment_statement": [
+    "[Placeholder: the assessment wording will be supplied by the business.] The Director has assessed this compliance report under the Low Carbon Fuels Act.",
+    "The organization met its renewable fuel requirement for the 2025 compliance period. Its compliance unit balance at March 31, 2026 is 70,056 units."
+  ],
+  "summary_available": true
+}
