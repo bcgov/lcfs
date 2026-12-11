@@ -1,0 +1,133 @@
+name: Release Notes
+
+# Prepares a release by adding its entry to frontend/public/release-notes.json.
+#
+# The Release Notes page serves that file as a static asset baked into the
+# frontend image, and release.yml deploys an existing PR image without
+# rebuilding. So the entry must be merged to main before the release is
+# published, as the last PR of the release:
+#
+#   1. Run this workflow with the new tag (e.g. v1.3.16). It opens a DRAFT PR.
+#   2. Review/edit the notes, then click "Ready for review". PRs and commits
+#      created with GITHUB_TOKEN trigger no workflows; a person marking the PR
+#      ready does, so builds, tests and validation run as usual.
+#   3. Merge (deploys to TEST), then publish release v1.3.16 on that merge commit.
+#
+# Re-running for the same tag regenerates the entry on the same branch and
+# returns the PR to draft, so step 2 re-runs the checks on the new commit.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to prepare notes for (e.g. v1.3.16)"
+        required: true
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release-notes:
+    name: Release Notes
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # push the branch; generate-notes API
+      pull-requests: write # open the draft PR
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      BRANCH: chore/release-notes-${{ inputs.tag }}
+    steps:
+      - name: Validate tag
+        run: |
+          if ! [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag must look like v1.2.3, got '${TAG}'."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Resolve previous tag
+        id: prev
+        run: |
+          # Semantic tags only, as "<version><TAB><tag>", sorted by version
+          tags=$(git ls-remote --tags --refs origin \
+            | sed 's#.*refs/tags/##' \
+            | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+$' \
+            | while read -r t; do printf '%s\t%s\n' "${t#v}" "${t}"; done \
+            | sort -V -k1,1)
+
+          if awk -F'\t' -v cur="${TAG}" '$2 == cur { found=1 } END { exit !found }' <<< "${tags}"; then
+            echo "::error::Tag ${TAG} already exists; notes must be prepared before the release is published."
+            exit 1
+          fi
+
+          # Highest semantic tag below the new one, so hotfixes diff against the right baseline
+          previous=$(awk -F'\t' -v cur="${TAG#v}" '{ print $1 "\t" $2 } END { print cur "\t" "__CURRENT__" }' <<< "${tags}" \
+            | sort -V -k1,1 | awk -F'\t' '$2 == "__CURRENT__" { exit } { p = $2 } END { print p }')
+          echo "previous=${previous}" >> "${GITHUB_OUTPUT}"
+          echo "Previous tag: ${previous:-<none>}"
+
+          # A release deployed without pushing its tag widens this diff; make that visible
+          newest=$(jq -r --arg tag "${TAG}" '[.[] | select(.tag != $tag)][0].tag // ""' frontend/public/release-notes.json)
+          if [ -n "${newest}" ] && [ "${newest}" != "${previous}" ]; then
+            echo "::warning::release-notes.json's newest entry is ${newest}, but the newest tag below ${TAG} is ${previous:-<none>}. If ${newest} was released without pushing its tag, these notes repeat its changes."
+          fi
+
+      - name: Generate notes
+        env:
+          PREVIOUS: ${{ steps.prev.outputs.previous }}
+          REPO: ${{ github.repository }}
+        run: |
+          args=(-f tag_name="${TAG}" -f target_commitish="$(git rev-parse HEAD)")
+          if [ -n "${PREVIOUS}" ]; then
+            args+=(-f previous_tag_name="${PREVIOUS}")
+          fi
+          gh api -X POST "repos/${REPO}/releases/generate-notes" "${args[@]}" --jq .body > "${RUNNER_TEMP}/native-notes.md"
+          node scripts/build-release-notes.mjs \
+            --tag "${TAG}" \
+            --display-version "${TAG#v}" \
+            --native-notes "${RUNNER_TEMP}/native-notes.md"
+
+      - name: Push branch and open draft PR
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "${BRANCH}"
+          git add frontend/public/release-notes.json
+          if git diff --staged --quiet; then
+            echo "::error::release-notes.json is unchanged; nothing to release?"
+            exit 1
+          fi
+          git commit -m "chore(release): release notes for ${TAG}"
+          # Bot-owned branch, regenerated from main on every run
+          git push --force origin "HEAD:refs/heads/${BRANCH}"
+
+          title="chore(release): release notes for ${TAG}"
+          pr=$(gh pr list --head "${BRANCH}" --base main --state open --json number --jq '.[0].number')
+          if [ -n "${pr}" ]; then
+            # The bot's push triggers no checks; back to draft so "Ready for review" re-runs them
+            gh pr ready "${pr}" --undo || true
+            url=$(gh pr view "${pr}" --json url --jq .url)
+            echo "Updated draft PR: ${url}" | tee -a "${GITHUB_STEP_SUMMARY}"
+          else
+            url=$(gh pr create --draft --base main --head "${BRANCH}" --title "${title}" --body "$(cat <<EOF
+          Adds the \`${TAG}\` entry to \`frontend/public/release-notes.json\`.
+
+          To release:
+          1. Review the entry; edit the wording here if needed.
+          2. Click **Ready for review**. This PR was opened by GitHub Actions, so builds, tests and validation only start once a person marks it ready.
+          3. Merge (deploys to TEST), then publish release \`${TAG}\` on the merge commit, so PROD gets this PR's images with the notes in them.
+
+          Opened by the Release Notes workflow: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          EOF
+          )")
+            echo "Opened draft PR: ${url}" | tee -a "${GITHUB_STEP_SUMMARY}"
+          fi
