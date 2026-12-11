@@ -72,8 +72,8 @@ objects:
                   containerPort: 6379
               resources:
                 requests:
-                  cpu: 20m
-                  memory: 64Mi
+                  cpu: 10m
+                  memory: 32Mi
               securityContext:
                 allowPrivilegeEscalation: false
                 runAsNonRoot: true

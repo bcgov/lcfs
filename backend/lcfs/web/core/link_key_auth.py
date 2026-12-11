@@ -151,14 +151,13 @@ def anonymous_form_handler(
             )
             session_var.set(session)
 
+            # Imported here: UserProfile's module imports this one.
+            from lcfs.db.models.user.UserProfile import UserProfile
+
             user = getattr(request, "user", None)
 
-            # Check for authenticated user first (but skip UnauthenticatedUser)
-            if (
-                user
-                and not getattr(user, "is_link_key_user", False)
-                and not user.__class__.__name__ == "UnauthenticatedUser"
-            ):
+            # A signed-in user takes the normal path
+            if isinstance(user, UserProfile):
                 # Check if user has required role
                 if allowed_roles:
                     user_roles = getattr(user, "role_names", [])
