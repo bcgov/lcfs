@@ -3,12 +3,22 @@ import os
 from pathlib import Path
 from tempfile import gettempdir
 from typing import Literal, Optional
+from urllib.parse import urlsplit
 
 from pydantic import Field
 from pydantic_settings import BaseSettings
 from yarl import URL
 
 TEMP_DIR = Path(gettempdir())
+
+# Environments allowed to run on the built-in local development values.
+DEVELOPMENT_ENVIRONMENTS = frozenset({"dev", "pytest"})
+DEVELOPMENT_ONLY_VALUE = "development_only"
+S3_ACCESS_KEY_PLACEHOLDER = "s3_access_key"
+
+
+class DevelopmentConfigurationError(RuntimeError):
+    """A deployed environment is configured with development values."""
 
 
 class LogLevel(str, enum.Enum):  # noqa: WPS600
@@ -20,6 +30,16 @@ class LogLevel(str, enum.Enum):  # noqa: WPS600
     WARNING = "WARNING"
     ERROR = "ERROR"
     FATAL = "FATAL"
+
+
+def _is_https_url(value: str) -> bool:
+    """An https URL that names a host. ``https://`` alone, or followed only
+    by a port or a path, is not one."""
+    try:
+        parts = urlsplit(value or "")
+    except ValueError:
+        return False
+    return parts.scheme == "https" and bool(parts.hostname)
 
 
 class Settings(BaseSettings):
@@ -43,9 +63,12 @@ class Settings(BaseSettings):
     # with a malformed Host header are always rejected.
     allowed_hosts: str = "*"
 
-    # Current environment
+    # Current environment. Anything other than "dev" or "pytest" must supply
+    # real credentials and an identity provider endpoint (see
+    # _check_deployed_configuration).
     environment: str = "dev"
 
+    # DEBUG in local development; INFO elsewhere unless LCFS_LOG_LEVEL is set.
     log_level: LogLevel = LogLevel.DEBUG
 
     # Variables for the database
@@ -154,6 +177,53 @@ class Settings(BaseSettings):
         if app_env and "environment" not in kwargs:
             kwargs["environment"] = app_env
         super().__init__(**kwargs)
+        self._check_deployed_configuration()
+
+    @property
+    def is_development(self) -> bool:
+        return self.environment.lower() in DEVELOPMENT_ENVIRONMENTS
+
+    def development_values_in_use(self) -> list[str]:
+        """
+        Environment variables still unset or holding a built-in development
+        value. Names only: values are never reported.
+        """
+        problems = []
+        for field in ("db_pass", "redis_pass", "s3_secret_key"):
+            value = getattr(self, field)
+            if not value or value == DEVELOPMENT_ONLY_VALUE:
+                problems.append(f"LCFS_{field.upper()}")
+        if self.s3_access_key in ("", S3_ACCESS_KEY_PLACEHOLDER):
+            problems.append("LCFS_S3_ACCESS_KEY")
+        # Each deployment names its own identity provider; the default points
+        # at the development realm.
+        if "well_known_endpoint" not in self.model_fields_set or not _is_https_url(
+            self.well_known_endpoint
+        ):
+            problems.append("LCFS_WELL_KNOWN_ENDPOINT")
+        return problems
+
+    def _check_deployed_configuration(self) -> None:
+        """
+        Outside local development, refuse to start on development credentials
+        or the development identity provider, and log at INFO unless a level
+        is set explicitly.
+
+        Raised outside pydantic validation, whose errors echo the input values.
+        """
+        if self.is_development:
+            return
+
+        problems = self.development_values_in_use()
+        if problems:
+            raise DevelopmentConfigurationError(
+                f"Refusing to start in the '{self.environment}' environment "
+                "with development configuration. Set real values for: "
+                + ", ".join(problems)
+            )
+
+        if "log_level" not in self.model_fields_set:
+            self.log_level = LogLevel.INFO
 
     @property
     def db_url(self) -> URL:
@@ -209,6 +279,8 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         env_prefix = "LCFS_"
+        # Validation errors must not echo configuration values (passwords).
+        hide_input_in_errors = True
         env_file_encoding = "utf-8"
 
 
