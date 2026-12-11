@@ -60,6 +60,20 @@ jobs:
             echo "${image} (${digest})" | tee -a "${GITHUB_STEP_SUMMARY}"
           done
 
+      # Warn only, so a hotfix is never blocked; the entry comes from release-notes.yml
+      - name: Check release notes
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ! gh api -H "Accept: application/vnd.github.raw+json" \
+              "repos/${REPO}/contents/frontend/public/release-notes.json?ref=${GITHUB_SHA}" \
+              | jq -e --arg tag "${TAG}" 'any(.[]; .tag == $tag)' > /dev/null; then
+            echo "::warning::release-notes.json at ${GITHUB_SHA} has no entry for ${TAG}, so the Release Notes page will not show it. Run the Release Notes workflow before publishing a release."
+          fi
+
   deploys:
     name: Production Deploys
     needs: [init]
