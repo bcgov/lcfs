@@ -28,6 +28,7 @@ vi.mock('@/constants/config', () => ({
 vi.mock('@/views/InitiativeAgreements', () => ({
   InitiativeAgreements: () => 'InitiativeAgreements',
   InitiativeAgreementDetail: () => 'InitiativeAgreementDetail',
+  NewInitiativeAgreement: () => 'NewInitiativeAgreement',
   DesignatedActionDetail: () => 'DesignatedActionDetail',
   DesignatedActions: () => 'DesignatedActions'
 }))
@@ -38,6 +39,7 @@ vi.mock('../routes', () => ({
     INITIATIVE_AGREEMENTS: {
       LIST: '/initiative-agreements',
       ACTIONS_LIST: '/initiative-agreements/designated-actions',
+      NEW: '/initiative-agreements/new',
       VIEW: '/initiative-agreements/:initiativeAgreementId',
       ACTION_VIEW:
         '/initiative-agreements/:initiativeAgreementId/designated-actions/:designatedActionId'
@@ -48,7 +50,7 @@ vi.mock('../routes', () => ({
 describe('initiativeAgreementRoutes', () => {
   it('should export the list and detail route configurations', () => {
     expect(Array.isArray(initiativeAgreementRoutes)).toBe(true)
-    expect(initiativeAgreementRoutes).toHaveLength(4)
+    expect(initiativeAgreementRoutes).toHaveLength(5)
   })
 
   it('should have correct route structure for the agreements list', () => {
@@ -67,6 +69,15 @@ describe('initiativeAgreementRoutes', () => {
     expectRouteWithCrumb(tabRoute)
     expect(tabRoute.handle.title).toBe('Designated actions')
     expect(tabRoute.handle.crumb()).toBe('Designated actions')
+  })
+
+  it('has a static route for the blank new agreement page (#5552)', () => {
+    const newRoute = initiativeAgreementRoutes.find(
+      (route) => route.path === '/initiative-agreements/new'
+    )
+    expectRouteWithCrumb(newRoute)
+    expect(newRoute.handle.title).toBe('New initiative agreement')
+    expect(newRoute.handle.crumb()).toBe('New initiative agreement')
   })
 
   it('should have correct route structure for the agreement detail page', () => {
