@@ -362,13 +362,13 @@ describe('application route access', () => {
     const administrator = user(roles.administrator)
     expect(
       canAccessApplicationRoute('/organizations/12/add-user', administrator)
-    ).toBe(false)
+    ).toBe(true)
     expect(
       canAccessApplicationRoute(
         '/organizations/12/users/42/edit',
         administrator
       )
-    ).toBe(false)
+    ).toBe(true)
 
     const analyst = user(roles.government, roles.analyst)
     expect(canAccessApplicationRoute(ROUTES.TRANSACTIONS.ADD, analyst)).toBe(
@@ -452,5 +452,27 @@ describe('application route access', () => {
     expect(
       canAccessApplicationRoute('/admin/users/8', user(roles.administrator))
     ).toBe(true)
+  })
+
+  test('keeps BCeID Manage Users on singular organization routes', () => {
+    const manager = user(roles.supplier, roles.manage_users)
+    expect(
+      canAccessApplicationRoute(ROUTES.ORGANIZATION.ADD_USER, manager)
+    ).toBe(true)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.ORGANIZATIONS.ADD_USER.replace(':orgID', '42'),
+        manager
+      )
+    ).toBe(false)
+    expect(
+      canAccessApplicationRoute(
+        ROUTES.ORGANIZATIONS.EDIT_USER.replace(':orgID', '42').replace(
+          ':userID',
+          '8'
+        ),
+        manager
+      )
+    ).toBe(false)
   })
 })

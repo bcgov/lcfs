@@ -34,6 +34,7 @@ from lcfs.web.api.compliance_report.validation import ComplianceReportValidation
 from lcfs.web.api.document_folder.constants import FOLDER_ENABLED_PARENT_TYPES
 from lcfs.web.api.initiative_agreement.validation import InitiativeAgreementValidation
 from lcfs.web.api.initiative_agreement.workflow import (
+    CHANGE_ORDER_EDITOR_ROLES,
     EOC_SUBMISSION_ROLES,
     is_legacy_award_hidden_from_portal,
 )
@@ -248,7 +249,7 @@ async def validate_parent_access(
             )
         else:
             record_roles = (
-                LEGACY_AWARD_WRITE_ACCESS_ROLES
+                CHANGE_ORDER_EDITOR_ROLES
                 if write
                 else INITIATIVE_AGREEMENT_ACCESS_ROLES
             )

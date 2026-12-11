@@ -86,7 +86,7 @@ export const canAccessApplicationRoute = (
   if (
     /^\/organizations\/[^/]+\/(add-user|users\/[^/]+\/edit)$/.test(pathname)
   ) {
-    return hasAnyRole(user, [roles.manage_users])
+    return hasAnyRole(user, [roles.administrator])
   }
   if (isPathWithin(pathname, ROUTES.ORGANIZATION.ORG)) return isBceid
   if (isPathWithin(pathname, ROUTES.ORGANIZATIONS.LIST)) return isIdirGeneral

@@ -617,6 +617,31 @@ async def test_initiative_agreement_document_read_roles_follow_record_kind(
     assert response.status_code == expected_status
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize("operation", ["upload", "rename"])
+async def test_general_analyst_cannot_write_modern_agreement_documents(
+    fastapi_app, client, set_mock_user, operation
+):
+    _set_exact_document_roles(fastapi_app, set_mock_user, [RoleEnum.ANALYST])
+    if operation == "upload":
+        url = fastapi_app.url_path_for(
+            "upload_file", parent_type="initiativeAgreement", parent_id=1
+        )
+        response = await client.post(
+            url, files={"file": ("agreement.pdf", b"test", "application/pdf")}
+        )
+    else:
+        url = fastapi_app.url_path_for(
+            "rename_file",
+            parent_type="initiativeAgreement",
+            parent_id=1,
+            document_id=88,
+        )
+        response = await client.put(url, json={"displayName": "Changed.pdf"})
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
 # --- internal_comment attachments (issue #4514) ------------------------------
 
 
