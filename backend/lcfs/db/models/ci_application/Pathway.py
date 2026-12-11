@@ -109,6 +109,13 @@ class Pathway(BaseModel, Auditable, Versioning):
         nullable=True,
         comment="Description of co-products produced alongside the main fuel (if any)",
     )
+    co_processed = Column(
+        String(50),
+        nullable=False,
+        server_default="No",
+        default="No",
+        comment="Whether the pathway fuel is co-processed",
+    )
 
     # ---------- Relationships ----------
     ci_application = relationship(
@@ -147,6 +154,12 @@ class Pathway(BaseModel, Auditable, Versioning):
     )
     finished_fuel_transport_modes = relationship(
         "PathwayFinishedFuelTransportMode",
+        back_populates="pathway",
+        cascade="all, delete, delete-orphan",
+        lazy="selectin",
+    )
+    additional_attributes = relationship(
+        "PathwayAdditionalAttribute",
         back_populates="pathway",
         cascade="all, delete, delete-orphan",
         lazy="selectin",

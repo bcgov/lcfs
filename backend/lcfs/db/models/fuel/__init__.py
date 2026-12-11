@@ -23,6 +23,8 @@ from .UnitOfMeasure import UnitOfMeasure
 from .TargetCarbonIntensity import TargetCarbonIntensity
 from .FuelInstance import FuelInstance
 from .FuelCodeListView import FuelCodeListView
+from .AdditionalAttribute import AdditionalAttribute
+from .FuelCodeAdditionalAttribute import FuelCodeAdditionalAttribute
 
 __all__ = [
     "AdditionalCarbonIntensity",
@@ -49,4 +51,6 @@ __all__ = [
     "ProvisionOfTheAct",
     "TargetCarbonIntensity",
     "FuelInstance",
+    "AdditionalAttribute",
+    "FuelCodeAdditionalAttribute",
 ]

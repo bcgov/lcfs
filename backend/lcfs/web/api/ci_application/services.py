@@ -25,6 +25,7 @@ from lcfs.db.models.ci_application import (
     Pathway,
     PathwayFeedstockTransportMode,
     PathwayFinishedFuelTransportMode,
+    PathwayAdditionalAttribute,
 )
 from lcfs.db.models.ci_application.CIApplication import (
     CI_DOC_CATEGORY_GHGENIUS_MODEL,
@@ -32,6 +33,7 @@ from lcfs.db.models.ci_application.CIApplication import (
 )
 from lcfs.db.models.fuel.FeedstockFuelTransportMode import FeedstockFuelTransportMode
 from lcfs.db.models.fuel.FinishedFuelTransportMode import FinishedFuelTransportMode
+from lcfs.db.models.fuel.FuelCodeAdditionalAttribute import FuelCodeAdditionalAttribute
 from lcfs.db.models.fuel.FuelCode import FuelCode
 from lcfs.db.models.fuel.FuelProductionFacility import FuelProductionFacility
 from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatusEnum
@@ -44,6 +46,7 @@ from lcfs.services.s3.schema import FileResponseSchema
 from lcfs.web.api.base import PaginationRequestSchema, PaginationResponseSchema
 from lcfs.web.api.ci_application.repo import CIApplicationRepository
 from lcfs.web.api.ci_application.schema import (
+    AdditionalAttributeSchema,
     AssignedAnalystSchema,
     CIApplicationAssignmentHistorySchema,
     CIApplicationBaseSchema,
@@ -259,9 +262,26 @@ def _to_pathway_schema(pathway: Pathway) -> PathwaySchema:
             pathway.feedstock_transport_modes
         ),
         coproducts=pathway.coproducts,
+        co_processed=(
+            getattr(pathway, "co_processed", None)
+            or "No"
+        ),
         finished_fuel_transport_mode=_transport_mode_details_from_links(
             pathway.finished_fuel_transport_modes
         ),
+        additional_attributes=[
+            AdditionalAttributeSchema.model_validate(link.additional_attribute)
+            for link in sorted(
+                pathway.additional_attributes or [],
+                key=lambda item: (
+                    item.additional_attribute.display_order
+                    if item.additional_attribute and item.additional_attribute.display_order is not None
+                    else 999,
+                    item.additional_attribute.name if item.additional_attribute else "",
+                ),
+            )
+            if link.additional_attribute is not None
+        ],
     )
 
 
@@ -1395,7 +1415,11 @@ class CIApplicationServices:
                 fuel_type_id=pathway.fuel_type_id,
                 feedstock=pathway.feedstock,
                 feedstock_location=pathway.feedstock_region,
-                co_processed="No",
+                co_processed=(
+                    pathway.co_processed.value
+                    if hasattr(pathway.co_processed, "value")
+                    else (pathway.co_processed or "No")
+                ),
                 fuel_production_facility_city=(
                     production_facility.city
                     if production_facility
@@ -1449,6 +1473,12 @@ class CIApplicationServices:
                     FinishedFuelTransportMode,
                 )
             )
+            draft_fuel_code.additional_attributes = [
+                FuelCodeAdditionalAttribute(
+                    additional_attribute_id=link.additional_attribute_id
+                )
+                for link in pathway.additional_attributes or []
+            ]
 
             created_fuel_code = await self.fuel_repo.create_fuel_code(draft_fuel_code)
             associations.append(
@@ -1829,6 +1859,7 @@ class CIApplicationServices:
             if not getattr(ft, "fossil_derived", False)
         ]
         transport_modes = await self.repo.get_transport_modes()
+        additional_attributes = await self.repo.get_additional_attributes()
         # Renewal iterations are scoped to the caller's organization for
         # supplier/CI-applicant users; government callers pass None (all).
         fuel_codes = await self.repo.get_approved_fuel_codes(organization_id)
@@ -1853,6 +1884,10 @@ class CIApplicationServices:
             ],
             transport_modes=[tm.transport_mode for tm in transport_modes],
             fuel_codes=[_to_fuel_code_option(fc) for fc in fuel_codes],
+            additional_attributes=[
+                AdditionalAttributeSchema.model_validate(attribute)
+                for attribute in additional_attributes
+            ],
         )
 
     # ------------------------------------------------------------------
@@ -2470,6 +2505,10 @@ class CIApplicationServices:
             for t in await self.repo.get_pathway_fuel_code_types()
         }
         fuel_types = {ft.fuel_type_id for ft in await self.repo.get_fuel_types()}
+        additional_attributes = {
+            attribute.additional_attribute_id: attribute
+            for attribute in await self.repo.get_additional_attributes()
+        }
 
         referenced_fuel_code_ids = [
             row.fuel_code_id for row in data.pathways if row.fuel_code_id is not None
@@ -2480,6 +2519,14 @@ class CIApplicationServices:
         }
 
         for index, row in enumerate(data.pathways, start=1):
+            invalid_attribute_ids = sorted(
+                set(row.additional_attribute_ids) - set(additional_attributes)
+            )
+            if invalid_attribute_ids:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Row {index}: invalid additional attribute.",
+                )
             if row.application_type_id not in application_types:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -2613,6 +2660,7 @@ class CIApplicationServices:
                 feedstock=row.feedstock,
                 feedstock_region=row.feedstock_region,
                 coproducts=row.coproducts,
+                co_processed=row.co_processed.value,
                 group_uuid=previous.group_uuid if previous else str(uuid.uuid4()),
                 version=((previous.version or 0) + 1) if previous else 0,
                 action_type=(
@@ -2635,6 +2683,10 @@ class CIApplicationServices:
                 transport_modes,
                 PathwayFinishedFuelTransportMode,
             )
+            pathway.additional_attributes = [
+                PathwayAdditionalAttribute(additional_attribute_id=attribute_id)
+                for attribute_id in dict.fromkeys(row.additional_attribute_ids)
+            ]
             if supplemental_changed_at:
                 pathway.update_date = supplemental_changed_at
             if previous and getattr(previous, "create_date", None):
@@ -2664,6 +2716,10 @@ class CIApplicationServices:
                     feedstock=previous.feedstock,
                     feedstock_region=previous.feedstock_region,
                     coproducts=previous.coproducts,
+                    co_processed=(
+                        getattr(previous, "co_processed", None)
+                        or "No"
+                    ),
                     group_uuid=previous.group_uuid,
                     version=(previous.version or 0) + 1,
                     action_type=ActionTypeEnum.DELETE,
@@ -2687,6 +2743,12 @@ class CIApplicationServices:
                         distance=link.distance,
                     )
                     for link in previous.finished_fuel_transport_modes or []
+                ]
+                pathway.additional_attributes = [
+                    PathwayAdditionalAttribute(
+                        additional_attribute_id=link.additional_attribute_id
+                    )
+                    for link in previous.additional_attributes or []
                 ]
                 if supplemental_changed_at:
                     pathway.update_date = supplemental_changed_at

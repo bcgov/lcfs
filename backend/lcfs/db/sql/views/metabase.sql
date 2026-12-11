@@ -289,6 +289,7 @@ SELECT
     fc.former_company,
     finished_modes.transport_modes AS finished_fuel_transport_modes,
     feedstock_modes.transport_modes AS feedstock_fuel_transport_modes,
+    additional_attrs.attribute_names AS additional_attributes,
     fc.notes
 FROM fuel_code fc
 JOIN fuel_code_prefix fcp ON fc.prefix_id = fcp.fuel_code_prefix_id
@@ -306,6 +307,16 @@ LEFT JOIN LATERAL (
     JOIN transport_mode tm ON fftm.transport_mode_id = tm.transport_mode_id
     WHERE fftm.fuel_code_id = fc.fuel_code_id
 ) feedstock_modes ON TRUE
+LEFT JOIN LATERAL (
+    SELECT ARRAY_AGG(
+        aa.name ORDER BY COALESCE(aa.display_order, 999), aa.name
+    ) AS attribute_names
+    FROM fuel_code_additional_attribute fcaa
+    JOIN additional_attribute aa
+      ON fcaa.additional_attribute_id = aa.additional_attribute_id
+    WHERE fcaa.fuel_code_id = fc.fuel_code_id
+      AND aa.active
+) additional_attrs ON TRUE
 WHERE fcs.status != 'Deleted';
 GRANT SELECT ON vw_fuel_code_base TO basic_lcfs_reporting_role;
 -- ==========================================

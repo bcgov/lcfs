@@ -142,6 +142,12 @@ class FuelCode(BaseModel, Auditable, EffectiveDates, Versioning):
         cascade="all, delete, delete-orphan",
         lazy="selectin",
     )
+    additional_attributes = relationship(
+        "FuelCodeAdditionalAttribute",
+        back_populates="fuel_code",
+        cascade="all, delete, delete-orphan",
+        lazy="selectin",
+    )
 
     feedstock_fuel_transport_modes = relationship(
         "FeedstockFuelTransportMode",

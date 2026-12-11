@@ -209,6 +209,7 @@ async def test_create_fuel_code_success():
         fuel_production_facility_city="Victoria",
         fuel_production_facility_country="Canada",
         fuel_production_facility_province_state="BC",
+        additionalAttributeIds=[7, 9],
     )
 
     repo_mock.validate_fuel_code.return_value = "001.0"
@@ -223,6 +224,10 @@ async def test_create_fuel_code_success():
     repo_mock.get_fuel_type_by_id.return_value = mock_fuel_type
 
     repo_mock.get_transport_modes.return_value = []
+    repo_mock.get_additional_attributes.return_value = [
+        SimpleNamespace(additional_attribute_id=7),
+        SimpleNamespace(additional_attribute_id=9),
+    ]
 
     mock_status = MagicMock()
     mock_status.fuel_code_status_id = 1
@@ -241,6 +246,11 @@ async def test_create_fuel_code_success():
     assert result.company == "XYZ Corp"
     repo_mock.validate_fuel_code.assert_called_once_with("001", 1001)
     repo_mock.create_fuel_code.assert_called_once()
+    created = repo_mock.create_fuel_code.await_args.args[0]
+    assert [link.additional_attribute_id for link in created.additional_attributes] == [
+        7,
+        9,
+    ]
     repo_mock.create_fuel_code_history.assert_called_once()
 
 

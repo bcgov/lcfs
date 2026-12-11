@@ -29,6 +29,7 @@ const validRow = {
   feedstockRegion: 'Saskatchewan',
   feedstockTransportMode: [{ transportMode: 'Truck', distance: 100 }],
   coproducts: '',
+  coProcessed: 'No',
   finishedFuelTransportMode: [{ transportMode: 'Rail', distance: 200 }]
 }
 
@@ -280,6 +281,21 @@ describe('buildPathwayColDefs — design data column', () => {
       (c) => c.field === 'fuelCodeTypeId'
     )
     expect(cols[fuelCodeTypeIndex + 1].field).toBe('designData')
+  })
+})
+
+describe('buildPathwayColDefs — co-processed column', () => {
+  it('provides the four supported co-processing selections', () => {
+    const cols = buildPathwayColDefs({
+      optionsData: {},
+      canEdit: true
+    })
+    const column = getColumn(cols, 'coProcessed')
+    expect(column.editable).toBe(true)
+    expect(column.cellEditorParams).toMatchObject({
+      options: ['No', 'Yes - FCC', 'Yes - DHT', 'Yes - Other'],
+      multiple: false
+    })
   })
 })
 

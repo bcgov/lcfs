@@ -36,6 +36,7 @@ from lcfs.db.models.ci_application import (
     CIApplicationHistory,
     CIApplicationStatus,
     Pathway,
+    PathwayAdditionalAttribute,
     PathwayApplicationType,
     PathwayFeedstockTransportMode,
     PathwayFinishedFuelTransportMode,
@@ -55,6 +56,7 @@ from lcfs.db.models.fuel.FuelCode import FuelCode
 from lcfs.db.models.fuel.FuelProductionFacility import FuelProductionFacility
 from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatus, FuelCodeStatusEnum
 from lcfs.db.models.fuel.FuelType import FuelType
+from lcfs.db.models.fuel.AdditionalAttribute import AdditionalAttribute
 from lcfs.db.models.fuel.TransportMode import TransportMode
 from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.user.Role import Role, RoleEnum
@@ -232,6 +234,15 @@ class CIApplicationRepository:
         return result.scalars().all()
 
     @repo_handler
+    async def get_additional_attributes(self) -> Sequence[AdditionalAttribute]:
+        result = await self.db.execute(
+            select(AdditionalAttribute)
+            .where(AdditionalAttribute.active.is_(True))
+            .order_by(AdditionalAttribute.display_order, AdditionalAttribute.name)
+        )
+        return result.scalars().all()
+
+    @repo_handler
     async def get_approved_fuel_codes(
         self, organization_id: Optional[int] = None
     ) -> Sequence[FuelCode]:
@@ -329,6 +340,9 @@ class CIApplicationRepository:
                 selectinload(CIApplication.pathways)
                 .selectinload(Pathway.finished_fuel_transport_modes)
                 .selectinload(PathwayFinishedFuelTransportMode.transport_mode),
+                selectinload(CIApplication.pathways)
+                .selectinload(Pathway.additional_attributes)
+                .selectinload(PathwayAdditionalAttribute.additional_attribute),
                 selectinload(
                     CIApplication.generated_fuel_code_associations
                 ).selectinload(CIApplicationFuelCodeAssociation.pathway),

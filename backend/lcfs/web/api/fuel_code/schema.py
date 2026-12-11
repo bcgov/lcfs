@@ -51,6 +51,14 @@ class ProvisionOfTheActSchema(BaseSchema):
     name: str
 
 
+class AdditionalAttributeSchema(BaseSchema):
+    additional_attribute_id: int
+    key: str
+    name: str
+    active: bool = True
+    display_order: Optional[int] = None
+
+
 class FuelTypeSchema(BaseSchema):
     fuel_type_id: int
     fuel_type: str
@@ -216,6 +224,7 @@ class FuelCodeSchema(BaseSchema):
     ] = None
     former_company: Optional[str] = None
     notes: Optional[str] = None
+    additional_attributes: Optional[List[AdditionalAttributeSchema]] = None
     fuel_code_status: Optional[FuelCodeStatusSchema] = None
     fuel_code_prefix: Optional[FuelCodePrefixSchema] = None
     fuel_type: Optional[FuelTypeSchema] = None
@@ -240,6 +249,17 @@ class FuelCodeSchema(BaseSchema):
     @classmethod
     def default_co_processed(cls, value):
         return normalize_co_processed(value)
+
+    @field_validator("additional_attributes", mode="before")
+    @classmethod
+    def normalize_additional_attributes(cls, value):
+        if not isinstance(value, (list, tuple)):
+            return value
+        normalized = []
+        for item in value:
+            attribute = getattr(item, "additional_attribute", None)
+            normalized.append(attribute or item)
+        return normalized
 
 
 class FuelCodeHistorySchema(BaseSchema):
@@ -299,6 +319,18 @@ class FuelCodeBaseSchema(BaseSchema):
     finished_fuel_transport_modes: Optional[List[TransportModeSelection]] = None
     feedstock_fuel_transport_modes: Optional[List[TransportModeSelection]] = None
     notes: Optional[str] = None
+    additional_attributes: Optional[List[AdditionalAttributeSchema]] = None
+
+    @field_validator("additional_attributes", mode="before")
+    @classmethod
+    def normalize_additional_attributes(cls, value):
+        if not isinstance(value, (list, tuple)):
+            return value
+        normalized = []
+        for item in value:
+            attribute = getattr(item, "additional_attribute", None)
+            normalized.append(attribute or item)
+        return normalized
 
     @field_validator("co_processed", mode="before")
     @classmethod
@@ -373,6 +405,7 @@ class TableOptionsSchema(BaseSchema):
     field_options: FieldOptions
     fp_locations: List[FPLocationsSchema]
     facility_nameplate_capacity_units: List[FuelTypeQuantityUnitsEnumSchema]
+    additional_attributes: List[AdditionalAttributeSchema] = Field(default_factory=list)
 
 
 class SearchFuelCodeList(BaseSchema):
@@ -495,6 +528,7 @@ class FuelCodeCreateUpdateSchema(BaseSchema):
     )
     former_company: Optional[str] = None
     notes: Optional[str] = None
+    additional_attribute_ids: List[int] = Field(default_factory=list)
     is_valid: Optional[bool] = False
     validation_msg: Optional[str] = None
     deleted: Optional[bool] = None
