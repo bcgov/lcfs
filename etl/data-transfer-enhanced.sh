@@ -4,6 +4,8 @@ set -e
 # Enhanced PostgreSQL data transfer script with verification and reliability features
 # Imports reuse valid dumps from today (UTC), resume interrupted downloads, and
 # delete dump files on completion, failure, or interruption.
+# Protected PROD imports omit unsupported sensitive data, discard originals,
+# and delete the restored local database if sanitization does not finish.
 #
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -134,6 +136,14 @@ if [[ "$env" == "prod" ]] && [[ "$direction" == "import" ]]; then
 fi
 
 if [[ "$should_anonymize_prod" == "true" ]]; then
+    if [[ -n "$table" ]]; then
+        print_error "Anonymized production imports require a full database restore."
+        exit 1
+    fi
+    if [[ "$include_audit_logs" == "true" ]]; then
+        print_error "--include-audit-logs requires --allow-un-anonymized-prod for production imports."
+        exit 1
+    fi
     if [[ ! -f "$SCRIPT_DIR/anonymize-nonprod.sh" ]] || \
        [[ ! -f "$SCRIPT_DIR/anonymize_nonprod.sql" ]] || \
        [[ ! -f "$SCRIPT_DIR/anonymizer_dictionary.json" ]]; then
@@ -301,6 +311,11 @@ else
     remote_container=$(get_database_container "$pod_name")
 fi
 print_status "Using PostgreSQL container: $remote_container"
+if [[ "$should_anonymize_prod" == "true" ]] && \
+   [[ "$db_name" == "postgres" || "$db_name" == "template0" || "$db_name" == "template1" ]]; then
+    print_error "Refusing a protected import into a PostgreSQL maintenance database."
+    exit 1
+fi
 
 # Set up table option for pg_dump if a table name is provided.
 table_option=""
@@ -317,11 +332,30 @@ if [[ "$direction" == "import" ]]; then
         file_suffix="${file_suffix}_without_audit_logs"
         print_status "Audit-log data excluded (table schemas retained). Use --include-audit-logs to include it."
     fi
+    if [[ "$should_anonymize_prod" == "true" ]]; then
+        file_suffix="${file_suffix}_sanitized_v2"
+        print_status "Excluding unsanitized contact/history tables and their dependent data."
+    fi
 fi
 
 cleanup_import_dumps() {
     local status=$?
     trap - EXIT INT TERM
+    if [[ "${production_restore_pending:-false}" == "true" ]]; then
+        print_error "Protected production import did not finish; deleting the restored local database."
+        if ! docker exec "$local_container" dropdb -U "$local_db_user" \
+            --maintenance-db=postgres --if-exists --force -- "$db_name"; then
+            print_error "CRITICAL: Could not delete local database $db_name in $local_container. It may contain production data."
+        fi
+        if ((status == 0)); then status=1; fi
+    fi
+    if [[ -n "${anonymizer_work_dir:-}" ]]; then
+        if ! rm -f -- "$anonymizer_work_dir/anonymize_nonprod.sql" \
+            "$anonymizer_work_dir/psql" || ! rmdir -- "$anonymizer_work_dir"; then
+            print_error "Could not clean up temporary anonymizer files."
+            status=1
+        fi
+    fi
     print_status "Cleaning up import dump files..."
     if ! rm -f -- "${file_suffix}.tar"; then
         print_error "Could not delete the workstation dump: ${file_suffix}.tar"
@@ -341,6 +375,8 @@ cleanup_import_dumps() {
 
 if [[ "$direction" == "import" ]]; then
     local_dump_copied=false
+    production_restore_pending=false
+    anonymizer_work_dir=""
     trap 'cleanup_import_dumps; exit $?' EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
@@ -456,6 +492,46 @@ run_with_activity() (
     return "$status"
 )
 
+anonymize_import() {
+    anonymizer_work_dir=$(mktemp -d) || return 1
+    python3 - "$SCRIPT_DIR/anonymize_nonprod.sql" "$anonymizer_work_dir/anonymize_nonprod.sql" <<'PY'
+import pathlib
+import sys
+
+sql = pathlib.Path(sys.argv[1]).read_text()
+if sql.count("BEGIN;") != 1 or sql.count("COMMIT;") != 1:
+    raise SystemExit("Unexpected anonymizer transaction structure; refusing to retain originals.")
+sql = sql.replace("BEGIN;", "BEGIN;\nSET LOCAL session_replication_role = replica;", 1)
+sql = sql.replace("COMMIT;", "DROP TABLE IF EXISTS public.anonymizer_original_values;\nCOMMIT;", 1)
+pathlib.Path(sys.argv[2]).write_text(sql)
+PY
+    if [[ $? -ne 0 ]]; then return 1; fi
+
+    # Pin SQL execution to the imported container, even when host psql is installed.
+    cat > "$anonymizer_work_dir/psql" <<'SH'
+#!/bin/bash
+set -e
+args=()
+while (($#)); do
+    if [[ "$1" == "-f" || "$1" == "-h" || "$1" == "-p" ]]; then
+        shift 2
+    else
+        args+=("$1")
+        shift
+    fi
+done
+docker exec -i -e PGPASSWORD "$LCFS_ANONYMIZER_CONTAINER" \
+    psql -h localhost -p 5432 "${args[@]}" < "$LCFS_ANONYMIZER_SQL_FILE"
+SH
+    chmod +x "$anonymizer_work_dir/psql" || return 1
+    LCFS_ANONYMIZER_CONTAINER="$local_container" LCFS_DB_PASSWORD="$local_db_password" \
+        LCFS_ANONYMIZER_SQL_FILE="$anonymizer_work_dir/anonymize_nonprod.sql" \
+        PATH="$anonymizer_work_dir:$PATH" \
+        run_with_activity "Anonymization" bash "$SCRIPT_DIR/anonymize-nonprod.sh" \
+            --env local --host "${LCFS_DB_HOST:-localhost}" --port "${LCFS_DB_PORT:-5432}" \
+            --db-container "$local_container" --db-name "$db_name" --db-user "$local_db_user"
+}
+
 # Function to perform database dump with retry logic
 dump_with_retry() {
     local max_retries=3
@@ -501,11 +577,44 @@ dump_with_retry() {
             if [[ "$5" != "true" ]]; then
                 options+=(--exclude-table-data="*.audit_log*" --exclude-table-data="*.credit_market_audit_log*")
             fi
+            if [[ "$6" == "true" ]]; then
+                excluded_tables=$(psql -X -U "$2" -d "$3" -v ON_ERROR_STOP=1 -Atc "
+                    WITH RECURSIVE excluded(oid) AS (
+                        SELECT c.oid
+                        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                        WHERE n.nspname = \$\$public\$\$
+                          AND (c.relname = ANY(ARRAY[
+                              \$\$compliance_report_organization_snapshot\$\$, \$\$user_login_history\$\$,
+                              \$\$fuel_code\$\$, \$\$allocation_agreement\$\$, \$\$anonymizer_original_values\$\$
+                          ]) OR c.relname LIKE ANY(ARRAY[
+                              \$\$ci_application%\$\$, \$\$pathway%\$\$, \$\$initiative_agreement%\$\$,
+                              \$\$designated_action%\$\$, \$\$evidence_%\$\$, \$\$da_eoc_%\$\$,
+                              \$\$lcjfip_%\$\$, \$\$audit_log%\$\$, \$\$credit_market_audit_log%\$\$
+                          ]) OR c.relkind = \$\$m\$\$)
+                        UNION
+                        SELECT fk.conrelid FROM pg_constraint fk
+                        JOIN excluded parent ON parent.oid = fk.confrelid
+                        WHERE fk.contype = \$\$f\$\$
+                    )
+                    SELECT format(\$\$%I.%I\$\$, n.nspname, c.relname)
+                    FROM excluded e JOIN pg_class c ON c.oid = e.oid
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    ORDER BY 1;
+                ")
+                if [[ -z "$excluded_tables" ]]; then
+                    echo "No sensitive-table exclusions resolved; refusing production dump." >&2
+                    exit 1
+                fi
+                while IFS= read -r excluded; do
+                    options+=("--exclude-table-data=$excluded")
+                done <<< "$excluded_tables"
+                options+=(--exclude-table="*.anonymizer_original_values")
+            fi
             pg_dump -U "$2" "${options[@]}" -F t --no-privileges --no-owner -c -d "$3" > "${file}.partial"
             pg_restore --list "${file}.partial" >/dev/null
             tar -tf "${file}.partial" >/dev/null
             mv -- "${file}.partial" "$file"
-        ' bash "$remote_file" "$remote_db_user" "$db_name" "$table" "$include_audit_logs"; then
+        ' bash "$remote_file" "$remote_db_user" "$db_name" "$table" "$include_audit_logs" "$should_anonymize_prod"; then
             print_error "Remote dump generation failed; no download was started."
             return 1
         fi
@@ -606,14 +715,30 @@ if [ "$direction" = "import" ]; then
     docker cp ${file_suffix}.tar $local_container:/tmp/${file_suffix}.tar
     
     print_status "Starting database restoration (this may take several minutes)..."
-    print_warning "You may see some errors during restoration - this is normal when importing into an existing database"
-    
-    # Run restore with detailed error logging
-    run_with_activity "Database restoration" docker exec $local_container bash -c "
+    if [[ "$should_anonymize_prod" == "true" ]]; then
+        print_warning "Any protected restore or anonymization failure deletes local database $db_name in $local_container."
+        production_restore_pending=true
+    else
+        print_warning "You may see some errors during restoration - this is normal when importing into an existing database"
+    fi
+
+    # A protected restore must not proceed after partial/failed SQL execution.
+    if [[ "$should_anonymize_prod" == "true" ]]; then
+        if ! run_with_activity "Database restoration" docker exec "$local_container" \
+            bash -o pipefail -c '
+                pg_restore -U "$1" --dbname="$2" --no-owner --clean --if-exists \
+                    --exit-on-error --verbose "$3" 2>&1 | tee /tmp/restore_log.txt
+            ' bash "$local_db_user" "$db_name" "/tmp/${file_suffix}.tar"; then
+            print_error "Protected restore failed; the restored local database will be deleted."
+            exit 1
+        fi
+    else
+        run_with_activity "Database restoration" docker exec $local_container bash -c "
         pg_restore -U $local_db_user --dbname=$db_name --no-owner --clean --if-exists --verbose /tmp/${file_suffix}.tar 2>&1 | 
         tee /tmp/restore_log.txt | 
         grep -E '(ERROR|WARNING|restored|processing|creating)' || true
     " || true
+    fi
     
     # Check for critical errors
     if docker exec $local_container grep -q "ERROR:  could not access file" /tmp/restore_log.txt 2>/dev/null; then
@@ -622,19 +747,15 @@ if [ "$direction" = "import" ]; then
 
     if [[ "$should_anonymize_prod" == "true" ]]; then
         print_status "Anonymizing the production import in the local database..."
-        if ! LCFS_DB_PASSWORD="$local_db_password" \
-            run_with_activity "Anonymization" bash "$SCRIPT_DIR/anonymize-nonprod.sh" \
-                --env local \
-                --db-container "$local_container" \
-                --db-name "$db_name" \
-                --db-user "$local_db_user"; then
-            print_error "Anonymization failed. Do not use the local database; it may contain production data."
+        if ! anonymize_import; then
+            print_error "Anonymization failed; the restored local database will be deleted."
             exit 1
         fi
     fi
     
     # Verify restoration
     verify_restoration $local_container $local_db_user $db_name
+    production_restore_pending=false
     
     cleanup_import_dumps
     
