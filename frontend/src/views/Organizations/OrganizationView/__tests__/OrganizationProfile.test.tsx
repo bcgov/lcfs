@@ -765,7 +765,7 @@ describe('OrganizationProfile Component', () => {
       ).toBeInTheDocument()
     })
 
-    test('shows early issuance for organizations that have it enabled', ({
+    test('hides early issuance from BCeID users even when it is enabled', ({
       render
     }) => {
       mockHasRoles.mockImplementation(() => false)
@@ -781,18 +781,17 @@ describe('OrganizationProfile Component', () => {
         []
       )
 
-      // Should show because orgData.hasEarlyIssuance is true
       expect(
-        screen.getByText((content, element) => {
+        screen.queryByText((content, element) => {
           return (
             element?.tagName === 'STRONG' &&
             content.includes('org:earlyIssuanceIndicator')
           )
         })
-      ).toBeInTheDocument()
+      ).not.toBeInTheDocument()
     })
 
-    test('shows early issuance as No for non-government when org does not have it', ({
+    test('hides early issuance from BCeID users when it is disabled', ({
       render
     }) => {
       mockHasRoles.mockImplementation(() => false)
@@ -812,9 +811,60 @@ describe('OrganizationProfile Component', () => {
         []
       )
 
-      expect(screen.getByTestId('early-issuance-toggle')).toHaveTextContent(
-        'common:no'
+      expect(
+        screen.queryByTestId('early-issuance-toggle')
+      ).not.toBeInTheDocument()
+    })
+
+    test('hides representation agreement from BCeID users', ({ render }) => {
+      mockHasRoles.mockImplementation(() => false)
+
+      render(
+        <OrganizationProfile
+          hasRoles={mockHasRoles}
+          isCurrentUserLoading={false}
+          orgID={mockOrgID}
+          orgData={{
+            ...mockOrgData,
+            hasRepresentativeAgreement: true,
+            representativeOrganizationName: 'Representative Org'
+          }}
+          orgBalanceInfo={mockOrgBalanceInfo}
+        />,
+        []
       )
+
+      expect(
+        screen.queryByText('org:representativeAgreementLabel')
+      ).not.toBeInTheDocument()
+    })
+
+    test('shows representation agreement to IDIR users', ({ render }) => {
+      mockHasRoles.mockImplementation((role: string) => role === 'government')
+
+      render(
+        <OrganizationProfile
+          hasRoles={mockHasRoles}
+          isCurrentUserLoading={false}
+          orgID={mockOrgID}
+          orgData={{
+            ...mockOrgData,
+            hasRepresentativeAgreement: true,
+            representativeOrganizationName: 'Representative Org'
+          }}
+          orgBalanceInfo={mockOrgBalanceInfo}
+        />,
+        []
+      )
+
+      expect(
+        screen.getByText((content, element) => {
+          return (
+            element?.tagName === 'STRONG' &&
+            content.includes('org:representativeAgreementLabel')
+          )
+        })
+      ).toBeInTheDocument()
     })
   })
 
