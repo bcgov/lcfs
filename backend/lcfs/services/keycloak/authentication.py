@@ -26,7 +26,7 @@ logger = structlog.get_logger(__name__)
 # How long fetched signing keys are used before they are fetched again.
 JWKS_TTL_SECONDS = 24 * 60 * 60
 # A token signed with an unknown key fetches the keys again (key rotation), at
-# most this often.
+# most this often. The wait counts from the last attempt, failed or not.
 JWKS_MIN_REFRESH_SECONDS = 60
 
 
@@ -42,10 +42,15 @@ class OidcSigningKeys:
 # live only in this process's memory: nothing outside the process, a shared
 # cache included, can change which keys the API trusts.
 _signing_keys: dict[str, OidcSigningKeys] = {}
+# When the keys were last fetched or a fetch was last attempted, by well-known
+# endpoint. Failed fetches count, so tokens with unknown key IDs can't make
+# every request reach the identity provider while it is failing.
+_fetch_attempted_at: dict[str, float] = {}
 
 
 def clear_signing_key_cache() -> None:
     _signing_keys.clear()
+    _fetch_attempted_at.clear()
 
 
 class UserAuthentication(AuthenticationBackend):
@@ -79,17 +84,21 @@ class UserAuthentication(AuthenticationBackend):
         Keys come from this process's cache while they are younger than
         JWKS_TTL_SECONDS, otherwise from the well-known endpoint. With
         force=True (a token signed with an unknown key) they are fetched again
-        unless the last fetch was under JWKS_MIN_REFRESH_SECONDS ago.
+        unless the last attempt, failed or not, was under
+        JWKS_MIN_REFRESH_SECONDS ago.
         """
         endpoint = self.settings.well_known_endpoint
+        now = time.monotonic()
         cached = _signing_keys.get(endpoint)
-        age = time.monotonic() - cached.fetched_at if cached else None
-        if cached and (
-            age < JWKS_MIN_REFRESH_SECONDS or (not force and age < JWKS_TTL_SECONDS)
-        ):
-            self._use_signing_keys(cached)
-            return
+        age = now - cached.fetched_at if cached else None
+        if cached and age < JWKS_TTL_SECONDS:
+            last_attempt = _fetch_attempted_at.get(endpoint, cached.fetched_at)
+            if not force or now - last_attempt < JWKS_MIN_REFRESH_SECONDS:
+                self._use_signing_keys(cached)
+                return
 
+        # Recorded before the first await, so concurrent requests see it too.
+        _fetch_attempted_at[endpoint] = now
         try:
             async with httpx.AsyncClient() as client:
                 oidc_response = await client.get(endpoint)

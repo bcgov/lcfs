@@ -176,6 +176,39 @@ async def test_failed_forced_refresh_keeps_keys_within_their_lifetime(
 
 @pytest.mark.anyio
 @patch("httpx.AsyncClient.get")
+async def test_failed_forced_refresh_also_waits_before_the_next(
+    mock_httpx_get, monkeypatch
+):
+    """While the provider is failing, unknown key IDs can't make every request
+    fetch the keys again."""
+    rotated = {"keys": [{"kid": "key3"}]}
+    mock_httpx_get.side_effect = (
+        provider_responses()
+        + [Exception("unreachable")]
+        + provider_responses(keys=rotated)
+    )
+    now = 1_000.0
+    monkeypatch.setattr(authentication.time, "monotonic", lambda: now)
+    backend = make_backend()
+    await backend.refresh_jwk()
+
+    now += JWKS_MIN_REFRESH_SECONDS + 1
+    await backend.refresh_jwk(force=True)
+    assert mock_httpx_get.call_count == 3
+
+    now += JWKS_MIN_REFRESH_SECONDS - 1
+    await make_backend().refresh_jwk(force=True)
+    assert mock_httpx_get.call_count == 3
+
+    now += 2
+    retried = make_backend()
+    await retried.refresh_jwk(force=True)
+    assert mock_httpx_get.call_count == 5
+    assert retried.jwks == rotated
+
+
+@pytest.mark.anyio
+@patch("httpx.AsyncClient.get")
 async def test_failed_refresh_after_lifetime_is_an_error(mock_httpx_get, monkeypatch):
     mock_httpx_get.side_effect = provider_responses() + [Exception("unreachable")]
     now = 1_000.0
