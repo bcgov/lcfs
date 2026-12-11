@@ -18,6 +18,7 @@ import { FinalSupplyEquipmentReporting } from '@/views/FinalSupplyEquipments/Fin
 import { FSEProcessing } from '@/views/FSEProcessing'
 import FSEFullMap from '@/views/FinalSupplyEquipments/FSEFullMap'
 import { ReportOpenings } from '@/views/ComplianceReports/ReportOpenings'
+import { OrganizationsMissingReports } from '@/views/ComplianceReports/OrganizationsMissingReports'
 import { AppRouteObject } from '../types'
 
 export const reportRoutes: AppRouteObject[] = [
@@ -79,6 +80,11 @@ export const reportRoutes: AppRouteObject[] = [
         path: 'report-openings',
         element: <ReportOpenings />,
         handle: { title: 'Report openings' }
+      },
+      {
+        path: 'organizations-missing-reports',
+        element: <OrganizationsMissingReports />,
+        handle: { title: 'Compliance report submission history' }
       }
     ]
   },
