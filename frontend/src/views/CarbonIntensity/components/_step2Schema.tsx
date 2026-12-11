@@ -38,6 +38,8 @@ type GridValue =
   | null
   | undefined
   | string[]
+  | number[]
+  | AdditionalAttributeOption[]
   | TransportModeDistance[]
   | PathwayLookupValue
 type TransportGridValue =

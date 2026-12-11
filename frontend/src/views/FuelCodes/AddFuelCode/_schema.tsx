@@ -910,7 +910,7 @@ export const fuelCodeColDefs = (
           .map((attribute) => attribute.additionalAttributeId)
         return true
       },
-      cellRenderer: (params) =>
+      cellRenderer: (params: ICellRendererParams) =>
         params.value?.length ? (
           <CommonArrayRenderer
             {...params}

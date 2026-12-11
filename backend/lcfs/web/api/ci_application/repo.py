@@ -36,6 +36,7 @@ from lcfs.db.models.ci_application import (
     CIApplicationHistory,
     CIApplicationStatus,
     Pathway,
+    PathwayAdditionalAttribute,
     PathwayApplicationType,
     PathwayFeedstockTransportMode,
     PathwayFinishedFuelTransportMode,
@@ -341,7 +342,7 @@ class CIApplicationRepository:
                 .selectinload(PathwayFinishedFuelTransportMode.transport_mode),
                 selectinload(CIApplication.pathways)
                 .selectinload(Pathway.additional_attributes)
-                .selectinload("additional_attribute"),
+                .selectinload(PathwayAdditionalAttribute.additional_attribute),
                 selectinload(
                     CIApplication.generated_fuel_code_associations
                 ).selectinload(CIApplicationFuelCodeAssociation.pathway),
