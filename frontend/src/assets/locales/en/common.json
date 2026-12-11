@@ -156,8 +156,8 @@
         "volume": "Volume (credits)",
         "minPrice": "Min of Price Per Unit (CA$)",
         "maxPrice": "Max of Price Per Unit (CA$)",
-        "avgPrice": "Weighted average price ($)",
-        "transferValue": "Sum of Transfer Value ($)"
+        "avgPrice": "Weighted average price (CA$)",
+        "transferValue": "Sum of Transfer Value (CA$)"
       },
       "chartTitle": "Price and volume over time",
       "chartSubtitle": "Weighted average, minimum and maximum price per credit, and credits traded to date.",
@@ -193,7 +193,7 @@
         "calculatedEffectiveDate": "Calculated effective date",
         "sum": "Sum",
         "count": "Count",
-        "weightedAveragePrice": "Weighted average price",
+        "weightedAveragePrice": "Weighted average price (CAD)",
         "volumeCredits": "Volume (Credits)",
         "max": "Max",
         "min": "Min",
@@ -225,7 +225,7 @@
         "allMaxUnitPriceCad": "All Max of Price Per Unit (CAD)",
         "minA1": "Min A1",
         "maxA1": "Max A1",
-        "transferValue": "Total Value",
+        "transferValue": "Total Value (CAD)",
         "noData": "No published periods for this granularity yet."
       },
       "about": {
