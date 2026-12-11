@@ -53,6 +53,7 @@ from lcfs.web.api.fuel_code.schema import (
     CompanySearchOptionSchema,
 )
 from lcfs.web.core.decorators import service_handler
+from lcfs.web.exception.exceptions import DataNotFoundException
 
 logger = structlog.get_logger(__name__)
 
@@ -540,7 +541,56 @@ class FuelCodeServices:
 
     @service_handler
     async def get_fuel_code(self, fuel_code_id: int):
+        """Full, unrestricted fuel code detail. Government callers only."""
         fuel_code = await self.repo.get_fuel_code(fuel_code_id)
+        return await self._build_fuel_code_schema(fuel_code)
+
+    @service_handler
+    async def get_fuel_code_for_user(self, fuel_code_id: int, user):
+        """
+        Fuel code detail scoped to the caller.
+
+        Government users get the full record. Everyone else only gets an
+        Approved fuel code that belongs to their own organization, with the
+        internal fields (EDRMS number, notes, contact details, legacy lock/edit
+        state) removed.
+        Anything else is reported as not found so that the existence of other
+        organizations' fuel codes isn't disclosed.
+        """
+        fuel_code = await self.repo.get_fuel_code(fuel_code_id)
+        if fuel_code is None:
+            raise DataNotFoundException("Fuel code not found")
+
+        if getattr(user, "is_government", False):
+            return await self._build_fuel_code_schema(fuel_code)
+
+        organization_id = getattr(user, "organization_id", None)
+        is_approved = (
+            fuel_code.fuel_code_status is not None
+            and fuel_code.fuel_code_status.status == FuelCodeStatusEnum.Approved
+        )
+        if (
+            organization_id is None
+            or fuel_code.organization_id != organization_id
+            or not is_approved
+        ):
+            raise DataNotFoundException("Fuel code not found")
+
+        return FuelCodeSchema.model_validate(fuel_code).model_copy(
+            update={
+                "edrms": "",
+                "notes": None,
+                "contact_name": None,
+                "contact_email": None,
+                "is_notes_required": False,
+                "can_edit_ci": False,
+                "legacy_lock_reason": None,
+                "open_ci_application_id": None,
+            }
+        )
+
+    async def _build_fuel_code_schema(self, fuel_code: FuelCode):
+        fuel_code_id = fuel_code.fuel_code_id
         fc_schema = FuelCodeSchema.model_validate(fuel_code)
         fc_schema.can_edit_ci = not (await self.repo.is_fuel_code_used(fuel_code_id))
         fc_schema.legacy_lock_reason, fc_schema.open_ci_application_id = (
