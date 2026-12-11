@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vite-plus/test'
 import { createRef, useEffect, type PropsWithChildren } from 'react'
 import { BrowserRouter } from 'react-router-dom'
@@ -15,20 +15,51 @@ import type {
   GridApi
 } from 'ag-grid-community'
 
+const gridFilterTestState = vi.hoisted(() => ({
+  filterModel: null as Record<string, unknown> | null,
+  onFilterChanged: null as unknown,
+  pills: [] as Array<{ value?: string; onRemove?: () => void }>
+}))
+
 // Unmock the components we're testing (overrides global mocks)
 vi.unmock('@/components/BCDataGrid/BCGridViewer')
 
 // Mock components and dependencies (BCAlert and BCBox use global mocks)
 
 vi.mock('@/components/FilterToolbar', () => ({
-  FilterToolbar: () => null
+  FilterToolbar: (props: {
+    pills?: Array<{ value?: string; onRemove?: () => void }>
+    onClearAll?: () => void
+  }) => (
+    <div data-test="filter-toolbar">
+      {(gridFilterTestState.pills = props.pills || []).map((pill, index) => (
+        <button
+          key={`${pill.value}-${index}`}
+          data-test={`remove-filter-${index}`}
+          onClick={pill.onRemove}
+        >
+          {pill.value}
+        </button>
+      ))}
+      <button data-test="clear-all-filters" onClick={props.onClearAll}>
+        Clear all filters
+      </button>
+    </div>
+  )
 }))
 
 // Mock AgGridReact and related components
 const mockGridApi = {
   hideOverlay: vi.fn(),
-  setFilterModel: vi.fn(),
-  getFilterModel: vi.fn(() => ({})),
+  setFilterModel: vi.fn((model: Record<string, unknown> | null) => {
+    gridFilterTestState.filterModel = model
+    const onFilterChanged = gridFilterTestState.onFilterChanged as
+      | ((event: { api: typeof mockGridApi }) => void)
+      | null
+    onFilterChanged?.({ api: mockGridApi })
+  }),
+  getFilterModel: vi.fn(() => gridFilterTestState.filterModel || {}),
+  setSortModel: vi.fn(),
   applyColumnState: vi.fn(),
   getColumnState: vi.fn<() => ColumnState[]>(() => []),
   setColumnState: vi.fn()
@@ -44,6 +75,8 @@ vi.mock('@/components/BCDataGrid/BCGridBase', () => ({
   }) {
     const { onGridReady, onFirstDataRendered, onFilterChanged, onSortChanged } =
       props
+
+    gridFilterTestState.onFilterChanged = onFilterChanged ?? null
 
     // Simulate grid ready
     useEffect(() => {
@@ -148,8 +181,11 @@ const defaultProps: BCGridViewerProps = {
 describe('BCGridViewer Component', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    gridFilterTestState.filterModel = null
+    gridFilterTestState.onFilterChanged = null
     mockSessionStorage.getItem.mockReturnValue(null)
     mockGridApi.getFilterModel.mockReturnValue({})
+    gridFilterTestState.pills = []
     mockGridApi.getColumnState.mockReturnValue([])
   })
 
@@ -869,5 +905,89 @@ describe('Compound filter pill regressions', () => {
 
     pills[1]?.onRemove?.()
     expect(onRemove).toHaveBeenCalledWith('fuelType', 'renewable')
+  })
+
+  it('removes one preset status and clears all filters with pagination reset', async () => {
+    const onPaginationChange = vi.fn()
+    const gridRef: { current: AgGridReact<BCGridRow> | null } = {
+      current: null
+    }
+    const presetFilter = {
+      filterType: 'text',
+      type: 'equals',
+      filter: 'Submitted,Recommended by analyst,Recommended by manager'
+    }
+    gridFilterTestState.filterModel = {
+      status: presetFilter
+    }
+    const props = {
+      ...defaultProps,
+      gridRef,
+      paginationOptions: {
+        page: 3,
+        size: 10,
+        sortOrders: [],
+        filters: [{ field: 'status', ...presetFilter }]
+      },
+      onPaginationChange
+    }
+
+    render(
+      <TestWrapper>
+        <BCGridViewer {...props} />
+      </TestWrapper>
+    )
+    // The test's BCGridBase mock is a function component and does not receive
+    // refs, so restore the API reference after React mounts it.
+    gridRef.current = {
+      api: mockAgGridApi
+    } as unknown as AgGridReact<BCGridRow>
+    mockGridApi.getFilterModel.mockImplementation(
+      () => gridFilterTestState.filterModel || {}
+    )
+
+    expect(gridFilterTestState.pills.map(({ value }) => value)).toEqual([
+      'Submitted',
+      'Recommended …',
+      'Recommended …'
+    ])
+    expect(gridFilterTestState.pills[0]?.onRemove).toBeTypeOf('function')
+    expect(gridRef.current?.api).toBe(mockAgGridApi)
+    act(() => gridFilterTestState.pills[0]?.onRemove?.())
+
+    expect(mockGridApi.setFilterModel).toHaveBeenLastCalledWith({
+      status: {
+        filterType: 'text',
+        type: 'equals',
+        filter: 'Recommended by analyst,Recommended by manager'
+      }
+    })
+    expect(onPaginationChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        page: 1,
+        filters: [
+          expect.objectContaining({
+            field: 'status',
+            filterType: 'text',
+            filter: 'Recommended by analyst,Recommended by manager'
+          })
+        ]
+      })
+    )
+
+    fireEvent.click(screen.getByText('Clear all filters'))
+
+    expect(mockGridApi.setFilterModel).toHaveBeenLastCalledWith(null)
+    expect(onPaginationChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, filters: [] })
+    )
+    expect(mockSessionStorage.setItem).toHaveBeenCalledWith(
+      'test-grid-filter',
+      '{}'
+    )
+    expect(mockSessionStorage.setItem).toHaveBeenCalledWith(
+      'test-grid-pagination',
+      JSON.stringify({ page: 1, size: 10, sortOrders: [], filters: [] })
+    )
   })
 })

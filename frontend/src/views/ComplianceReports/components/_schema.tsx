@@ -74,22 +74,21 @@ export const reportsColDefs = (
     filterParams: {
       textFormatter: (value: string) =>
         value.replace(/\s+/g, '_').toLowerCase(),
-      textCustomComparator: (
-        _filter: string,
-        value: string,
+      textMatcher: ({
+        value,
+        filterText
+      }: {
+        value: string
         filterText: string
-      ) => {
-        // Split the filter text by comma and trim each value
-        const filterValues = filterText
+      }) => {
+        // Statuses are discrete values; match each comma-separated preset
+        // exactly so unrelated workflow states never pass the filter.
+        const filterValues = (filterText || '')
           .split(',')
           .map((text) => text.trim().replace(/\s+/g, '_').toLowerCase())
 
-        const cleanValue = value.replace(/[\s]+/g, '_').toLowerCase()
-
-        // Return true if the value matches any of the filter values
-        return filterValues.some((filterValue) =>
-          cleanValue.includes(filterValue)
-        )
+        const cleanValue = (value || '').replace(/[\s]+/g, '_').toLowerCase()
+        return filterValues.includes(cleanValue)
       },
       buttons: ['clear']
     },

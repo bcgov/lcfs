@@ -246,6 +246,56 @@ describe('BCSelectFloatingFilter', () => {
         'option2'
       ])
     })
+
+    it('shows a combined preset as one option in single-select mode', () => {
+      const modelWithFilter = {
+        type: 'equals',
+        filter: 'option1,option2'
+      }
+
+      render(
+        <BCSelectFloatingFilter {...defaultProps} model={modelWithFilter} />
+      )
+
+      expect(getSelectElement().value).toBe('option1,option2')
+      expect(
+        screen.getByRole('option', { name: 'option1,option2' })
+      ).toBeInTheDocument()
+    })
+
+    it('keeps the combined preset option after async options load', () => {
+      const modelWithFilter = {
+        type: 'equals',
+        filter: 'option1,option2'
+      }
+      vi.mocked(mockOptionsQuery).mockReturnValueOnce({
+        data: undefined,
+        isLoading: true,
+        isError: false,
+        error: null
+      })
+      const { rerender } = render(
+        <BCSelectFloatingFilter {...defaultProps} model={modelWithFilter} />
+      )
+
+      vi.mocked(mockOptionsQuery).mockReturnValueOnce({
+        data: [
+          { value: 'option1', label: 'Option 1' },
+          { value: 'option2', label: 'Option 2' }
+        ],
+        isLoading: false,
+        isError: false,
+        error: null
+      })
+      rerender(
+        <BCSelectFloatingFilter {...defaultProps} model={modelWithFilter} />
+      )
+
+      expect(getSelectElement().value).toBe('option1,option2')
+      expect(
+        screen.getByRole('option', { name: 'option1,option2' })
+      ).toBeInTheDocument()
+    })
   })
 
   describe('handleChange Function', () => {

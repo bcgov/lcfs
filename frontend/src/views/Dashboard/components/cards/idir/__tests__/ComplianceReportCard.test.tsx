@@ -156,20 +156,23 @@ describe('ComplianceReportCard Component', () => {
     // Check that sessionStorage was updated with the correct filter
     const expectedFilter = {
       status: {
-        filterType: 'set',
-        type: 'set',
+        filterType: 'text',
+        type: 'equals',
         filter: [
           COMPLIANCE_REPORT_STATUSES.SUBMITTED,
           COMPLIANCE_REPORT_STATUSES.RECOMMENDED_BY_ANALYST,
           COMPLIANCE_REPORT_STATUSES.RECOMMENDED_BY_MANAGER,
           COMPLIANCE_REPORT_STATUSES.ANALYST_ADJUSTMENT
-        ]
+        ].join(',')
       }
     }
 
     expect(window.sessionStorage.setItem).toHaveBeenCalledWith(
       FILTER_KEYS.COMPLIANCE_REPORT_GRID,
       JSON.stringify(expectedFilter)
+    )
+    expect(window.sessionStorage.removeItem).toHaveBeenCalledWith(
+      'compliance-reports-grid-pagination'
     )
     expect(mockNavigate).toHaveBeenCalledWith(ROUTES.REPORTS.LIST)
   })
@@ -322,14 +325,14 @@ describe('ComplianceReportCard Component', () => {
 
     const expectedFilter = {
       status: {
-        filterType: 'set',
-        type: 'set',
+        filterType: 'text',
+        type: 'equals',
         filter: [
           COMPLIANCE_REPORT_STATUSES.SUBMITTED,
           COMPLIANCE_REPORT_STATUSES.RECOMMENDED_BY_ANALYST,
           COMPLIANCE_REPORT_STATUSES.RECOMMENDED_BY_MANAGER,
           COMPLIANCE_REPORT_STATUSES.ANALYST_ADJUSTMENT
-        ]
+        ].join(',')
       }
     }
 
