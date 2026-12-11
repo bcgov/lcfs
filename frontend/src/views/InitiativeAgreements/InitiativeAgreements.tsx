@@ -28,7 +28,7 @@ import {
   gridCacheKey,
   removeGridCache
 } from '@/utils/grid/sessionGridCache'
-import CreateAgreement from './components/CreateAgreement'
+import NewAgreementButton from './components/NewAgreementButton'
 import InitiativeAgreementTabs from './components/InitiativeAgreementTabs'
 
 export const AGREEMENTS_GRID_KEY = 'initiative-agreements-grid'
@@ -124,7 +124,7 @@ const InitiativeAgreementsBase = () => {
         >
           {t('InitiativeAgreements')}
         </BCTypography>
-        <CreateAgreement />
+        <NewAgreementButton />
       </Stack>
       <Divider sx={{ mt: 2, mb: 3 }} />
       <BCBox component="div" sx={{ height: '100%', width: '100%' }}>

@@ -9,8 +9,6 @@ import { WidgetEditButton } from '@/components/BCWidgetCard/WidgetEditButton'
 import BCModal from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
 import ModalField from './ModalField'
-import { Role } from '@/components/Role'
-import { packageEditorRoles } from './packageEditors'
 import { useUpdateDesignatedAction } from '@/hooks/useInitiativeAgreements'
 
 interface EditDesignatedActionProps {
@@ -22,7 +20,7 @@ interface EditDesignatedActionProps {
     changeOrderState?: string | null
   }
   onChanged?: () => void
-  inChangeOrder?: boolean
+  canEditPackage?: boolean
 }
 
 interface ErrorWithDisplayMessage {
@@ -36,14 +34,15 @@ const getErrorDetail = (error: unknown): ReactNode | undefined => {
 }
 
 // Correcting a designated action while the agreement's package is open to
-// edits (#5554); the detail page leaves it out once the package is
-// read-only. In a change order draft the Director may edit too, and the
-// change waits for acceptance (#5555). Every change is recorded in the
-// activity trail with its before and after.
+// edits (#5554). The detail page passes canEditPackage only when the
+// package is open and the API says the caller's role may edit it (#5552):
+// analysts and managers, and the Director in a Draft or a change order
+// draft, where the change waits for acceptance (#5555). Every change is
+// recorded in the activity trail with its before and after.
 export const EditDesignatedAction = ({
   action,
   onChanged,
-  inChangeOrder = false
+  canEditPackage = false
 }: EditDesignatedActionProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [open, setOpen] = useState(false)
@@ -105,10 +104,10 @@ export const EditDesignatedAction = ({
   }
 
   // An action being removed in the change order can't be edited (#5555).
-  if (action.changeOrderState === 'removed') return null
+  if (!canEditPackage || action.changeOrderState === 'removed') return null
 
   return (
-    <Role roles={packageEditorRoles(inChangeOrder)}>
+    <>
       <FloatingAlert ref={alertRef} data-test="edit-action-alert" />
       <WidgetEditButton
         type="button"
@@ -176,7 +175,7 @@ export const EditDesignatedAction = ({
           )
         }}
       />
-    </Role>
+    </>
   )
 }
 

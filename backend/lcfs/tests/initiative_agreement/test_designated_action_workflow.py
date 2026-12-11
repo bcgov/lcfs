@@ -11,10 +11,12 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
+    EVENT_APPROVED,
     EVENT_CREDITS_ISSUED,
     EVENT_CREDITS_RECOMMENDED,
     EVENT_EVIDENCE_REVIEWED,
     EVENT_INFORMATION_REQUESTED,
+    EVENT_RETURNED_TO_MANAGER,
     EVENT_STATUS_CHANGE,
     DesignatedActionHistory,
 )
@@ -136,6 +138,13 @@ async def test_requesting_information_keeps_the_round_in_the_audit_trail(
         captured[0]["missing_information"]
         == "<p>Please send the <strong>signed permit</strong> for stage two.</p>"
     )
+    assert snapshot["requested_eocs"] == [
+        {
+            "evidence_requirement_id": requirement.evidence_requirement_id,
+            "requirement_number": 1,
+            "title": requirement.title,
+        }
+    ]
 
 
 @pytest.mark.anyio
@@ -169,6 +178,9 @@ async def test_requesting_information_combines_all_requested_eocs(
         "EOC 1 - List of major permits: Send the permit.\n\n"
         "EOC 2 - Risk register: Update the mitigation owners."
     )
+    assert [
+        eoc["requirement_number"] for eoc in entries[0].snapshot["requested_eocs"]
+    ] == [1, 2]
 
 
 @pytest.mark.anyio
@@ -386,6 +398,34 @@ async def test_the_manager_returns_or_advances_to_the_director(
 
 
 @pytest.mark.anyio
+async def test_director_returns_recommendation_to_manager(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
+):
+    action = await _seed_da(
+        dbsession, "IA-26WFRETURN", status_name="Recommended to director"
+    )
+    set_mock_user(fastapi_app, IDIR_DIRECTOR)
+    response = await client.put(
+        _workflow_url(fastapi_app, action),
+        json={"action": "return", "comment": "Please review again."},
+    )
+    assert response.status_code == status.HTTP_200_OK
+    assert await _status_of(dbsession, action) == "Recommended to manager"
+    entries = await _history(dbsession, action)
+    assert entries[-1].event == EVENT_RETURNED_TO_MANAGER
+    assert entries[-1].status_id == await _action_status_id(
+        dbsession, "Recommended to manager"
+    )
+    fastapi_app.middleware_stack = None
+    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
+    advanced = await client.put(
+        _workflow_url(fastapi_app, action), json={"action": "recommend_to_director"}
+    )
+    assert advanced.status_code == status.HTTP_200_OK
+    assert await _status_of(dbsession, action) == "Recommended to director"
+
+
+@pytest.mark.anyio
 async def test_the_director_approves(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
@@ -406,7 +446,7 @@ async def test_the_director_approves(
 
     entries = await _history(dbsession, action)
     assert [entry.event for entry in entries] == [
-        EVENT_STATUS_CHANGE,
+        EVENT_APPROVED,
         EVENT_CREDITS_ISSUED,
     ]
     assert "evidence_requirements" in entries[0].snapshot
