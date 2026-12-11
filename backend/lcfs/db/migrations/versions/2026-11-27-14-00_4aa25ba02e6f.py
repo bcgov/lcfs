@@ -1,7 +1,7 @@
 """Add EOC additional-information requests (#5545).
 
 Revision ID: 4aa25ba02e6f
-Revises: 3c7d9e1f2a4b
+Revises: bbeab7c011cd
 Create Date: 2026-11-27 14:00:00.000000
 """
 
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision = "4aa25ba02e6f"
-down_revision = "3c7d9e1f2a4b"
+down_revision = "bbeab7c011cd"
 branch_labels = None
 depends_on = None
 
