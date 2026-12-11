@@ -466,6 +466,8 @@ describe('PublicMarketData', () => {
       text: string
       hasMonthlyTable: boolean
     } | null = null
+    let capturedTitleStyles: { whiteSpace: string; fontSize: string }[] = []
+    let capturedCardAlignment = ''
     vi.mocked(html2canvas).mockImplementation(async (element, options) => {
       const clonedDoc = document.implementation.createHTMLDocument()
       clonedDoc.body.innerHTML = document.body.innerHTML
@@ -476,6 +478,15 @@ describe('PublicMarketData', () => {
         '.pdf-classifications-section'
       )
       if (!root || !classifications) throw new Error('Missing PDF sections')
+      const titles = Array.from(
+        root.querySelectorAll<HTMLElement>('.pdf-detail-card-title')
+      )
+      titles.forEach((title, index) => {
+        Object.defineProperties(title, {
+          clientWidth: { value: 400 },
+          scrollWidth: { value: index === 0 ? 600 : 300 }
+        })
+      })
       root.getBoundingClientRect = () =>
         ({ top: 0, bottom: 100, width: 100 }) as DOMRect
       classifications.getBoundingClientRect = () =>
@@ -484,6 +495,15 @@ describe('PublicMarketData', () => {
         ? classifications
         : root
       await options?.onclone?.(clonedDoc, target)
+      if (target === root) {
+        capturedCardAlignment =
+          root.querySelector<HTMLElement>('.pdf-snapshot-cards')?.style
+            .alignItems ?? ''
+        capturedTitleStyles = titles.map((title) => ({
+          whiteSpace: title.style.whiteSpace,
+          fontSize: title.style.fontSize
+        }))
+      }
       if (target === classifications) {
         capturedLandscape = {
           hasLandscapeClass: target.classList.contains('pdf-landscape'),
@@ -513,6 +533,21 @@ describe('PublicMarketData', () => {
     })
     const pdf = vi.mocked(JsPdf).mock.results[0]?.value
     expect(pdf?.addPage).toHaveBeenCalledWith('a4', 'l')
+    expect(capturedCardAlignment).toBe('stretch')
+    expect(capturedTitleStyles).toEqual([
+      { whiteSpace: 'nowrap', fontSize: '9.8px' },
+      { whiteSpace: 'nowrap', fontSize: '9.8px' }
+    ])
+    expect(
+      document.querySelector<HTMLElement>('.pdf-snapshot-cards')?.style
+        .alignItems
+    ).toBe('')
+    for (const title of document.querySelectorAll<HTMLElement>(
+      '.pdf-detail-card-title'
+    )) {
+      expect(title.style.whiteSpace).toBe('')
+      expect(title.style.fontSize).toBe('')
+    }
     expect(screen.getByTestId('transfer-classifications')).not.toHaveClass(
       'pdf-landscape'
     )

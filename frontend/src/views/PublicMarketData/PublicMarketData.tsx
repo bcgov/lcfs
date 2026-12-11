@@ -284,7 +284,10 @@ const DetailCard = ({
   highlightFirst?: boolean
 }) => (
   <CardShell dataTest={dataTest} sx={{ minHeight: 172 }}>
-    <BCTypography sx={{ fontSize: 15, color: DARK, fontWeight: 700, mb: 2.5 }}>
+    <BCTypography
+      className={highlightFirst ? 'pdf-detail-card-title' : undefined}
+      sx={{ fontSize: 15, color: DARK, fontWeight: 700, mb: 2.5 }}
+    >
       {title}
     </BCTypography>
     <DetailItems items={items} highlightFirst={highlightFirst} />
@@ -1283,6 +1286,29 @@ export const PublicMarketData = () => {
         if (clonedRoot) {
           clonedRoot.style.maxWidth = 'none'
           clonedRoot.style.width = `${widthPx}px`
+          const snapshotCards = clonedRoot.querySelector<HTMLElement>(
+            '.pdf-snapshot-cards'
+          )
+          if (snapshotCards) {
+            snapshotCards.style.alignItems = 'stretch'
+            const titles = Array.from(
+              snapshotCards.querySelectorAll<HTMLElement>(
+                '.pdf-detail-card-title'
+              )
+            )
+            titles.forEach((title) => {
+              title.style.whiteSpace = 'nowrap'
+            })
+            const titleFontSize = titles.reduce((size, title) => {
+              const { clientWidth, scrollWidth } = title
+              return clientWidth > 0 && scrollWidth > clientWidth
+                ? Math.min(size, (15 * clientWidth * 0.98) / scrollWidth)
+                : size
+            }, 15)
+            titles.forEach((title) => {
+              title.style.fontSize = `${titleFontSize}px`
+            })
+          }
         }
         return clonedRoot
       }
@@ -1856,6 +1882,7 @@ export const PublicMarketData = () => {
           title={t('publicDashboard.marketData.sections.currentSnapshot')}
         >
           <BCBox
+            className="pdf-snapshot-cards"
             sx={{
               display: 'grid',
               gridTemplateColumns: {
