@@ -10,7 +10,14 @@ import {
   getResumeStep
 } from '@/views/CarbonIntensity/_schema'
 vi.mock('@/hooks/useCIApplication', () => ({
-  useCIApplicationStatuses: () => ({ data: [] }),
+  useCIApplicationStatuses: () => ({
+    data: [
+      { status: 'Draft' },
+      { status: 'Submitted' },
+      { status: 'Recommended' },
+      { status: 'Completed' }
+    ]
+  }),
   useGetCIApplicationAnalysts: () => ({ data: [] })
 }))
 
@@ -104,6 +111,30 @@ describe('ciApplicationsColDefs (IDIR)', () => {
       labelKey: 'status'
     })
     expect(status.sortable).toBe(false)
+  })
+
+  it('excludes Recommended from BCeID status filter options', () => {
+    const cols = ciApplicationsColDefs(t, { isGovernment: false })
+    const status = getColumn(cols, 'status.status')
+    const optionsQuery = status.floatingFilterComponentParams?.optionsQuery
+
+    expect(typeof optionsQuery).toBe('function')
+    const options = (optionsQuery as () => { data?: unknown[] })()
+    expect(options.data).toEqual([
+      { status: 'Draft' },
+      { status: 'Submitted' },
+      { status: 'Completed' }
+    ])
+  })
+
+  it('keeps Recommended in IDIR status filter options', () => {
+    const cols = ciApplicationsColDefs(t, { isGovernment: true })
+    const status = getColumn(cols, 'status.status')
+    const optionsQuery = status.floatingFilterComponentParams?.optionsQuery
+
+    expect(typeof optionsQuery).toBe('function')
+    const options = (optionsQuery as () => { data?: unknown[] })()
+    expect(options.data).toContainEqual({ status: 'Recommended' })
   })
 
   test('displays sentence-case copy when supplemental pathway edits are enabled', ({
