@@ -1233,20 +1233,22 @@ def test_attachments_can_change_in_a_change_order_draft_but_not_underway():
     assert error.value.status_code == 409
 
 
-def test_the_lock_lets_the_director_edit_only_in_a_change_order():
+def test_the_lock_lets_the_director_edit_only_a_draft_or_a_change_order():
     from lcfs.web.api.initiative_agreement.workflow import (
         ensure_package_editable,
         is_package_editable,
     )
 
     assert is_package_editable(_agreement_in("Draft"), ANALYST)
-    assert not is_package_editable(_agreement_in("Draft"), DIRECTOR)
+    # The Director prepares a Draft with the analysts (#5552).
+    assert is_package_editable(_agreement_in("Draft"), DIRECTOR)
     assert is_package_editable(_agreement_in(CHANGE_ORDER_DRAFT), DIRECTOR)
     # Without a user the lock answers for the lifecycle alone, as the
     # profile's package_editable does.
     assert is_package_editable(_agreement_in(CHANGE_ORDER_DRAFT))
+    # Outside those, the Director is refused for their role before the lock.
     with pytest.raises(HTTPException) as error:
-        ensure_package_editable(_agreement_in("Draft"), DIRECTOR)
+        ensure_package_editable(_agreement_in("Underway"), DIRECTOR)
     assert error.value.status_code == 403
 
 

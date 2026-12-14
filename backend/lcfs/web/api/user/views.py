@@ -108,7 +108,12 @@ async def track_logged_in(
     This endpoint returns the information of the current user, including their roles and organization.
     """
 
-    await service.track_user_login(request.user)
+    await service.track_user_login(
+        request.user,
+        bceid_business_guid=getattr(request.state, "bceid_business_guid", None),
+        bceid_business_name=getattr(request.state, "bceid_business_name", None),
+        login_note=getattr(request.state, "bceid_business_check", None),
+    )
     return "Tracked"
 
 

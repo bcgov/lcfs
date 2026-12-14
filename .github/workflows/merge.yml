@@ -41,19 +41,31 @@ jobs:
     outputs:
       pr: ${{ inputs.pr || steps.pr.outputs.pr }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     steps:
       - id: pr
         if: ${{ !inputs.pr }}
         uses: bcgov/action-get-pr@28b0adf8e4d40720d41f9c87356ce24b0a4bd6af # v0.3.1
-      - name: Check image tag
+
+      # Same check as release.yml: fail here, before the test suites run,
+      # rather than as an image-pull error in OpenShift.
+      - name: Check images
         env:
-          TAG: ${{ inputs.pr || steps.pr.outputs.pr }}
+          PR: ${{ inputs.pr || steps.pr.outputs.pr }}
+          REPO: ${{ github.repository }}
         run: |
-          if [ -z "${TAG}" ]; then
-            echo "::error::No PR found for ${GITHUB_SHA}; pass the 'pr' input."
+          if [ -z "${PR}" ]; then
+            echo "::error::No merged PR found for ${GITHUB_SHA}; pass the 'pr' input."
             exit 1
           fi
-          echo "Deploying image tag ${TAG}" | tee -a "${GITHUB_STEP_SUMMARY}"
+          for package in backend frontend; do
+            image="ghcr.io/${REPO}/${package}:${PR}"
+            if ! digest=$(docker buildx imagetools inspect "${image}" --format '{{.Manifest.Digest}}'); then
+              echo "::error::Image ${image} not found. Packages must be public, and the commit must come from a PR that built images."
+              exit 1
+            fi
+            echo "${image} (${digest})" | tee -a "${GITHUB_STEP_SUMMARY}"
+          done
 
   backend-setup:
     name: "Backend Setup"
@@ -106,7 +118,7 @@ jobs:
       - name: Wait for PostgreSQL to be ready
         run: |
           CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
-          until docker exec $CONTAINER_ID pg_isready -U lcfs; do
+          until docker exec "$CONTAINER_ID" pg_isready -U lcfs; do
             echo "Waiting for PostgreSQL..."
             sleep 2
           done
@@ -132,7 +144,7 @@ jobs:
             exit 1
           fi
 
-          docker exec $CONTAINER_ID pg_dump -U lcfs -d lcfs \
+          docker exec "$CONTAINER_ID" pg_dump -U lcfs -d lcfs \
             --no-owner \
             --no-privileges \
             --no-comments \
@@ -220,7 +232,7 @@ jobs:
       - name: Wait for PostgreSQL to be ready
         run: |
           CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
-          until docker exec $CONTAINER_ID pg_isready -U lcfs; do
+          until docker exec "$CONTAINER_ID" pg_isready -U lcfs; do
             echo "Waiting for PostgreSQL..."
             sleep 2
           done
@@ -249,9 +261,9 @@ jobs:
       - name: Setup shard-specific database
         run: |
           CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
-          docker exec $CONTAINER_ID createdb -U lcfs lcfs_shard_${{ matrix.shard }}
-          docker cp lcfs_template.pgdump $CONTAINER_ID:/tmp/lcfs_template.pgdump
-          docker exec $CONTAINER_ID pg_restore \
+          docker exec "$CONTAINER_ID" createdb -U lcfs lcfs_shard_${{ matrix.shard }}
+          docker cp lcfs_template.pgdump "$CONTAINER_ID":/tmp/lcfs_template.pgdump
+          docker exec "$CONTAINER_ID" pg_restore \
             -U lcfs \
             -d lcfs_shard_${{ matrix.shard }} \
             --no-owner \

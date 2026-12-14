@@ -89,8 +89,8 @@ objects:
                   mountPath: /var/run/postgresql
               resources:
                 requests:
-                  cpu: 50m
-                  memory: 128Mi
+                  cpu: 10m
+                  memory: 80Mi
               securityContext:
                 allowPrivilegeEscalation: false
                 runAsNonRoot: true

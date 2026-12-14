@@ -28,3 +28,13 @@ class UserLoginHistory(BaseModel):
     login_error_message = Column(
         String(500), nullable=True, comment="Error text on unsuccessful login attempt."
     )
+    bceid_business_guid = Column(
+        String(64),
+        nullable=True,
+        comment="BCeID business GUID from the login token, stored in upper case. Null for IDIR logins.",
+    )
+    bceid_business_name = Column(
+        String(500),
+        nullable=True,
+        comment="BCeID business legal name from the login token. Null for IDIR logins.",
+    )

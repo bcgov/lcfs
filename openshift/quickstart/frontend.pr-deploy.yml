@@ -27,7 +27,7 @@ parameters:
   - name: HPA_MAX
     value: "1"
   - name: CPU_REQUEST
-    value: 20m
+    value: 5m
   - name: MEMORY_REQUEST
     value: 50Mi
   - name: FRONTEND_HOST

@@ -379,6 +379,7 @@
   },
   "tabs": {
     "complianceReporting": "Compliance reporting",
+    "organizationsMissingReports": "Compliance submission history",
     "manageChargingSites": "Manage charging sites",
     "manageFSE": "Manage FSE",
     "fseMap": "FSE map",
@@ -386,5 +387,21 @@
     "allocationAgreements": "Allocation agreements",
     "fseIndex": "FSE index",
     "reportOpenings": "Report openings"
+  },
+  "missingReportOrganizations": {
+    "title": "Compliance submission history",
+    "description": "Select an organization with no compliance period to view its submission history. To identify organizations that submitted in the previous compliance period but have not submitted in the selected period, select a compliance period for which the March 31 reporting deadline has passed.",
+    "organization": "Organization",
+    "organizationType": "Organization type",
+    "selectPeriod": "Compliance period",
+    "allPeriods": "All periods",
+    "comparison": "The organizations below did not submit for {{selectedPeriod}}, but submitted for {{previousPeriod}}.",
+    "filterOrganization": "Organization name",
+    "submittedPeriods": "Submitted reporting periods",
+    "loading": "Loading organizations...",
+    "noResults": "No organizations match the selected filters.",
+    "noPeriods": "No compliance periods with a passed reporting deadline are available.",
+    "error": "Unable to load organizations. Please try again.",
+    "retry": "Retry"
   }
 }
