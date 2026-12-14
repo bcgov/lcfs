@@ -276,3 +276,12 @@ def test_report_analytics_exclude_current_drafts_and_keep_prior_non_draft_versio
         definitions["vw_fuel_supply_map"],
         re.IGNORECASE,
     )
+
+
+def test_fuel_code_base_view_section_lists_additional_attributes():
+    # Migrations run views by section name, and the last section with a name
+    # wins, so check the section a migration would actually execute.
+    section = parse_sql_sections(METABASE_SQL_PATH.read_text())["Fuel Code Base View"]
+
+    assert "additional_attrs.attribute_names AS additional_attributes" in section
+    assert "FROM fuel_code_additional_attribute fcaa" in section
