@@ -11,10 +11,29 @@ const dateFormatter = new Intl.DateTimeFormat('en-CA', {
   day: 'numeric'
 })
 
+// Effective and expiry dates are calendar dates ("2024-01-01"). Read them as
+// local dates: `new Date('2024-01-01')` is UTC midnight, which a browser west
+// of UTC formats as the previous day.
+const parseDateOnly = (
+  value: string | Date | null | undefined
+): Date | null => {
+  if (!value) return null
+  if (value instanceof Date) return value
+
+  const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (dateOnly) {
+    const [, year, month, day] = dateOnly
+    return new Date(Number(year), Number(month) - 1, Number(day))
+  }
+
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
 export const formatDate = (value: string | null | undefined): string => {
   if (!value) return ''
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return String(value)
+  const parsed = parseDateOnly(value)
+  if (!parsed) return String(value)
   return dateFormatter.format(parsed)
 }
 
@@ -36,22 +55,6 @@ export const dateSortComparator = (
   const left = a ? new Date(a).getTime() : -Infinity
   const right = b ? new Date(b).getTime() : -Infinity
   return left - right
-}
-
-const parseDateOnly = (
-  value: string | Date | null | undefined
-): Date | null => {
-  if (!value) return null
-  if (value instanceof Date) return value
-
-  const dateOnly = value.match(/^(\d{4})-(\d{2})-(\d{2})/)
-  if (dateOnly) {
-    const [, year, month, day] = dateOnly
-    return new Date(Number(year), Number(month) - 1, Number(day))
-  }
-
-  const parsed = new Date(value)
-  return Number.isNaN(parsed.getTime()) ? null : parsed
 }
 
 const dateFilterComparator = (

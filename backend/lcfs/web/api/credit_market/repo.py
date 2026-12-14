@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lcfs.db.dependencies import get_async_db_session
 from lcfs.web.core.decorators import repo_handler
 from lcfs.db.models.transfer.Transfer import Transfer
+from lcfs.db.models.transfer.TransferHistory import TransferHistory
 from lcfs.db.models.transfer.TransferCategory import (
     TransferCategory,
     TransferCategoryEnum,
@@ -368,8 +369,21 @@ class CreditMarketRepository:
 
     @repo_handler
     async def get_report_agreement_months(self):
-        """Recorded Category A transfers by agreement month, excluding the current month."""
+        """Aggregate A and B transfers recorded before the current report month."""
         period = func.date_trunc("month", Transfer.agreement_date).label("period")
+        recorded_at = (
+            select(func.max(TransferHistory.create_date))
+            .where(
+                TransferHistory.transfer_id == Transfer.transfer_id,
+                TransferHistory.transfer_status_id == Transfer.current_status_id,
+            )
+            .correlate(Transfer)
+            .scalar_subquery()
+        )
+        recorded_date = func.coalesce(
+            func.date(func.timezone("America/Vancouver", recorded_at)),
+            Transfer.transaction_effective_date,
+        )
         query = (
             select(
                 period,
@@ -394,10 +408,13 @@ class CreditMarketRepository:
                 Transfer.agreement_date.isnot(None),
                 Transfer.agreement_date
                 < func.date_trunc("month", func.current_timestamp()),
+                recorded_date < func.date_trunc("month", func.current_timestamp()),
                 Transfer.price_per_unit > 0,
                 Transfer.quantity > 0,
                 Transfer.transfer_category.has(
-                    TransferCategory.category == TransferCategoryEnum.A
+                    TransferCategory.category.in_(
+                        [TransferCategoryEnum.A, TransferCategoryEnum.B]
+                    )
                 ),
             )
             .group_by(period)

@@ -88,3 +88,13 @@ def test_missing_or_null_defaults_to_no():
         == "No"
     )
     assert FuelCodeSchema(**_stored_row(co_processed=None)).co_processed == "No"
+
+
+def test_additional_attribute_ids_are_accepted_and_default_to_empty():
+    assert FuelCodeCreateUpdateSchema(**_create_payload()).additional_attribute_ids == []
+    schema = FuelCodeCreateUpdateSchema(
+        **_create_payload(additionalAttributeIds=[2, 3])
+    )
+    assert schema.additional_attribute_ids == [2, 3]
+    with pytest.raises(ValidationError):
+        FuelCodeCreateUpdateSchema(**_create_payload(additionalAttributeIds=None))

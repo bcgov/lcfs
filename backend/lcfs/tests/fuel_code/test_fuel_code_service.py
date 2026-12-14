@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from lcfs.db.models import FuelCode
+from lcfs.db.models.fuel.AdditionalAttribute import AdditionalAttribute
 from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatusEnum
 from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
 from lcfs.web.api.base import PaginationRequestSchema
@@ -18,6 +19,7 @@ from lcfs.web.api.fuel_code.schema import (
 )
 from lcfs.web.api.fuel_type.schema import FuelTypeQuantityUnitsEnumSchema
 from lcfs.web.api.fuel_code.services import FuelCodeServices
+from lcfs.web.exception.exceptions import DataNotFoundException
 
 
 @pytest.mark.anyio
@@ -209,6 +211,7 @@ async def test_create_fuel_code_success():
         fuel_production_facility_city="Victoria",
         fuel_production_facility_country="Canada",
         fuel_production_facility_province_state="BC",
+        additionalAttributeIds=[7, 9],
     )
 
     repo_mock.validate_fuel_code.return_value = "001.0"
@@ -223,6 +226,10 @@ async def test_create_fuel_code_success():
     repo_mock.get_fuel_type_by_id.return_value = mock_fuel_type
 
     repo_mock.get_transport_modes.return_value = []
+    repo_mock.get_additional_attributes.return_value = [
+        AdditionalAttribute(additional_attribute_id=7, key="first", name="First"),
+        AdditionalAttribute(additional_attribute_id=9, key="second", name="Second"),
+    ]
 
     mock_status = MagicMock()
     mock_status.fuel_code_status_id = 1
@@ -241,7 +248,52 @@ async def test_create_fuel_code_success():
     assert result.company == "XYZ Corp"
     repo_mock.validate_fuel_code.assert_called_once_with("001", 1001)
     repo_mock.create_fuel_code.assert_called_once()
+    created = repo_mock.create_fuel_code.await_args.args[0]
+    assert [link.additional_attribute_id for link in created.additional_attributes] == [
+        7,
+        9,
+    ]
+    # The lookup rows travel with the new links, so the created fuel code
+    # serializes without a lazy load.
+    assert [
+        link.additional_attribute.name for link in created.additional_attributes
+    ] == ["First", "Second"]
     repo_mock.create_fuel_code_history.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_create_fuel_code_rejects_unknown_additional_attribute():
+    repo_mock = AsyncMock()
+    service = FuelCodeServices(repo=repo_mock)
+    repo_mock.validate_fuel_code.return_value = "001.0"
+    repo_mock.get_additional_attributes.return_value = [
+        AdditionalAttribute(additional_attribute_id=7, key="first", name="First")
+    ]
+
+    with pytest.raises(HTTPException) as exc:
+        await service.create_fuel_code(
+            FuelCodeCreateUpdateSchema(
+                fuel_type_id=1,
+                prefix_id=1001,
+                fuel_suffix="001",
+                carbon_intensity=20.5,
+                company="Example Org",
+                application_date=date(2023, 10, 1),
+                approval_date=date(2023, 10, 2),
+                effective_date=date(2023, 10, 3),
+                expiration_date=date(2024, 10, 1),
+                edrms="EDRMS-123",
+                feedstock="Corn oil",
+                feedstock_location="Canada",
+                fuel_production_facility_city="Victoria",
+                fuel_production_facility_country="Canada",
+                fuel_production_facility_province_state="BC",
+                additionalAttributeIds=[7, 8],
+            )
+        )
+
+    assert exc.value.status_code == 400
+    repo_mock.create_fuel_code.assert_not_called()
 
 
 @pytest.mark.anyio
@@ -449,6 +501,113 @@ async def test_get_fuel_code_success():
     assert result.is_notes_required is False
     repo_mock.get_fuel_code.assert_called_once_with(fuel_code_id)
     repo_mock.is_fuel_code_used.assert_called_once_with(fuel_code_id)
+
+
+def _restricted_fuel_code(status, organization_id):
+    fuel_code = create_mock_fuel_code_model()
+    fuel_code.fuel_code_status.status = status
+    fuel_code.organization_id = organization_id
+    fuel_code.edrms = "EDRMS-SECRET"
+    fuel_code.notes = "internal analyst notes"
+    fuel_code.contact_name = "Jane Contact"
+    fuel_code.contact_email = "contact@example.com"
+    return fuel_code
+
+
+def _service_returning(fuel_code):
+    repo_mock = AsyncMock()
+    repo_mock.get_fuel_code.return_value = fuel_code
+    repo_mock.is_fuel_code_used.return_value = False
+    repo_mock.get_open_ci_application_id.return_value = None
+    return FuelCodeServices(repo=repo_mock)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "status",
+    [
+        FuelCodeStatusEnum.Draft,
+        FuelCodeStatusEnum.Recommended,
+        FuelCodeStatusEnum.Deleted,
+    ],
+)
+async def test_get_fuel_code_for_user_hides_unapproved_own_org_code(status):
+    service = _service_returning(_restricted_fuel_code(status, organization_id=7))
+    user = SimpleNamespace(is_government=False, organization_id=7)
+
+    with pytest.raises(DataNotFoundException):
+        await service.get_fuel_code_for_user(1, user)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("fuel_code_org_id", [8, None])
+async def test_get_fuel_code_for_user_hides_other_org_approved_code(fuel_code_org_id):
+    service = _service_returning(
+        _restricted_fuel_code(
+            FuelCodeStatusEnum.Approved, organization_id=fuel_code_org_id
+        )
+    )
+    user = SimpleNamespace(is_government=False, organization_id=7)
+
+    with pytest.raises(DataNotFoundException):
+        await service.get_fuel_code_for_user(1, user)
+
+
+@pytest.mark.anyio
+async def test_get_fuel_code_for_user_hides_code_from_user_without_organization():
+    service = _service_returning(
+        _restricted_fuel_code(FuelCodeStatusEnum.Approved, organization_id=None)
+    )
+    user = SimpleNamespace(is_government=False, organization_id=None)
+
+    with pytest.raises(DataNotFoundException):
+        await service.get_fuel_code_for_user(1, user)
+
+
+@pytest.mark.anyio
+async def test_get_fuel_code_for_user_not_found():
+    service = _service_returning(None)
+    user = SimpleNamespace(is_government=False, organization_id=7)
+
+    with pytest.raises(DataNotFoundException):
+        await service.get_fuel_code_for_user(1, user)
+
+
+@pytest.mark.anyio
+async def test_get_fuel_code_for_user_own_approved_code_omits_internal_fields():
+    service = _service_returning(
+        _restricted_fuel_code(FuelCodeStatusEnum.Approved, organization_id=7)
+    )
+    user = SimpleNamespace(is_government=False, organization_id=7)
+
+    result = await service.get_fuel_code_for_user(1, user)
+
+    assert result.fuel_code_id == 1
+    assert result.company == "XYZ Corp"
+    assert result.edrms == ""
+    assert result.notes is None
+    assert result.contact_name is None
+    assert result.contact_email is None
+    assert result.is_notes_required is False
+    assert result.legacy_lock_reason is None
+    assert result.open_ci_application_id is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "status",
+    [FuelCodeStatusEnum.Draft, FuelCodeStatusEnum.Approved],
+)
+async def test_get_fuel_code_for_user_government_gets_full_record(status):
+    service = _service_returning(_restricted_fuel_code(status, organization_id=8))
+    user = SimpleNamespace(is_government=True, organization_id=None)
+
+    result = await service.get_fuel_code_for_user(1, user)
+
+    assert result.edrms == "EDRMS-SECRET"
+    assert result.notes == "internal analyst notes"
+    assert result.contact_name == "Jane Contact"
+    assert result.contact_email == "contact@example.com"
 
 
 @pytest.mark.anyio
