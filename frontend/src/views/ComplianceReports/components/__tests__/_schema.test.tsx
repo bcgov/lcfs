@@ -212,6 +212,30 @@ describe('ComplianceReports Schema', () => {
       )
     })
 
+    it('matches comma-separated status presets by exact status', () => {
+      const colDefs = reportsColDefs(mockT, false, mockOnRefresh)
+      const statusCol = colDefs.find((col) => col.field === 'status')
+      const matcher = statusCol?.filterParams?.textMatcher
+
+      expect(typeof matcher).toBe('function')
+      if (typeof matcher !== 'function') return
+
+      expect(
+        matcher({
+          filterOption: 'equals',
+          value: 'Recommended_by_analyst',
+          filterText: 'Submitted,Recommended_by_analyst'
+        })
+      ).toBe(true)
+      expect(
+        matcher({
+          filterOption: 'equals',
+          value: 'Assessed',
+          filterText: 'Submitted,Recommended_by_analyst'
+        })
+      ).toBe(false)
+    })
+
     it('should filter the last updated column by date only', () => {
       const colDefs = reportsColDefs(mockT, false, mockOnRefresh)
       const updateDateCol = colDefs.find((col) => col.field === 'updateDate')
