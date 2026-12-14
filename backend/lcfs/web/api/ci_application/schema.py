@@ -796,3 +796,26 @@ class CIApplicationStep3Schema(BaseSchema):
     """
 
     supporting_document_other: Optional[str] = Field(default=None, max_length=1000)
+
+
+class CIApplicationApprovalSummarySchema(BaseSchema):
+    """
+    Response for ``GET /ci-applications/{id}/approval-summary``.
+
+    The approval summary frozen when the Director approved the application
+    (#4810). ``content_html`` is the issued body; the PDF download is
+    rendered from the same HTML.
+    """
+
+    generated_document_id: int
+    reference: str
+    version: int
+    generated_at: datetime
+    template_version: str
+    content_html: str
+
+
+class CIApplicationApprovalSummaryPreviewSchema(BaseSchema):
+    """Response for ``GET /ci-applications/{id}/approval-summary/preview``."""
+
+    content_html: str

@@ -1,0 +1,72 @@
+{#
+  CI application approval summary (#4810). Body fragment only: the portal
+  shows it as is, and the PDF wraps it in layouts/letter.html.j2.
+  Before approval (Director preview) approval.approved_at is null.
+  Dates in the fuel code table are the stored ISO dates (YYYY-MM-DD), as in
+  the portal's grids.
+#}
+{% set approved = approval.approved_at is not none %}
+<section class="document-section">
+  <h2>Application</h2>
+  <dl class="facts">
+    <dt>Application ID</dt>
+    <dd>{{ application.id }}</dd>
+    <dt>Applicant</dt>
+    <dd>{{ organization.name or "Not recorded" }}</dd>
+    <dt>Facility</dt>
+    <dd>{{ facility.name or "Not recorded" }}{% if facility.location %}<br>{{ facility.location }}{% endif %}</dd>
+    {% if facility.nameplate_capacity is not none %}
+    <dt>Nameplate capacity</dt>
+    <dd>{{ facility.nameplate_capacity|number(0) }} {{ facility.nameplate_capacity_unit or "" }}</dd>
+    {% endif %}
+    <dt>Submitted</dt>
+    <dd>{% if application.submitted_at %}{{ application.submitted_at|date }}{% else %}Not recorded{% endif %}{% if application.signed_by %} by {{ application.signed_by }}{% endif %}</dd>
+    <dt>Decision</dt>
+    <dd>{% if approved %}Approved by {{ approval.director or "the Director" }} on {{ approval.approved_at|date }}{% else %}Awaiting Director approval{% endif %}</dd>
+  </dl>
+</section>
+
+<section class="document-section">
+  <h2>{% if approved %}Approved fuel codes{% else %}Fuel codes for approval{% endif %}</h2>
+  {% if fuel_codes %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col">Fuel code</th>
+        <th scope="col">Fuel type</th>
+        <th scope="col">Feedstock</th>
+        <th scope="col" class="numeric">Carbon intensity<br>(gCO₂e/MJ)</th>
+        <th scope="col">Effective</th>
+        <th scope="col">Expiry</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for fuel_code in fuel_codes %}
+      <tr>
+        <td>{{ fuel_code.code }}</td>
+        <td>{{ fuel_code.fuel_type or "" }}</td>
+        <td>{{ fuel_code.feedstock or "" }}{% if fuel_code.feedstock_location %}<br>{{ fuel_code.feedstock_location }}{% endif %}</td>
+        <td class="numeric">{% if fuel_code.carbon_intensity is not none %}{{ fuel_code.carbon_intensity|number }}{% endif %}</td>
+        <td>{{ fuel_code.effective_date or "" }}</td>
+        <td>{{ fuel_code.expiration_date or "" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No fuel codes are recorded for this application.</p>
+  {% endif %}
+</section>
+
+<section class="document-section">
+  <h2>Approval</h2>
+  <div class="callout">
+    {# PLACEHOLDER: the business area will supply the approved wording (#4810). #}
+    <p><strong>[Placeholder wording: the approved text for this section will be supplied before release.]</strong></p>
+    {% if approved %}
+    <p>The carbon intensities listed above were approved by {% if approval.director %}{{ approval.director }}, Director,{% else %}the Director{% endif %} on {{ approval.approved_at|date }} for the fuel pathways described in this application.</p>
+    {% else %}
+    <p>The carbon intensities listed above will take effect once the Director approves this application.</p>
+    {% endif %}
+  </div>
+</section>

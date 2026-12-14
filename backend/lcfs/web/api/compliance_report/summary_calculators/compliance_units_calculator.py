@@ -1,4 +1,4 @@
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 from lcfs.db.models.compliance.ComplianceReport import ComplianceReport
 from lcfs.web.api.fuel_export.repo import FuelExportRepository
@@ -18,46 +18,69 @@ class ComplianceUnitsCalculator:
         self.fuel_supply_repo = fuel_supply_repo
         self.fuel_export_repo = fuel_export_repo
 
-    async def calculate_fuel_supply(self, report: ComplianceReport) -> int:
-        """Total compliance units for Line 18 based on effective fuel supplies."""
-        fuel_supply_records = await self.fuel_supply_repo.get_effective_fuel_supplies(
-            report.compliance_report_group_uuid,
-            report.compliance_report_id,
-            report.version,
-        )
-
-        compliance_units_sum = Decimal("0")
-        is_historical = int(report.compliance_period.description) < 2024
-
-        for fuel_supply in fuel_supply_records:
-            TCI = fuel_supply.target_ci or 0
-            EER = fuel_supply.eer or 0
-            RCI = fuel_supply.ci_of_fuel or 0
-            UCI = fuel_supply.uci or 0
-            Q = (
+    @staticmethod
+    def _fuel_supply_units(fuel_supply, is_historical: bool) -> Decimal:
+        """Unrounded compliance units of one fuel supply record (all quarters)."""
+        return calculate_compliance_units(
+            TCI=fuel_supply.target_ci or 0,
+            EER=fuel_supply.eer or 0,
+            RCI=fuel_supply.ci_of_fuel or 0,
+            UCI=fuel_supply.uci or 0,
+            Q=(
                 (fuel_supply.quantity or 0)
                 + (fuel_supply.q1_quantity or 0)
                 + (fuel_supply.q2_quantity or 0)
                 + (fuel_supply.q3_quantity or 0)
                 + (fuel_supply.q4_quantity or 0)
-            )
-            ED = fuel_supply.energy_density or 0
-
-            compliance_units = calculate_compliance_units(
-                TCI=TCI,
-                EER=EER,
-                RCI=RCI,
-                UCI=UCI,
-                Q=Q,
-                ED=ED,
-                is_historical=is_historical,
-            )
-
-            compliance_units_sum += compliance_units
-
-        return int(
-            compliance_units_sum.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+            ),
+            ED=fuel_supply.energy_density or 0,
+            is_historical=is_historical,
         )
+
+    async def _effective_fuel_supplies(self, report: ComplianceReport):
+        return await self.fuel_supply_repo.get_effective_fuel_supplies(
+            report.compliance_report_group_uuid,
+            report.compliance_report_id,
+            report.version,
+        )
+
+    async def calculate_fuel_supply(self, report: ComplianceReport) -> int:
+        """Total compliance units for Line 18 based on effective fuel supplies."""
+        fuel_supply_records = await self._effective_fuel_supplies(report)
+        is_historical = int(report.compliance_period.description) < 2024
+
+        compliance_units_sum = sum(
+            (
+                self._fuel_supply_units(fuel_supply, is_historical)
+                for fuel_supply in fuel_supply_records
+            ),
+            Decimal("0"),
+        )
+        return int(compliance_units_sum.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+    async def calculate_fuel_supply_by_category(
+        self, report: ComplianceReport
+    ) -> dict[str, int]:
+        """
+        Line 18's compliance units split by fuel category (Gasoline, Diesel,
+        Jet fuel), for display. Each category is rounded on its own, so the
+        parts can differ from Line 18 by rounding.
+        """
+        fuel_supply_records = await self._effective_fuel_supplies(report)
+        is_historical = int(report.compliance_period.description) < 2024
+
+        totals: dict[str, Decimal] = {}
+        for fuel_supply in fuel_supply_records:
+            category = getattr(fuel_supply.fuel_category, "category", None)
+            if not category:
+                continue
+            totals[category] = totals.get(category, Decimal("0")) + (
+                self._fuel_supply_units(fuel_supply, is_historical)
+            )
+        return {
+            category: int(total.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            for category, total in totals.items()
+        }
 
     async def calculate_quarterly_fuel_supply(
         self, report: ComplianceReport
@@ -95,26 +118,10 @@ class ComplianceUnitsCalculator:
             )
 
         return [
-            int(
-                compliance_units_sum_q1.quantize(
-                    Decimal("1"), rounding=ROUND_HALF_UP
-                )
-            ),
-            int(
-                compliance_units_sum_q2.quantize(
-                    Decimal("1"), rounding=ROUND_HALF_UP
-                )
-            ),
-            int(
-                compliance_units_sum_q3.quantize(
-                    Decimal("1"), rounding=ROUND_HALF_UP
-                )
-            ),
-            int(
-                compliance_units_sum_q4.quantize(
-                    Decimal("1"), rounding=ROUND_HALF_UP
-                )
-            ),
+            int(compliance_units_sum_q1.quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
+            int(compliance_units_sum_q2.quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
+            int(compliance_units_sum_q3.quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
+            int(compliance_units_sum_q4.quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
         ]
 
     async def calculate_fuel_export(self, report: ComplianceReport) -> int:
@@ -151,6 +158,4 @@ class ComplianceUnitsCalculator:
 
             compliance_units_sum += compliance_units
 
-        return int(
-            compliance_units_sum.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-        )
+        return int(compliance_units_sum.quantize(Decimal("1"), rounding=ROUND_HALF_UP))

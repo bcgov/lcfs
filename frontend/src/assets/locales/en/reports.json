@@ -48,6 +48,7 @@
   "createSupplementalRptBtn": "Create supplemental report",
   "createReassessmentBtn": "Create reassessment",
   "downloadExcel": "Download Excel",
+  "downloadPdfSummary": "Download PDF summary",
   "supplementalCreated": "Supplemental report created successfully.",
   "analystAdjustmentCreated": "Analyst adjustment created successfully.",
   "clickDrag": "Drag and drop your (PDF, JPG, JPEG, PNG, DOC, DOCX, XLS, XLSX, CSV, TXT) file(s) here or click to select the file(s) from your machine to upload.",

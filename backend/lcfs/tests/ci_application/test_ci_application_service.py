@@ -336,13 +336,21 @@ def notification_service():
 
 
 @pytest.fixture
-def service(repo, user_repo, fuel_repo, geocoder, notification_service):
+def document_generation():
+    return AsyncMock()
+
+
+@pytest.fixture
+def service(
+    repo, user_repo, fuel_repo, geocoder, notification_service, document_generation
+):
     return CIApplicationServices(
         repo=repo,
         user_repo=user_repo,
         fuel_repo=fuel_repo,
         geocoder=geocoder,
         notification_service=notification_service,
+        document_generation=document_generation,
     )
 
 
@@ -2832,6 +2840,64 @@ async def test_step5_decision_accepts_recommended_status(service, repo, mock_use
     assert ci.status_id == completed.ci_application_status_id
     assert ci.approval_date is not None
     assert isinstance(result, CIApplicationSchema)
+
+
+@pytest.mark.anyio
+async def test_step5_director_approval_issues_the_approval_summary(
+    service, repo, mock_user, document_generation
+):
+    mock_user.role_names = {RoleEnum.DIRECTOR}
+    ci = _ci_application(status=_status("Recommended", 3))
+    repo.get_status_by_name.return_value = _status("Completed", 4)
+    repo.update.side_effect = lambda obj: obj
+    repo.get_by_id.return_value = ci
+
+    await service.record_decision(
+        ci, _decision_payload("Completed"), mock_user, is_government=True
+    )
+
+    document_generation.generate.assert_awaited_once_with(
+        "ci_application.approval_summary", ci.ci_application_id, mock_user
+    )
+    # Issued after the status, approval date and history are in the session.
+    repo.add_history.assert_awaited()
+    assert ci.approval_date is not None
+
+
+@pytest.mark.anyio
+async def test_step5_approval_fails_if_the_summary_cannot_be_issued(
+    service, repo, mock_user, document_generation
+):
+    mock_user.role_names = {RoleEnum.DIRECTOR}
+    ci = _ci_application(status=_status("Recommended", 3))
+    repo.get_status_by_name.return_value = _status("Completed", 4)
+    repo.update.side_effect = lambda obj: obj
+    repo.get_by_id.return_value = ci
+    document_generation.generate.side_effect = RuntimeError("template error")
+
+    with pytest.raises(Exception):
+        await service.record_decision(
+            ci, _decision_payload("Completed"), mock_user, is_government=True
+        )
+    # No approval notification goes out for an approval that rolls back.
+    service.notification_service.send_notification.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_step5_non_approval_decisions_issue_no_summary(
+    service, repo, mock_user, document_generation
+):
+    mock_user.role_names = {RoleEnum.DIRECTOR}
+    ci = _ci_application(status=_status("Recommended", 3))
+    repo.get_status_by_name.return_value = _status("Submitted", 2)
+    repo.update.side_effect = lambda obj: obj
+    repo.get_by_id.return_value = ci
+
+    await service.record_decision(
+        ci, _decision_payload("Submitted"), mock_user, is_government=True
+    )
+
+    document_generation.generate.assert_not_called()
 
 
 @pytest.mark.anyio
