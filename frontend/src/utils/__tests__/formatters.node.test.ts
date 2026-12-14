@@ -221,6 +221,11 @@ describe('dateFormatter', () => {
     expect(dateFormatter('2023-10-05T14:48:00.000Z')).toEqual('2023-10-05')
   })
 
+  it('should preserve date-only calendar values without timezone conversion', () => {
+    expect(dateFormatter('2024-01-01')).toEqual('2024-01-01')
+    expect(dateFormatter('2024-01-01T00:00:00-08:00')).toEqual('2024-01-01')
+  })
+
   it('should return empty string if value is null', () => {
     expect(dateFormatter({ value: null })).toEqual('')
   })
