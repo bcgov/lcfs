@@ -60,6 +60,46 @@ jobs:
             echo "${image} (${digest})" | tee -a "${GITHUB_STEP_SUMMARY}"
           done
 
+      # Releases must come from main, or from a hotfix/* PR (wiki/Releases-and-Hotfixes.md).
+      # Checks where the tagged commit is, since release.target_commitish is often just a SHA.
+      - name: Check release source
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.pr }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # identical/behind: the tagged commit is in main's history
+          status=$(gh api "repos/${REPO}/compare/main...${GITHUB_SHA}" --jq .status)
+          if [ "${status}" = "identical" ] || [ "${status}" = "behind" ]; then
+            echo "Release source: main (PR #${PR})" | tee -a "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          read -r head_repo head_ref < <(gh api "repos/${REPO}/pulls/${PR}" --jq '"\(.head.repo.full_name) \(.head.ref)"')
+          if [ "${head_repo}" = "${REPO}" ] && [[ "${head_ref}" == hotfix/* ]]; then
+            echo "Release source: hotfix branch ${head_ref} (PR #${PR})" | tee -a "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          echo "::error::${TAG} points at ${GITHUB_SHA}, which is not on main (compare: ${status}) and comes from PR #${PR} on ${head_repo}:${head_ref}. Releases must be published on main, or on a hotfix/* branch for a hotfix. Delete the release and tag, and publish again with the right target."
+          exit 1
+
+      # Warn only, so a hotfix is never blocked; the entry comes from release-notes.yml
+      - name: Check release notes
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ! gh api -H "Accept: application/vnd.github.raw+json" \
+              "repos/${REPO}/contents/frontend/public/release-notes.json?ref=${GITHUB_SHA}" \
+              | jq -e --arg tag "${TAG}" 'any(.[]; .tag == $tag)' > /dev/null; then
+            echo "::warning::release-notes.json at ${GITHUB_SHA} has no entry for ${TAG}, so the Release Notes page will not show it. Run the Release Notes workflow before publishing a release."
+          fi
+
   deploys:
     name: Production Deploys
     needs: [init]
