@@ -77,6 +77,8 @@ export const ROUTES = {
 
   REPORTS: {
     LIST: '/compliance-reporting',
+    ORGANIZATIONS_MISSING_REPORTS:
+      '/compliance-reporting/organizations-missing-reports',
     VIEW: '/compliance-reporting/:compliancePeriod/:complianceReportId',
     COMPARE: '/compare-reporting',
     REPORT_OPENINGS: '/compliance-reporting/report-openings',
