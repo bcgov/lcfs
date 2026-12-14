@@ -3,6 +3,8 @@ import sqlite3
 from pathlib import Path
 
 from lcfs.db.dependencies import parse_sql_sections
+from lcfs.db.models.fuel.FuelCodeListView import FuelCodeListView
+from sqlalchemy import Date
 
 METABASE_SQL_PATH = (
     Path(__file__).resolve().parents[2] / "db" / "sql" / "views" / "metabase.sql"
@@ -25,6 +27,32 @@ def _view_definitions():
             if match:
                 definitions[match.group(1).lower()] = statement
     return definitions
+
+
+def test_fuel_code_base_view_preserves_calendar_date_columns():
+    sql = _view_definitions()["vw_fuel_code_base"]
+
+    assert re.search(r"\bfc\.effective_date\b", sql, re.IGNORECASE)
+    assert re.search(r"\bfc\.expiration_date\b", sql, re.IGNORECASE)
+    assert "AT TIME ZONE" not in sql.upper()
+    assert not re.search(
+        r"(effective_date|expiration_date)\s*(?:\+|-)\s*interval",
+        sql,
+        re.IGNORECASE,
+    )
+
+
+def test_fuel_code_view_model_uses_sql_date_types():
+    for column_name in (
+        "application_date",
+        "approval_date",
+        "effective_date",
+        "expiration_date",
+    ):
+        assert isinstance(
+            getattr(FuelCodeListView, column_name).type,
+            Date,
+        )
 
 
 def test_fuel_supply_views_use_latest_action_and_portal_fuel_code_value():
