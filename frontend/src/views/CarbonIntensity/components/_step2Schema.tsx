@@ -68,7 +68,8 @@ export type PathwayGridRow = {
   coproducts?: string | null
   coProcessed?: string | null
   additionalAttributeIds?: number[]
-  additionalAttributes?: AdditionalAttributeOption[]
+  // Change-log snapshots carry the attribute names only.
+  additionalAttributes?: AdditionalAttributeOption[] | string[]
 }
 export type AdditionalAttributeOption = {
   additionalAttributeId: number
@@ -922,7 +923,9 @@ export const ciApplicationPathwaySummaryColDefs = ({
       field: 'additionalAttributes',
       headerName: i18n.t('carbonIntensity:step2.additionalAttributes'),
       valueGetter: ({ data }) =>
-        (data?.additionalAttributes || []).map((attribute) => attribute.name),
+        (data?.additionalAttributes || []).map((attribute) =>
+          typeof attribute === 'string' ? attribute : attribute.name
+        ),
       cellRenderer: (params: ICellRendererParams) => {
         const values = Array.isArray(params.value) ? params.value : []
         return values.length ? (

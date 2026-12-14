@@ -24,6 +24,7 @@ import BCTypography from '@/components/BCTypography'
 import { actions, validation } from '@/components/BCDataGrid/columns'
 import { numberFormatter } from '@/utils/formatters'
 import { FuelCodeCellRenderer } from './FuelCodeCellRenderer'
+import { getAdditionalAttributeIds } from './additionalAttributes'
 
 const getFieldOptions = (optionsData?: OptionsData) => ({
   feedstock: optionsData?.fieldOptions?.feedstock || [],
@@ -878,19 +879,9 @@ export const fuelCodeColDefs = (
       },
       suppressKeyboardEvent,
       valueGetter: (params) => {
-        const data = params.data as Record<string, unknown>
-        let ids = (data?.additionalAttributeIds as number[] | undefined) || []
-        if (!ids.length) {
-          ids = (
-            (data?.additionalAttributes as Array<Record<string, unknown>>) || []
-          )
-            .map((attribute) => Number(attribute.additionalAttributeId))
-            .filter((id) => Number.isFinite(id))
-        }
+        const ids = getAdditionalAttributeIds(params.data)
         return (optionsData?.additionalAttributes || [])
-          .filter((attribute) =>
-            (ids as number[]).includes(attribute.additionalAttributeId)
-          )
+          .filter((attribute) => ids.includes(attribute.additionalAttributeId))
           .map((attribute) => attribute.name)
       },
       valueSetter: (params) => {

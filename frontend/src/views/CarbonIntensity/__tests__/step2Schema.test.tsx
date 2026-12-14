@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   apiToRow,
   buildPathwayColDefs,
+  ciApplicationPathwaySummaryColDefs,
   isRenewalRow,
   normalizeTransportModeDistances,
   rowToApiPayload,
@@ -296,6 +297,33 @@ describe('buildPathwayColDefs — co-processed column', () => {
       options: ['No', 'Yes - FCC', 'Yes - DHT', 'Yes - Other'],
       multiple: false
     })
+  })
+})
+
+describe('ciApplicationPathwaySummaryColDefs — additional attributes', () => {
+  const column = ciApplicationPathwaySummaryColDefs({}).find(
+    (candidate) => candidate.field === 'additionalAttributes'
+  )
+
+  it('lists attribute names from pathways and from change-log snapshots', () => {
+    expect(
+      column?.valueGetter?.({
+        data: {
+          additionalAttributes: [
+            {
+              additionalAttributeId: 1,
+              key: 'carbon_capture_and_storage',
+              name: 'Carbon Capture and Storage (CCS)'
+            }
+          ]
+        }
+      })
+    ).toEqual(['Carbon Capture and Storage (CCS)'])
+    expect(
+      column?.valueGetter?.({
+        data: { additionalAttributes: ['Winter mode'] }
+      })
+    ).toEqual(['Winter mode'])
   })
 })
 

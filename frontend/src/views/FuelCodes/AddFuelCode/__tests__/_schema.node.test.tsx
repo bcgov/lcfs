@@ -6,6 +6,7 @@ import {
   normalizeTransportModeDistances,
   normalizeTransportModeDistancesForSave
 } from '../_schema'
+import { getAdditionalAttributeIds } from '../additionalAttributes'
 
 type FuelCodeTestRow = Record<string, unknown> & {
   prefix?: string
@@ -195,6 +196,34 @@ describe('fuelCodeColDefs', () => {
     expect((column.cellEditorParams as { multiple?: boolean }).multiple).toBe(
       true
     )
+  })
+
+  describe('additionalAttributeIds field', () => {
+    const savedAttributes = [
+      { additionalAttributeId: 1, name: 'Carbon Capture and Storage (CCS)' },
+      { additionalAttributeId: 2, name: 'Enhanced Oil Recovery (EOR)' }
+    ]
+
+    it('shows the saved attributes of a row loaded from the API', () => {
+      const column = getColumn(columnDefs, 'additionalAttributeIds')
+      expect(
+        column.valueGetter?.({
+          data: { additionalAttributes: savedAttributes }
+        })
+      ).toEqual([
+        'Carbon Capture and Storage (CCS)',
+        'Enhanced Oil Recovery (EOR)'
+      ])
+    })
+
+    it('keeps a cleared selection cleared instead of restoring saved values', () => {
+      const column = getColumn(columnDefs, 'additionalAttributeIds')
+      const data: FuelCodeTestRow = { additionalAttributes: savedAttributes }
+
+      expect(column.valueSetter?.({ newValue: null, data })).toBe(true)
+      expect(data.additionalAttributeIds).toEqual([])
+      expect(column.valueGetter?.({ data })).toEqual([])
+    })
   })
 
   it('should handle option data that has not loaded yet', () => {
@@ -676,5 +705,36 @@ describe('normalizeTransportModeDistances', () => {
       { transport_mode: 'Adjacent', distance: 0 },
       { transport_mode: 'Pipeline', distance: null }
     ])
+  })
+})
+
+describe('getAdditionalAttributeIds', () => {
+  const additionalAttributes = [
+    { additionalAttributeId: 1, name: 'Attribute A' },
+    { additionalAttributeId: 3, name: 'Attribute C' }
+  ]
+
+  it('reads the IDs of saved attributes when the row has no ID list', () => {
+    expect(getAdditionalAttributeIds({ additionalAttributes })).toEqual([1, 3])
+  })
+
+  it('prefers an explicit ID list, including an empty one', () => {
+    expect(
+      getAdditionalAttributeIds({
+        additionalAttributeIds: [3],
+        additionalAttributes
+      })
+    ).toEqual([3])
+    expect(
+      getAdditionalAttributeIds({
+        additionalAttributeIds: [],
+        additionalAttributes
+      })
+    ).toEqual([])
+  })
+
+  it('returns no IDs for a row without attributes', () => {
+    expect(getAdditionalAttributeIds(undefined)).toEqual([])
+    expect(getAdditionalAttributeIds({})).toEqual([])
   })
 })
