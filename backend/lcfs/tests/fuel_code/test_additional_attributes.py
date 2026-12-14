@@ -190,3 +190,31 @@ async def test_fuel_code_update_rejects_inactive_additional_attribute(dbsession)
         )
 
     assert exc.value.status_code == 400
+
+
+@pytest.mark.anyio
+async def test_fuel_code_update_keeps_a_saved_attribute_after_it_is_retired(dbsession):
+    (first_id, first), (second_id, second) = (await _active_attributes(dbsession))[:2]
+    repo = FuelCodeRepository(db=dbsession)
+    service = FuelCodeServices(repo=repo, notification_service=MagicMock())
+    created = await service.create_fuel_code(
+        await _fuel_code_payload(dbsession, additional_attribute_ids=[first_id])
+    )
+    retired = await dbsession.get(AdditionalAttribute, first_id)
+    retired.active = False
+    await dbsession.flush()
+
+    dbsession.expunge_all()
+    updated = await service.update_fuel_code(
+        await _fuel_code_payload(
+            dbsession,
+            fuel_code_id=created.fuel_code_id,
+            fuel_suffix=created.fuel_suffix,
+            additional_attribute_ids=[first_id, second_id],
+        )
+    )
+
+    assert {attribute.name for attribute in updated.additional_attributes} == {
+        first,
+        second,
+    }

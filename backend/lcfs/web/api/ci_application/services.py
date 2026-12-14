@@ -43,6 +43,7 @@ from lcfs.services.additional_attributes import (
     copy_additional_attribute_link,
     new_additional_attribute_link,
     resolve_additional_attributes,
+    selectable_additional_attributes,
     sync_additional_attribute_links,
 )
 from lcfs.services.geocoder.client import Address, BCGeocoderService
@@ -1587,7 +1588,10 @@ class CIApplicationServices:
         additional_attributes = (
             resolve_additional_attributes(
                 additional_attribute_ids,
-                await self.fuel_repo.get_additional_attributes(),
+                selectable_additional_attributes(
+                    await self.fuel_repo.get_additional_attributes(),
+                    fuel_code.additional_attributes,
+                ),
             )
             if additional_attribute_ids is not None
             else None

@@ -17,6 +17,7 @@ from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
 from lcfs.services.additional_attributes import (
     new_additional_attribute_link,
     resolve_additional_attributes,
+    selectable_additional_attributes,
     sync_additional_attribute_links,
 )
 from lcfs.services.fuel_production_facility import sync_fuel_code_contacts
@@ -773,7 +774,10 @@ class FuelCodeServices:
         if "additional_attribute_ids" in fuel_code_data.model_fields_set:
             additional_attributes = resolve_additional_attributes(
                 fuel_code_data.additional_attribute_ids,
-                await self.repo.get_additional_attributes(),
+                selectable_additional_attributes(
+                    await self.repo.get_additional_attributes(),
+                    fuel_code.additional_attributes,
+                ),
             )
 
         company_changed = fuel_code_data.company != fuel_code.company

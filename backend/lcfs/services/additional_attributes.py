@@ -37,6 +37,22 @@ def new_additional_attribute_link(link_model: Any, attribute: Any) -> Any:
     return link
 
 
+def selectable_additional_attributes(
+    active_attributes: Iterable[AdditionalAttribute], links: Iterable[Any]
+) -> List[AdditionalAttribute]:
+    """
+    Attributes an update may keep: the active ones plus any already linked to
+    the record, so retiring an attribute doesn't block saving a record that
+    still carries it.
+    """
+    linked = [
+        link.additional_attribute
+        for link in links or []
+        if getattr(link, "additional_attribute", None) is not None
+    ]
+    return [*active_attributes, *linked]
+
+
 def copy_additional_attribute_link(link_model: Any, link: Any) -> Any:
     """Copy an existing association row onto another owner."""
     attribute = getattr(link, "additional_attribute", None)
