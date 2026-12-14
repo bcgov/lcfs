@@ -83,7 +83,11 @@ export const BCSelectFloatingFilter = ({
 
   useEffect(() => {
     if (!model) {
-      setSelectedValues(initialSelectedValuesRef.current)
+      setSelectedValues(
+        multiple
+          ? initialSelectedValuesRef.current
+          : (initialSelectedValuesRef.current[0] ?? '')
+      )
       return
     }
 
@@ -105,7 +109,7 @@ export const BCSelectFloatingFilter = ({
       .map((option) => option.value)
 
     if (!multiple) {
-      setSelectedValues([newValues[0] || ''])
+      setSelectedValues(newValues[0] || '')
       onModelChange(
         !newValues[0] || newValues[0] === '0'
           ? null
@@ -125,7 +129,7 @@ export const BCSelectFloatingFilter = ({
 
   const handleClear = (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    setSelectedValues([])
+    setSelectedValues(multiple ? [] : '')
 
     setOptions(optionsData || [])
     onModelChange(null)

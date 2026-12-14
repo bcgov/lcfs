@@ -218,6 +218,18 @@ describe('BCSelectFloatingFilter', () => {
       expect(select).toBeInTheDocument()
     })
 
+    it('uses a string initial selection when model is null in single mode', () => {
+      const props = {
+        ...defaultProps,
+        model: null,
+        initialSelectedValues: ['option2']
+      }
+
+      render(<BCSelectFloatingFilter {...props} />)
+
+      expect(getSelectElement().value).toBe('option2')
+    })
+
     it('handles model with single filter value', () => {
       const modelWithFilter = {
         type: 'equals',
@@ -312,6 +324,7 @@ describe('BCSelectFloatingFilter', () => {
         type: 'equals',
         filter: 'option1'
       })
+      expect(select.value).toBe('option1')
     })
 
     it('calls handleChange when select value changes in multiple mode', async () => {
@@ -340,11 +353,13 @@ describe('BCSelectFloatingFilter', () => {
       render(<BCSelectFloatingFilter {...props} />)
 
       const clearButton = screen.getByTestId('icon-button')
+      const select = getSelectElement()
       const mockEvent = { stopPropagation: vi.fn() }
 
       fireEvent.click(clearButton, mockEvent)
 
       expect(mockOnModelChange).toHaveBeenCalledWith(null)
+      expect(select.value).toBe('')
     })
 
     it('handles mouseDown event propagation', () => {
