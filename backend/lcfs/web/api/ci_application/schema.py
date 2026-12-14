@@ -490,6 +490,8 @@ class CIGeneratedFuelCodeSchema(BaseSchema):
     finished_fuel_transport_mode: List[NullableTransportModeSelection] = Field(
         default_factory=list
     )
+    additional_attribute_ids: List[int] = Field(default_factory=list)
+    additional_attributes: List[AdditionalAttributeSchema] = Field(default_factory=list)
     is_valid: bool = False
     validation_msg: Optional[str] = None
     validation_errors: Optional[Dict[str, str]] = None
@@ -524,6 +526,9 @@ class CIGeneratedFuelCodeUpdateSchema(BaseSchema):
     notes: Optional[str] = None
     feedstock_fuel_transport_mode: Optional[List[NullableTransportModeSelection]] = None
     finished_fuel_transport_mode: Optional[List[NullableTransportModeSelection]] = None
+    # None leaves the saved attributes alone; a list (empty included)
+    # replaces them.
+    additional_attribute_ids: Optional[List[int]] = None
 
 
 # ---------------------------------------------------------------------------

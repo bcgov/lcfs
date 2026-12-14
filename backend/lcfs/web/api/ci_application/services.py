@@ -39,6 +39,12 @@ from lcfs.db.models.fuel.FuelProductionFacility import FuelProductionFacility
 from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatusEnum
 from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.services.additional_attributes import (
+    copy_additional_attribute_link,
+    new_additional_attribute_link,
+    resolve_additional_attributes,
+    sync_additional_attribute_links,
+)
 from lcfs.services.geocoder.client import Address, BCGeocoderService
 from lcfs.services.geocoder.dependency import get_geocoder_service_async
 from lcfs.services.fuel_production_facility import sync_fuel_code_contacts
@@ -80,6 +86,7 @@ from lcfs.web.api.ci_application.schema import (
     PathwaySchema,
 )
 from lcfs.web.api.fuel_code.repo import FuelCodeRepository
+from lcfs.web.api.fuel_code.schema import CoProcessedEnumSchema
 from lcfs.web.api.notification.schema import (
     CI_APPLICATION_NOTIFICATION_MAPPER,
     NotificationMessageSchema,
@@ -117,7 +124,9 @@ PATHWAY_LOG_FIELDS = [
     "feedstock_region",
     "feedstock_transport_mode_details",
     "coproducts",
+    "co_processed",
     "finished_fuel_transport_mode_details",
+    "additional_attributes",
 ]
 
 logger = structlog.get_logger(__name__)
@@ -262,27 +271,42 @@ def _to_pathway_schema(pathway: Pathway) -> PathwaySchema:
             pathway.feedstock_transport_modes
         ),
         coproducts=pathway.coproducts,
-        co_processed=(
-            getattr(pathway, "co_processed", None)
-            or "No"
-        ),
+        co_processed=(getattr(pathway, "co_processed", None) or "No"),
         finished_fuel_transport_mode=_transport_mode_details_from_links(
             pathway.finished_fuel_transport_modes
         ),
         additional_attributes=[
-            AdditionalAttributeSchema.model_validate(link.additional_attribute)
-            for link in sorted(
-                pathway.additional_attributes or [],
-                key=lambda item: (
-                    item.additional_attribute.display_order
-                    if item.additional_attribute and item.additional_attribute.display_order is not None
-                    else 999,
-                    item.additional_attribute.name if item.additional_attribute else "",
-                ),
+            AdditionalAttributeSchema.model_validate(attribute)
+            for attribute in _sorted_additional_attributes(
+                pathway.additional_attributes
             )
-            if link.additional_attribute is not None
         ],
     )
+
+
+def _sorted_additional_attributes(links: Any) -> List[Any]:
+    """Lookup rows of an association collection, in display order."""
+    attributes = [
+        link.additional_attribute
+        for link in links or []
+        if getattr(link, "additional_attribute", None) is not None
+    ]
+    return sorted(
+        attributes,
+        key=lambda attribute: (
+            (attribute.display_order if attribute.display_order is not None else 999),
+            attribute.name or "",
+        ),
+    )
+
+
+def _additional_attribute_names(links: Any) -> List[str]:
+    return [attribute.name for attribute in _sorted_additional_attributes(links)]
+
+
+def _co_processed_value(value: Any) -> str:
+    value = getattr(value, "value", value)
+    return value or CoProcessedEnumSchema.No.value
 
 
 def _json_value(value: Any) -> Any:
@@ -389,6 +413,12 @@ def _pathway_snapshot(pathway: Pathway) -> Dict[str, Any]:
             value = _transport_mode_details_from_links(
                 pathway.finished_fuel_transport_modes
             )
+        elif field == "co_processed":
+            value = _co_processed_value(getattr(pathway, "co_processed", None))
+        elif field == "additional_attributes":
+            value = _additional_attribute_names(
+                getattr(pathway, "additional_attributes", None)
+            )
         else:
             value = getattr(pathway, field, None)
         snapshot[field] = _json_value(value)
@@ -411,6 +441,14 @@ def _pathway_input_snapshot(
         elif field == "finished_fuel_transport_mode_details":
             value = _transport_mode_details_from_selection(
                 row.finished_fuel_transport_mode
+            )
+        elif field == "co_processed":
+            value = _co_processed_value(row.co_processed)
+        elif field == "additional_attributes":
+            # The row only carries IDs; the pathway built from it has the
+            # lookup rows attached.
+            value = _additional_attribute_names(
+                getattr(pathway, "additional_attributes", None)
             )
         else:
             value = getattr(row, field, None)
@@ -707,6 +745,9 @@ def _generated_fuel_code_row_from_association(
 
     pathway = getattr(association, "pathway", None)
     display_order = association.display_order or 0
+    additional_attributes = _sorted_additional_attributes(
+        getattr(fuel_code, "additional_attributes", None)
+    )
     row = CIGeneratedFuelCodeSchema(
         id=str(fuel_code.fuel_code_id),
         pathway_id=getattr(pathway, "pathway_id", None),
@@ -758,6 +799,13 @@ def _generated_fuel_code_row_from_association(
             fuel_code.finished_fuel_transport_modes,
             "finished_fuel_transport_mode",
         ),
+        additional_attribute_ids=[
+            attribute.additional_attribute_id for attribute in additional_attributes
+        ],
+        additional_attributes=[
+            AdditionalAttributeSchema.model_validate(attribute)
+            for attribute in additional_attributes
+        ],
     ).model_dump(mode="json")
     return _validate_generated_fuel_code_row_values(row)
 
@@ -1474,9 +1522,7 @@ class CIApplicationServices:
                 )
             )
             draft_fuel_code.additional_attributes = [
-                FuelCodeAdditionalAttribute(
-                    additional_attribute_id=link.additional_attribute_id
-                )
+                copy_additional_attribute_link(FuelCodeAdditionalAttribute, link)
                 for link in pathway.additional_attributes or []
             ]
 
@@ -1537,6 +1583,15 @@ class CIApplicationServices:
         updates = data.model_dump(exclude_unset=True)
         feedstock_transport_modes = updates.pop("feedstock_fuel_transport_mode", None)
         finished_transport_modes = updates.pop("finished_fuel_transport_mode", None)
+        additional_attribute_ids = updates.pop("additional_attribute_ids", None)
+        additional_attributes = (
+            resolve_additional_attributes(
+                additional_attribute_ids,
+                await self.fuel_repo.get_additional_attributes(),
+            )
+            if additional_attribute_ids is not None
+            else None
+        )
         facility = getattr(fuel_code, "fuel_production_facility", None)
         for contact_field in ("contact_name", "contact_email"):
             if contact_field not in updates:
@@ -1597,6 +1652,12 @@ class CIApplicationServices:
                 finished_transport_modes,
                 transport_modes,
                 FinishedFuelTransportMode,
+            )
+        if additional_attributes is not None:
+            sync_additional_attribute_links(
+                fuel_code.additional_attributes,
+                additional_attributes,
+                FuelCodeAdditionalAttribute,
             )
 
         ci_application.update_user = user.keycloak_username
@@ -2586,6 +2647,7 @@ class CIApplicationServices:
             "application_types": application_types,
             "fuel_code_types": fuel_code_types,
             "fuel_codes": fuel_codes,
+            "additional_attributes": additional_attributes,
         }
 
     @service_handler
@@ -2614,7 +2676,10 @@ class CIApplicationServices:
                 ),
             )
 
-        await self._validate_step2_payload(data, ci_application.organization_id)
+        lookups = await self._validate_step2_payload(
+            data, ci_application.organization_id
+        )
+        additional_attributes_by_id = lookups["additional_attributes"]
         previous_pathway_entities = (
             _latest_active_pathways(list(ci_application.pathways or []))
             if is_supplemental_edit
@@ -2684,7 +2749,10 @@ class CIApplicationServices:
                 PathwayFinishedFuelTransportMode,
             )
             pathway.additional_attributes = [
-                PathwayAdditionalAttribute(additional_attribute_id=attribute_id)
+                new_additional_attribute_link(
+                    PathwayAdditionalAttribute,
+                    additional_attributes_by_id[attribute_id],
+                )
                 for attribute_id in dict.fromkeys(row.additional_attribute_ids)
             ]
             if supplemental_changed_at:
@@ -2716,10 +2784,7 @@ class CIApplicationServices:
                     feedstock=previous.feedstock,
                     feedstock_region=previous.feedstock_region,
                     coproducts=previous.coproducts,
-                    co_processed=(
-                        getattr(previous, "co_processed", None)
-                        or "No"
-                    ),
+                    co_processed=(getattr(previous, "co_processed", None) or "No"),
                     group_uuid=previous.group_uuid,
                     version=(previous.version or 0) + 1,
                     action_type=ActionTypeEnum.DELETE,
@@ -2745,9 +2810,7 @@ class CIApplicationServices:
                     for link in previous.finished_fuel_transport_modes or []
                 ]
                 pathway.additional_attributes = [
-                    PathwayAdditionalAttribute(
-                        additional_attribute_id=link.additional_attribute_id
-                    )
+                    copy_additional_attribute_link(PathwayAdditionalAttribute, link)
                     for link in previous.additional_attributes or []
                 ]
                 if supplemental_changed_at:

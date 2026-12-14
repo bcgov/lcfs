@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from lcfs.db.models import FuelCode
+from lcfs.db.models.fuel.AdditionalAttribute import AdditionalAttribute
 from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatusEnum
 from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
 from lcfs.web.api.base import PaginationRequestSchema
@@ -226,8 +227,8 @@ async def test_create_fuel_code_success():
 
     repo_mock.get_transport_modes.return_value = []
     repo_mock.get_additional_attributes.return_value = [
-        SimpleNamespace(additional_attribute_id=7),
-        SimpleNamespace(additional_attribute_id=9),
+        AdditionalAttribute(additional_attribute_id=7, key="first", name="First"),
+        AdditionalAttribute(additional_attribute_id=9, key="second", name="Second"),
     ]
 
     mock_status = MagicMock()
@@ -252,7 +253,47 @@ async def test_create_fuel_code_success():
         7,
         9,
     ]
+    # The lookup rows travel with the new links, so the created fuel code
+    # serializes without a lazy load.
+    assert [
+        link.additional_attribute.name for link in created.additional_attributes
+    ] == ["First", "Second"]
     repo_mock.create_fuel_code_history.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_create_fuel_code_rejects_unknown_additional_attribute():
+    repo_mock = AsyncMock()
+    service = FuelCodeServices(repo=repo_mock)
+    repo_mock.validate_fuel_code.return_value = "001.0"
+    repo_mock.get_additional_attributes.return_value = [
+        AdditionalAttribute(additional_attribute_id=7, key="first", name="First")
+    ]
+
+    with pytest.raises(HTTPException) as exc:
+        await service.create_fuel_code(
+            FuelCodeCreateUpdateSchema(
+                fuel_type_id=1,
+                prefix_id=1001,
+                fuel_suffix="001",
+                carbon_intensity=20.5,
+                company="Example Org",
+                application_date=date(2023, 10, 1),
+                approval_date=date(2023, 10, 2),
+                effective_date=date(2023, 10, 3),
+                expiration_date=date(2024, 10, 1),
+                edrms="EDRMS-123",
+                feedstock="Corn oil",
+                feedstock_location="Canada",
+                fuel_production_facility_city="Victoria",
+                fuel_production_facility_country="Canada",
+                fuel_production_facility_province_state="BC",
+                additionalAttributeIds=[7, 8],
+            )
+        )
+
+    assert exc.value.status_code == 400
+    repo_mock.create_fuel_code.assert_not_called()
 
 
 @pytest.mark.anyio

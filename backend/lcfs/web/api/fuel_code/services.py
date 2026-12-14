@@ -14,6 +14,11 @@ from lcfs.db.models.fuel.FuelCodeAdditionalAttribute import FuelCodeAdditionalAt
 from lcfs.db.models.fuel.FuelCode import FuelCode
 from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatusEnum
 from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
+from lcfs.services.additional_attributes import (
+    new_additional_attribute_link,
+    resolve_additional_attributes,
+    sync_additional_attribute_links,
+)
 from lcfs.services.fuel_production_facility import sync_fuel_code_contacts
 from lcfs.web.api.base import (
     calculate_total_pages,
@@ -389,19 +394,10 @@ class FuelCodeServices:
             else None
         )
         transport_modes = await self.repo.get_transport_modes()
-        additional_attributes = {
-            attribute.additional_attribute_id: attribute
-            for attribute in await self.repo.get_additional_attributes()
-        }
-        invalid_attribute_ids = sorted(
-            set(fuel_code_schema.additional_attribute_ids)
-            - set(additional_attributes)
+        additional_attributes = resolve_additional_attributes(
+            fuel_code_schema.additional_attribute_ids,
+            await self.repo.get_additional_attributes(),
         )
-        if invalid_attribute_ids:
-            raise HTTPException(
-                status_code=http_status.HTTP_400_BAD_REQUEST,
-                detail="Invalid additional attribute.",
-            )
         fuel_status = await self.repo.get_fuel_status_by_status(status)
         organization_id = await self.repo.get_organization_by_name(
             fuel_code_schema.company
@@ -436,10 +432,8 @@ class FuelCodeServices:
         fuel_code.feedstock_fuel_transport_modes = []
         fuel_code.finished_fuel_transport_modes = []
         fuel_code.additional_attributes = [
-            FuelCodeAdditionalAttribute(additional_attribute_id=attribute_id)
-            for attribute_id in dict.fromkeys(
-                fuel_code_schema.additional_attribute_ids
-            )
+            new_additional_attribute_link(FuelCodeAdditionalAttribute, attribute)
+            for attribute in additional_attributes
         ]
         for transport_mode in _transport_mode_details(
             fuel_code_schema.feedstock_fuel_transport_mode
@@ -773,6 +767,15 @@ class FuelCodeServices:
 
         original_expiration_date = fuel_code.expiration_date
 
+        # An omitted ID list leaves the saved attributes alone; an explicit
+        # list (empty included) replaces them.
+        additional_attributes = None
+        if "additional_attribute_ids" in fuel_code_data.model_fields_set:
+            additional_attributes = resolve_additional_attributes(
+                fuel_code_data.additional_attribute_ids,
+                await self.repo.get_additional_attributes(),
+            )
+
         company_changed = fuel_code_data.company != fuel_code.company
         previous_organization_id = fuel_code.organization_id
         if company_changed:
@@ -806,9 +809,17 @@ class FuelCodeServices:
                 "facility_nameplate_capacity_unit",
                 "contact_name",
                 "contact_email",
+                "additional_attribute_ids",
             }
         ).items():
             setattr(fuel_code, field, value)
+
+        if additional_attributes is not None:
+            sync_additional_attribute_links(
+                fuel_code.additional_attributes,
+                additional_attributes,
+                FuelCodeAdditionalAttribute,
+            )
 
         if facility:
             facility.contact_name = contact_updates["contact_name"]

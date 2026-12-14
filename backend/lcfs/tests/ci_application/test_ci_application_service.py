@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from lcfs.db.base import ActionTypeEnum
 from lcfs.db.models.ci_application import CIApplication, CIApplicationStatus
+from lcfs.db.models.fuel.AdditionalAttribute import AdditionalAttribute
 from lcfs.db.models.fuel.FuelCodePrefix import FuelCodePrefix
 from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatus, FuelCodeStatusEnum
 from lcfs.db.models.fuel.FuelType import FuelType, QuantityUnitsEnum
@@ -1406,6 +1407,83 @@ def test_pathway_change_logs_from_versions_shows_supplemental_additions_as_added
     assert create_log.changed_fields["feedstock"] == {"old": None, "new": "Canola"}
 
 
+def _additional_attribute(ident, name, display_order):
+    return AdditionalAttribute(
+        additional_attribute_id=ident,
+        key=f"attribute_{ident}",
+        name=name,
+        active=True,
+        display_order=display_order,
+    )
+
+
+def _attribute_link(attribute):
+    return SimpleNamespace(
+        additional_attribute_id=attribute.additional_attribute_id,
+        additional_attribute=attribute,
+    )
+
+
+def test_pathway_change_logs_record_co_processing_and_attribute_only_edits():
+    create_date = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    update_date = datetime(2026, 2, 1, tzinfo=timezone.utc)
+    winter = _additional_attribute(10, "Winter mode", 10)
+    ccs = _additional_attribute(1, "Carbon Capture and Storage (CCS)", 1)
+    versions = [
+        _existing_pathway(
+            pathway_id=101,
+            ci_application_id=10,
+            group_uuid="pathway-group-1",
+            version=0,
+            action_type=ActionTypeEnum.CREATE,
+            create_date=create_date,
+            create_user="creator",
+        ),
+        _existing_pathway(
+            pathway_id=102,
+            ci_application_id=10,
+            group_uuid="pathway-group-1",
+            version=1,
+            action_type=ActionTypeEnum.UPDATE,
+            co_processed="Yes - FCC",
+            additional_attributes=[_attribute_link(winter), _attribute_link(ccs)],
+            create_date=create_date,
+            create_user="creator",
+            update_date=update_date,
+            update_user="editor",
+        ),
+    ]
+
+    logs = _pathway_change_logs_from_versions(
+        versions, original_group_uuids={"pathway-group-1"}
+    )
+
+    assert len(logs) == 1
+    assert logs[0].changed_fields == {
+        "co_processed": {"old": "No", "new": "Yes - FCC"},
+        "additional_attributes": {
+            "old": [],
+            "new": ["Carbon Capture and Storage (CCS)", "Winter mode"],
+        },
+    }
+    assert logs[0].after_snapshot["additional_attributes"] == [
+        "Carbon Capture and Storage (CCS)",
+        "Winter mode",
+    ]
+
+
+def test_pathway_input_snapshot_normalizes_co_processing_and_attributes():
+    ccs = _additional_attribute(1, "Carbon Capture and Storage (CCS)", 1)
+    row = _new_pathway_input(co_processed="Yes - DHT", additional_attribute_ids=[1])
+    new_pathway = _existing_pathway(additional_attributes=[_attribute_link(ccs)])
+
+    snapshot = _pathway_input_snapshot(row, new_pathway)
+
+    assert snapshot["co_processed"] == "Yes - DHT"
+    assert type(snapshot["co_processed"]) is str
+    assert snapshot["additional_attributes"] == ["Carbon Capture and Storage (CCS)"]
+
+
 @pytest.mark.anyio
 async def test_update_step2_replaces_pathways_and_description(service, repo, mock_user):
     ci = _ci_application()
@@ -1580,7 +1658,57 @@ async def test_update_step2_records_pathway_versions_for_change_log(
     assert delete_row.update_date == update_row.update_date
     assert delete_row.update_user == mock_user.keycloak_username
     assert delete_row.feedstock == "Soy"
-    assert [link.additional_attribute_id for link in delete_row.additional_attributes] == [7]
+    assert [
+        link.additional_attribute_id for link in delete_row.additional_attributes
+    ] == [7]
+
+
+@pytest.mark.anyio
+async def test_update_step2_attaches_attribute_lookups_to_saved_pathways(
+    service, repo, mock_user
+):
+    ci = _ci_application(status=_status("Submitted", 2))
+    ci.pathway_supplemental_edit_enabled = True
+    ci.pathways = [_existing_pathway(pathway_id=1, group_uuid="pathway-group-1")]
+    ccs = _additional_attribute(1, "Carbon Capture and Storage (CCS)", 1)
+    winter = _additional_attribute(10, "Winter mode", 10)
+    _stub_step2_lookups(repo)
+    repo.get_additional_attributes.return_value = [ccs, winter]
+    repo.replace_pathways.side_effect = (
+        lambda _ci_id, rows, preserve_history=False: rows
+    )
+    repo.update.side_effect = lambda obj: obj
+    repo.get_by_id.return_value = _ci_application(status=_status("Submitted", 2))
+    repo.get_by_id.return_value.pathways = []
+
+    payload = CIApplicationStep2Schema(
+        pathways=[
+            _new_pathway_input(
+                pathway_id=1,
+                co_processed="Yes - FCC",
+                additional_attribute_ids=[10, 1, 10],
+            )
+        ],
+    )
+
+    await service.update_step2(ci, payload, mock_user)
+
+    saved = repo.replace_pathways.await_args.args[1][0]
+    assert saved.co_processed == "Yes - FCC"
+    # The lookup rows are attached, so the response can serialize the new
+    # rows without a lazy load.
+    assert [link.additional_attribute for link in saved.additional_attributes] == [
+        winter,
+        ccs,
+    ]
+    snapshot = repo.add_history.await_args.kwargs["snapshot"]
+    assert snapshot["before"][0]["co_processed"] == "No"
+    assert snapshot["before"][0]["additional_attributes"] == []
+    assert snapshot["after"][0]["co_processed"] == "Yes - FCC"
+    assert snapshot["after"][0]["additional_attributes"] == [
+        "Carbon Capture and Storage (CCS)",
+        "Winter mode",
+    ]
 
 
 @pytest.mark.anyio
@@ -2256,6 +2384,66 @@ async def test_update_generated_fuel_code_clearing_required_date_raises_validati
     assert exc.value.errors["errors"][0]["fields"] == ["applicationDate"]
     # The cleared value never reached the database.
     repo.update.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_generated_fuel_codes_carry_and_save_additional_attributes(
+    service, repo, mock_user
+):
+    from lcfs.web.api.ci_application.schema import CIGeneratedFuelCodeUpdateSchema
+
+    ccs = _additional_attribute(1, "Carbon Capture and Storage (CCS)", 1)
+    eor = _additional_attribute(2, "Enhanced Oil Recovery (EOR)", 2)
+    winter = _additional_attribute(10, "Winter mode", 10)
+    mock_user.role_names = {RoleEnum.ANALYST}
+    ci = _submitted_ci_for_generation("Low")
+    ci.pathways = [
+        _generation_pathway(
+            additional_attributes=[_attribute_link(winter), _attribute_link(ccs)]
+        )
+    ]
+    _stub_generation_dependencies(service, repo, ci)
+    service.fuel_repo.get_additional_attributes.return_value = [ccs, eor, winter]
+
+    generated = await service.generate_fuel_codes(ci, mock_user)
+
+    row = generated.generated_fuel_codes[0]
+    assert row.additional_attribute_ids == [1, 10]
+    assert [attribute.name for attribute in row.additional_attributes] == [
+        "Carbon Capture and Storage (CCS)",
+        "Winter mode",
+    ]
+    fuel_code = ci.generated_fuel_code_associations[0].fuel_code
+    kept_link = next(
+        link
+        for link in fuel_code.additional_attributes
+        if link.additional_attribute_id == 1
+    )
+
+    async def save(**values):
+        return await service.update_generated_fuel_code(
+            ci, row.id, CIGeneratedFuelCodeUpdateSchema(**values), mock_user
+        )
+
+    updated = await save(additionalAttributeIds=[2, 1])
+    assert updated.additional_attribute_ids == [1, 2]
+    assert [attribute.name for attribute in updated.additional_attributes] == [
+        "Carbon Capture and Storage (CCS)",
+        "Enhanced Oil Recovery (EOR)",
+    ]
+    # A kept selection reuses its row instead of re-inserting it.
+    assert kept_link in fuel_code.additional_attributes
+
+    unchanged = await save(feedstock="Canola")
+    assert unchanged.additional_attribute_ids == [1, 2]
+
+    cleared = await save(additionalAttributeIds=[])
+    assert cleared.additional_attribute_ids == []
+    assert fuel_code.additional_attributes == []
+
+    with pytest.raises(HTTPException) as exc:
+        await save(additionalAttributeIds=[99])
+    assert exc.value.status_code == 400
 
 
 def test_sync_generated_fuel_code_transport_modes_preserves_null_distance(service):

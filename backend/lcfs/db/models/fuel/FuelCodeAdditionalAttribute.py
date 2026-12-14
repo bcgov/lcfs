@@ -31,4 +31,6 @@ class FuelCodeAdditionalAttribute(BaseModel, Auditable):
     )
 
     fuel_code = relationship("FuelCode", back_populates="additional_attributes")
-    additional_attribute = relationship("AdditionalAttribute")
+    # Load the lookup row with each association: the schemas read its name,
+    # and a lazy load there fails in an async session.
+    additional_attribute = relationship("AdditionalAttribute", lazy="joined")

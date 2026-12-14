@@ -31,4 +31,6 @@ class PathwayAdditionalAttribute(BaseModel, Auditable):
     )
 
     pathway = relationship("Pathway", back_populates="additional_attributes")
-    additional_attribute = relationship("AdditionalAttribute")
+    # Load the lookup row with each association: the schemas read its name,
+    # and a lazy load there fails in an async session.
+    additional_attribute = relationship("AdditionalAttribute", lazy="joined")
