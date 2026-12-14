@@ -66,6 +66,14 @@ anonymizes the imported data. If local PostgreSQL does not provide `pgaudit`, th
 restore skips its extension and comment entries, including entries with trailing
 whitespace in the archive's table of contents.
 
+Protected imports leave out the data of CI applications and pathways, initiative
+agreements and designated actions, LCJFIP applications, user login history and
+audit logs, along with any rows that reference them. Status and type lookups are
+kept. Fuel codes and the compliance schedules that use them are kept, and the
+anonymizer masks their contact fields, fuel production facility contacts,
+allocation partner contact details and the user names stored on history rows.
+Materialized views are rebuilt from the masked data.
+
 If a protected restore or anonymization fails or is interrupted, cleanup drops
 and recreates only the local database's `public` schema to remove imported data.
 The database itself is preserved. Cleanup errors are reported explicitly.

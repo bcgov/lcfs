@@ -333,8 +333,8 @@ if [[ "$direction" == "import" ]]; then
         print_status "Audit-log data excluded (table schemas retained). Use --include-audit-logs to include it."
     fi
     if [[ "$should_anonymize_prod" == "true" ]]; then
-        file_suffix="${file_suffix}_sanitized_v3"
-        print_status "Excluding unsanitized contact/history tables and their dependent data."
+        file_suffix="${file_suffix}_sanitized_v4"
+        print_status "Excluding application records, login history and audit data; masking contacts after restore."
     fi
 fi
 
@@ -554,8 +554,116 @@ LEFT JOIN compliance_report r ON r.compliance_report_id = original.compliance_re
 LEFT JOIN organization o ON o.organization_id = r.organization_id
 WHERE s.organization_snapshot_id = original.organization_snapshot_id;
 """
+
+contacts = """
+-- Fuel codes and the compliance schedules that reference them are kept, so
+-- mask the personal contact fields they carry.
+UPDATE fuel_code
+SET contact_name = CASE WHEN contact_name IS NULL THEN NULL ELSE 'Example Contact' END,
+    contact_email = CASE WHEN contact_email IS NULL THEN NULL
+                         ELSE 'fuel.code.' || fuel_code_id || '@example.com' END
+WHERE contact_name IS NOT NULL OR contact_email IS NOT NULL;
+
+UPDATE fuel_code_history h
+SET fuel_code_snapshot = (
+    SELECT json_object_agg(
+        e.key,
+        CASE
+            WHEN e.value::text = 'null' THEN e.value
+            WHEN e.key IN ('contact_name', 'contactName') THEN to_json('Example Contact'::text)
+            WHEN e.key IN ('contact_email', 'contactEmail')
+                THEN to_json('fuel.code.' || h.fuel_code_id || '@example.com')
+            ELSE e.value
+        END
+    )
+    FROM json_each(h.fuel_code_snapshot) e
+)
+WHERE json_typeof(h.fuel_code_snapshot) = 'object';
+
+UPDATE fuel_production_facility
+SET contact_name = CASE WHEN contact_name IS NULL THEN NULL ELSE 'Example Contact' END,
+    contact_email = CASE WHEN contact_email IS NULL THEN NULL
+                         ELSE 'facility.' || fuel_production_facility_id || '@example.com' END
+WHERE contact_name IS NOT NULL OR contact_email IS NOT NULL;
+
+UPDATE allocation_agreement
+SET transaction_partner_email = CASE WHEN transaction_partner_email IS NULL THEN NULL
+        ELSE 'partner.' || allocation_agreement_id || '@example.com' END,
+    transaction_partner_phone = CASE WHEN transaction_partner_phone IS NULL THEN NULL
+        ELSE pg_temp.mask_phone(allocation_agreement_id) END,
+    postal_address = CASE WHEN postal_address IS NULL THEN NULL
+        ELSE 'Example Partner Address' END
+WHERE transaction_partner_email IS NOT NULL
+   OR transaction_partner_phone IS NOT NULL
+   OR postal_address IS NOT NULL;
+
+-- History rows store the acting user's name; use the masked profile name.
+DO $mask_history$
+DECLARE
+    t record;
+BEGIN
+    FOR t IN
+        SELECT c.table_name
+        FROM information_schema.columns c
+        JOIN information_schema.columns u
+          ON u.table_schema = c.table_schema
+         AND u.table_name = c.table_name
+         AND u.column_name = 'user_profile_id'
+        JOIN information_schema.tables tb
+          ON tb.table_schema = c.table_schema
+         AND tb.table_name = c.table_name
+         AND tb.table_type = 'BASE TABLE'
+        WHERE c.table_schema = 'public' AND c.column_name = 'display_name'
+    LOOP
+        EXECUTE format(
+            'UPDATE public.%I h
+             SET display_name = coalesce(
+                 nullif(concat_ws('' '', up.first_name, up.last_name), ''''),
+                 ''Example User'')
+             FROM public.user_profile up
+             WHERE up.user_profile_id = h.user_profile_id
+               AND h.display_name IS NOT NULL',
+            t.table_name);
+        EXECUTE format(
+            'UPDATE public.%I SET display_name = ''Example User''
+             WHERE display_name IS NOT NULL AND user_profile_id IS NULL',
+            t.table_name);
+    END LOOP;
+END
+$mask_history$;
+
+-- The dump leaves materialized views unpopulated; rebuild them from the
+-- masked tables. Retry views that depend on another view.
+DO $refresh_views$
+DECLARE
+    pending text[];
+    view_name text;
+    refreshed boolean;
+BEGIN
+    SELECT coalesce(array_agg(format('%I.%I', schemaname, matviewname)), '{}')
+    INTO pending
+    FROM pg_matviews
+    WHERE schemaname = 'public';
+    WHILE cardinality(pending) > 0 LOOP
+        refreshed := false;
+        FOREACH view_name IN ARRAY pending LOOP
+            BEGIN
+                EXECUTE 'REFRESH MATERIALIZED VIEW ' || view_name;
+                pending := array_remove(pending, view_name);
+                refreshed := true;
+            EXCEPTION WHEN object_not_in_prerequisite_state THEN
+                NULL;
+            END;
+        END LOOP;
+        IF NOT refreshed THEN
+            RAISE EXCEPTION 'Could not refresh materialized views: %', pending;
+        END IF;
+    END LOOP;
+END
+$refresh_views$;
+"""
 sql = sql.replace("BEGIN;", "BEGIN;\nSET LOCAL session_replication_role = replica;", 1)
-sql = sql.replace("COMMIT;", snapshots + "\nCOMMIT;", 1)
+sql = sql.replace("COMMIT;", snapshots + contacts + "\nCOMMIT;", 1)
 pathlib.Path(sys.argv[2]).write_text(sql)
 PY
     if [[ $? -ne 0 ]]; then return 1; fi
@@ -631,18 +739,25 @@ dump_with_retry() {
                 options+=(--exclude-table-data="*.audit_log*" --exclude-table-data="*.credit_market_audit_log*")
             fi
             if [[ "$6" == "true" ]]; then
+                # Omit the application records themselves; the FK walk below
+                # also omits their history, comments, documents and children.
+                # Status and type lookups stay, and so do fuel codes and the
+                # compliance schedules that reference them: the anonymizer
+                # masks their contact fields after the restore.
                 excluded_tables=$(psql -X -U "$2" -d "$3" -v ON_ERROR_STOP=1 -Atc "
                     WITH RECURSIVE excluded(oid) AS (
                         SELECT c.oid
                         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                         WHERE n.nspname = \$\$public\$\$
-                          AND (c.relname = ANY(ARRAY[
-                              \$\$user_login_history\$\$,
-                              \$\$fuel_code\$\$, \$\$allocation_agreement\$\$, \$\$anonymizer_original_values\$\$
+                          AND (c.relkind = \$\$r\$\$ AND c.relname = ANY(ARRAY[
+                              \$\$user_login_history\$\$, \$\$anonymizer_original_values\$\$,
+                              \$\$ci_application\$\$, \$\$pathway\$\$,
+                              \$\$initiative_agreement\$\$, \$\$initiative_agreement_change_order\$\$,
+                              \$\$designated_action\$\$, \$\$evidence_requirement\$\$,
+                              \$\$evidence_submission\$\$, \$\$da_eoc_submission\$\$,
+                              \$\$lcjfip_application\$\$
                           ]) OR c.relname LIKE ANY(ARRAY[
-                              \$\$ci_application%\$\$, \$\$pathway%\$\$, \$\$initiative_agreement%\$\$,
-                              \$\$designated_action%\$\$, \$\$evidence_%\$\$, \$\$da_eoc_%\$\$,
-                              \$\$lcjfip_%\$\$, \$\$audit_log%\$\$, \$\$credit_market_audit_log%\$\$
+                              \$\$audit_log%\$\$, \$\$credit_market_audit_log%\$\$
                           ]) OR c.relkind = \$\$m\$\$)
                         UNION
                         SELECT fk.conrelid FROM pg_constraint fk

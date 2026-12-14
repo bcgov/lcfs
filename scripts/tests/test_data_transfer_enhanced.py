@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -145,6 +146,42 @@ exit "$EXIT_STATUS"
         result = self.run_cleanup(cleanup_status=1, exit_status=0)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("CRITICAL: Could not reset the public schema", result.stderr)
+
+    def test_generated_anonymizer_keeps_no_originals_and_masks_kept_tables(self):
+        generator = SCRIPT.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+        source = (
+            Path(__file__).resolve().parents[2] / "etl" / "anonymize_nonprod.sql"
+        )
+        output = self.root / "anonymize_nonprod.sql"
+        result = subprocess.run(
+            [sys.executable, "-", str(source), str(output)],
+            input=generator,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sql = output.read_text()
+        self.assertNotIn("anonymizer_original_values", sql)
+        commit = sql.index("COMMIT;")
+        for statement in (
+            "UPDATE compliance_report_organization_snapshot s",
+            "UPDATE fuel_code\n",
+            "UPDATE fuel_code_history h",
+            "UPDATE fuel_production_facility",
+            "UPDATE allocation_agreement",
+            "DO $mask_history$",
+            "DO $refresh_views$",
+        ):
+            self.assertIn(statement, sql)
+            self.assertLess(sql.index(statement), commit, statement)
+
+    def test_protected_dump_keeps_fuel_codes_and_lookups(self):
+        dump = SCRIPT.split("excluded_tables=$(psql", 1)[1].split('")', 1)[0]
+        for kept in ("fuel_code", "allocation_agreement", "pathway%", "lcjfip_%"):
+            self.assertNotIn(f"\\$\\${kept}\\$\\$", dump)
+        for omitted in ("user_login_history", "ci_application", "lcjfip_application"):
+            self.assertIn(f"\\$\\${omitted}\\$\\$", dump)
 
     def test_completed_import_does_not_reset_schema(self):
         result = self.run_cleanup(pending=False, exit_status=0)
