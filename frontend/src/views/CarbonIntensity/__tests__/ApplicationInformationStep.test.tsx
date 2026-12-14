@@ -1539,6 +1539,14 @@ describe('ApplicationInformationStep', () => {
   })
 
   describe('proposed effective date notice (#5225)', () => {
+    it('uses the approved wording for the proposed effective date field', () => {
+      expect(
+        `${carbonIntensityEn.step1.proposedFuelCodeEffective} ${carbonIntensityEn.step1.proposedFuelCodeEffectiveHelp}`
+      ).toBe(
+        'Proposed fuel code effective date (optional). The effective date cannot be earlier than the application date. If left blank, the date the Ministry receives the application will be used.'
+      )
+    })
+
     test('shows the notice above the effective date field and links it to the input', ({
       render,
       query,

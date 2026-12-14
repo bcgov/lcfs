@@ -65,7 +65,15 @@ const productionFacilityLocation = (data?: CIApplicationListRow) => {
   return cityProvince || country
 }
 
-const statusCol = (t: (key: string) => string) => ({
+const useBCeIDCIApplicationStatuses = () => {
+  const result = useCIApplicationStatuses()
+  return {
+    ...result,
+    data: result.data?.filter((status) => status.status !== 'Recommended')
+  }
+}
+
+const statusCol = (t: (key: string) => string, isGovernment: boolean) => ({
   field: 'status.status',
   headerName: t('carbonIntensity:columns.status'),
   cellRenderer: CIApplicationStatusDisplayRenderer,
@@ -77,7 +85,9 @@ const statusCol = (t: (key: string) => string) => ({
   floatingFilterComponentParams: {
     valueKey: 'status',
     labelKey: 'status',
-    optionsQuery: useCIApplicationStatuses
+    optionsQuery: isGovernment
+      ? useCIApplicationStatuses
+      : useBCeIDCIApplicationStatuses
   },
   suppressFloatingFilterButton: true
 })
@@ -269,7 +279,7 @@ export const ciApplicationsColDefs = (
 ): ColDef[] => {
   if (!isGovernment) {
     return [
-      statusCol(t),
+      statusCol(t, false),
       idCol(t),
       proposedEffectiveCol(t),
       productionFacilityLocationCol(t),
@@ -277,7 +287,7 @@ export const ciApplicationsColDefs = (
     ]
   }
   return [
-    statusCol(t),
+    statusCol(t, true),
     idCol(t),
     organizationCol(t),
     priorityScoreCol(t),
