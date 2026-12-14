@@ -90,7 +90,7 @@
     "marketData": {
       "title": "Credit Market Report",
       "titleWithMonth": "Credit Market Report {{month}}",
-      "subtitle": "Credit transfer activity under the Low Carbon Fuel Standard. Prices are volume-weighted averages across all reported transfers.",
+      "subtitle": "Credit transfer activity under the BC Low Carbon Fuel Standard. Prices are volume-weighted averages across all reported transfers.",
       "disclaimer": "Credit market data are presented in aggregated and anonymized form. Data are updated monthly, with annual and quarterly statistics reflecting data reported through the end of the previous month. Published data may be updated to reflect additional information or corrections.",
       "downloadExcel": "Download Excel",
       "downloadAllExcel": "Download all Excel",
@@ -116,11 +116,12 @@
         "a1Details": "Monthly Category A1 Details",
         "a1Unavailable": "Published A1 price not available",
         "agreementMonthly": "Recorded transfers by agreement month",
-        "twoMonthAgreementDetails": "Summary of transfers agreed to in the last two months",
+        "twoMonthAgreementDetails": "Summary of transfers with the price agreed to in the last two months",
         "agreementMonths": "Agreement months",
         "agreementNote": "The graph and table represent the average price of credit transfers by the month the two parties agreed on the selling price. Data for earlier months may change as future transfers are recorded."
       },
       "classifications": {
+        "historicalNote": "The remainder of the report contains similar information that was provided in the Ministry’s historical credit market reporting",
         "summary": "Transfer category definitions",
         "a": {
           "title": "Category A",
@@ -155,8 +156,8 @@
         "volume": "Volume (credits)",
         "minPrice": "Min of Price Per Unit (CA$)",
         "maxPrice": "Max of Price Per Unit (CA$)",
-        "avgPrice": "Weighted average price ($)",
-        "transferValue": "Sum of Transfer Value ($)"
+        "avgPrice": "Weighted average price (CA$)",
+        "transferValue": "Sum of Transfer Value (CA$)"
       },
       "chartTitle": "Price and volume over time",
       "chartSubtitle": "Weighted average, minimum and maximum price per credit, and credits traded to date.",
@@ -166,7 +167,7 @@
         "minimumPrice": "Min of Price Per Unit",
         "maximumPrice": "Max of Price Per Unit",
         "priceVolumeChartAriaDescription": "Interactive chart showing credit volume and weighted average, minimum, and maximum prices for the selected reporting periods.",
-        "a1ChartAriaDescription": "Interactive chart showing weighted average, minimum and maximum prices and credit volumes by agreement month for recorded Category A transfers, including A1. Months without data have no price or volume.",
+        "a1ChartAriaDescription": "Interactive chart showing weighted average, minimum and maximum prices and credit volumes by agreement month for recorded Category A transfers, including A1, and Category B transfers. Months without data have no price or volume.",
         "chartKeyboardInstructions": "Use the left and right arrow keys to explore data points. Press Escape to dismiss the tooltip.",
         "priceVolumeChartKeyboardAnnouncement": "{{period}}. Weighted average: {{weightedAverage}}. Minimum price: {{minimumPrice}}. Maximum price: {{maximumPrice}}. Volume: {{volume}} credits.",
         "a1ChartKeyboardAnnouncement": "{{period}}. Weighted average price: {{price}}. Minimum price: {{minimumPrice}}. Maximum price: {{maximumPrice}}. Volume: {{volume}} credits."
@@ -192,7 +193,7 @@
         "calculatedEffectiveDate": "Calculated effective date",
         "sum": "Sum",
         "count": "Count",
-        "weightedAveragePrice": "Weighted average price",
+        "weightedAveragePrice": "Weighted average price (CAD)",
         "volumeCredits": "Volume (Credits)",
         "max": "Max",
         "min": "Min",
@@ -201,8 +202,8 @@
         "transfers": "Transfers (#)",
         "volume": "Volume (credits)",
         "avgPrice": "Weighted average price",
-        "minPrice": "Min price",
-        "maxPrice": "Max price",
+        "minPrice": "Min price (CAD)",
+        "maxPrice": "Max price (CAD)",
         "categoryATransfers": "Category A - Transfers",
         "categoryAAveragePrice": "Category A - Average Price",
         "categoryACreditVolume": "Category A - Credit Volume",
@@ -220,11 +221,11 @@
         "allTransfers": "All Transfers (#)",
         "allVolumeCredits": "All Volume (Credits)",
         "allWeightedAveragePrice": "All Weighted average price",
-        "allMinUnitPriceCad": "All Min of Price Per Unit (CAD)",
-        "allMaxUnitPriceCad": "All Max of Price Per Unit (CAD)",
+        "allMinUnitPriceCad": "All Min of Price Per Unit",
+        "allMaxUnitPriceCad": "All Max of Price Per Unit",
         "minA1": "Min A1",
         "maxA1": "Max A1",
-        "transferValue": "Transfer value",
+        "transferValue": "Total Value (CAD)",
         "noData": "No published periods for this granularity yet."
       },
       "about": {
