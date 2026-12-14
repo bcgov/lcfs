@@ -375,13 +375,17 @@ async def get_fuel_code_group_detail(
 
 
 @router.get("/{fuel_code_id}", status_code=status.HTTP_200_OK)
-@view_handler(["*"])
+@view_handler([RoleEnum.GOVERNMENT, RoleEnum.CI_APPLICANT])
 async def get_fuel_code(
     request: Request,
     fuel_code_id: int,
     service: FuelCodeServices = Depends(),
 ) -> FuelCodeSchema:
-    return await service.get_fuel_code(fuel_code_id)
+    """
+    Fuel code detail. Government users see any fuel code; CI applicants only
+    see their own organization's Approved fuel codes, without internal fields.
+    """
+    return await service.get_fuel_code_for_user(fuel_code_id, request.user)
 
 
 @router.put("/{fuel_code_id}", status_code=status.HTTP_200_OK)
