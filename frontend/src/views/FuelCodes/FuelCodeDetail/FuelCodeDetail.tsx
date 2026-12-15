@@ -57,6 +57,7 @@ type FuelCodeIteration = {
     finishedFuelTransportMode?: { transportMode?: string | null } | null
   }> | null
   feedstockMisc?: string | null
+  additionalAttributes?: Array<{ name?: string | null }> | null
   company?: string | null
   companyAddress?: string | null
   contactPhone?: string | null
@@ -196,6 +197,10 @@ const IterationCardContent = ({ data }: { data?: FuelCodeIteration }) => {
     })
     .filter(Boolean)
     .join(', ')
+  const additionalAttributes = data.additionalAttributes
+    ?.map((attribute) => attribute?.name)
+    .filter(Boolean)
+    .join(', ')
   const notes = data.notes
   const companyAddress = data.companyAddress
   const companyLocation = facilityLocation
@@ -267,6 +272,11 @@ const IterationCardContent = ({ data }: { data?: FuelCodeIteration }) => {
           <DetailRow
             label="Miscellaneous"
             value={data.feedstockMisc}
+            labelWidth={225}
+          />
+          <DetailRow
+            label="Additional attributes"
+            value={additionalAttributes}
             labelWidth={225}
           />
         </BCBox>

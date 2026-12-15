@@ -47,6 +47,10 @@ logger = structlog.get_logger(__name__)
 get_async_db = dependencies.get_async_db_session
 
 
+# Largest page the anonymous bulletin list returns; the grid offers up to 100.
+MAX_PUBLIC_BULLETIN_PAGE_SIZE = 100
+
+
 def resolve_bulletin_type(
     bulletin_type: Optional[str], bulletin_type_snake: Optional[str]
 ) -> str:
@@ -264,6 +268,10 @@ async def get_fuel_code_bulletins(
 ) -> FuelCodeBulletinsSchema:
     """Fetch paginated Bulletin 12 (current) or Bulletin 12a (archived) fuel code data."""
     resolved_bulletin_type = resolve_bulletin_type(bulletin_type, bulletin_type_snake)
+    # Clamp rather than reject, as PaginationRequestSchema does for `page`.
+    pagination = pagination.model_copy(
+        update={"size": min(pagination.size, MAX_PUBLIC_BULLETIN_PAGE_SIZE)}
+    )
 
     return await service.get_fuel_code_bulletins(resolved_bulletin_type, pagination)
 
@@ -375,13 +383,17 @@ async def get_fuel_code_group_detail(
 
 
 @router.get("/{fuel_code_id}", status_code=status.HTTP_200_OK)
-@view_handler(["*"])
+@view_handler([RoleEnum.GOVERNMENT, RoleEnum.CI_APPLICANT])
 async def get_fuel_code(
     request: Request,
     fuel_code_id: int,
     service: FuelCodeServices = Depends(),
 ) -> FuelCodeSchema:
-    return await service.get_fuel_code(fuel_code_id)
+    """
+    Fuel code detail. Government users see any fuel code; CI applicants only
+    see their own organization's Approved fuel codes, without internal fields.
+    """
+    return await service.get_fuel_code_for_user(fuel_code_id, request.user)
 
 
 @router.put("/{fuel_code_id}", status_code=status.HTTP_200_OK)
