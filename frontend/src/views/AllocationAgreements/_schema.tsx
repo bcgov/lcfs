@@ -131,7 +131,8 @@ export const allocationAgreementColDefs = (
         },
         title: 'transactionPartner',
         api: params.api,
-        minWords: 1
+        // The search endpoint rejects queries shorter than 3 characters
+        minWords: 3
       }),
       cellRenderer: (params: ICellRendererParams) =>
         params.value ||
