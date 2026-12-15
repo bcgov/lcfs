@@ -803,6 +803,7 @@ class ChangeOrderService:
             self.db,
             requirement_ids=removed_requirement_ids,
             designated_action_ids=removed_action_ids,
+            user_profile_id=getattr(user, "user_profile_id", None),
         )
 
         # Records the change order added join the accepted package, each

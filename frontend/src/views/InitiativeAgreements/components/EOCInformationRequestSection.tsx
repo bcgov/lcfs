@@ -36,7 +36,7 @@ const errorDetail = (error: unknown): string => {
 /**
  * The one EOC a request for additional information opened to the proponent
  * (#5545): what government asked, the EOC's response fields, its files, and
- * Submit additional information. Every other EOC on the page stays read-only.
+ * Submit EOC updates. Every other EOC on the page stays read-only.
  */
 interface EOCInformationRequestSectionProps {
   designatedActionId: number | string

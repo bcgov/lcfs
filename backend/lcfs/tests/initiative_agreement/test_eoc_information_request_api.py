@@ -42,6 +42,7 @@ from lcfs.tests.initiative_agreement.test_designated_actions_api import (
 from lcfs.tests.initiative_agreement.test_initiative_agreement_api import (
     IDIR_IA_ANALYST,
     _action_status_id,
+    _lifecycle_status_id,
     _seed_agreement,
     _two_org_ids,
 )
@@ -103,6 +104,7 @@ class Scenario:
     async def build(self, *, submit=True):
         self.org, self.other_org = await _two_org_ids(self.db)
         agreement = await _seed_agreement(self.db, self.org, "IA-5545-REQ")
+        self.agreement = agreement
         self.action = await _seed_action(self.db, agreement, 1, "Equipment")
         self.eoc1 = EvidenceRequirement(
             designated_action_id=self.action.designated_action_id,
@@ -943,3 +945,119 @@ async def test_an_unanswered_requests_files_are_not_served(scenario):
         assert (await s.client.get(file_url)).status_code == 404
     finally:
         s.app.dependency_overrides.pop(get_s3_client, None)
+
+
+async def _sub_status_events(s):
+    submission = await s.submission()
+    return (
+        (
+            await s.db.execute(
+                select(DaEocSubmissionHistory)
+                .where(
+                    DaEocSubmissionHistory.da_eoc_submission_id
+                    == submission.da_eoc_submission_id,
+                    DaEocSubmissionHistory.event == "SUB_STATUS_CHANGE",
+                )
+                .order_by(DaEocSubmissionHistory.da_eoc_submission_history_id)
+                .execution_options(populate_existing=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def _da_status_id(s):
+    await s.db.refresh(s.action)
+    return s.action.current_status_id
+
+
+@pytest.mark.anyio
+async def test_request_cycle_records_eoc_sub_statuses(scenario):
+    """#5503: Information requested when raised, Information updated once the
+    last open request on the submission is answered. Neither reopens the
+    whole submission, and neither changes the DA's status."""
+    s = scenario
+    da_status = await _da_status_id(s)
+
+    assert (await s.request(s.eoc1)).status_code == 201
+    assert (await s.request(s.eoc2)).status_code == 201
+    events = await _sub_status_events(s)
+    requested = [e for e in events if e.sub_status == "Information requested"]
+    assert len(requested) == 2
+    assert all(e.snapshot["scope"] == "eoc" for e in requested)
+    assert {e.snapshot["evidence_requirement_id"] for e in requested} == {
+        s.eoc1.evidence_requirement_id,
+        s.eoc2.evidence_requirement_id,
+    }
+    assert all(e.user_profile_id == s.analyst.user_profile_id for e in requested)
+
+    # Only the two EOCs open; the submission as a whole stays locked.
+    s.as_proponent()
+    page = (await s.client.get(s.eoc_url)).json()
+    assert page["status"] == "Submitted" and page["canEdit"] is False
+    assert all(r["canEdit"] for r in page["informationRequests"])
+
+    first, second = await s.rows()
+    s.as_signer()
+    answered = await s.client.post(
+        f"{s.response_url(first.da_eoc_information_request_id)}/submit",
+        json=_response("First answer"),
+    )
+    assert answered.status_code == 200, answered.text
+    # EOC 2 is still waiting on the proponent.
+    assert (await _sub_status_events(s))[-1].sub_status == "Information requested"
+
+    answered = await s.client.post(
+        f"{s.response_url(second.da_eoc_information_request_id)}/submit",
+        json=_response("Second answer"),
+    )
+    assert answered.status_code == 200, answered.text
+    latest = (await _sub_status_events(s))[-1]
+    assert latest.sub_status == "Information updated"
+    assert latest.snapshot["scope"] == "eoc"
+    assert latest.user_profile_id == s.signer.user_profile_id
+
+    s.as_proponent()
+    page = (await s.client.get(s.eoc_url)).json()
+    assert page["status"] == "Submitted" and page["canEdit"] is False
+    assert await _da_status_id(s) == da_status
+
+    # A new cycle starts from Information requested again.
+    assert (await s.request(s.eoc1)).status_code == 201
+    assert (await _sub_status_events(s))[-1].sub_status == "Information requested"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("lifecycle", ["Draft", "Completed", "Terminated"])
+async def test_requests_refused_unless_package_underway(scenario, lifecycle):
+    s = scenario
+    request_id = (await s.request(s.eoc1)).json()["informationRequests"][0]["id"]
+    s.agreement.lifecycle_status_id = await _lifecycle_status_id(s.db, lifecycle)
+    await s.db.flush()
+
+    refused = await s.request(s.eoc2)
+    assert refused.status_code == 409, refused.text
+    assert "Underway" in refused.json()["detail"]
+
+    if lifecycle != "Draft":  # A Draft package is hidden from the proponent.
+        s.as_signer()
+        assert (
+            await s.client.post(
+                f"{s.response_url(request_id)}/submit", json=_response("Late")
+            )
+        ).status_code == 409
+    [row] = await s.rows()
+    assert row.status == "Requested"
+
+
+@pytest.mark.anyio
+async def test_requests_allowed_while_a_change_order_draft_is_open(scenario):
+    """BCeID keeps seeing a package with a change order draft as Underway,
+    and the request flow already handles EOCs a change order removes."""
+    s = scenario
+    s.agreement.lifecycle_status_id = await _lifecycle_status_id(
+        s.db, "Change order draft"
+    )
+    await s.db.flush()
+    assert (await s.request(s.eoc1)).status_code == 201

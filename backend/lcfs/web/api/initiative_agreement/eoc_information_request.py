@@ -5,14 +5,19 @@ An IDIR analyst asks for more on one EOC. Only that EOC opens to the BCeID
 proponent: its response and the files they add for it. The proponent answers
 and the EOC closes again. The cycle repeats as often as needed.
 
-The parent ``DaEocSubmission`` stays Submitted throughout, and its
-sub-status is left alone: under #5516 an "Information requested" sub-status
+The parent ``DaEocSubmission`` stays Submitted throughout. Its sub-status
+records the cycle for audit and KPI reporting (#5503): "Information
+requested" when a request is raised, and "Information updated" once the last
+open request on the submission is answered. These events carry
+``{"scope": "eoc"}`` in their snapshot, which keeps them apart from #5516's
+whole-submission "Information requested" (no scope), the only one that
 reopens the WHOLE submission. Each cycle is one ``DaEocInformationRequest``
 row; an EOC is "additional information requested" while it has an open
 (Requested) row on the latest submission.
 
 Every write is authorized here, server-side:
 - the caller's role and organization (``_get_action_or_404``);
+- the package is in effect (Underway, or Underway with a change order draft);
 - the DA is still under analyst review;
 - the latest submission is Submitted, and not reopened as a whole;
 - the EOC is active and part of the accepted package;
@@ -47,6 +52,14 @@ from lcfs.db.models.initiative_agreement.DaEocInformationRequest import (
     DaEocInformationRequest,
     da_eoc_information_request_document_association,
 )
+from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+    EVENT_SUB_STATUS_CHANGE,
+    SUB_STATUS_INFORMATION_REQUESTED,
+    SUB_STATUS_INFORMATION_UPDATED,
+    SUB_STATUS_SCOPE_EOC,
+    DaEocSubmission,
+    DaEocSubmissionHistory,
+)
 from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
     REVIEW_OUTCOME_INFORMATION_REQUESTED,
     EvidenceRequirement,
@@ -65,6 +78,7 @@ from lcfs.web.api.initiative_agreement.schema import (
 from lcfs.web.api.initiative_agreement.services import InitiativeAgreementServices
 from lcfs.web.api.initiative_agreement.workflow import (
     IN_REVIEW_STATUSES,
+    LIFECYCLE_STATUSES_IN_EFFECT,
     ensure_package_document_writable,
 )
 from lcfs.web.api.internal_comment.services import sanitize_comment_text
@@ -119,6 +133,41 @@ def _link_path(action) -> str:
     )
 
 
+async def _open_request_count(db, submission_id) -> int:
+    return len(
+        (
+            await db.execute(
+                select(DaEocInformationRequest.da_eoc_information_request_id).where(
+                    DaEocInformationRequest.da_eoc_submission_id == submission_id,
+                    DaEocInformationRequest.status == INFORMATION_REQUEST_REQUESTED,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+def record_eoc_sub_status(
+    db, submission_id, sub_status, *, user_profile_id=None, **details
+) -> None:
+    """Append a per-EOC SUB_STATUS_CHANGE event to the submission history.
+
+    The caller must hold the submission row lock, so history IDs keep their
+    serialized order. ``scope: eoc`` marks the event as part of a per-EOC
+    request cycle: it never reopens the whole submission.
+    """
+    db.add(
+        DaEocSubmissionHistory(
+            da_eoc_submission_id=submission_id,
+            event=EVENT_SUB_STATUS_CHANGE,
+            sub_status=sub_status,
+            user_profile_id=user_profile_id,
+            snapshot={"scope": SUB_STATUS_SCOPE_EOC, **details},
+        )
+    )
+
+
 async def supersede_open_requests(db, submission_ids, user_profile_id=None) -> None:
     """Close the open requests on submissions a whole resubmission replaces.
 
@@ -149,12 +198,16 @@ async def supersede_open_requests(db, submission_ids, user_profile_id=None) -> N
 
 
 async def withdraw_open_requests(
-    db, *, requirement_ids=(), designated_action_ids=()
+    db, *, requirement_ids=(), designated_action_ids=(), user_profile_id=None
 ) -> None:
     """Close the open requests on EOCs an accepted change order removed
     (#5555), directly or with their designated action. The EOC is no longer
     part of the agreement, so there is nothing left to answer. The rows are
-    kept, marked Withdrawn."""
+    kept, marked Withdrawn.
+
+    When that closes the last open request on a submission, its sub-status
+    moves on: "Information updated" if any request on it was answered,
+    otherwise cleared."""
     requirement_ids = list(requirement_ids)
     designated_action_ids = list(designated_action_ids)
     if not requirement_ids and not designated_action_ids:
@@ -187,6 +240,36 @@ async def withdraw_open_requests(
     )
     for row in rows:
         row.status = INFORMATION_REQUEST_WITHDRAWN
+    submission_ids = sorted({row.da_eoc_submission_id for row in rows})
+    if not submission_ids:
+        return
+    await db.flush()
+    # Lock the submissions before appending to their history.
+    await db.execute(
+        select(DaEocSubmission.da_eoc_submission_id)
+        .where(DaEocSubmission.da_eoc_submission_id.in_(submission_ids))
+        .with_for_update()
+    )
+    for submission_id in submission_ids:
+        if await _open_request_count(db, submission_id):
+            continue
+        answered = (
+            await db.execute(
+                select(DaEocInformationRequest.da_eoc_information_request_id)
+                .where(
+                    DaEocInformationRequest.da_eoc_submission_id == submission_id,
+                    DaEocInformationRequest.status == INFORMATION_REQUEST_SUBMITTED,
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        record_eoc_sub_status(
+            db,
+            submission_id,
+            SUB_STATUS_INFORMATION_UPDATED if answered else None,
+            user_profile_id=user_profile_id,
+            reason="Information request withdrawn by change order",
+        )
 
 
 class EocInformationRequestService:
@@ -222,6 +305,26 @@ class EocInformationRequestService:
         )
 
     @staticmethod
+    def _package_in_effect(action) -> bool:
+        agreement = action.initiative_agreement
+        lifecycle = (
+            agreement.lifecycle_status.status
+            if agreement is not None and agreement.lifecycle_status
+            else None
+        )
+        return lifecycle in LIFECYCLE_STATUSES_IN_EFFECT
+
+    def _ensure_package_in_effect(self, action) -> None:
+        if not self._package_in_effect(action):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Additional information can be requested only while the "
+                    "initiative agreement is Underway."
+                ),
+            )
+
+    @staticmethod
     def _in_review(action) -> bool:
         status = action.current_status.status if action.current_status else None
         return action.transaction_id is None and status in IN_REVIEW_STATUSES
@@ -240,6 +343,7 @@ class EocInformationRequestService:
         """Whether IDIR may raise a request on this DA right now."""
         return (
             self._latest_submitted(rows) is not None
+            and self._package_in_effect(action)
             and self._in_review(action)
             and not self.ia._eoc_is_editable(action, rows)
         )
@@ -499,6 +603,7 @@ class EocInformationRequestService:
             )
         # The DA row lock serializes this with the workflow transitions.
         action = await self.ia._get_action_or_404(designated_action_id, for_update=True)
+        self._ensure_package_in_effect(action)
         rows = await self._lock_submissions(action)
         submission = self._latest_submitted(rows)
         if submission is None:
@@ -577,6 +682,15 @@ class EocInformationRequestService:
         requirement.reviewed_date = datetime.now(timezone.utc)
         requirement.update_user = getattr(user, "keycloak_username", None)
         await self.db.flush()
+        record_eoc_sub_status(
+            self.db,
+            submission.da_eoc_submission_id,
+            SUB_STATUS_INFORMATION_REQUESTED,
+            user_profile_id=user.user_profile_id,
+            evidence_requirement_id=evidence_requirement_id,
+            da_eoc_information_request_id=row.da_eoc_information_request_id,
+        )
+        await self.db.flush()
 
         await self._notify_proponent(action, submission, requirement)
         return await self.ia.get_eoc(designated_action_id)
@@ -609,6 +723,7 @@ class EocInformationRequestService:
             r.da_eoc_submission_id for r in rows
         }:
             raise HTTPException(status_code=404, detail="Request not found")
+        self._ensure_package_in_effect(action)
         if row.status != INFORMATION_REQUEST_REQUESTED:
             raise HTTPException(
                 status_code=409,
@@ -699,6 +814,18 @@ class EocInformationRequestService:
         requirement.reviewed_date = None
         requirement.update_user = getattr(user, "keycloak_username", None)
         await self.db.flush()
+        # Other EOCs may still be waiting on the proponent: the submission
+        # stays "Information requested" until the last of them is answered.
+        if not await _open_request_count(self.db, submission.da_eoc_submission_id):
+            record_eoc_sub_status(
+                self.db,
+                submission.da_eoc_submission_id,
+                SUB_STATUS_INFORMATION_UPDATED,
+                user_profile_id=user.user_profile_id,
+                evidence_requirement_id=row.evidence_requirement_id,
+                da_eoc_information_request_id=row.da_eoc_information_request_id,
+            )
+            await self.db.flush()
 
         await self._notify_analyst(action, row, requirement)
         return await self.ia.get_eoc(designated_action_id)

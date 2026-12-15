@@ -202,7 +202,7 @@ describe('BCeID proponent', () => {
     ).toHaveTextContent('Saved.')
     expect(
       screen.queryByRole('button', {
-        name: 'Submit additional information for EOC 1'
+        name: 'Submit EOC updates for EOC 1'
       })
     ).not.toBeInTheDocument()
     expect(screen.getByTestId('eoc-information-signer-note-41')).toBeVisible()
@@ -218,7 +218,7 @@ describe('BCeID proponent', () => {
     })
     render(<ProponentEOC designatedActionId="3" />, app)
     const submit = await screen.findByRole('button', {
-      name: 'Submit additional information for EOC 1'
+      name: 'Submit EOC updates for EOC 1'
     })
     fireEvent.click(submit)
     const alert = await screen.findByRole('alert')
@@ -322,7 +322,7 @@ describe('BCeID proponent', () => {
     )
     render(<ProponentEOC designatedActionId="3" />, app)
     const submit = await screen.findByRole('button', {
-      name: 'Submit additional information for EOC 1'
+      name: 'Submit EOC updates for EOC 1'
     })
     expect(submit).toBeEnabled()
 

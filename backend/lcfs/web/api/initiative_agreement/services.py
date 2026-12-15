@@ -2408,6 +2408,22 @@ class InitiativeAgreementServices:
             else None
         )
 
+    @staticmethod
+    def _submission_reopened_by_sub_status(submission):
+        """Whether #5516's whole-submission "Information requested" is the
+        current sub-status. Per-EOC request events (#5545) carry
+        ``scope: eoc`` and never reopen the whole submission."""
+        events = [
+            event for event in submission.history if event.event == "SUB_STATUS_CHANGE"
+        ]
+        if not events:
+            return False
+        latest = max(events, key=lambda event: event.da_eoc_submission_history_id or 0)
+        return (
+            latest.sub_status == "Information requested"
+            and (latest.snapshot or {}).get("scope") != "eoc"
+        )
+
     def _eoc_is_editable(self, action, submissions):
         status = action.current_status.status
         if action.transaction_id is not None or status in (
@@ -2421,10 +2437,7 @@ class InitiativeAgreementServices:
             return False
         latest = submissions[0] if submissions else None
         prior = next((row for row in submissions if row.status != "Draft"), None)
-        requested = (
-            prior is not None
-            and self._submission_sub_status(prior) == "Information requested"
-        )
+        requested = prior is not None and self._submission_reopened_by_sub_status(prior)
         action_history = getattr(action, "_eoc_action_history", ())
         info_request_id = self._latest_da_history_id(
             action_history, event=EVENT_INFORMATION_REQUESTED
