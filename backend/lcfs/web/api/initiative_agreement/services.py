@@ -88,6 +88,7 @@ from lcfs.web.api.initiative_agreement.schema import (
     DesignatedActionListItemSchema,
     DesignatedActionProfileSchema,
     DesignatedActionSchema,
+    DesignatedActionStatusSchema,
     DesignatedActionsListSchema,
     DesignatedActionUpdateSchema,
     DesignatedActionWorkflowSchema,
@@ -128,6 +129,8 @@ from lcfs.web.api.initiative_agreement.workflow import (
     WORKFLOW_ACTIONS,
     change_order_actions,
     ensure_package_editable,
+    organization_da_status,
+    organization_submission_status,
     has_any_role,
     hidden_lifecycle_statuses,
     initial_lifecycle_status,
@@ -380,6 +383,30 @@ class InitiativeAgreementServices:
             if lifecycle_status.status not in hidden
         ]
 
+    @staticmethod
+    def _as_seen_by(user, action: DesignatedActionSchema) -> DesignatedActionSchema:
+        """A designated action as the caller may see it (#5754).
+
+        Government reads it whole. An organization never sees an internal
+        review step: its status reads through organization_da_status, and
+        the recommendation and the analyst working on it are left out.
+        """
+        if user is None or user_has_roles(user, [RoleEnum.GOVERNMENT]):
+            return action
+        status = action.current_status.status
+        shown = organization_da_status(status, submitted=status != "Not started")
+        return action.model_copy(
+            update={
+                "current_status": (
+                    action.current_status
+                    if shown == status
+                    else DesignatedActionStatusSchema(status=shown)
+                ),
+                "recommended_credits": None,
+                "assigned_analyst": None,
+            }
+        )
+
     @service_handler
     async def get_initiative_agreement_profile(
         self, initiative_agreement_id: int
@@ -414,10 +441,13 @@ class InitiativeAgreementServices:
             contact_phone=agreement.contact_phone,
             create_date=agreement.create_date,
             designated_actions=[
-                view.apply(
-                    DESIGNATED_ACTION,
-                    action,
-                    DesignatedActionSchema.model_validate(action),
+                self._as_seen_by(
+                    user,
+                    view.apply(
+                        DESIGNATED_ACTION,
+                        action,
+                        DesignatedActionSchema.model_validate(action),
+                    ),
                 )
                 for action in designated_actions
             ],
@@ -2526,7 +2556,18 @@ class InitiativeAgreementServices:
             designated_action_id
         )
         editable = self._eoc_is_editable(action, rows)
-        latest = rows[0] if rows else None
+        government = bool(
+            self.request
+            and self.request.user
+            and user_has_roles(self.request.user, [RoleEnum.GOVERNMENT])
+        )
+        # Draft evidence is the organization's working copy: government reads
+        # only what has been submitted (#5754). Its latest row is the latest
+        # one that is not a Draft.
+        latest = next(
+            (row for row in rows if not government or row.status != "Draft"),
+            None,
+        )
         requirements = await self.repo.get_evidence_requirements(designated_action_id)
         agreement = await self.repo.get_initiative_agreement_by_id(
             action.initiative_agreement_id
@@ -2570,7 +2611,11 @@ class InitiativeAgreementServices:
             history.append(
                 {
                     "id": row.da_eoc_submission_id,
-                    "status": row.status,
+                    "status": (
+                        row.status
+                        if government
+                        else organization_submission_status(row.status)
+                    ),
                     "submittedAt": (
                         event.create_date.isoformat() if event.create_date else None
                     ),
@@ -2662,11 +2707,24 @@ class InitiativeAgreementServices:
                 else None
             ),
             sibling_action_ids=sibling_action_ids,
-            da_status=action.current_status.status,
+            da_status=(
+                action.current_status.status
+                if government
+                else organization_da_status(
+                    action.current_status.status,
+                    submitted=latest_event is not None,
+                )
+            ),
             status=(
                 "Draft"
-                if editable or latest is None or latest.status == "Draft"
-                else latest.status
+                if (editable and not government)
+                or latest is None
+                or latest.status == "Draft"
+                else (
+                    latest.status
+                    if government
+                    else organization_submission_status(latest.status)
+                )
             ),
             can_edit=editable,
             content=legacy_content,
