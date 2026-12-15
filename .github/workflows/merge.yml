@@ -459,7 +459,7 @@ jobs:
           {
             echo "vault_secret_path=${plate}-nonprod/test"
             echo "vault_role=${plate}-nonprod"
-            echo "db_host=lcfs-crunchy-test-primary.${OC_NAMESPACE}.svc"
+            echo "db_host=lcfs-crunchy-test-pgbouncer.${OC_NAMESPACE}.svc"
             echo "redis_host=lcfs-dandyredis-test-redis-ha-haproxy.${OC_NAMESPACE}.svc.cluster.local"
             echo "clamav_host=lcfs-clamav-test.${OC_NAMESPACE}.svc.cluster.local"
           } >> "$GITHUB_OUTPUT"
