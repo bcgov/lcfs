@@ -4,22 +4,16 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Table,
     Text,
+    text,
 )
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import Auditable, BaseModel, EffectiveDates
-
-# Values accepted by initiative_agreement.agreement_type. Held as a plain
-# String column rather than a PG enum: the taxonomy will grow, and a postgres
-# enum cannot drop or reorder a value once shipped. Validated at the API layer,
-# as designated_action.determination already is.
-AGREEMENT_TYPE_INITIATIVE_AGREEMENT = "Initiative Agreement"
-AGREEMENT_TYPE_P3A = "P3A"
-AGREEMENT_TYPES = (AGREEMENT_TYPE_INITIATIVE_AGREEMENT, AGREEMENT_TYPE_P3A)
 
 # Discriminates the agreement-management records from the legacy one-row-per
 # credit-award records that share this table until the transaction-flow
@@ -63,6 +57,14 @@ class InitiativeAgreement(BaseModel, Auditable, EffectiveDates):
 
     __tablename__ = "initiative_agreement"
     __table_args__ = (
+        # One record may claim a given ledger transaction at most once
+        # (created by migration d7e2f4a9b1c6).
+        Index(
+            "uq_initiative_agreement_transaction_id",
+            "transaction_id",
+            unique=True,
+            postgresql_where=text("transaction_id IS NOT NULL"),
+        ),
         {
             "comment": (
                 "Initiative agreements (s.15 Low Carbon Fuels Act): parent "
@@ -109,15 +111,6 @@ class InitiativeAgreement(BaseModel, Auditable, EffectiveDates):
         comment=(
             "Agreement code, e.g. IA-25AZU1; unique when set. Backfilled for "
             "migrated legacy records at cutover."
-        ),
-    )
-    agreement_type = Column(
-        String(100),
-        nullable=False,
-        server_default=AGREEMENT_TYPE_INITIATIVE_AGREEMENT,
-        comment=(
-            "Kind of agreement: 'Initiative Agreement' or migrated legacy "
-            "'P3A'. Validated at the API layer."
         ),
     )
     record_kind = Column(

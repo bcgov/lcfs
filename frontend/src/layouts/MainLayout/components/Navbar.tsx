@@ -34,6 +34,14 @@ export const Navbar = () => {
       roles.signing_authority,
       roles.compliance_reporting
     )
+    const canAccessCiApplications =
+      isFeatureEnabled(FEATURE_FLAGS.CI_APPLICATIONS) &&
+      hasAnyRole(roles.ci_applicant, roles.government)
+    const fuelCodesDefaultRoute = canAccessCiApplications
+      ? ROUTES.CI_APPLICATIONS.LIST
+      : currentUser?.isGovernmentUser
+        ? `${ROUTES.FUEL_CODES.LIST}?type=current`
+        : ROUTES.FUEL_CODES.BULLETINS
     const canSeeFuelCodeBulletins = hasAnyRole(...nonGovRoles)
     const initiativeAgreementsEnabled = isFeatureEnabled(
       FEATURE_FLAGS.INITIATIVE_AGREEMENTS
@@ -54,7 +62,7 @@ export const Navbar = () => {
       { name: t('ComplianceReporting'), route: ROUTES.REPORTS.LIST },
       {
         name: t('FuelCodes'),
-        route: ROUTES.FUEL_CODES.LIST,
+        route: fuelCodesDefaultRoute,
         // Keep "Fuel codes" highlighted across the tabbed surface
         // (CI applications, My fuel codes, Current, Archived).
         activePaths: [
@@ -85,7 +93,7 @@ export const Navbar = () => {
       },
       {
         name: t('FuelCodes'),
-        route: ROUTES.FUEL_CODES.BULLETINS,
+        route: fuelCodesDefaultRoute,
         hide: !canSeeFuelCodeBulletins,
         // Keep "Fuel codes" highlighted across the tabbed surface
         // (CI applications, My fuel codes, Current, Archived).

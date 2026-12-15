@@ -11,17 +11,21 @@ from fastapi import Depends, HTTPException, Request
 from pydantic.alias_generators import to_camel
 
 from lcfs.db.models.initiative_agreement.DesignatedAction import DesignatedAction
-from lcfs.db.models.initiative_agreement.InitiativeAgreementChangeOrder import (
-    CHANGE_ORDER_STATUS_ACCEPTED,
-    CHANGE_ORDER_STATUS_DRAFT,
-)
 from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
+    EVENT_ADDITIONAL_INFORMATION_SUBMITTED,
     EVENT_ANALYST_ASSIGNED,
     EVENT_ANALYST_REASSIGNED,
     EVENT_ANALYST_UNASSIGNED,
+    EVENT_APPROVED,
     EVENT_CREDITS_ISSUED,
     EVENT_DETAILS_EDITED,
     EVENT_INFORMATION_REQUESTED,
+    EVENT_RECOMMENDED_TO_DIRECTOR,
+    EVENT_RETURNED_TO_ANALYST,
+    EVENT_RETURNED_TO_MANAGER,
+    EVENT_STATUS_CHANGE,
+    EVENT_SUBMITTED,
+    EVENT_UNDER_REVIEW,
     DesignatedActionHistory,
 )
 from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
@@ -31,10 +35,13 @@ from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
     EvidenceRequirement,
 )
 from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
-    AGREEMENT_TYPES,
     RECORD_KIND_AGREEMENT,
     RECORD_KIND_LEGACY_AWARD,
     InitiativeAgreement,
+)
+from lcfs.db.models.initiative_agreement.InitiativeAgreementChangeOrder import (
+    CHANGE_ORDER_STATUS_ACCEPTED,
+    CHANGE_ORDER_STATUS_DRAFT,
 )
 from lcfs.db.models.initiative_agreement.InitiativeAgreementLifecycleHistory import (
     InitiativeAgreementLifecycleHistory,
@@ -102,13 +109,21 @@ from lcfs.web.api.initiative_agreement.schema import (
 )
 from lcfs.web.api.initiative_agreement.workflow import (
     ACTION_APPROVE,
+    ACTION_RECOMMEND_TO_DIRECTOR,
+    ACTION_RETURN,
     IN_REVIEW_STATUSES,
     LIFECYCLE_STATUS_UNDERWAY,
     LIFECYCLE_STATUSES_SETTABLE_UNDERWAY,
+    ORG_TYPE_INITIATIVE_AGREEMENT_HOLDER,
     PACKAGE_EDITOR_ROLES,
     SET_UNDERWAY_ROLES,
     STATUS_APPROVED,
     STATUS_NOT_STARTED,
+    STATUS_RECOMMENDED_TO_DIRECTOR,
+    STATUS_RECOMMENDED_TO_MANAGER,
+    STATUS_RETURNED,
+    STATUS_SUBMISSION_RECEIVED,
+    STATUS_UNDERWAY,
     TRANSITIONS,
     WORKFLOW_ACTIONS,
     change_order_actions,
@@ -120,6 +135,7 @@ from lcfs.web.api.initiative_agreement.workflow import (
     is_hidden_from,
     is_package_editable,
     lifecycle_status_aliases,
+    may_edit_package,
 )
 from lcfs.web.api.internal_comment.schema import (
     AudienceScopeEnum,
@@ -283,7 +299,6 @@ class InitiativeAgreementServices:
         return dict(
             initiative_agreement_id=agreement.initiative_agreement_id,
             ia_code=agreement.ia_code,
-            agreement_type=agreement.agreement_type,
             title=agreement.title,
             contact_name=agreement.contact_name,
             entry_date=agreement.entry_date,
@@ -420,6 +435,7 @@ class InitiativeAgreementServices:
                 user,
             ),
             package_editable=is_package_editable(agreement),
+            can_edit_package=self._may_edit_package(agreement, user),
         )
         return view.apply(AGREEMENT, agreement, profile)
 
@@ -431,22 +447,21 @@ class InitiativeAgreementServices:
     ) -> InitiativeAgreementProfileSchema:
         """Start a new agreement.
 
-        The record is deliberately thin at birth: an analyst opening a file
-        typically has the agreement code and little else, sometimes not
-        even the organization (#5186). Everything else is filled in as the
-        agreement is negotiated.
+        Only the organization (which must be an IA holder) and the agreement
+        code are required; everything else is filled in as the agreement is
+        negotiated.
 
         The starting lifecycle status depends on who creates it (see
         INITIAL_LIFECYCLE_STATUS_RULES). An agreement government enters
         starts as a Draft, hidden from the organization until a Director
         sets it Underway (#5553).
         """
-        if data.organization_id is not None:
-            organization = await self.org_service.get_organization(data.organization_id)
-            if not organization:
-                raise DataNotFoundException(
-                    f"Organization with id {data.organization_id} not found"
-                )
+        organization = await self.org_service.get_organization(data.organization_id)
+        if not organization:
+            raise DataNotFoundException(
+                f"Organization with id {data.organization_id} not found"
+            )
+        self._require_ia_holder(organization)
 
         ia_code = (data.ia_code or "").strip()
         if not ia_code:
@@ -457,12 +472,6 @@ class InitiativeAgreementServices:
             raise HTTPException(
                 status_code=400,
                 detail=f"Agreement code '{ia_code}' is already in use.",
-            )
-
-        if data.agreement_type not in AGREEMENT_TYPES:
-            raise HTTPException(
-                status_code=400,
-                detail=f"'{data.agreement_type}' is not a valid agreement type.",
             )
 
         if (
@@ -494,7 +503,6 @@ class InitiativeAgreementServices:
                 record_kind=RECORD_KIND_AGREEMENT,
                 to_organization_id=data.organization_id,
                 ia_code=ia_code,
-                agreement_type=data.agreement_type,
                 title=(data.title or None),
                 project_description=(data.project_description or None),
                 project_location=(data.project_location or None),
@@ -517,6 +525,38 @@ class InitiativeAgreementServices:
         return await self.get_initiative_agreement_profile(
             agreement.initiative_agreement_id
         )
+
+    @staticmethod
+    def _require_ia_holder(organization) -> None:
+        """An agreement can only be made with an IA holder."""
+        if not any(
+            org_type.org_type == ORG_TYPE_INITIATIVE_AGREEMENT_HOLDER
+            for org_type in (organization.org_types or [])
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="The organization must be an initiative agreement holder.",
+            )
+
+    @staticmethod
+    def _may_edit_package(agreement, user) -> bool:
+        """Whether this caller's role may edit the agreement's package in its
+        lifecycle status: analysts and managers, and the Director only in a
+        Draft (#5552) or a change order draft (#5555). Whether the package
+        is open to edits at all is is_package_editable (#5554)."""
+        lifecycle = (
+            agreement.lifecycle_status.status if agreement.lifecycle_status else None
+        )
+        return user is not None and may_edit_package(user, lifecycle)
+
+    def _require_package_editor(self, agreement, user) -> None:
+        """Refuse a caller whose role may not edit this agreement's package
+        in its lifecycle status (see _may_edit_package)."""
+        if not self._may_edit_package(agreement, user):
+            raise HTTPException(
+                status_code=403,
+                detail="You are not permitted to edit this initiative agreement.",
+            )
 
     async def _record_lifecycle_status(self, agreement, lifecycle_status, user):
         """Append the status the agreement just entered, and who put it
@@ -654,9 +694,9 @@ class InitiativeAgreementServices:
                     status_code=400,
                     detail="The agreement's organization is already set and cannot be changed.",
                 )
-            agreement.to_organization = await self.org_service.get_organization(
-                data.organization_id
-            )
+            organization = await self.org_service.get_organization(data.organization_id)
+            self._require_ia_holder(organization)
+            agreement.to_organization = organization
 
         values = (
             await self.change_orders.working_values(change_order, AGREEMENT, agreement)
@@ -683,14 +723,6 @@ class InitiativeAgreementServices:
                         detail=f"Agreement code '{ia_code}' is already in use.",
                     )
             changes["ia_code"] = ia_code
-
-        if "agreement_type" in provided and data.agreement_type is not None:
-            if data.agreement_type not in AGREEMENT_TYPES:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"'{data.agreement_type}' is not a valid agreement type.",
-                )
-            changes["agreement_type"] = data.agreement_type
 
         for field in (
             "title",
@@ -1110,6 +1142,7 @@ class InitiativeAgreementServices:
                 if action.initiative_agreement.lifecycle_status
                 else None
             ),
+            can_edit_package=self._may_edit_package(action.initiative_agreement, user),
         )
 
     async def _get_action_or_404(
@@ -1377,18 +1410,33 @@ class InitiativeAgreementServices:
             snapshot["comment"] = comment
         if transition.captures_evidence:
             snapshot.update(await self._evidence_snapshot(designated_action_id))
+        if transition.uses_missing_information:
+            snapshot["requested_eocs"] = [
+                {
+                    "evidence_requirement_id": requirement.evidence_requirement_id,
+                    "requirement_number": requirement.requirement_number,
+                    "title": requirement.title,
+                }
+                for requirement in requested
+            ]
         if transition.requires_credits:
             snapshot["recommended_credits"] = action.recommended_credits
 
         status_id = action.current_status_id
-        if transition.to_status is not None:
+        target_status = (
+            STATUS_RECOMMENDED_TO_MANAGER
+            if data.action == ACTION_RETURN
+            and current == STATUS_RECOMMENDED_TO_DIRECTOR
+            else transition.to_status
+        )
+        if target_status is not None:
             new_status = await self.repo.get_designated_action_status_by_name(
-                transition.to_status
+                target_status
             )
             if new_status is None:
                 raise HTTPException(
                     status_code=500,
-                    detail=f"Status '{transition.to_status}' is not configured.",
+                    detail=f"Status '{target_status}' is not configured.",
                 )
             action.current_status_id = new_status.designated_action_status_id
             status_id = new_status.designated_action_status_id
@@ -1398,11 +1446,22 @@ class InitiativeAgreementServices:
             for p in (getattr(user, "first_name", ""), getattr(user, "last_name", ""))
             if p
         ).strip()
+        event = transition.event
+        if data.action == ACTION_RECOMMEND_TO_DIRECTOR:
+            event = EVENT_RECOMMENDED_TO_DIRECTOR
+        elif data.action == ACTION_RETURN:
+            event = (
+                EVENT_RETURNED_TO_MANAGER
+                if current == STATUS_RECOMMENDED_TO_DIRECTOR
+                else EVENT_RETURNED_TO_ANALYST
+            )
+        elif data.action == ACTION_APPROVE:
+            event = EVENT_APPROVED
         await self.repo.add_designated_action_history(
             DesignatedActionHistory(
                 designated_action_id=action.designated_action_id,
                 designated_action_group_uuid=action.group_uuid,
-                event=transition.event,
+                event=event,
                 status_id=status_id,
                 user_profile_id=getattr(user, "user_profile_id", None),
                 display_name=display_name or None,
@@ -1458,7 +1517,6 @@ class InitiativeAgreementServices:
         award = await self.repo.create_initiative_agreement(
             InitiativeAgreement(
                 record_kind=RECORD_KIND_LEGACY_AWARD,
-                agreement_type=agreement.agreement_type,
                 compliance_units=credits,
                 to_organization_id=agreement.to_organization_id,
                 current_status_id=approved.initiative_agreement_status_id,
@@ -1521,18 +1579,27 @@ class InitiativeAgreementServices:
         referenced_ids = []
         for entry in history:
             snapshot = entry.snapshot or {}
+            referenced_ids.append(entry.user_profile_id)
             referenced_ids.append(snapshot.get("from_analyst_id"))
             referenced_ids.append(snapshot.get("to_analyst_id"))
-        names = await self.repo.get_user_display_names(referenced_ids)
+        users = await self.repo.get_history_users(referenced_ids)
 
         rows = []
         for entry in history:
             row = DesignatedActionHistorySchema.model_validate(entry)
             snapshot = dict(row.snapshot or {})
+            actor_username = snapshot.get("actor_username") or users.get(
+                entry.user_profile_id, {}
+            ).get("username")
             if "from_analyst_id" in snapshot or "to_analyst_id" in snapshot:
-                snapshot["from_analyst"] = names.get(snapshot.get("from_analyst_id"))
-                snapshot["to_analyst"] = names.get(snapshot.get("to_analyst_id"))
-                row = row.model_copy(update={"snapshot": snapshot})
+                for direction in ("from", "to"):
+                    analyst = users.get(snapshot.get(f"{direction}_analyst_id"), {})
+                    snapshot[f"{direction}_analyst"] = analyst.get("name")
+                    key = f"{direction}_analyst_username"
+                    snapshot[key] = snapshot.get(key) or analyst.get("username")
+            row = row.model_copy(
+                update={"snapshot": snapshot or None, "actor_username": actor_username}
+            )
             rows.append(row)
         return rows
 
@@ -1884,6 +1951,74 @@ class InitiativeAgreementServices:
         return [IAAnalystSchema.model_validate(a) for a in analysts]
 
     @service_handler
+    async def mark_designated_action_under_review(
+        self,
+        designated_action_id: int,
+        user,
+    ) -> DesignatedActionSchema:
+        """Record the first opening by the assigned analyst for a review cycle."""
+        action = await self._get_action_or_404(
+            designated_action_id, user, for_update=True
+        )
+        if action.assigned_analyst_id != getattr(user, "user_profile_id", None):
+            return DesignatedActionSchema.model_validate(action)
+
+        current = action.current_status.status if action.current_status else None
+        if current not in (
+            STATUS_SUBMISSION_RECEIVED,
+            STATUS_UNDERWAY,
+            STATUS_RETURNED,
+        ):
+            return DesignatedActionSchema.model_validate(action)
+
+        history = await self.repo.get_designated_action_history(designated_action_id)
+        latest_review_cycle_boundary_id = max(
+            (
+                entry.designated_action_history_id
+                for entry in history
+                if entry.event
+                in {
+                    EVENT_STATUS_CHANGE,
+                    EVENT_RETURNED_TO_MANAGER,
+                    EVENT_RETURNED_TO_ANALYST,
+                    EVENT_ANALYST_ASSIGNED,
+                    EVENT_ANALYST_REASSIGNED,
+                    EVENT_ANALYST_UNASSIGNED,
+                    EVENT_SUBMITTED,
+                    EVENT_ADDITIONAL_INFORMATION_SUBMITTED,
+                }
+            ),
+            default=0,
+        )
+        already_recorded = any(
+            entry.event == EVENT_UNDER_REVIEW
+            and entry.designated_action_history_id > latest_review_cycle_boundary_id
+            for entry in history
+        )
+        if already_recorded:
+            return DesignatedActionSchema.model_validate(action)
+
+        display_name = " ".join(
+            p
+            for p in (getattr(user, "first_name", ""), getattr(user, "last_name", ""))
+            if p
+        ).strip()
+        await self.repo.add_designated_action_history(
+            DesignatedActionHistory(
+                designated_action_id=action.designated_action_id,
+                designated_action_group_uuid=action.group_uuid,
+                event=EVENT_UNDER_REVIEW,
+                status_id=action.current_status_id,
+                user_profile_id=getattr(user, "user_profile_id", None),
+                display_name=display_name or None,
+                snapshot={"status_id": action.current_status_id},
+            )
+        )
+        await self.repo.db.flush()
+        refreshed = await self.repo.get_designated_action_by_id(designated_action_id)
+        return DesignatedActionSchema.model_validate(refreshed)
+
+    @service_handler
     async def assign_designated_action_analyst(
         self,
         designated_action_id: int,
@@ -1944,9 +2079,10 @@ class InitiativeAgreementServices:
         self, initiative_agreement_data: InitiativeAgreementCreateSchema
     ) -> InitiativeAgreementSchema:
         """Update an existing initiative agreement."""
-        # Fetch the existing initiative agreement
+        # Lock the row first so two concurrent approvals cannot both see the
+        # old status and each issue credits.
         initiative_agreement = await self.repo.get_initiative_agreement_by_id(
-            initiative_agreement_data.initiative_agreement_id
+            initiative_agreement_data.initiative_agreement_id, for_update=True
         )
         if not initiative_agreement:
             raise DataNotFoundException(
@@ -2293,9 +2429,7 @@ class InitiativeAgreementServices:
         info_request_id = self._latest_da_history_id(
             action_history, event=EVENT_INFORMATION_REQUESTED
         )
-        return_id = self._latest_da_history_id(
-            action_history, event="STATUS_CHANGE", status="Returned"
-        )
+        return_id = self._latest_da_return_history_id(action_history)
         prior_event = self._submission_event(prior) if prior is not None else None
         prior_snapshot = prior_event.snapshot or {} if prior_event else {}
         consumed_info_request_id = (
@@ -2327,6 +2461,15 @@ class InitiativeAgreementServices:
                 return entry.designated_action_history_id
         return None
 
+    @staticmethod
+    def _latest_da_return_history_id(action_history):
+        for entry in action_history:
+            if entry.event in (EVENT_STATUS_CHANGE, EVENT_RETURNED_TO_ANALYST) and (
+                getattr(getattr(entry, "status", None), "status", None) == "Returned"
+            ):
+                return entry.designated_action_history_id
+        return None
+
     def _eoc_revision_request(self, action_history, submissions):
         """Return only the outstanding, proponent-facing reason to revise."""
         prior = next((row for row in submissions if row.status != "Draft"), None)
@@ -2346,7 +2489,7 @@ class InitiativeAgreementServices:
             ):
                 candidates.append((entry, "Information requested"))
             elif (
-                entry.event == "STATUS_CHANGE"
+                entry.event in (EVENT_STATUS_CHANGE, EVENT_RETURNED_TO_ANALYST)
                 and getattr(getattr(entry, "status", None), "status", None)
                 == "Returned"
                 and history_id > consumed_return_id
@@ -2568,6 +2711,7 @@ class InitiativeAgreementServices:
 
     async def save_eoc(self, designated_action_id: int, data, *, submit=False):
         from sqlalchemy import insert
+
         from lcfs.db.models.initiative_agreement.DaEocSubmission import (
             DaEocSubmission,
             DaEocSubmissionHistory,
@@ -2667,9 +2811,7 @@ class InitiativeAgreementServices:
             latest_info_request_id = self._latest_da_history_id(
                 action_history, event=EVENT_INFORMATION_REQUESTED
             )
-            latest_return_id = self._latest_da_history_id(
-                action_history, event="STATUS_CHANGE", status="Returned"
-            )
+            latest_return_id = self._latest_da_return_history_id(action_history)
             self.repo.db.add(
                 DaEocSubmissionHistory(
                     da_eoc_submission_id=current.da_eoc_submission_id,
@@ -2845,6 +2987,8 @@ class InitiativeAgreementServices:
     async def get_next_note_number(self, initiative_agreement_id: int, user) -> Decimal:
         """The number the add-note form starts from."""
         agreement = await self._agreement_or_404(initiative_agreement_id, user)
+        # Only someone who may add a note needs the number (#5552).
+        self._require_package_editor(agreement, user)
         number = await self.repo.next_note_number(initiative_agreement_id)
         change_order = await self.change_orders.open_change_order_for(agreement)
         if change_order is not None:

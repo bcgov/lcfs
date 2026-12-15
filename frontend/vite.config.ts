@@ -45,10 +45,13 @@ export default defineConfig({
     jsPlugins: [
       { name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' },
       { name: 'cypress', specifier: 'eslint-plugin-cypress' },
-      { name: 'chai-friendly', specifier: 'eslint-plugin-chai-friendly' }
+      { name: 'chai-friendly', specifier: 'eslint-plugin-chai-friendly' },
+      // Local rules (see lint/htmlTranslationPlugin.js)
+      './lint/htmlTranslationPlugin.js'
     ],
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
+      'lcfs/no-unescaped-html-translation': 'error',
       'eslint/no-unused-vars': 'warn',
       'typescript/no-unused-vars': 'warn',
       'typescript/no-explicit-any': 'warn',
@@ -162,7 +165,10 @@ export default defineConfig({
         test: {
           name: 'node',
           environment: 'node',
-          include: ['src/**/*.{node.test,node.spec}.{ts,tsx}'],
+          include: [
+            'src/**/*.{node.test,node.spec}.{ts,tsx}',
+            'lint/**/*.node.test.js'
+          ],
           setupFiles: []
         }
       },

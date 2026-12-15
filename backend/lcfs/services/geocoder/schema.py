@@ -2,8 +2,17 @@
 Pydantic schemas for BC Geocoder service.
 """
 
-from typing import Optional, List
-from pydantic import BaseModel, Field, validator
+from typing import Annotated, Optional, List
+from pydantic import BaseModel, Field, StringConstraints, validator
+
+MAX_BATCH_ADDRESSES = 100
+MAX_BATCH_ADDRESS_LENGTH = 500
+BatchAddress = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=MAX_BATCH_ADDRESS_LENGTH
+    ),
+]
 
 
 class AddressRequest(BaseModel):
@@ -28,7 +37,12 @@ class ReverseGeocodeRequest(BaseModel):
 
 class BatchGeocodeRequest(BaseModel):
     """Request schema for batch geocoding."""
-    addresses: List[str] = Field(..., description="List of addresses to geocode")
+    addresses: List[BatchAddress] = Field(
+        ...,
+        min_length=1,
+        max_length=MAX_BATCH_ADDRESSES,
+        description=f"List of addresses to geocode (at most {MAX_BATCH_ADDRESSES})",
+    )
     batch_size: int = Field(5, ge=1, le=20, description="Batch processing size")
 
 

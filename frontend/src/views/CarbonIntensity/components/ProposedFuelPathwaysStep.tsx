@@ -63,7 +63,9 @@ const createEmptyRow = (): PathwayRow => ({
   feedstockRegion: '',
   feedstockTransportMode: [],
   coproducts: '',
-  finishedFuelTransportMode: []
+  coProcessed: 'No',
+  finishedFuelTransportMode: [],
+  additionalAttributeIds: []
 })
 
 export const ProposedFuelPathwaysStep = ({

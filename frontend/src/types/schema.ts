@@ -63,6 +63,14 @@ export interface TransportMode {
   transportMode: string
 }
 
+export interface AdditionalAttribute {
+  additionalAttributeId: number
+  key: string
+  name: string
+  active?: boolean
+  displayOrder?: number | null
+}
+
 export interface OptionsData {
   fuelTypes: FuelType[]
   fuelCategories?: Array<{ category: string; fuelCategoryId?: number }>
@@ -75,6 +83,7 @@ export interface OptionsData {
   intendedUserTypes?: Array<{ typeName: string }>
   fuelCodePrefixes?: FuelCodePrefix[]
   transportModes?: TransportMode[]
+  additionalAttributes?: AdditionalAttribute[]
   facilityNameplateCapacityUnits?: string[]
   fieldOptions?: {
     feedstock: string[]

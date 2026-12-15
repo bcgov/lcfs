@@ -10,6 +10,7 @@ from starlette.responses import StreamingResponse
 from lcfs.db.dependencies import extended_statement_timeout, get_async_db_session
 from lcfs.db.models.form.Form import Form
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.web.api.forms.registry import FORM_REGISTRY
 from lcfs.web.api.forms.schema import FormResponse
 from lcfs.web.core.link_key_auth import anonymous_form_handler
@@ -19,11 +20,7 @@ router = APIRouter()
 
 
 def _org_name(request: Request) -> str | None:
-    if (
-        request.user
-        and request.user.__class__.__name__ != "UnauthenticatedUser"
-        and request.user.organization
-    ):
+    if isinstance(request.user, UserProfile) and request.user.organization:
         return request.user.organization.name
 
     if (
