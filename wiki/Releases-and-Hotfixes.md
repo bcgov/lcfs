@@ -34,6 +34,7 @@ Use this whenever everything on `main` is ready for PROD. Keeping `main` releasa
 Details:
 - **Step 1:** Actions → **Release Notes** → Run workflow, with the new tag and, optionally, the planned release date (`YYYY-MM-DD`; defaults to today in Pacific time). It generates the entry in `frontend/public/release-notes.json` from the PRs merged since the previous tag, and opens a **draft** PR titled `chore(release): release notes for v1.3.16`. PRs titled `chore:`, `ci:`, `test:`, `docs:`, `build:` or `style:` are left out, except dependency updates.
 - **Step 2:** you can edit the wording in the PR. The PR was opened by GitHub Actions, so **no checks run until a person clicks "Ready for review"**.
+- **Step 3:** merging deploys the notes PR's images to TEST. These are the same images PROD will get, so check TEST before you publish.
 - **Step 4:** publish the release on the **notes PR's merge commit**. The Release Notes page is baked into the frontend image, so PROD has to get that PR's image. If more PRs merge after the notes PR and you tag a later commit, those PRs ship but are missing from the notes. `release.yml` warns if the released commit has no release-notes entry for the tag.
 
 ## Hotfix
