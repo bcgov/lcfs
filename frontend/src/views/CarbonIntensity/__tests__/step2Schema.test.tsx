@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   apiToRow,
   buildPathwayColDefs,
+  ciApplicationPathwaySummaryColDefs,
   isRenewalRow,
   normalizeTransportModeDistances,
   rowToApiPayload,
@@ -29,6 +30,7 @@ const validRow = {
   feedstockRegion: 'Saskatchewan',
   feedstockTransportMode: [{ transportMode: 'Truck', distance: 100 }],
   coproducts: '',
+  coProcessed: 'No',
   finishedFuelTransportMode: [{ transportMode: 'Rail', distance: 200 }]
 }
 
@@ -280,6 +282,48 @@ describe('buildPathwayColDefs — design data column', () => {
       (c) => c.field === 'fuelCodeTypeId'
     )
     expect(cols[fuelCodeTypeIndex + 1].field).toBe('designData')
+  })
+})
+
+describe('buildPathwayColDefs — co-processed column', () => {
+  it('provides the four supported co-processing selections', () => {
+    const cols = buildPathwayColDefs({
+      optionsData: {},
+      canEdit: true
+    })
+    const column = getColumn(cols, 'coProcessed')
+    expect(column.editable).toBe(true)
+    expect(column.cellEditorParams).toMatchObject({
+      options: ['No', 'Yes - FCC', 'Yes - DHT', 'Yes - Other'],
+      multiple: false
+    })
+  })
+})
+
+describe('ciApplicationPathwaySummaryColDefs — additional attributes', () => {
+  const column = ciApplicationPathwaySummaryColDefs({}).find(
+    (candidate) => candidate.field === 'additionalAttributes'
+  )
+
+  it('lists attribute names from pathways and from change-log snapshots', () => {
+    expect(
+      column?.valueGetter?.({
+        data: {
+          additionalAttributes: [
+            {
+              additionalAttributeId: 1,
+              key: 'carbon_capture_and_storage',
+              name: 'Carbon Capture and Storage (CCS)'
+            }
+          ]
+        }
+      })
+    ).toEqual(['Carbon Capture and Storage (CCS)'])
+    expect(
+      column?.valueGetter?.({
+        data: { additionalAttributes: ['Winter mode'] }
+      })
+    ).toEqual(['Winter mode'])
   })
 })
 

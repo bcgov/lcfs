@@ -9,7 +9,6 @@ import { format, isValid, parseISO } from 'date-fns'
 import Autocomplete from '@mui/material/Autocomplete'
 import Grid2 from '@mui/material/Grid2'
 import InputLabel from '@mui/material/InputLabel'
-import MenuItem from '@mui/material/MenuItem'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
@@ -19,9 +18,14 @@ import BCAlert from '@/components/BCAlert'
 import BCButton from '@/components/BCButton'
 import { BCFormText } from '@/components/BCForm/BCFormText'
 import BCTypography from '@/components/BCTypography'
-import { useUpdateAgreement } from '@/hooks/useInitiativeAgreements'
+import {
+  useCreateAgreement,
+  useUpdateAgreement
+} from '@/hooks/useInitiativeAgreements'
+import type { InitiativeAgreementProfile } from '@/hooks/useInitiativeAgreements'
 import { useOrganizationNames } from '@/hooks/useOrganizations'
-import { AGREEMENT_TYPES } from './agreementTypes'
+
+const IA_HOLDER_ORG_FILTER = 'initiative_agreement_holder'
 
 const DATE_FORMAT = 'yyyy-MM-dd'
 
@@ -29,7 +33,6 @@ interface EditableAgreement {
   initiativeAgreementId: number | string
   organization?: { organizationId?: number; name?: string | null } | null
   iaCode?: string | null
-  agreementType?: string | null
   title?: string | null
   projectLocation?: string | null
   projectDescription?: string | null
@@ -40,7 +43,6 @@ interface EditableAgreement {
 interface AgreementFormValues {
   organizationId?: number | null
   iaCode: string
-  agreementType: string
   title?: string
   projectLocation?: string
   projectDescription?: string
@@ -65,9 +67,11 @@ const getErrorDetail = (error: unknown): ReactNode | undefined => {
 }
 
 interface AgreementEditFormProps {
-  agreement: EditableAgreement
+  // Without an agreement this is the new-agreement form.
+  agreement?: EditableAgreement | null
   onCancel: () => void
-  onSaved: (code: string) => void
+  // Called with the code saved and, when creating, the new agreement.
+  onSaved: (code: string, saved: InitiativeAgreementProfile) => void
 }
 
 const toDate = (value: string | null | undefined) => {
@@ -99,30 +103,32 @@ const FieldLabel = ({
   </InputLabel>
 )
 
-const toFormValues = (agreement: EditableAgreement) => ({
+const toFormValues = (
+  agreement: EditableAgreement | null | undefined
+): AgreementFormValues => ({
   organizationId: null,
-  iaCode: agreement.iaCode ?? '',
-  agreementType: agreement.agreementType ?? AGREEMENT_TYPES[0],
-  title: agreement.title ?? '',
-  projectLocation: agreement.projectLocation ?? '',
-  projectDescription: agreement.projectDescription ?? '',
-  agreementStartDate: agreement.agreementStartDate ?? '',
-  agreementEndDate: agreement.agreementEndDate ?? ''
+  iaCode: agreement?.iaCode ?? '',
+  title: agreement?.title ?? '',
+  projectLocation: agreement?.projectLocation ?? '',
+  projectDescription: agreement?.projectDescription ?? '',
+  agreementStartDate: agreement?.agreementStartDate ?? '',
+  agreementEndDate: agreement?.agreementEndDate ?? ''
 })
 
 const blankToNull = (value: string) => value.trim() || null
 
-// Rendered only while the agreement has no organization, so the list is
-// fetched only then.
+// Only shown when the organization is unset, so the list is fetched then.
 const OrganizationPicker = ({
-  control
+  control,
+  required
 }: {
   control: Control<AgreementFormValues, undefined, AgreementFormValues>
+  required: boolean
 }) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const { data: orgNames = [], isLoading } =
     useOrganizationNames<OrganizationSummary>(null, {
-      orgFilter: 'all'
+      orgFilter: IA_HOLDER_ORG_FILTER
     })
   const options = useMemo(
     () =>
@@ -139,9 +145,9 @@ const OrganizationPicker = ({
     <Controller
       name="organizationId"
       control={control}
-      render={({ field }) => (
+      render={({ field, fieldState }) => (
         <>
-          <FieldLabel htmlFor="organizationId" optional>
+          <FieldLabel htmlFor="organizationId" optional={!required}>
             {t('initiativeAgreement:create.organizationLabel')}
           </FieldLabel>
           <Autocomplete
@@ -152,10 +158,12 @@ const OrganizationPicker = ({
             isOptionEqualToValue={(option, val) => option.id === val?.id}
             onChange={(_event, value) => field.onChange(value?.id ?? null)}
             onBlur={field.onBlur}
+            noOptionsText={t('initiativeAgreement:create.noOrganizations')}
             renderInput={(params) => (
               <TextField
                 {...params}
-                helperText={t('initiativeAgreement:edit.organizationHint')}
+                error={!!fieldState.error}
+                helperText={fieldState.error?.message}
                 inputProps={{
                   ...params.inputProps,
                   'data-test': 'agreement-organization-picker'
@@ -169,30 +177,40 @@ const OrganizationPicker = ({
   )
 }
 
+// Without an agreement this is the new-agreement form; with one, it edits it.
 export const AgreementEditForm = ({
-  agreement,
+  agreement = null,
   onCancel,
   onSaved
 }: AgreementEditFormProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [error, setError] = useState<ReactNode>('')
+  const isCreate = !agreement
 
-  const { mutate: updateAgreement, isPending } = useUpdateAgreement(
-    agreement.initiativeAgreementId
+  // Not called while creating, when there is no agreement to update.
+  const { mutate: updateAgreement, isPending: isUpdating } = useUpdateAgreement(
+    agreement?.initiativeAgreementId ?? ''
   )
+  const { mutate: createAgreement, isPending: isCreating } =
+    useCreateAgreement()
+  const isPending = isCreating || isUpdating
 
-  // An agreement can be saved before its organization is known (#5186).
-  // The organization can be filled in here, but once set it is read-only:
-  // credits the agreement issues go to it.
-  const needsOrganization = !agreement.organization
+  // Older agreements may have been saved without an organization (#5186);
+  // once set it is read-only, because issued credits go to it.
+  const needsOrganization = !agreement?.organization
 
   const schema = Yup.object({
-    organizationId: Yup.number().nullable(),
+    organizationId: Yup.number()
+      .nullable()
+      .test(
+        'required-when-creating',
+        t('initiativeAgreement:create.organizationRequired'),
+        (value) => !isCreate || value != null
+      ),
     iaCode: Yup.string()
       .trim()
       .max(50, t('initiativeAgreement:edit.tooLong', { max: 50 }))
       .required(t('initiativeAgreement:edit.codeRequired')),
-    agreementType: Yup.string().oneOf(AGREEMENT_TYPES).required(),
     title: Yup.string().max(
       500,
       t('initiativeAgreement:edit.tooLong', { max: 500 })
@@ -222,24 +240,44 @@ export const AgreementEditForm = ({
 
   const onSubmit = (values: AgreementFormValues) => {
     setError('')
+    const code = values.iaCode.trim()
+    const details = {
+      iaCode: code,
+      title: blankToNull(values.title!),
+      projectLocation: blankToNull(values.projectLocation!),
+      projectDescription: blankToNull(values.projectDescription!),
+      agreementStartDate: values.agreementStartDate || null,
+      agreementEndDate: values.agreementEndDate || null
+    }
+    const callbacks = {
+      onSuccess: (saved: InitiativeAgreementProfile) => onSaved(code, saved),
+      onError: (err: unknown) =>
+        setError(
+          getErrorDetail(err) ||
+            t(
+              isCreate
+                ? 'initiativeAgreement:create.failed'
+                : 'initiativeAgreement:edit.failed'
+            )
+        )
+    }
+
+    if (isCreate) {
+      // The schema requires the organization when creating.
+      createAgreement(
+        { organizationId: values.organizationId!, ...details },
+        callbacks
+      )
+      return
+    }
     updateAgreement(
       {
         ...(values.organizationId != null && {
           organizationId: values.organizationId
         }),
-        iaCode: values.iaCode.trim(),
-        agreementType: values.agreementType,
-        title: blankToNull(values.title!),
-        projectLocation: blankToNull(values.projectLocation!),
-        projectDescription: blankToNull(values.projectDescription!),
-        agreementStartDate: values.agreementStartDate || null,
-        agreementEndDate: values.agreementEndDate || null
+        ...details
       },
-      {
-        onSuccess: () => onSaved(values.iaCode.trim()),
-        onError: (err) =>
-          setError(getErrorDetail(err) || t('initiativeAgreement:edit.failed'))
-      }
+      callbacks
     )
   }
 
@@ -283,10 +321,15 @@ export const AgreementEditForm = ({
     <form
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      data-test="agreement-edit-form"
+      data-test={isCreate ? 'agreement-create-form' : 'agreement-edit-form'}
     >
       {error && (
-        <BCAlert data-test="edit-agreement-error" severity="error">
+        <BCAlert
+          data-test={
+            isCreate ? 'create-agreement-error' : 'edit-agreement-error'
+          }
+          severity="error"
+        >
           {error}
         </BCAlert>
       )}
@@ -294,14 +337,14 @@ export const AgreementEditForm = ({
       <Grid2 container spacing={3}>
         <Grid2 size={12}>
           {needsOrganization ? (
-            <OrganizationPicker control={control} />
+            <OrganizationPicker control={control} required={isCreate} />
           ) : (
             <>
               <FieldLabel>
                 {t('initiativeAgreement:create.organizationLabel')}
               </FieldLabel>
               <BCTypography variant="body4" data-test="agreement-organization">
-                {agreement.organization?.name}
+                {agreement?.organization?.name}
               </BCTypography>
             </>
           )}
@@ -312,40 +355,6 @@ export const AgreementEditForm = ({
             name="iaCode"
             control={control}
             label={t('initiativeAgreement:create.codeLabel')}
-          />
-        </Grid2>
-
-        <Grid2 size={{ xs: 12, md: 6 }}>
-          <Controller
-            name="agreementType"
-            control={control}
-            render={({ field }) => (
-              <>
-                <FieldLabel htmlFor="agreementType">
-                  {t('initiativeAgreement:create.typeLabel')}
-                </FieldLabel>
-                <TextField
-                  {...field}
-                  id="agreementType"
-                  select
-                  fullWidth
-                  sx={{
-                    // The theme zeroes the select's vertical padding; match
-                    // the text inputs' height.
-                    '& .MuiSelect-select.MuiSelect-select': {
-                      padding: '12px 10px !important'
-                    }
-                  }}
-                  inputProps={{ 'data-test': 'agreementType' }}
-                >
-                  {AGREEMENT_TYPES.map((type) => (
-                    <MenuItem key={type} value={type}>
-                      {type}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </>
-            )}
           />
         </Grid2>
 

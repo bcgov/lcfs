@@ -1,0 +1,19 @@
+# Quickstart (GHCR) build: same as Dockerfile.openshift but pulls base images from docker.io,
+# because GitHub-hosted runners cannot pull from Artifactory. Keep in sync with Dockerfile.openshift.
+FROM docker.io/library/node:24.21.0 as builder
+ENV NODE_ENV=production
+WORKDIR /usr/src/app
+COPY ./ ./
+# Real release dates from git history, passed by prod-ci (empty elsewhere).
+ARG RELEASE_DATES=""
+RUN npm ci --include=dev && \
+    node scripts/releaseDates.mjs apply && \
+    npm run build
+
+FROM docker.io/nginxinc/nginx-unprivileged:1.30.1-alpine
+COPY --from=builder /usr/src/app/dist /app
+COPY ./nginx.conf /etc/nginx/nginx.conf
+EXPOSE 8080
+# nginx-unprivileged's non-root user
+USER 101
+CMD ["nginx", "-g", "daemon off;"]

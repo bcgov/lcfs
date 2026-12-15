@@ -25,9 +25,30 @@ from lcfs.services.geocoder.schema import (
     AddressSchema
 )
 from lcfs.web.core.decorators import view_handler
+from lcfs.web.core.rate_limit import RateLimit, enforce_rate_limit
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+GEOCODER_RATE_LIMIT = RateLimit(
+    times=120, seconds=60, bucket="geocoder:interactive", scope="user"
+)
+GEOCODER_BATCH_RATE_LIMIT = RateLimit(
+    times=5, seconds=60, bucket="geocoder:batch", scope="user"
+)
+
+
+# Resolved per request so the limits can be patched in tests.
+async def enforce_geocoder_rate_limit(request: Request) -> None:
+    await enforce_rate_limit(request, GEOCODER_RATE_LIMIT)
+
+
+async def enforce_geocoder_batch_rate_limit(request: Request) -> None:
+    await enforce_rate_limit(request, GEOCODER_BATCH_RATE_LIMIT)
+
+
+INTERACTIVE_LIMIT = [Depends(enforce_geocoder_rate_limit)]
+BATCH_LIMIT = [Depends(enforce_geocoder_batch_rate_limit)]
 
 
 def _convert_address_to_schema(address) -> AddressSchema:
@@ -60,7 +81,8 @@ def _convert_geocoding_result_to_schema(result) -> GeocodingResultSchema:
     response_model=ValidationResponse,
     status_code=status.HTTP_200_OK,
     summary="Validate and standardize an address",
-    description="Validate an address string using the BC Geocoder API and return standardized address information."
+    description="Validate an address string using the BC Geocoder API and return standardized address information.",
+    dependencies=INTERACTIVE_LIMIT,
 )
 @view_handler(["*"])
 async def validate_address(
@@ -94,7 +116,8 @@ async def validate_address(
     response_model=GeocodingResultSchema,
     status_code=status.HTTP_200_OK,
     summary="Forward geocode an address",
-    description="Convert an address string to geographic coordinates (latitude/longitude)."
+    description="Convert an address string to geographic coordinates (latitude/longitude).",
+    dependencies=INTERACTIVE_LIMIT,
 )
 @view_handler(["*"])
 async def forward_geocode(
@@ -124,7 +147,8 @@ async def forward_geocode(
     response_model=GeocodingResultSchema,
     status_code=status.HTTP_200_OK,
     summary="Reverse geocode coordinates",
-    description="Convert geographic coordinates (latitude/longitude) to an address."
+    description="Convert geographic coordinates (latitude/longitude) to an address.",
+    dependencies=INTERACTIVE_LIMIT,
 )
 @view_handler(["*"])
 async def reverse_geocode(
@@ -155,7 +179,8 @@ async def reverse_geocode(
     response_model=BatchGeocodeResponse,
     status_code=status.HTTP_200_OK,
     summary="Batch geocode multiple addresses",
-    description="Geocode multiple addresses in a single request with rate limiting and batch processing."
+    description="Geocode multiple addresses in a single request with rate limiting and batch processing.",
+    dependencies=BATCH_LIMIT,
 )
 @view_handler(["*"])
 async def batch_geocode(
@@ -167,7 +192,8 @@ async def batch_geocode(
     try:
         results = await geocoder_service.batch_geocode(
             batch_request.addresses,
-            batch_request.batch_size
+            batch_request.batch_size,
+            use_fallback=False,
         )
         
         # Convert GeocodingResult dataclass objects to schemas
@@ -196,7 +222,8 @@ async def batch_geocode(
     response_model=BoundaryCheckResponse,
     status_code=status.HTTP_200_OK,
     summary="Check if coordinates are within BC",
-    description="Determine if given coordinates fall within British Columbia boundaries."
+    description="Determine if given coordinates fall within British Columbia boundaries.",
+    dependencies=INTERACTIVE_LIMIT,
 )
 @view_handler(["*"])
 async def check_bc_boundary(
@@ -226,7 +253,8 @@ async def check_bc_boundary(
     response_model=AutocompleteResponse,
     status_code=status.HTTP_200_OK,
     summary="Get address autocomplete suggestions",
-    description="Get address autocomplete suggestions for partial address input."
+    description="Get address autocomplete suggestions for partial address input.",
+    dependencies=INTERACTIVE_LIMIT,
 )
 @view_handler(["*"])
 async def autocomplete_address(
@@ -259,7 +287,8 @@ async def autocomplete_address(
     response_model=HealthCheckResponse,
     status_code=status.HTTP_200_OK,
     summary="Check geocoder service health",
-    description="Check the health and availability of the geocoder service and its dependencies."
+    description="Check the health and availability of the geocoder service and its dependencies.",
+    dependencies=INTERACTIVE_LIMIT,
 )
 @view_handler(["*"])
 async def health_check(

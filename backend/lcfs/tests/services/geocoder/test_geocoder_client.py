@@ -231,6 +231,24 @@ class TestBCGeocoderService:
                 mock_nominatim.assert_called_once()
 
     @pytest.mark.anyio
+    async def test_forward_geocode_no_match_without_fallback(self, geocoder_service):
+        """No-match result is returned (and cached) when fallback is disabled."""
+        with patch.object(
+            geocoder_service, "validate_address", new_callable=AsyncMock
+        ) as mock_validate:
+            mock_validate.return_value = []
+
+            result = await geocoder_service.forward_geocode(
+                "Nowhere St", use_fallback=False
+            )
+
+            assert result.success is False
+            assert "No coordinates found" in result.error
+
+            cached = await geocoder_service._cache.get("forward:Nowhere St")
+            assert cached is not None
+
+    @pytest.mark.anyio
     async def test_reverse_geocode_success(self, geocoder_service):
         """Test successful reverse geocoding."""
         with patch.object(
@@ -275,6 +293,7 @@ class TestBCGeocoderService:
             assert len(results) == 3
             assert all(result.success for result in results)
             assert mock_forward.call_count == 3
+            assert all(call.args[1] is False for call in mock_forward.call_args_list)
 
     @pytest.mark.anyio
     async def test_check_bc_boundary_with_geocoding(self, geocoder_service):

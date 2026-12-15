@@ -13,15 +13,17 @@ from starlette.authentication import (
     AuthCredentials,
     UnauthenticatedUser,
 )
+from starlette._utils import get_route_path
 from starlette.middleware.authentication import AuthenticationMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
+from starlette.requests import HTTPConnection, Request
 from starlette.responses import JSONResponse
 
 from lcfs.logging_config import setup_logging, correlation_id_var
 from lcfs.services.keycloak.authentication import UserAuthentication
 from lcfs.settings import settings
 from lcfs.web.api.router import api_router
+from lcfs.web.core.host_check import HostHeaderMiddleware, parse_allowed_hosts
 from lcfs.web.exception.exceptions import ValidationErrorException
 from lcfs.web.exception.exception_handler import (
     validation_error_exception_handler_no_details,
@@ -47,10 +49,11 @@ if settings.environment == "dev":
     if frontend_origin not in origins:
         origins.append(frontend_origin)
 
-# Regex pattern to match dev environment PR subdomains (e.g., lcfs-dev-3006)
-dev_origin_pattern = re.compile(
-    r"^https://lcfs-dev-\d+\.apps\.silver\.devops\.gov\.bc\.ca$"
-)
+# PR preview frontends: lcfs-dev-<N> (Helm pr-build) and lcfs-pr-<N>
+# (quickstart pr-open). Shared by CORSMiddleware and the error-response
+# wrapper below so the two can't drift apart.
+PR_ORIGIN_REGEX = r"^https://lcfs-(?:dev|pr)-\d+\.apps\.silver\.devops\.gov\.bc\.ca$"
+pr_origin_pattern = re.compile(PR_ORIGIN_REGEX)
 
 logger = structlog.get_logger(__name__)
 
@@ -70,14 +73,61 @@ class MiddlewareExceptionWrapper(BaseHTTPMiddleware):
                 headers=exc.headers or None,
             )
 
-            # Check if the request origin is in the allowed origins or matches dev pattern
+            # Check if the request origin is in the allowed origins or is a PR preview
             request_origin = request.headers.get("origin")
             if request_origin in origins or (
-                request_origin and dev_origin_pattern.match(request_origin)
+                request_origin and pr_origin_pattern.match(request_origin)
             ):
                 response.headers["Access-Control-Allow-Origin"] = request_origin
 
             return response
+
+
+_READ_METHODS = frozenset({"GET", "HEAD"})
+_POST = frozenset({"POST"})
+_LINK_KEY_FORM = r"/api/forms/[a-zA-Z0-9_-]{1,50}/[A-Za-z0-9_-]{16,128}"
+
+# Routes anyone may call without signing in: the methods each one serves and a
+# pattern for the whole path. Every other method on these paths, and every
+# other path, needs a signed-in user.
+PUBLIC_ROUTES: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
+    (_READ_METHODS, re.compile(r"/api/health")),
+    (_READ_METHODS, re.compile(r"/api/calculator(?:/.*)?")),
+    (_READ_METHODS, re.compile(r"/api/credit-market/public-(?:overview|report)")),
+    (_READ_METHODS, re.compile(r"/api/login-bg-images/active")),
+    (_READ_METHODS, re.compile(r"/api/login-bg-images/\d+/stream")),
+    (_READ_METHODS, re.compile(r"/api/release-notes/overrides")),
+    (_POST, re.compile(r"/api/fuel-codes/bulletins(?:/export)?")),
+    # Anonymous form access through a link key
+    (_READ_METHODS, re.compile(_LINK_KEY_FORM)),
+    (_POST, re.compile(_LINK_KEY_FORM + r"/export")),
+)
+
+# Paths the platform probes by pod address, so they skip the Host allow-list.
+HOST_CHECK_EXEMPT_PATHS = frozenset({"/api/health"})
+
+
+def is_public_route(scope) -> bool:
+    """
+    Whether a request may skip authentication.
+
+    The path is computed the way the router computes it, so the two agree
+    even when the application is mounted under a root path.
+    """
+    path = get_route_path(scope).rstrip("/")
+    method = scope["method"]
+    return any(
+        method in methods and pattern.fullmatch(path)
+        for methods, pattern in PUBLIC_ROUTES
+    )
+
+
+def is_cors_preflight(conn: HTTPConnection) -> bool:
+    return (
+        conn.scope["method"] == "OPTIONS"
+        and "origin" in conn.headers
+        and "access-control-request-method" in conn.headers
+    )
 
 
 class LazyAuthenticationBackend(AuthenticationBackend):
@@ -85,36 +135,8 @@ class LazyAuthenticationBackend(AuthenticationBackend):
         self.app = app
 
     async def authenticate(self, request):
-        if request.scope["method"] == "OPTIONS":
-            return AuthCredentials([]), UnauthenticatedUser()
-
-        # Check for specific paths that should skip authentication, matched
-        # against the raw request path the router dispatches on
-        path = request.scope["path"].rstrip("/")
-
-        # Always skip auth for these paths
-        if (
-            path.startswith("/api/calculator")
-            or path == "/api/health"
-            or path == "/api/credit-market/public-overview"
-            or path == "/api/credit-market/public-report"
-            or path == "/api/login-bg-images/active"
-            or re.match(r"^/api/login-bg-images/\d+/stream$", path)
-            or path == "/api/release-notes/overrides"
-            or path
-            in {
-                "/api/fuel-codes/bulletins",
-                "/api/fuel-codes/bulletins/export",
-            }
-        ):
-            return AuthCredentials([]), UnauthenticatedUser()
-
-        # Skip auth for anonymous form access via secure link keys
-        # Patterns: /api/forms/{form_slug}/{link_key}
-        #           /api/forms/{form_slug}/{link_key}/export
-        if re.match(
-            r"^/api/forms/[a-zA-Z0-9_-]{1,50}/[A-Za-z0-9_-]{16,128}(/export)?/?$", path
-        ):
+        # CORS preflights carry no credentials; CORSMiddleware answers them.
+        if is_cors_preflight(request) or is_public_route(request.scope):
             return AuthCredentials([]), UnauthenticatedUser()
 
         # Lazily retrieve Redis, session, and settings from app state
@@ -183,7 +205,7 @@ def get_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,  # Allows specific origins
-        allow_origin_regex=r"https://lcfs-dev-\d+\.apps\.silver\.devops\.gov\.bc\.ca",  # Allows dev PR subdomains
+        allow_origin_regex=PR_ORIGIN_REGEX,  # Allows PR preview subdomains
         allow_credentials=True,
         allow_methods=["*"],  # Allows all methods
         allow_headers=["*"],  # Allows all headers
@@ -198,6 +220,12 @@ def get_app() -> FastAPI:
     app.add_middleware(MiddlewareExceptionWrapper)
     app.add_middleware(CorrelationIdMiddleware)
     app.add_middleware(ContextMiddleware)
+    # Added last so it runs first, before authentication or any other work.
+    app.add_middleware(
+        HostHeaderMiddleware,
+        allowed_hosts=parse_allowed_hosts(settings.allowed_hosts),
+        exempt_paths=HOST_CHECK_EXEMPT_PATHS,
+    )
 
     # Register exception handlers
     app.add_exception_handler(HTTPException, http_exception_handler)

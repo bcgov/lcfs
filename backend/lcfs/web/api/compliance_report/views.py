@@ -24,6 +24,7 @@ from lcfs.web.api.compliance_report.schema import (
     ComplianceReportPenaltyStatusUpdateSchema,
     AssignAnalystSchema,
     AssignedAnalystSchema,
+    MissingReportOrganizationsSchema,
 )
 from lcfs.web.api.compliance_report.services import ComplianceReportServices
 from lcfs.web.api.compliance_report.summary_service import (
@@ -32,6 +33,7 @@ from lcfs.web.api.compliance_report.summary_service import (
 from lcfs.web.api.compliance_report.review_service import ComplianceReportReviewService
 from lcfs.web.api.compliance_report.update_service import ComplianceReportUpdateService
 from lcfs.web.api.compliance_report.validation import ComplianceReportValidation
+from lcfs.web.api.role.schema import user_has_roles
 from lcfs.web.core.decorators import view_handler
 
 from lcfs.web.api.compliance_report.dtos import (
@@ -53,11 +55,17 @@ logger = structlog.get_logger(__name__)
 )
 @view_handler(["*"])
 async def get_compliance_periods(
-    request: Request, service: ComplianceReportServices = Depends()
+    request: Request,
+    overdue_for_missing_reports: bool = False,
+    service: ComplianceReportServices = Depends(),
 ) -> list[CompliancePeriodBaseSchema]:
     """
     Get a list of compliance periods
     """
+    if overdue_for_missing_reports:
+        if not user_has_roles(request.user, [RoleEnum.GOVERNMENT]):
+            raise HTTPException(status_code=403, detail="Insufficient permissions")
+        return (await service.get_organizations_missing_report()).periods
     return await service.get_all_compliance_periods()
 
 
@@ -73,6 +81,42 @@ async def get_compliance_reports(
     service: ComplianceReportServices = Depends(),
 ) -> ComplianceReportListSchema:
     return await service.get_compliance_reports_paginated(pagination, request.user)
+
+
+@router.get(
+    "/organizations-missing-reports",
+    response_model=MissingReportOrganizationsSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler([RoleEnum.GOVERNMENT])
+async def get_organizations_missing_reports(
+    request: Request,
+    service: ComplianceReportServices = Depends(),
+) -> MissingReportOrganizationsSchema:
+    return await service.get_organizations_missing_report()
+
+
+@router.post(
+    "/organizations-missing-reports",
+    response_model=MissingReportOrganizationsSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler([RoleEnum.GOVERNMENT])
+async def list_organizations_missing_reports(
+    request: Request,
+    pagination: PaginationRequestSchema = Body(...),
+    selected_period_id: int | None = None,
+    organization_name: str | None = None,
+    organization_id: int | None = None,
+    service: ComplianceReportServices = Depends(),
+) -> MissingReportOrganizationsSchema:
+    if selected_period_id is None and organization_id is None:
+        raise HTTPException(
+            status_code=422, detail="A compliance period or organization is required"
+        )
+    return await service.get_organizations_missing_report(
+        selected_period_id, pagination, organization_name, organization_id
+    )
 
 
 @router.get(

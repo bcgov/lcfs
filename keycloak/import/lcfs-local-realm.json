@@ -78,6 +78,34 @@
             "userinfo.token.claim": "true",
             "multivalued": "false"
           }
+        },
+        {
+          "name": "LCFS BCeID business GUID claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "bceid_business_guid",
+            "claim.name": "bceid_business_guid",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "multivalued": "false"
+          }
+        },
+        {
+          "name": "LCFS BCeID business name claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "bceid_business_name",
+            "claim.name": "bceid_business_name",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "multivalued": "false"
+          }
         }
       ]
     }
@@ -303,6 +331,12 @@
         ],
         "bceid_username": [
           "bceid-supplier"
+        ],
+        "bceid_business_guid": [
+          "00000000000000000000000000000001"
+        ],
+        "bceid_business_name": [
+          "Local Test Business"
         ]
       },
       "credentials": [
@@ -326,6 +360,12 @@
         ],
         "bceid_username": [
           "bceid-manage-users"
+        ],
+        "bceid_business_guid": [
+          "00000000000000000000000000000001"
+        ],
+        "bceid_business_name": [
+          "Local Test Business"
         ]
       },
       "credentials": [
@@ -349,6 +389,12 @@
         ],
         "bceid_username": [
           "bceid-transfer"
+        ],
+        "bceid_business_guid": [
+          "00000000000000000000000000000001"
+        ],
+        "bceid_business_name": [
+          "Local Test Business"
         ]
       },
       "credentials": [
@@ -372,6 +418,12 @@
         ],
         "bceid_username": [
           "bceid-compliance-reporting"
+        ],
+        "bceid_business_guid": [
+          "00000000000000000000000000000001"
+        ],
+        "bceid_business_name": [
+          "Local Test Business"
         ]
       },
       "credentials": [
@@ -395,6 +447,12 @@
         ],
         "bceid_username": [
           "bceid-signing-authority"
+        ],
+        "bceid_business_guid": [
+          "00000000000000000000000000000001"
+        ],
+        "bceid_business_name": [
+          "Local Test Business"
         ]
       },
       "credentials": [
@@ -418,6 +476,12 @@
         ],
         "bceid_username": [
           "bceid-read-only"
+        ],
+        "bceid_business_guid": [
+          "00000000000000000000000000000001"
+        ],
+        "bceid_business_name": [
+          "Local Test Business"
         ]
       },
       "credentials": [
@@ -441,6 +505,12 @@
         ],
         "bceid_username": [
           "bceid-ci-applicant"
+        ],
+        "bceid_business_guid": [
+          "00000000000000000000000000000001"
+        ],
+        "bceid_business_name": [
+          "Local Test Business"
         ]
       },
       "credentials": [
@@ -464,6 +534,12 @@
         ],
         "bceid_username": [
           "bceid-ia-proponent"
+        ],
+        "bceid_business_guid": [
+          "00000000000000000000000000000001"
+        ],
+        "bceid_business_name": [
+          "Local Test Business"
         ]
       },
       "credentials": [
@@ -487,6 +563,12 @@
         ],
         "bceid_username": [
           "bceid-ia-signer"
+        ],
+        "bceid_business_guid": [
+          "00000000000000000000000000000001"
+        ],
+        "bceid_business_name": [
+          "Local Test Business"
         ]
       },
       "credentials": [
