@@ -10,7 +10,11 @@
  *     --tag         "1.0.0-20260612120000"  \
  *     --display-version "1.0.0"             \
  *     --native-notes   /tmp/native-notes.md  \
- *     --enhanced-notes /tmp/enhanced-notes.md
+ *     --enhanced-notes /tmp/enhanced-notes.md \
+ *     --date           2026-12-15
+ *
+ * --date (YYYY-MM-DD) is the release date shown on the page; it defaults to
+ * today in Pacific time.
  */
 
 import { readFileSync, writeFileSync, existsSync } from "fs";
@@ -36,12 +40,18 @@ const tag = getArg("--tag");
 const displayVersion = getArg("--display-version") ?? tag;
 const nativeNotesPath = getArg("--native-notes");
 const enhancedNotesPath = getArg("--enhanced-notes");
+const dateArg = getArg("--date");
 
 if (!tag || !nativeNotesPath) {
   console.error(
     "Usage: build-release-notes.mjs --tag <tag> [--display-version <ver>]" +
-      " --native-notes <path> [--enhanced-notes <path>]",
+      " --native-notes <path> [--enhanced-notes <path>] [--date YYYY-MM-DD]",
   );
+  process.exit(1);
+}
+
+if (dateArg && !/^\d{4}-\d{2}-\d{2}$/.test(dateArg)) {
+  console.error(`--date must be YYYY-MM-DD, got "${dateArg}"`);
   process.exit(1);
 }
 
@@ -93,17 +103,29 @@ const stripConventionalPrefix = (text) =>
   );
 
 /**
- * Release-branch bookkeeping ("Release v1.3.6", "Prod Release v1.3.7"). These
- * are merges of the release process itself, not changes a fuel supplier or
- * ministry analyst would recognise, so they never belong on the page.
+ * Release-branch bookkeeping ("Release v1.3.6", "Prod Release v1.3.7", "Test
+ * Release v1.3.14"). These are merges of the release process itself, not
+ * changes a fuel supplier or ministry analyst would recognise, so they never
+ * belong on the page.
  */
 const isReleaseBookkeeping = (text) =>
-  /^(prod\s+)?release\s+v?\d+\.\d+\.\d+\b/i.test(text.trim());
+  /^((prod|test)\s+)?release\s+v?\d+\.\d+\.\d+\b/i.test(text.trim());
 
-/** Strip the "by @user in #NNN" or "by @user in https://…/pull/NNN" suffix */
+/**
+ * Internal work: PRs titled chore/ci/test/docs/build/style (Conventional
+ * Commits, enforced by pr-validate.yml). Nothing a user would notice, so they
+ * are left off the page unless GitHub filed them under Dependencies.
+ */
+const isInternalChange = (text) =>
+  /^(chore|ci|test|docs|build|style)(\(.+?\))?!?:/i.test(text.trim());
+
+/** Strip the "by @user in #NNN" or "by @user in https://…/pull/NNN" suffix (bots included) */
 const stripGitHubSuffix = (text) =>
   text
-    .replace(/\s+by\s+@[\w-]+\s+in\s+(?:https?:\/\/[^\s]+|#\d+)/gi, "")
+    .replace(
+      /\s+by\s+@[\w-]+(?:\[bot\])?\s+in\s+(?:https?:\/\/[^\s]+|#\d+)/gi,
+      "",
+    )
     .trim();
 
 /**
@@ -154,6 +176,7 @@ function parseNativeNotes(markdown) {
       }
 
       if (isReleaseBookkeeping(rawText)) continue;
+      if (currentKey !== "dependencies" && isInternalChange(rawText)) continue;
 
       const cleaned = stripConventionalPrefix(stripGitHubSuffix(rawText));
       // The same change can land more than once (a fix re-applied on a release
@@ -211,7 +234,7 @@ const looksLikeRawNotes = (text) =>
   !text.trim() ||
   /^<!--/.test(text.trim()) ||
   /^#{1,3}\s+What's Changed/im.test(text) ||
-  /\bby @[\w-]+ in https?:\/\//.test(text);
+  /\bby @[\w-]+(?:\[bot\])? in https?:\/\//.test(text);
 
 /** Trim an "LCFS - " prefix and trailing issue/PR references off a bullet. */
 const titleOf = (text) =>
@@ -275,16 +298,21 @@ const summary = looksLikeRawNotes(enhancedMarkdown)
   ? composeSummary(sections)
   : enhancedMarkdown.trim();
 
-// Notes are generated on the open release branch, so this is a provisional
-// date. The prod build replaces it with the day the release merged into main
-// (frontend/scripts/releaseDates.mjs, called from prod-ci).
-const today = new Date().toISOString().split("T")[0];
+// Notes are prepared before the release is published (release-notes.yml), so
+// the date is the planned release date when given, otherwise today in Pacific
+// time ("en-CA" formats as YYYY-MM-DD). Runners are on UTC, which would show
+// tomorrow's date for an afternoon run.
+const releaseDate =
+  dateArg ??
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver" }).format(
+    new Date(),
+  );
 const REPO_URL = "https://github.com/bcgov/lcfs";
 
 const newEntry = {
   version: displayVersion,
   tag,
-  date: today,
+  date: releaseDate,
   releaseUrl: `${REPO_URL}/releases/tag/${encodeURIComponent(tag)}`,
   fullChangelogUrl,
   summary,
