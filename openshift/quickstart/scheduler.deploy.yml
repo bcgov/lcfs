@@ -60,6 +60,7 @@ objects:
         deployment: ${NAME}-${ZONE}-scheduler
     spec:
       schedule: ${SCHEDULE}
+      timeZone: America/Vancouver
       startingDeadlineSeconds: 300
       concurrencyPolicy: Forbid
       suspend: ${{SUSPEND}}
