@@ -19,7 +19,7 @@ jobs:
       contents: read
     services:
       db:
-        image: postgres:17
+        image: ghcr.io/bcgov/lcfs/postgres:17 # copied by mirror-postgres.yml
         env:
           POSTGRES_DB: lcfs
           POSTGRES_USER: lcfs
