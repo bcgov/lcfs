@@ -127,7 +127,7 @@ jobs:
           {
             echo "vault_secret_path=${plate}-prod"
             echo "vault_role=${plate}-prod"
-            echo "db_host=lcfs-crunchy-prod-primary.${OC_NAMESPACE}.svc"
+            echo "db_host=lcfs-crunchy-prod-pgbouncer.${OC_NAMESPACE}.svc"
             echo "redis_host=lcfs-dandyredis-prod-redis-ha-haproxy.${OC_NAMESPACE}.svc.cluster.local"
             echo "clamav_host=lcfs-clamav-prod.${OC_NAMESPACE}.svc.cluster.local"
           } >> "$GITHUB_OUTPUT"
