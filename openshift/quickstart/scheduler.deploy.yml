@@ -21,7 +21,7 @@ parameters:
     description: Suspend the CronJob (keep "true" until the Helm scheduler is retired)
     value: "true"
   - name: SCHEDULE
-    value: "0 9 * * *"
+    value: "0 1 * * *"
   - name: VAULT_SECRET_PATH
     required: true
   - name: VAULT_ROLE
