@@ -507,7 +507,6 @@ async def test_update_transfer_other_org_forbidden(
     fastapi_app: FastAPI,
     set_mock_user,
     mock_transfer_services,
-    mock_organization_validation,
 ):
     set_mock_user(
         fastapi_app,
@@ -516,9 +515,6 @@ async def test_update_transfer_other_org_forbidden(
     )
     url = fastapi_app.url_path_for("update_transfer", organization_id=1, transfer_id=1)
 
-    fastapi_app.dependency_overrides[OrganizationValidation] = (
-        lambda: mock_organization_validation
-    )
     fastapi_app.dependency_overrides[TransferServices] = lambda: mock_transfer_services
 
     response = await client.put(
@@ -527,7 +523,6 @@ async def test_update_transfer_other_org_forbidden(
     )
 
     assert response.status_code == 403
-    mock_organization_validation.update_transfer.assert_not_awaited()
     mock_transfer_services.update_transfer.assert_not_awaited()
 
 
