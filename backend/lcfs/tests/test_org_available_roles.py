@@ -164,9 +164,9 @@ async def test_withdrawing_role_removes_it_from_org_users(
     assert response.status_code == status.HTTP_200_OK
 
     # The role is gone from the user automatically
-    roles_response = await client.get("/api/users/5/roles")
+    roles_response = await client.get("/api/organization/1/users/5")
     assert roles_response.status_code == status.HTTP_200_OK
-    role_names = {r["name"] for r in roles_response.json()}
+    role_names = {role["name"] for role in roles_response.json()["roles"]}
     assert "Transfer" not in role_names
     assert "Supplier" in role_names
 
