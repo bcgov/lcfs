@@ -662,6 +662,68 @@ describe('Transactions Component', () => {
       )
     })
 
+    it('routes draft legacy awards to view for government users without edit access', () => {
+      mockUseCurrentUser.data = {
+        organization: {
+          name: 'Test Org',
+          orgStatus: { status: 'Registered' }
+        },
+        roles: [{ name: 'compliance_manager' }],
+        isGovernmentUser: true
+      }
+      mockUseTransactions.data = {
+        transactions: [
+          {
+            transactionId: '123',
+            transactionType: 'InitiativeAgreement',
+            status: 'Draft'
+          }
+        ]
+      }
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(screen.getByTestId('transaction-link-url')).toHaveAttribute(
+        'href',
+        '/transactions/initiative-agreement/123'
+      )
+    })
+
+    it('keeps draft legacy awards on edit route for government users with edit access', () => {
+      mockUseCurrentUser.data = {
+        organization: {
+          name: 'Test Org',
+          orgStatus: { status: 'Registered' }
+        },
+        roles: [{ name: 'analyst' }],
+        isGovernmentUser: true
+      }
+      mockUseTransactions.data = {
+        transactions: [
+          {
+            transactionId: '123',
+            transactionType: 'InitiativeAgreement',
+            status: 'Draft'
+          }
+        ]
+      }
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(screen.getByTestId('transaction-link-url')).toHaveAttribute(
+        'href',
+        '/transactions/initiative-agreement/123/edit'
+      )
+    })
+
     it('does not link Signing Authority users to inaccessible adjustment details', () => {
       mockUseCurrentUser.data = {
         organization: {

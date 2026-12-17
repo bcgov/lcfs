@@ -269,7 +269,25 @@ export const Transactions = () => {
               status === TRANSFER_STATUSES.DRAFT) ||
               (!fromOrganization && status === TRANSACTION_STATUSES.DRAFT))
 
-          const routeType = isEditScenario ? 'edit' : 'view'
+          const canEditInitiativeAgreement =
+            transactionType === 'InitiativeAgreement' &&
+            canAccessApplicationRoute(
+              ROUTES.TRANSACTIONS.INITIATIVE_AGREEMENT.EDIT.replace(
+                ':transactionId',
+                String(transactionId)
+              ),
+              {
+                roles: currentUser?.roles?.map(
+                  (role: { name?: string | null }) => ({ name: role.name })
+                )
+              }
+            )
+          const routeType =
+            isEditScenario &&
+            (transactionType !== 'InitiativeAgreement' ||
+              canEditInitiativeAgreement)
+              ? 'edit'
+              : 'view'
 
           // Select the appropriate route based on the transaction type and scenario
           const routeTemplate = routesMapping[transactionType]?.[routeType]
