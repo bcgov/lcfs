@@ -24,7 +24,7 @@ SEARCH_ENTITY_ACCESS_ROLES = {
     "organization": IDIR_GENERAL_ACCESS_ROLES,
     "report": COMPLIANCE_REPORT_ACCESS_ROLES + (RoleEnum.SIGNING_AUTHORITY,),
     "transfer": TRANSFER_READ_ACCESS_ROLES,
-    "fuel_code": IDIR_GENERAL_ACCESS_ROLES,
+    "fuel_code": IDIR_GENERAL_ACCESS_ROLES + (RoleEnum.CI_APPLICANT,),
     "ci_application": CI_APPLICATION_ACCESS_ROLES,
     "initiative_agreement": LEGACY_AWARD_READ_ACCESS_ROLES,
     "admin_adjustment": TRANSACTION_ACCESS_ROLES,
@@ -61,6 +61,9 @@ class SearchService:
             can_search_idir_users=any(
                 role in user.role_names
                 for role in (RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN)
+            ),
+            is_ci_applicant=(
+                not government_user and RoleEnum.CI_APPLICANT in user.role_names
             ),
         )
         groups = await self._search_entities(context, user.role_names)

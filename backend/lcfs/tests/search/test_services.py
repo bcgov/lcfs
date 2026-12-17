@@ -154,6 +154,30 @@ async def test_signing_authority_can_search_transfers(monkeypatch):
 
 
 @pytest.mark.anyio
+async def test_ci_applicant_can_search_fuel_codes_in_organization_scope(monkeypatch):
+    fuel_code_handler = AsyncMock(return_value=[_result("fuel_code", 42)])
+    transfer_handler = AsyncMock(return_value=[_result("transfer", 9)])
+    monkeypatch.setattr(
+        "lcfs.web.api.search.services.SEARCH_ENTITIES",
+        (
+            EntitySearch("fuel_code", "Fuel codes", fuel_code_handler),
+            EntitySearch("transfer", "Transfers", transfer_handler),
+        ),
+    )
+    service = SearchService(AsyncMock(spec=AsyncSession))
+
+    response = await service.search("BCLCF", _user(17, [RoleEnum.CI_APPLICANT]))
+
+    assert [group.entity_type for group in response.groups] == ["fuel_code"]
+    fuel_code_handler.assert_awaited_once()
+    transfer_handler.assert_not_awaited()
+    _, context = fuel_code_handler.await_args.args
+    assert context.organization_id == 17
+    assert not context.is_government
+    assert context.is_ci_applicant
+
+
+@pytest.mark.anyio
 async def test_supplier_search_skips_feature_results_the_user_cannot_open(monkeypatch):
     report_handler = AsyncMock(return_value=[_result("report", 4)])
     user_handler = AsyncMock(return_value=[_result("user", 7)])

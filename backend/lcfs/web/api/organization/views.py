@@ -77,7 +77,11 @@ def _require_user_organization_id(request: Request) -> int:
 async def get_org_users(
     request: Request,
     organization_id: int,
-    status: str = Query(default="Active", description="Active or Inactive users list"),
+    status_filter: str = Query(
+        default="Active",
+        alias="status",
+        description="Active or Inactive users list",
+    ),
     pagination: PaginationRequestSchema = Body(..., embed=False),
     response: Response = None,
     org_service: OrganizationService = Depends(),
@@ -108,7 +112,7 @@ async def get_org_users(
             detail="You do not have permission to view users in this organization.",
         )
     return await org_service.get_organization_users_list(
-        organization_id, status, pagination
+        organization_id, status_filter, pagination
     )
 
 
