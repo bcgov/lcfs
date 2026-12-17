@@ -32,6 +32,7 @@ const users = {
   ),
   government: user(roles.government),
   iaAnalyst: user(roles.government, roles.ia_analyst),
+  iaManager: user(roles.government, roles.ia_manager),
   director: user(roles.government, roles.director),
   analyst: user(roles.government, roles.analyst),
   analystWithoutBase: user(roles.analyst),
@@ -87,6 +88,7 @@ const cases: AccessCase[] = [
       ROUTES.FUEL_CODES.LIST,
       ROUTES.REPORTS.LIST,
       ROUTES.TRANSACTIONS.ADD,
+      ROUTES.INITIATIVE_AGREEMENTS.NEW,
       ROUTES.TRANSFERS.ADD
     ]
   ],
@@ -96,7 +98,10 @@ const cases: AccessCase[] = [
       '/initiative-agreements/123',
       '/initiative-agreements/123/designated-actions/456'
     ],
-    [ROUTES.INITIATIVE_AGREEMENTS.ACTIONS_LIST]
+    [
+      ROUTES.INITIATIVE_AGREEMENTS.ACTIONS_LIST,
+      ROUTES.INITIATIVE_AGREEMENTS.NEW
+    ]
   ],
   [
     'transfer',
@@ -180,6 +185,7 @@ const cases: AccessCase[] = [
     [
       ROUTES.INITIATIVE_AGREEMENTS.ACTIONS_LIST,
       ROUTES.INITIATIVE_AGREEMENTS.LIST,
+      ROUTES.INITIATIVE_AGREEMENTS.NEW,
       ROUTES.LCJFIP.MAIN
     ],
     [
@@ -196,6 +202,7 @@ const cases: AccessCase[] = [
       ROUTES.DASHBOARD,
       ROUTES.TRANSACTIONS.LIST,
       ROUTES.INITIATIVE_AGREEMENTS.LIST,
+      ROUTES.INITIATIVE_AGREEMENTS.NEW,
       '/charging-sites/12/equipment-processing'
     ],
     [
@@ -205,6 +212,7 @@ const cases: AccessCase[] = [
       '/organizations/12/users/42/edit'
     ]
   ],
+  ['iaManager', [ROUTES.INITIATIVE_AGREEMENTS.NEW], [ROUTES.TRANSACTIONS.LIST]],
   [
     'analyst',
     [

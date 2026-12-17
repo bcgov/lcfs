@@ -237,7 +237,8 @@ export const AddEditViewTransfer = () => {
               roles.transfers,
               roles.compliance_reporting,
               roles.ia_proponent,
-              roles.ia_signer
+              roles.ia_signer,
+              roles.signing_authority
             )
           navigate(
             canOpenTransactions
@@ -551,6 +552,7 @@ export const AddEditViewTransfer = () => {
               spacing={2}
             >
               <BCButton
+                type="button"
                 data-test="button-cluster-back"
                 variant="outlined"
                 size="small"
@@ -565,7 +567,8 @@ export const AddEditViewTransfer = () => {
                         roles.transfers,
                         roles.compliance_reporting,
                         roles.ia_proponent,
-                        roles.ia_signer
+                        roles.ia_signer,
+                        roles.signing_authority
                       )
                       ? ROUTES.TRANSACTIONS.LIST
                       : ROUTES.ORGANIZATION.ORG

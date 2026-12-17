@@ -217,6 +217,9 @@ export const canAccessApplicationRoute = (
   if (pathname === ROUTES.INITIATIVE_AGREEMENTS.ACTIONS_LIST) {
     return isIaRole || isDirector
   }
+  if (pathname === ROUTES.INITIATIVE_AGREEMENTS.NEW) {
+    return isIaRole || isDirector
+  }
   if (
     matchPath(ROUTES.INITIATIVE_AGREEMENTS.VIEW, pathname) ||
     matchPath(ROUTES.INITIATIVE_AGREEMENTS.ACTION_VIEW, pathname)

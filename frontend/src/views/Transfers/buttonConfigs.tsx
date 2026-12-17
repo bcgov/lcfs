@@ -150,9 +150,10 @@ export const buttonClusterConfigFn = ({
   recommendation,
   signingAuthorityDeclaration
 }: ButtonClusterConfigParams): Record<string, TransferButtonConfig[]> => {
-  const toOrganization = toOrgData?.find(
-    (org) => org?.organizationId === methods.getValues('toOrganizationId')
-  ) ?? transferData?.toOrganization
+  const toOrganization =
+    toOrgData?.find(
+      (org) => org?.organizationId === methods.getValues('toOrganizationId')
+    ) ?? transferData?.toOrganization
   const fromOrgId = methods.getValues('fromOrganizationId')
   const isDirector = hasRoles(roles.director)
 

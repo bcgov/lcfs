@@ -257,7 +257,9 @@ async def test_view_handler_role_list_admits_matching_user_profile():
     endpoint = AsyncMock(return_value="reached")
     wrapped = view_handler([RoleEnum.GOVERNMENT])(endpoint)
 
-    result = await wrapped(make_user_request(make_user_profile(RoleEnum.GOVERNMENT)))
+    result = await wrapped(
+        make_user_request(make_user_profile(RoleEnum.GOVERNMENT, RoleEnum.ANALYST))
+    )
 
     assert result == "reached"
 

@@ -444,9 +444,10 @@ export const GlobalSearch = () => {
   const hasQuery = debouncedQuery.length >= 2
   const pageItems: SearchResultItem[] = hasQuery
     ? findPages(debouncedQuery, isGov, hasAnyRole)
-        .filter((page) =>
-          PUBLIC_SEARCH_ROUTES.has(page.route) ||
-          canAccessApplicationRoute(page.route, currentUser ?? {})
+        .filter(
+          (page) =>
+            PUBLIC_SEARCH_ROUTES.has(page.route) ||
+            canAccessApplicationRoute(page.route, currentUser ?? {})
         )
         .map((page, index) => ({
           entityType: 'page',

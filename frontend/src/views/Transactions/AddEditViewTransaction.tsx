@@ -13,8 +13,13 @@ import type { StepLabelProps } from '@mui/material/StepLabel'
 import { useTranslation } from 'react-i18next'
 import { yupResolver } from '@hookform/resolvers/yup'
 import { govRoles, roles } from '@/constants/roles'
+import { FEATURE_FLAGS, isFeatureEnabled } from '@/constants/config'
 import { Role } from '@/components/Role'
 import { ROUTES } from '@/routes/routes'
+import {
+  canAccessApplicationRoute,
+  getApplicationLandingRoute
+} from '@/routes/routeAccess'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import {
   useAdminAdjustment,
@@ -85,7 +90,7 @@ export const AddEditViewTransaction = () => {
       ? routeHandle.mode
       : undefined
   const { transactionId } = useParams()
-  const { hasRoles, hasAnyRole } = useCurrentUser()
+  const { data: currentUser, hasRoles, hasAnyRole } = useCurrentUser()
   const [steps, setSteps] = useState<string[]>([
     'Draft',
     'Recommended',
@@ -276,6 +281,17 @@ export const AddEditViewTransaction = () => {
     hasAnyRole(roles.analyst, roles.director)
   const isCommentEditable =
     isEditable || (isRecommended && hasAnyRole(roles.director))
+  const transactionBackRoute = canAccessApplicationRoute(
+    ROUTES.TRANSACTIONS.LIST,
+    currentUser ?? {}
+  )
+    ? ROUTES.TRANSACTIONS.LIST
+    : getApplicationLandingRoute(currentUser ?? {}, {
+        initiativeAgreements: isFeatureEnabled(
+          FEATURE_FLAGS.INITIATIVE_AGREEMENTS
+        ),
+        lcjfip: isFeatureEnabled(FEATURE_FLAGS.LCJFIP)
+      })
 
   useEffect(() => {
     const updateSteps = () => {
@@ -466,10 +482,11 @@ export const AddEditViewTransaction = () => {
           spacing={2}
         >
           <BCButton
+            type="button"
             variant="outlined"
             color="primary"
             style={{ gap: 8 }}
-            onClick={() => navigate(ROUTES.TRANSACTIONS.LIST)}
+            onClick={() => navigate(transactionBackRoute)}
           >
             <FontAwesomeIcon icon={faArrowLeft} fontSize={8} />
             <BCTypography variant="body4" sx={{ textTransform: 'capitalize' }}>
