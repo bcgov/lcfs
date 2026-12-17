@@ -1,0 +1,171 @@
+"""Unit tests for LCJFIP letter content and rendering (#5284, #5285, #5286)."""
+
+import asyncio
+from datetime import date
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+
+from lcfs.db.models.lcjfip import LCJFIPIncentiveTypeEnum, LCJFIPLetterTypeEnum
+from lcfs.web.api.lcjfip.letters import content
+from lcfs.web.api.lcjfip.letters.content import (
+    DEFINITIONS,
+    ApplicationFacts,
+    build_merge_data,
+)
+from lcfs.web.api.lcjfip.letters.render import render_html, render_pdf
+
+CASH = LCJFIPIncentiveTypeEnum.Cash
+CREDIT = LCJFIPIncentiveTypeEnum.Credit
+
+
+def _facts(number="JF-1", incentive_type=CASH, **overrides):
+    values = dict(
+        application_number=number,
+        incentive_type=incentive_type,
+        airline_name="Example Air",
+        contact_name="Pat Example",
+        address_lines=("1 Hangar Way", "Victoria, BC V8V 1A1", "Canada"),
+        application_period="2027 Intake",
+        portal_org_name=None if incentive_type == CASH else "Example Air",
+        portal_org_applicable=incentive_type == CREDIT,
+        award_letter_date=date(2027, 1, 5),
+    )
+    values.update(overrides)
+    return ApplicationFacts(**values)
+
+
+def _merge(letter_type, lines, addressee=None, **kwargs):
+    definition = DEFINITIONS[letter_type]
+    return definition, build_merge_data(
+        definition,
+        reference=kwargs.get("reference", "R-1"),
+        letter_date=kwargs.get("letter_date", date(2027, 2, 1)),
+        addressee=addressee or lines[0][0],
+        lines=lines,
+    )
+
+
+def test_amounts_are_dollars_for_cash_and_whole_credits_for_credit():
+    assert content.format_amount(Decimal("1234567.5"), CASH) == "$1,234,567.50"
+    assert content.format_amount(Decimal("1500"), CREDIT) == "1,500 credits"
+    assert content.format_amount(None, CASH) is None
+    assert content.format_amount(Decimal("1"), None) is None
+
+
+def test_address_lines_skip_empty_parts():
+    address = SimpleNamespace(
+        street_address="1 Hangar Way",
+        address_other=None,
+        city="Victoria",
+        province_state="BC",
+        postalCode_zipCode="V8V 1A1",
+        country=" ",
+    )
+    assert content.address_lines(address) == ("1 Hangar Way", "Victoria, BC V8V 1A1")
+    assert content.address_lines(None) == ()
+
+
+def test_portal_org_depends_on_the_incentive_option():
+    applicant = SimpleNamespace(name="Example Air")
+    supplier = SimpleNamespace(name="Fuel Co")
+
+    def app(incentive_type, transfer):
+        return SimpleNamespace(
+            incentive_option=SimpleNamespace(
+                incentive_type=incentive_type, requires_fuel_supplier=transfer
+            ),
+            organization=applicant,
+            fuel_supplier_organization=supplier if transfer else None,
+        )
+
+    assert content.portal_org(app(CASH, False)) == (None, False)
+    assert content.portal_org(app(CREDIT, False)) == ("Example Air", True)
+    assert content.portal_org(app(CREDIT, True)) == ("Fuel Co", True)
+
+
+def test_every_unavailable_value_is_reported_by_its_placeholder():
+    empty = _facts(
+        contact_name=None,
+        airline_name=None,
+        address_lines=(),
+        application_period=None,
+    )
+    _, merge = _merge(
+        LCJFIPLetterTypeEnum.Award,
+        [(empty, None)],
+        reference=None,
+        letter_date=None,
+    )
+    assert merge.missing_fields == [
+        "Ref",
+        "YYYY-MM-DD",
+        "Contact full name",
+        "Airline Name",
+        "Address",
+        "Application Period",
+        "Incentive amount",
+    ]
+
+
+def test_table_rows_come_only_from_their_own_application():
+    first = _facts("JF-1", CREDIT, airline_name="First Air")
+    second = _facts(
+        "JF-2",
+        CREDIT,
+        airline_name="Second Air",
+        portal_org_name=None,
+        award_letter_date=None,
+    )
+    _, merge = _merge(
+        LCJFIPLetterTypeEnum.CreditDisbursement,
+        [(first, Decimal("10")), (second, None)],
+    )
+    first_row, second_row = merge.data["rows"]
+    assert first_row["airline"] == "First Air"
+    assert second_row["airline"] == "Second Air"
+    assert first_row["award_letter_date"] == "2027-01-05"
+    assert second_row["award_letter_date"] is None
+    assert merge.missing_fields == [
+        "LCFS Portal Org Name (JF-2)",
+        "Incentive Award Letter Date (JF-2)",
+        "Authorized Disbursement (JF-2)",
+    ]
+    # The letter is addressed with the first (addressee) application.
+    assert merge.data["airline_name"] == "First Air"
+
+
+def test_the_cash_letter_needs_no_reference():
+    _, merge = _merge(
+        LCJFIPLetterTypeEnum.CashDisbursement,
+        [(_facts(), Decimal("5"))],
+        reference=None,
+    )
+    assert merge.missing_fields == []
+
+
+@pytest.mark.parametrize("letter_type", list(LCJFIPLetterTypeEnum))
+def test_every_letter_renders_escaped_with_its_draft_banner(letter_type):
+    incentive_type = CREDIT if letter_type.value.startswith("Credit") else CASH
+    facts = _facts(incentive_type=incentive_type, airline_name="<b>Air</b> & Co")
+    definition, merge = _merge(letter_type, [(facts, Decimal("100"))])
+    assert merge.missing_fields == []
+
+    html = render_html(definition, merge.data)
+    assert "&lt;b&gt;Air&lt;/b&gt; &amp; Co" in html
+    assert "<b>Air</b>" not in html
+    assert "mark class" not in html
+    assert definition.title in html
+    assert "Sincerely," in html
+    assert ("Draft template wording" in html) is not content.WORDING_APPROVED
+
+
+@pytest.mark.parametrize("letter_type", list(LCJFIPLetterTypeEnum))
+def test_every_letter_renders_to_pdf(letter_type):
+    incentive_type = CREDIT if letter_type.value.startswith("Credit") else CASH
+    definition, merge = _merge(
+        letter_type, [(_facts(incentive_type=incentive_type), Decimal("100"))]
+    )
+    pdf = asyncio.run(render_pdf(definition, merge.data))
+    assert pdf.startswith(b"%PDF")

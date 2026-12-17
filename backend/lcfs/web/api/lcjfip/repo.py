@@ -2,7 +2,7 @@
 
 import re
 from datetime import date
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from fastapi import Depends
 from sqlalchemy import String, and_, asc, cast, delete, desc, func, or_, select
@@ -29,6 +29,9 @@ from lcfs.db.models.lcjfip import (
     LCJFIPFeedstockSource,
     LCJFIPIncentiveOption,
     LCJFIPIncentiveRate,
+    LCJFIPLetter,
+    LCJFIPLetterApplication,
+    LCJFIPLetterTypeEnum,
     LCJFIPPurchaseDetail,
     lcjfip_application_document_association,
 )
@@ -57,6 +60,38 @@ _ORGANIZATION_NAME = Organization.name
 _CONTACT_NAME = func.concat_ws(" ", UserProfile.first_name, UserProfile.last_name)
 # Submission is stored in UTC; the grid shows and filters the Pacific date.
 _SUBMITTED_LOCAL = func.timezone("America/Vancouver", LCJFIPApplication.signed_date)
+
+# Issued letters (#5284, #5285, #5286). The award date is the date of the
+# latest award letter; the authorized disbursement is the total of every
+# disbursement letter's line for the application.
+_AWARD_DATE = (
+    select(func.max(LCJFIPLetter.letter_date))
+    .join(
+        LCJFIPLetterApplication,
+        LCJFIPLetterApplication.lcjfip_letter_id == LCJFIPLetter.lcjfip_letter_id,
+    )
+    .where(
+        LCJFIPLetter.letter_type == LCJFIPLetterTypeEnum.Award,
+        LCJFIPLetterApplication.lcjfip_application_id
+        == LCJFIPApplication.lcjfip_application_id,
+    )
+    .correlate(LCJFIPApplication)
+    .scalar_subquery()
+)
+_AUTHORIZED_DISBURSEMENT = (
+    select(func.sum(LCJFIPLetterApplication.amount))
+    .join(
+        LCJFIPLetter,
+        LCJFIPLetter.lcjfip_letter_id == LCJFIPLetterApplication.lcjfip_letter_id,
+    )
+    .where(
+        LCJFIPLetter.letter_type != LCJFIPLetterTypeEnum.Award,
+        LCJFIPLetterApplication.lcjfip_application_id
+        == LCJFIPApplication.lcjfip_application_id,
+    )
+    .correlate(LCJFIPApplication)
+    .scalar_subquery()
+)
 
 _LIST_COLUMNS = {
     "status": _STATUS,
@@ -270,11 +305,12 @@ class LCJFIPRepository:
         pagination: PaginationRequestSchema,
         organization_id: Optional[int] = None,
         exclude_draft: bool = False,
-    ) -> Tuple[List[Tuple[LCJFIPApplication, str, Optional[str], str]], int]:
+    ) -> Tuple[List[tuple], int]:
         """
         A page of applications for the index grid, with the total count.
 
-        Each row is (application, status, organization name, contact name).
+        Each row is (application, status, organization name, contact name,
+        incentive award date, authorized disbursement).
         organization_id limits the rows to one organization (BCeID users);
         exclude_draft leaves Drafts out (government users).
         """
@@ -284,6 +320,8 @@ class LCJFIPRepository:
                 _STATUS.label("status_name"),
                 _ORGANIZATION_NAME.label("organization_name"),
                 _CONTACT_NAME.label("contact_name"),
+                _AWARD_DATE.label("incentive_award_date"),
+                _AUTHORIZED_DISBURSEMENT.label("authorized_disbursement"),
             )
             .join(LCJFIPApplication.status)
             .outerjoin(
@@ -423,3 +461,54 @@ class LCJFIPRepository:
             )
         )
         return list(result.scalars().all())
+
+    # ------------------------------------------------------------------
+    # Letters (#5284, #5285, #5286)
+    # ------------------------------------------------------------------
+
+    @repo_handler
+    async def get_award_letter_dates(
+        self, application_ids: Sequence[int]
+    ) -> Dict[int, date]:
+        """The date of the latest award letter issued for each application."""
+        if not application_ids:
+            return {}
+        result = await self.db.execute(
+            select(
+                LCJFIPLetterApplication.lcjfip_application_id,
+                func.max(LCJFIPLetter.letter_date),
+            )
+            .join(
+                LCJFIPLetter,
+                LCJFIPLetter.lcjfip_letter_id
+                == LCJFIPLetterApplication.lcjfip_letter_id,
+            )
+            .where(
+                LCJFIPLetter.letter_type == LCJFIPLetterTypeEnum.Award,
+                LCJFIPLetterApplication.lcjfip_application_id.in_(application_ids),
+            )
+            .group_by(LCJFIPLetterApplication.lcjfip_application_id)
+        )
+        return {application_id: letter_date for application_id, letter_date in result}
+
+    @repo_handler
+    async def get_letters_for_application(
+        self, application_id: int
+    ) -> List[LCJFIPLetter]:
+        """Letters that cover the application, newest first."""
+        result = await self.db.execute(
+            select(LCJFIPLetter)
+            .where(
+                LCJFIPLetter.lcjfip_letter_id.in_(
+                    select(LCJFIPLetterApplication.lcjfip_letter_id).where(
+                        LCJFIPLetterApplication.lcjfip_application_id == application_id
+                    )
+                )
+            )
+            .order_by(desc(LCJFIPLetter.lcjfip_letter_id))
+        )
+        return list(result.scalars().all())
+
+    @repo_handler
+    async def get_letter(self, letter_id: int) -> Optional[LCJFIPLetter]:
+        return await self.db.get(LCJFIPLetter, letter_id)

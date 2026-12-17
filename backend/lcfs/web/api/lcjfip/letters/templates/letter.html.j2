@@ -1,0 +1,92 @@
+{#-
+  Shared layout of the LCJFIP letters (#5284, #5285, #5286): letterhead, date
+  and Ref, address block, salutation, body, disbursement table and signature.
+
+  Variable values come only from merge data. An unresolved value renders as
+  its bracketed placeholder, marked, and the letter cannot be issued with one.
+  Text in [square brackets] that is not marked is stand-in for the approved
+  template's fixed wording, which has not been supplied yet.
+-#}
+{%- from "_macros.html.j2" import v -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ data.title }}</title>
+  <style>
+    @page {
+      size: Letter;
+      margin: 2cm 2.5cm 2.5cm;
+      @bottom-center { content: element(page-footer); }
+    }
+    .page-footer { position: running(page-footer); font-size: 7pt; color: #555;
+                   text-align: center; }
+    body { font-family: "BC Sans", "Noto Sans", Arial, sans-serif; font-size: 10.5pt;
+           color: #1a1a1a; line-height: 1.45; margin: 0; }
+    .letterhead { border-bottom: 2px solid #003366; padding-bottom: 8px; margin-bottom: 20px; }
+    .letterhead .org { font-size: 13pt; font-weight: bold; color: #003366; }
+    .letterhead .unit { font-size: 9.5pt; color: #313132; }
+    .draft-banner { border: 1px solid #c8a000; background: #fff8e0; padding: 6px 10px;
+                    font-size: 8.5pt; margin-bottom: 16px; }
+    .meta p, .address p { margin: 0; }
+    .meta, .address { margin-bottom: 16px; }
+    .subject { font-weight: bold; margin: 16px 0; }
+    p { margin: 0 0 10px; }
+    table { border-collapse: collapse; width: 100%; margin: 12px 0 16px; }
+    th, td { border: 1px solid #8f8f8f; padding: 5px 8px; text-align: left;
+             vertical-align: top; font-size: 9pt; }
+    th { background: #f2f2f2; }
+    td.amount { text-align: right; white-space: nowrap; }
+    .signature { margin-top: 28px; page-break-inside: avoid; }
+    .signature .line { margin-top: 36px; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden;
+                       clip: rect(0 0 0 0); white-space: nowrap; }
+    mark.missing { background: #fff200; color: #1a1a1a; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="page-footer">{{ data.title }}{% if data.reference %} &middot; Ref {{ data.reference }}{% endif %}</div>
+
+  {%- if not data.wording_approved %}
+  <div class="draft-banner" role="note">
+    Draft template wording. Text in square brackets stands in for the approved
+    template and must be replaced before this letter is sent.
+  </div>
+  {%- endif %}
+
+  <header class="letterhead">
+    <div class="org">[Ministry letterhead and BC Government logo from the approved template]</div>
+    <div class="unit">Low Carbon Fuels Branch &middot; Low Carbon Jet Fuel Incentive Program</div>
+  </header>
+
+  <section class="meta">
+    {%- if data.show_reference %}
+    <p>Ref: {{ v(data.reference, "Ref") }}</p>
+    {%- endif %}
+    <p>{{ v(data.letter_date, "YYYY-MM-DD") }}</p>
+  </section>
+
+  <section class="address" aria-label="Recipient">
+    <p>{{ v(data.contact_name, "Contact full name") }}</p>
+    <p>{{ v(data.airline_name, "Airline Name") }}</p>
+    {%- if data.address_lines %}
+      {%- for line in data.address_lines %}
+    <p>{{ line }}</p>
+      {%- endfor %}
+    {%- else %}
+    <p>{{ v(none, "Address") }}</p>
+    {%- endif %}
+  </section>
+
+  <p class="subject">{% block subject %}{% endblock %}</p>
+
+  <p>Dear {{ v(data.contact_name, "Contact full name") }}:</p>
+
+  {% block body %}{% endblock %}
+
+  <section class="signature" aria-label="Signature">
+    <p>Sincerely,</p>
+    <p class="line">[Signature block from the approved template: name, title, branch]</p>
+  </section>
+</body>
+</html>

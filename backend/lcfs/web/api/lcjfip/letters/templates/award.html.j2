@@ -1,0 +1,19 @@
+{% extends "letter.html.j2" %}
+{% from "_macros.html.j2" import v %}
+{% block subject %}Re: Low Carbon Jet Fuel Incentive Program &ndash; Incentive Award, Application {{ data.application_number }}{% endblock %}
+{% block body %}
+  <p>
+    Thank you for submitting application {{ data.application_number }} to the
+    Low Carbon Jet Fuel Incentive Program (LCJFIP) on behalf of
+    {{ v(data.airline_name, "Airline Name") }} for the
+    {{ v(data.application_period, "Application Period") }} application period.
+  </p>
+  <p>
+    I am pleased to inform you that {{ v(data.airline_name, "Airline Name") }}
+    has been awarded an incentive of
+    <strong>{{ v(data.incentive_amount, "Incentive amount") }}</strong>
+    under application {{ data.application_number }}.
+  </p>
+  <p>[Approved template wording: terms and conditions of the incentive award.]</p>
+  <p>[Approved template wording: reporting and disbursement steps that follow this letter.]</p>
+{% endblock %}

@@ -1,0 +1,4 @@
+{% macro v(value, label) -%}
+  {%- if value is not none and value != "" -%}{{ value }}
+  {%- else -%}<mark class="missing">[{{ label }}]</mark>{%- endif -%}
+{%- endmacro -%}

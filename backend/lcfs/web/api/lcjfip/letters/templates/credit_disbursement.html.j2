@@ -1,0 +1,17 @@
+{% extends "letter.html.j2" %}
+{% from "_macros.html.j2" import v %}
+{% block subject %}Re: Low Carbon Jet Fuel Incentive Program &ndash; Credit Incentive Disbursement, {{ v(data.application_period, "Application Period") }}{% endblock %}
+{% block body %}
+  <p>
+    This letter confirms the credit incentive disbursement authorized for
+    {{ v(data.airline_name, "Airline Name") }} under the Low Carbon Jet Fuel
+    Incentive Program for the
+    {{ v(data.application_period, "Application Period") }} application period,
+    as set out below.
+  </p>
+  {% with amount_header="Authorized Disbursement (Credits)", amount_placeholder="Credits" %}
+    {% include "_disbursement_table.html.j2" %}
+  {% endwith %}
+  <p>Disbursement must occur within 60 days of the Incentive Award Letter Date.</p>
+  <p>[Approved template wording: the award of credits for subsequent disbursement, and how the credits are transferred.]</p>
+{% endblock %}
