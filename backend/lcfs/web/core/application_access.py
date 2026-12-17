@@ -108,7 +108,10 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
     if path == "/search" or path == "/search/":
         return GLOBAL_SEARCH_ACCESS_ROLES
     if path.startswith("/organization_snapshot/"):
-        return COMPLIANCE_REPORT_ACCESS_ROLES
+        return COMPLIANCE_REPORT_ACCESS_ROLES + (
+            RoleEnum.SUPPLIER,
+            RoleEnum.SIGNING_AUTHORITY,
+        )
     if path in {"/internal_comments", "/internal_comments/"}:
         return INTERNAL_COMMENT_ACCESS_ROLES
     if path == "/internal_comments/categories":
