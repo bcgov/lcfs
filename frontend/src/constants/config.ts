@@ -230,3 +230,65 @@ export const CONFIG: AppConfig = {
       window.lcfs_config.feature_flags.macroEnabledUploads ?? false
   }
 }
+
+// Feature flags from the deployment configuration, before any System Admin
+// override is applied. The admin page shows these as each flag's default.
+const DEPLOYMENT_FEATURE_FLAGS: Readonly<Record<FeatureFlagValue, boolean>> =
+  Object.freeze({ ...CONFIG.feature_flags })
+
+export const getDeploymentFeatureFlag = (flag: FeatureFlagValue): boolean =>
+  DEPLOYMENT_FEATURE_FLAGS[flag]
+
+// Flags a System Admin may override from the admin pages. Keep in step with
+// ManagedFeatureFlag in backend/lcfs/web/api/feature_flag/schema.py.
+// Two flags stay managed by the deployment, because the backend would reject
+// what the frontend shows: macroEnabledUploads is enforced through
+// LCFS_FEATURE_MACRO_UPLOADS, and roleSwitcher saves a user's own roles,
+// which the backend refuses.
+const DEPLOYMENT_ONLY_FEATURE_FLAGS: readonly FeatureFlagValue[] = [
+  FEATURE_FLAGS.MACRO_ENABLED_UPLOADS,
+  FEATURE_FLAGS.ROLE_SWITCHER
+]
+
+export const ADMIN_MANAGED_FEATURE_FLAGS: readonly FeatureFlagValue[] =
+  Object.values(FEATURE_FLAGS).filter(
+    (flag) => !DEPLOYMENT_ONLY_FEATURE_FLAGS.includes(flag)
+  )
+
+export interface FeatureFlagOverride {
+  name: string
+  enabled: boolean
+}
+
+const isManagedFeatureFlag = (name: string): name is FeatureFlagValue =>
+  (ADMIN_MANAGED_FEATURE_FLAGS as readonly string[]).includes(name)
+
+/**
+ * The value each managed flag takes with these overrides on top of the
+ * deployment configuration. A flag without an override keeps its deployment
+ * value; unknown names and non-boolean values are ignored.
+ */
+export const resolveFeatureFlags = (
+  overrides: readonly FeatureFlagOverride[]
+): Partial<Record<FeatureFlagValue, boolean>> => {
+  const resolved: Partial<Record<FeatureFlagValue, boolean>> = {}
+  for (const flag of ADMIN_MANAGED_FEATURE_FLAGS) {
+    resolved[flag] = DEPLOYMENT_FEATURE_FLAGS[flag]
+  }
+  for (const override of overrides) {
+    if (
+      isManagedFeatureFlag(override.name) &&
+      typeof override.enabled === 'boolean'
+    ) {
+      resolved[override.name] = override.enabled
+    }
+  }
+  return resolved
+}
+
+/** Applies System Admin overrides to the flags the running app reads. */
+export const applyFeatureFlagOverrides = (
+  overrides: readonly FeatureFlagOverride[]
+): void => {
+  Object.assign(CONFIG.feature_flags, resolveFeatureFlags(overrides))
+}
