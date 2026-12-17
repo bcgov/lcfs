@@ -98,11 +98,14 @@ async def test_get_compliance_periods_success(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    ("role", "expected_status"),
-    [(RoleEnum.SUPPLIER, 403), (RoleEnum.GOVERNMENT, 200)],
+    ("roles", "expected_status"),
+    [
+        ([RoleEnum.SUPPLIER], 403),
+        ([RoleEnum.GOVERNMENT, RoleEnum.ANALYST], 200),
+    ],
 )
 async def test_get_compliance_periods_for_missing_reports(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, role, expected_status
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, roles, expected_status
 ):
     with patch(
         "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_organizations_missing_report",
@@ -111,7 +114,7 @@ async def test_get_compliance_periods_for_missing_reports(
         ),
     ) as get_missing_reports:
         url = fastapi_app.url_path_for("get_compliance_periods")
-        set_mock_user(fastapi_app, [role])
+        set_mock_user(fastapi_app, roles)
         response = await client.get(url, params={"overdue_for_missing_reports": True})
         assert response.status_code == expected_status
         if expected_status == 200:
