@@ -104,7 +104,8 @@ async def bulletin_app(fake_redis_client, bulletin_signing_key):
         headers = {}
         if role is not None:
             user = UserProfile(user_profile_id=1, is_active=True)
-            user.user_roles = [UserRole(role=Role(name=role))]
+            user_roles = role if isinstance(role, tuple) else (role,)
+            user.user_roles = [UserRole(role=Role(name=name)) for name in user_roles]
             session.execute.return_value.unique.return_value.scalar_one_or_none.return_value = (
                 user
             )
@@ -219,7 +220,11 @@ async def test_anonymous_export_ignores_idir_flag(
 @pytest.mark.parametrize("suffix", ["", "/export"])
 @pytest.mark.parametrize(
     "role, expected",
-    [(None, 401), (RoleEnum.SUPPLIER, 403), (RoleEnum.GOVERNMENT, 200)],
+    [
+        (None, 401),
+        (RoleEnum.SUPPLIER, 403),
+        ((RoleEnum.GOVERNMENT, RoleEnum.ANALYST), 200),
+    ],
 )
 async def test_government_bulletin_routes_require_government_role(
     bulletin_app, suffix, role, expected
@@ -253,7 +258,7 @@ async def test_government_bulletin_routes_require_government_role(
 async def test_government_export_preserves_full_column_contract(
     bulletin_app, bulletin_type, export_format
 ):
-    app, repo, headers = bulletin_app(RoleEnum.GOVERNMENT)
+    app, repo, headers = bulletin_app((RoleEnum.GOVERNMENT, RoleEnum.ANALYST))
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test", headers=headers
     ) as client:

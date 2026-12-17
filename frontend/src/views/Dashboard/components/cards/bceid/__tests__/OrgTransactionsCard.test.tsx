@@ -36,6 +36,11 @@ vi.mock('@/hooks/useDashboard', () => ({
   useOrgTransactionCounts: mockUseOrgTransactionCounts
 }))
 
+const mockUseCurrentUser = vi.hoisted(() => vi.fn())
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: mockUseCurrentUser
+}))
+
 // Mock react-i18next
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -57,7 +62,8 @@ vi.mock('react-i18next', () => ({
 
 // Mock react-router-dom
 const mockNavigate = vi.fn()
-vi.mock('react-router-dom', () => ({
+vi.mock('react-router-dom', async () => ({
+  ...(await vi.importActual('react-router-dom')),
   useNavigate: () => mockNavigate
 }))
 
@@ -124,16 +130,6 @@ vi.mock('@/utils/withRole', () => ({
 }))
 
 // Mock constants
-vi.mock('@/routes/routes', () => ({
-  ROUTES: {
-    TRANSACTIONS: {
-      LIST: '/transactions',
-      CREDIT_TRADING_MARKET: '/transactions/credit-trading-market'
-    },
-    TRANSFERS: { ADD: '/transfers/add' }
-  }
-}))
-
 vi.mock('@/constants/common', () => ({
   FILTER_KEYS: {
     TRANSACTIONS_GRID: 'transactions_grid'
@@ -141,6 +137,9 @@ vi.mock('@/constants/common', () => ({
 }))
 
 vi.mock('@/constants/statuses', () => ({
+  ORGANIZATION_STATUSES: {
+    REGISTERED: 'Registered'
+  },
   TRANSFER_STATUSES: {
     SENT: 'sent',
     SUBMITTED: 'submitted',
@@ -164,6 +163,12 @@ describe('OrgTransactionsCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockNavigate.mockClear()
+    mockUseCurrentUser.mockReturnValue({
+      data: {
+        roles: [{ name: 'Supplier' }, { name: 'Transfer' }],
+        organization: { orgStatus: { status: 'Registered' } }
+      }
+    })
     mockSetItem.mockClear()
   })
 
@@ -311,6 +316,45 @@ describe('OrgTransactionsCard', () => {
       expect(mockNavigate).toHaveBeenCalledWith(
         '/transactions/credit-trading-market'
       )
+    })
+  })
+
+  describe('credit trading market access', () => {
+    const setup = () => {
+      mockUseOrganization.mockReturnValue({ data: { name: 'Test Org' } })
+      mockUseOrgTransactionCounts.mockReturnValue({
+        data: { transfers: 1 },
+        isLoading: false
+      })
+      render(<OrgTransactionsCard />)
+    }
+
+    it('hides the link for an unregistered Transfer user but keeps transfers actions', () => {
+      mockUseCurrentUser.mockReturnValue({
+        data: {
+          roles: [{ name: 'Supplier' }, { name: 'Transfer' }],
+          organization: { orgStatus: { status: 'Unregistered' } }
+        }
+      })
+      setup()
+
+      expect(
+        screen.queryByText('Credit trading market')
+      ).not.toBeInTheDocument()
+      expect(screen.getByText('transfers in progress')).toBeInTheDocument()
+      expect(screen.getByText('Start new transfer')).toBeInTheDocument()
+    })
+
+    it('shows the link for an eligible registered user', () => {
+      mockUseCurrentUser.mockReturnValue({
+        data: {
+          roles: [{ name: 'Supplier' }, { name: 'Transfer' }],
+          organization: { orgStatus: { status: 'Registered' } }
+        }
+      })
+      setup()
+
+      expect(screen.getByText('Credit trading market')).toBeInTheDocument()
     })
   })
 

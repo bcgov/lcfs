@@ -19,8 +19,6 @@ from lcfs.web.api.admin_adjustment.validation import AdminAdjustmentValidation
 from lcfs.web.api.compliance_report.validation import ComplianceReportValidation
 from lcfs.web.api.document_folder.constants import DOCUMENT_BIN_PARENT_TYPES
 from lcfs.web.api.document.access import (
-    COMMENT_DOCUMENT_ROLES,
-    DOCUMENT_WRITE_ROLES,
     READ_ROUTE_ROLES,
     WRITE_ROUTE_ROLES,
     ci_application_validator,
@@ -50,7 +48,6 @@ def _content_disposition(filename: str) -> str:
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)
-
 
 @router.get(
     "/{parent_type}/{parent_id}",
@@ -326,7 +323,7 @@ async def review_document_scan(
 @router.delete(
     "/{parent_type}/{parent_id}/{document_id}",
 )
-@view_handler(DOCUMENT_WRITE_ROLES + COMMENT_DOCUMENT_ROLES)
+@view_handler(WRITE_ROUTE_ROLES)
 async def delete_file(
     request: Request,
     parent_type: str,

@@ -14,8 +14,10 @@ from lcfs.web.api.transfer.validation import TransferValidation
 async def test_get_all_transfers_success(
     client: AsyncClient,
     fastapi_app: FastAPI,
+    set_mock_user,
     mock_transfer_services,
 ):
+    set_mock_user(fastapi_app, [RoleEnum.DIRECTOR])
     url = fastapi_app.url_path_for("get_all_transfers")
 
     mock_transfer_services.get_all_transfers.return_value = []
@@ -31,8 +33,10 @@ async def test_get_all_transfers_success(
 async def test_get_transfer_success(
     client: AsyncClient,
     fastapi_app: FastAPI,
+    set_mock_user,
     mock_transfer_services,
 ):
+    set_mock_user(fastapi_app, [RoleEnum.DIRECTOR])
     transfer_id = 1
     url = fastapi_app.url_path_for("get_transfer", transfer_id=transfer_id)
 
@@ -58,6 +62,22 @@ async def test_get_transfer_success(
 
 
 @pytest.mark.anyio
+async def test_base_supplier_cannot_read_transfer_api(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_transfer_services,
+):
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    fastapi_app.dependency_overrides[TransferServices] = lambda: mock_transfer_services
+
+    response = await client.get(fastapi_app.url_path_for("get_all_transfers"))
+
+    assert response.status_code == 403
+    mock_transfer_services.get_all_transfers.assert_not_awaited()
+
+
+@pytest.mark.anyio
 async def test_government_update_transfer_success(
     client: AsyncClient,
     fastapi_app: FastAPI,
@@ -65,7 +85,7 @@ async def test_government_update_transfer_success(
     mock_transfer_services,
     mock_transfer_validation,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.DIRECTOR])
 
     transfer_id = 1
     url = fastapi_app.url_path_for(

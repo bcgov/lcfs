@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lcfs.db.models.user.Role import RoleEnum
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.web.api.search.entities.base import EntitySearch, SearchContext
 from lcfs.web.api.search.schema import SearchResultItem
@@ -20,9 +21,13 @@ def _result(entity_type: str, entity_id: int) -> SearchResultItem:
     )
 
 
-def _user(organization_id: Optional[int] = None) -> UserProfile:
+def _user(
+    organization_id: Optional[int] = None,
+    role_names: Optional[list[RoleEnum]] = None,
+) -> UserProfile:
     user = MagicMock(spec=UserProfile)
     user.organization_id = organization_id
+    user.role_names = role_names or []
     return cast(UserProfile, user)
 
 
@@ -57,13 +62,13 @@ async def test_search_preserves_registry_order_and_omits_empty_groups(monkeypatc
             EntitySearch("user", "Users", last_handler),
         ),
     )
-    monkeypatch.setattr(
-        "lcfs.web.api.search.services.is_government_user", lambda _user: True
-    )
     db = AsyncMock(spec=AsyncSession)
     service = SearchService(db)
 
-    response = await service.search("parkland active", _user(42))
+    response = await service.search(
+        "parkland active",
+        _user(42, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]),
+    )
 
     assert [group.entity_type for group in response.groups] == [
         "organization",
@@ -79,10 +84,34 @@ async def test_search_preserves_registry_order_and_omits_empty_groups(monkeypatc
         assert context.is_government
         assert context.organization_id is None
         assert context.query.text == "parkland"
+        assert not context.can_search_idir_users
 
 
 @pytest.mark.anyio
-async def test_supplier_organization_is_propagated_to_every_entity(monkeypatch):
+async def test_search_context_allows_idir_user_profiles_for_administrators(monkeypatch):
+    contexts: list[SearchContext] = []
+
+    async def capture_context(
+        _db: AsyncSession, context: SearchContext
+    ) -> list[SearchResultItem]:
+        contexts.append(context)
+        return []
+
+    monkeypatch.setattr(
+        "lcfs.web.api.search.services.SEARCH_ENTITIES",
+        (EntitySearch("user", "Users", capture_context),),
+    )
+    service = SearchService(AsyncMock(spec=AsyncSession))
+
+    await service.search(
+        "example", _user(None, [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR])
+    )
+
+    assert contexts[0].can_search_idir_users
+
+
+@pytest.mark.anyio
+async def test_transfer_search_propagates_the_suppliers_organization(monkeypatch):
     contexts: list[SearchContext] = []
 
     async def capture_context(
@@ -95,13 +124,74 @@ async def test_supplier_organization_is_propagated_to_every_entity(monkeypatch):
         "lcfs.web.api.search.services.SEARCH_ENTITIES",
         (EntitySearch("transfer", "Transfers", capture_context),),
     )
-    monkeypatch.setattr(
-        "lcfs.web.api.search.services.is_government_user", lambda _user: False
-    )
     service = SearchService(AsyncMock(spec=AsyncSession))
 
-    await service.search("transfers", _user(17))
+    await service.search("transfers", _user(17, [RoleEnum.SUPPLIER, RoleEnum.TRANSFER]))
 
     assert len(contexts) == 1
     assert not contexts[0].is_government
     assert contexts[0].organization_id == 17
+
+
+@pytest.mark.anyio
+async def test_signing_authority_can_search_transfers(monkeypatch):
+    handler = AsyncMock(return_value=[_result("transfer", 9)])
+    monkeypatch.setattr(
+        "lcfs.web.api.search.services.SEARCH_ENTITIES",
+        (EntitySearch("transfer", "Transfers", handler),),
+    )
+    service = SearchService(AsyncMock(spec=AsyncSession))
+
+    response = await service.search(
+        "draft transfer",
+        _user(17, [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY]),
+    )
+
+    assert [group.entity_type for group in response.groups] == ["transfer"]
+    _, context = handler.await_args.args
+    assert context.organization_id == 17
+    assert not context.is_government
+
+
+@pytest.mark.anyio
+async def test_supplier_search_skips_feature_results_the_user_cannot_open(monkeypatch):
+    report_handler = AsyncMock(return_value=[_result("report", 4)])
+    user_handler = AsyncMock(return_value=[_result("user", 7)])
+    monkeypatch.setattr(
+        "lcfs.web.api.search.services.SEARCH_ENTITIES",
+        (
+            EntitySearch("report", "Reports", report_handler),
+            EntitySearch("user", "Users", user_handler),
+        ),
+    )
+    service = SearchService(AsyncMock(spec=AsyncSession))
+
+    response = await service.search("example", _user(17, [RoleEnum.SUPPLIER]))
+
+    assert [group.entity_type for group in response.groups] == ["user"]
+    report_handler.assert_not_awaited()
+    user_handler.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_ia_staff_searches_only_initiative_agreements(monkeypatch):
+    agreement_handler = AsyncMock(return_value=[_result("initiative_agreement", 4)])
+    ci_handler = AsyncMock(return_value=[_result("ci_application", 7)])
+    monkeypatch.setattr(
+        "lcfs.web.api.search.services.SEARCH_ENTITIES",
+        (
+            EntitySearch("initiative_agreement", "Agreements", agreement_handler),
+            EntitySearch("ci_application", "CI Applications", ci_handler),
+        ),
+    )
+    service = SearchService(AsyncMock(spec=AsyncSession))
+
+    response = await service.search(
+        "agreement", _user(None, [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST])
+    )
+
+    assert [group.entity_type for group in response.groups] == ["initiative_agreement"]
+    agreement_handler.assert_awaited_once()
+    ci_handler.assert_not_awaited()
+    _, context = agreement_handler.await_args.args
+    assert context.is_government

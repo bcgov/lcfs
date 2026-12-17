@@ -28,16 +28,19 @@ NEW = None
 class TransferTransition:
     """Who may move a transfer along one edge of the workflow.
 
-    The caller must be one of *parties* and hold any one of *roles*.
+    The caller must be one of *parties*, hold any one of *roles*, and hold all
+    of *required_roles*.
     """
 
-    def __init__(self, *, parties, roles):
+    def __init__(self, *, parties, roles, required_roles=()):
         self.parties = parties
         self.roles = roles
+        self.required_roles = required_roles
 
 
-_DRAFTERS = (RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY)
+_DRAFTERS = (RoleEnum.TRANSFER,)
 _SIGNERS = (RoleEnum.SIGNING_AUTHORITY,)
+_ORG_ACTORS = (RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY)
 _EITHER_ORG = (PARTY_FROM, PARTY_TO)
 
 TRANSITIONS = {
@@ -46,7 +49,7 @@ TRANSITIONS = {
         parties=(PARTY_FROM,), roles=_DRAFTERS
     ),
     (NEW, TransferStatusEnum.Sent): TransferTransition(
-        parties=(PARTY_FROM,), roles=_SIGNERS
+        parties=(PARTY_FROM,), roles=_SIGNERS, required_roles=_DRAFTERS
     ),
     (TransferStatusEnum.Draft, TransferStatusEnum.Draft): TransferTransition(
         parties=(PARTY_FROM,), roles=_DRAFTERS
@@ -62,7 +65,7 @@ TRANSITIONS = {
         parties=(PARTY_TO,), roles=_SIGNERS
     ),
     (TransferStatusEnum.Sent, TransferStatusEnum.Declined): TransferTransition(
-        parties=(PARTY_TO,), roles=_DRAFTERS
+        parties=(PARTY_TO,), roles=_ORG_ACTORS
     ),
     # Until it is recorded, a signing authority on either side can rescind.
     # While it is only Sent, that is the sender's call alone.
@@ -148,6 +151,7 @@ def ensure_transfer_transition(user, transfer, target_status) -> str:
         transition is None
         or party not in transition.parties
         or not any(role in user.role_names for role in transition.roles)
+        or not all(role in user.role_names for role in transition.required_roles)
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

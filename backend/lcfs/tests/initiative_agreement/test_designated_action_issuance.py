@@ -214,7 +214,11 @@ async def test_review_through_approval_issues_the_saved_amount(
     assert detail.json()["complianceUnits"] == credits
 
     fastapi_app.middleware_stack = None
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], {"organization_id": org_id})
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+        {"organization_id": org_id},
+    )
     supplier_transactions = await client.post(
         fastapi_app.url_path_for("get_transactions_paginated_for_org"),
         json={

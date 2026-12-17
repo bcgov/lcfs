@@ -11,20 +11,24 @@ from lcfs.web.api.transfer.schema import (
 from lcfs.web.api.transfer.services import TransferServices
 from lcfs.web.core.decorators import view_handler
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.role_domains import TRANSACTION_ACCESS_ROLES
 
 router = APIRouter()
 get_async_db = dependencies.get_async_db_session
+TRANSFER_DETAIL_READ_ROLES = list(TRANSACTION_ACCESS_ROLES) + [
+    RoleEnum.SIGNING_AUTHORITY
+]
 
 
 @router.get("/", response_model=List[TransferSchema])
-@view_handler(["*"])
+@view_handler(list(TRANSACTION_ACCESS_ROLES))
 async def get_all_transfers(request: Request, service: TransferServices = Depends()):
     """Endpoint to fetch all transfers."""
     return await service.get_all_transfers(request.user)
 
 
 @router.get("/{transfer_id}", response_model=TransferSchema)
-@view_handler(["*"])
+@view_handler(TRANSFER_DETAIL_READ_ROLES)
 async def get_transfer(
     request: Request,
     transfer_id: int,

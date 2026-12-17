@@ -9,7 +9,7 @@ def _repo(scalar_rows=None, scalar_one=None):
     db = MagicMock()
     result = MagicMock()
     result.scalars.return_value.all.return_value = scalar_rows or []
-    result.scalar_one_or_none.return_value = scalar_one
+    result.scalars.return_value.first.return_value = scalar_one
     db.execute = AsyncMock(return_value=result)
     return (
         InternalCommentRepository(
@@ -80,8 +80,8 @@ async def test_get_users_by_ids_skips_query_for_empty_list():
 async def test_get_comment_entity_returns_first_matching_link():
     repo, db = _repo()
     results = [MagicMock(), MagicMock()]
-    results[0].scalar_one_or_none.return_value = None
-    results[1].scalar_one_or_none.return_value = 77
+    results[0].scalars.return_value.first.return_value = None
+    results[1].scalars.return_value.first.return_value = 77
     db.execute = AsyncMock(side_effect=results)
 
     entity = await repo.get_comment_entity(1)

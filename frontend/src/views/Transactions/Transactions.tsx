@@ -4,6 +4,7 @@ import BCButton from '@/components/BCButton'
 import BCTypography from '@/components/BCTypography'
 import { DownloadButton } from '@/components/DownloadButton'
 import { apiRoutes } from '@/constants/routes'
+import { canAccessApplicationRoute } from '@/routes/routeAccess'
 import { ROUTES } from '@/routes/routes'
 import { useApiService } from '@/services/useApiService'
 import { faCirclePlus } from '@fortawesome/free-solid-svg-icons'
@@ -14,7 +15,7 @@ import Grid from '@mui/material/Grid'
 import Tab from '@mui/material/Tab'
 import Tabs from '@mui/material/Tabs'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Role } from '@/components/Role'
 import { defaultSortModel, transactionsColDefs } from './_schema'
@@ -25,7 +26,12 @@ import {
   TRANSACTION_STATUSES,
   TRANSFER_STATUSES
 } from '@/constants/statuses'
-import { govRoles, roles } from '@/constants/roles'
+import {
+  bceidTransactionRoles,
+  govRoles,
+  idirGeneralRoles,
+  roles
+} from '@/constants/roles'
 import OrganizationList from './components/OrganizationList'
 import Loading from '@/components/Loading'
 import { ConditionalLinkRenderer } from '@/utils/grid/cellRenderers'
@@ -104,6 +110,7 @@ export const Transactions = () => {
   const { t } = useTranslation(['common', 'transaction'])
   const navigate = useNavigate()
   const location = useLocation()
+  const matchedPathname = useMatch('*')?.pathname
   useApiService()
   const gridRef = useRef<AgGridReact<BCGridRow> | null>(null)
   const downloadButtonRef = useRef(null)
@@ -169,19 +176,34 @@ export const Transactions = () => {
 
   const shouldRenderLink = useCallback(
     (props: RendererProps) => {
-      const transactionType =
-        props.data &&
-        typeof props.data === 'object' &&
-        'transactionType' in props.data
-          ? props.data.transactionType
-          : undefined
-      if (typeof transactionType !== 'string') return false
+      if (!isTransactionRow(props.data)) return false
+      const { transactionType, transactionId } = props.data
       // Legacy/Standalone and Aggregator Issuance transactions have no detail view page
       if (
         transactionType === 'StandaloneTransaction' ||
         transactionType === 'AggregatorIssuance'
       ) {
         return false
+      }
+      if (
+        transactionType === 'AdminAdjustment' ||
+        transactionType === 'InitiativeAgreement'
+      ) {
+        const routeGroup =
+          transactionType === 'AdminAdjustment'
+            ? ROUTES.TRANSACTIONS.ADMIN_ADJUSTMENT
+            : ROUTES.TRANSACTIONS.INITIATIVE_AGREEMENT
+        const detailRoute = currentUser?.isGovernmentUser
+          ? routeGroup.VIEW
+          : routeGroup.ORG_VIEW
+        return canAccessApplicationRoute(
+          detailRoute.replace(':transactionId', String(transactionId)),
+          {
+            roles: currentUser?.roles?.map(
+              (role: { name?: string | null }) => ({ name: role.name })
+            )
+          }
+        )
       }
       return (
         transactionType !== 'ComplianceReport' ||
@@ -192,7 +214,7 @@ export const Transactions = () => {
         )
       )
     },
-    [hasAnyRole]
+    [currentUser, hasAnyRole]
   )
 
   const defaultColDef = useMemo(
@@ -239,10 +261,13 @@ export const Transactions = () => {
           }
 
           // Determine if it's an edit scenario
+          const canEditTransfer =
+            transactionType !== 'Transfer' || hasRoles(roles.transfers)
           const isEditScenario =
-            (userOrgName === fromOrganization &&
+            canEditTransfer &&
+            ((userOrgName === fromOrganization &&
               status === TRANSFER_STATUSES.DRAFT) ||
-            (!fromOrganization && status === TRANSACTION_STATUSES.DRAFT)
+              (!fromOrganization && status === TRANSACTION_STATUSES.DRAFT))
 
           const routeType = isEditScenario ? 'edit' : 'view'
 
@@ -263,7 +288,7 @@ export const Transactions = () => {
         }
       }
     }),
-    [currentUser, shouldRenderLink]
+    [currentUser, hasRoles, shouldRenderLink]
   )
 
   // Determine the appropriate export API endpoint
@@ -407,10 +432,15 @@ export const Transactions = () => {
   const isRegistered =
     currentUser?.organization?.orgStatus?.status ===
     ORGANIZATION_STATUSES.REGISTERED
+  const isIdirGeneral = hasAnyRole(...idirGeneralRoles)
   const showCreditTradingTab =
-    hasRoles(roles.government) || (isBCeIDUser && isRegistered)
-
-  const normalizedPath = location.pathname.replace(/\/+$/, '')
+    isIdirGeneral ||
+    (isBCeIDUser &&
+      isRegistered &&
+      hasAnyRole(...bceidTransactionRoles, roles.signing_authority))
+  const normalizedPath = (matchedPathname ?? location.pathname)
+    .toLowerCase()
+    .replace(/\/+$/, '')
   const currentTab =
     normalizedPath === ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET
       ? 'credit-trading-market'
@@ -422,7 +452,7 @@ export const Transactions = () => {
   if (showCreditTradingTab) {
     tabRoutes.push(ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET)
   }
-  if (showCreditTradingTab && hasRoles(roles.government)) {
+  if (showCreditTradingTab && isIdirGeneral) {
     tabRoutes.push(ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET_AUDIT_LOG)
   }
 
@@ -439,10 +469,16 @@ export const Transactions = () => {
       return
     }
 
-    if (onAuditPath && !hasRoles(roles.government)) {
+    if (onAuditPath && !isIdirGeneral) {
       navigate(ROUTES.TRANSACTIONS.LIST, { replace: true })
     }
-  }, [currentUser, normalizedPath, showCreditTradingTab, hasRoles, navigate])
+  }, [
+    currentUser,
+    normalizedPath,
+    showCreditTradingTab,
+    isIdirGeneral,
+    navigate
+  ])
 
   if (!currentUser) {
     return <Loading />
@@ -459,7 +495,7 @@ export const Transactions = () => {
     if (
       tab === 'credit-trading-market-audit-log' &&
       showCreditTradingTab &&
-      hasRoles(roles.government)
+      isIdirGeneral
     ) {
       return 2
     }
@@ -589,7 +625,7 @@ export const Transactions = () => {
     })
   }
 
-  if (showCreditTradingTab && hasRoles(roles.government)) {
+  if (showCreditTradingTab && isIdirGeneral) {
     tabs.push({
       label: t('creditMarket:auditLog', 'Audit log'),
       content: (

@@ -1,9 +1,9 @@
 import BCNavbar from '@/components/BCNavbar'
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/constants/config'
 import {
+  bceidComplianceReportRoles,
   lcjfipBceidRoles,
   lcjfipIdirRoles,
-  nonGovRoles,
   roles
 } from '@/constants/roles'
 import { ROUTES } from '@/routes/routes'
@@ -29,20 +29,42 @@ export const Navbar = () => {
   // Nav Links
   const navMenuItems = useMemo<NavItem[]>(() => {
     const isAdmin = hasAnyRole(roles.administrator, roles.system_admin)
-    const canSeeComplianceReports = hasAnyRole(
-      roles.government,
-      roles.signing_authority,
-      roles.compliance_reporting
+    const isIdirGeneral = hasAnyRole(
+      roles.director,
+      roles.analyst,
+      roles.compliance_manager,
+      roles.administrator,
+      roles.system_admin
     )
+    const canSeeTransactions =
+      isIdirGeneral ||
+      hasAnyRole(
+        roles.compliance_reporting,
+        roles.ia_proponent,
+        roles.ia_signer,
+        roles.transfers,
+        roles.signing_authority
+      )
+    const canSeeComplianceReports =
+      isIdirGeneral || hasAnyRole(...bceidComplianceReportRoles)
+    const canSeeFuelCodes =
+      isIdirGeneral ||
+      hasAnyRole(
+        roles.compliance_reporting,
+        roles.ci_applicant,
+        roles.ia_proponent,
+        roles.ia_signer,
+        roles.lcjfip_applicant,
+        roles.lcjfip_administrator
+      )
     const canAccessCiApplications =
       isFeatureEnabled(FEATURE_FLAGS.CI_APPLICATIONS) &&
-      hasAnyRole(roles.ci_applicant, roles.government)
+      (isIdirGeneral || hasAnyRole(roles.ci_applicant))
     const fuelCodesDefaultRoute = canAccessCiApplications
       ? ROUTES.CI_APPLICATIONS.LIST
       : currentUser?.isGovernmentUser
         ? `${ROUTES.FUEL_CODES.LIST}?type=current`
         : ROUTES.FUEL_CODES.BULLETINS
-    const canSeeFuelCodeBulletins = hasAnyRole(...nonGovRoles)
     const initiativeAgreementsEnabled = isFeatureEnabled(
       FEATURE_FLAGS.INITIATIVE_AGREEMENTS
     )
@@ -58,7 +80,11 @@ export const Navbar = () => {
     const idirRoutes: NavItem[] = [
       { name: t('Dashboard'), route: ROUTES.DASHBOARD },
       { name: t('Organizations'), route: ROUTES.ORGANIZATIONS.LIST },
-      { name: t('Transactions'), route: ROUTES.TRANSACTIONS.LIST },
+      {
+        name: t('Transactions'),
+        route: ROUTES.TRANSACTIONS.LIST,
+        hide: !canSeeTransactions
+      },
       { name: t('ComplianceReporting'), route: ROUTES.REPORTS.LIST },
       {
         name: t('FuelCodes'),
@@ -85,7 +111,11 @@ export const Navbar = () => {
     ]
     const bceidRoutes: NavItem[] = [
       { name: t('Dashboard'), route: ROUTES.DASHBOARD },
-      { name: t('Transactions'), route: ROUTES.TRANSACTIONS.LIST },
+      {
+        name: t('Transactions'),
+        route: ROUTES.TRANSACTIONS.LIST,
+        hide: !canSeeTransactions
+      },
       {
         name: t('ComplianceReporting'),
         route: ROUTES.REPORTS.LIST,
@@ -94,7 +124,7 @@ export const Navbar = () => {
       {
         name: t('FuelCodes'),
         route: fuelCodesDefaultRoute,
-        hide: !canSeeFuelCodeBulletins,
+        hide: !canSeeFuelCodes,
         // Keep "Fuel codes" highlighted across the tabbed surface
         // (CI applications, My fuel codes, Current, Archived).
         activePaths: [
@@ -113,7 +143,12 @@ export const Navbar = () => {
         route: ROUTES.LCJFIP.MAIN,
         hide: !canSeeLcjfipBceid
       },
-      { name: t('Organization'), route: ROUTES.ORGANIZATION.ORG }
+      { name: t('Organization'), route: ROUTES.ORGANIZATION.ORG },
+      {
+        name: t('Administration'),
+        route: ROUTES.ADMIN.MAIN,
+        hide: !hasAnyRole(roles.manage_users)
+      }
     ]
     const mobileRoutes: NavItem[] = [
       { name: t('Notifications'), route: ROUTES.NOTIFICATIONS.LIST },
@@ -121,7 +156,20 @@ export const Navbar = () => {
     ]
 
     const activeRoutes: NavItem[] = currentUser?.isGovernmentUser
-      ? idirRoutes
+      ? idirRoutes.filter((item) => {
+          if (item.name === t('FuelCodes')) return canSeeFuelCodes
+          if (
+            [
+              t('Dashboard'),
+              t('Organizations'),
+              t('Transactions'),
+              t('ComplianceReporting')
+            ].includes(item.name)
+          ) {
+            return isIdirGeneral
+          }
+          return true
+        })
       : bceidRoutes
 
     if (isMobileView) {

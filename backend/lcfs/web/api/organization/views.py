@@ -46,11 +46,26 @@ from .services import OrganizationService
 from .validation import OrganizationValidation
 from lcfs.web.api.transfer.services import TransferServices
 from lcfs.db.models.user.Role import RoleEnum
-
+from lcfs.db.models.user.role_domains import (
+    ORGANIZATION_TRANSACTION_READ_ACCESS_ROLES,
+)
 
 logger = structlog.get_logger(__name__)
 router = APIRouter()
 get_async_db = dependencies.get_async_db_session
+
+
+def _require_user_organization_id(request: Request) -> int:
+    organization_id = getattr(request.user, "organization_id", None)
+    if organization_id is None:
+        organization = getattr(request.user, "organization", None)
+        organization_id = getattr(organization, "organization_id", None)
+    if not organization_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="An organization is required for this endpoint.",
+        )
+    return organization_id
 
 
 @router.post(
@@ -84,6 +99,14 @@ async def get_org_users(
         - filter: the actual filter value
         - field: Database Field that needs filtering.
     """
+    if not request.user.is_government and (
+        not request.user.organization
+        or request.user.organization.organization_id != organization_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to view users in this organization.",
+        )
     return await org_service.get_organization_users_list(
         organization_id, status, pagination
     )
@@ -106,6 +129,14 @@ async def get_user_by_id(
     Endpoint to get information of a user by ID
     This endpoint returns the information of a user by ID, including their roles and organization.
     """
+    if not request.user.is_government and (
+        not request.user.organization
+        or request.user.organization.organization_id != organization_id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to view users in this organization.",
+        )
     return await user_service.get_user_by_id(user_id)
 
 
@@ -175,7 +206,7 @@ async def update_user(
     response_model=TransactionListSchema,
     status_code=status.HTTP_200_OK,
 )
-@view_handler([RoleEnum.SUPPLIER])
+@view_handler(list(ORGANIZATION_TRANSACTION_READ_ACCESS_ROLES))
 async def get_transactions_paginated_for_org(
     request: Request,
     pagination: PaginationRequestSchema = Body(..., embed=False),
@@ -185,7 +216,7 @@ async def get_transactions_paginated_for_org(
     """
     Fetches a combined list of Issuances and Transfers, sorted by create_date, with pagination.
     """
-    organization_id = request.user.organization.organization_id
+    organization_id = _require_user_organization_id(request)
     paginated_transactions = await org_service.get_transactions_paginated(
         pagination, organization_id
     )
@@ -202,7 +233,7 @@ async def get_transactions_paginated_for_org(
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(extended_statement_timeout)],
 )
-@view_handler([RoleEnum.SUPPLIER])
+@view_handler(list(ORGANIZATION_TRANSACTION_READ_ACCESS_ROLES))
 async def export_transactions_for_org(
     request: Request,
     format: str = Query(default="xlsx", description="File export format"),
@@ -212,7 +243,7 @@ async def export_transactions_for_org(
     """
     Endpoint to export information of all transactions for a specific organization
     """
-    organization_id = request.user.organization.organization_id
+    organization_id = _require_user_organization_id(request)
     return await txn_service.export_transactions(format, pagination, organization_id)
 
 
@@ -221,7 +252,7 @@ async def export_transactions_for_org(
     response_model=TransferSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler([RoleEnum.SUPPLIER])
+@view_handler([RoleEnum.TRANSFER])
 async def create_transfer(
     request: Request,
     organization_id: int,
@@ -233,6 +264,13 @@ async def create_transfer(
     Endpoint to create a new transfer
     This endpoint creates a new transfer and returns the information of the created transfer.
     """
+    if not request.user.is_government:
+        caller_organization_id = _require_user_organization_id(request)
+        if caller_organization_id != organization_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to create transfers in this organization.",
+            )
     await validate.create_transfer(organization_id, transfer_create)
     transfer = await transfer_service.create_transfer(transfer_create, request.user)
     return TransferSchema.model_validate(transfer).model_copy(
@@ -245,7 +283,7 @@ async def create_transfer(
     response_model=TransferSchema,
     status_code=status.HTTP_201_CREATED,
 )
-@view_handler([RoleEnum.SUPPLIER])
+@view_handler([RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY])
 async def update_transfer(
     request: Request,
     organization_id: int,
@@ -258,6 +296,13 @@ async def update_transfer(
     The service checks the caller's side, the move and the organizations
     against the stored transfer, never against organization IDs in the body.
     """
+    if not request.user.is_government:
+        caller_organization_id = _require_user_organization_id(request)
+        if caller_organization_id != organization_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to update transfers in this organization.",
+            )
     transfer_create.transfer_id = transfer_id
     transfer = await transfer_service.update_transfer(transfer_create, request.user)
     return TransferSchema.model_validate(transfer).model_copy(

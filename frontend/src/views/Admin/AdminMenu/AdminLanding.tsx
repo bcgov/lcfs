@@ -21,6 +21,10 @@ export const AdminLanding = () => {
     return <Navigate to={ROUTES.ADMIN.LOGIN_SCREEN_BACKGROUND} replace />
   }
 
+  if (hasRoles(roles.manage_users)) {
+    return <Navigate to={ROUTES.ORGANIZATION.USERS} replace />
+  }
+
   return <Navigate to={ROUTES.DASHBOARD} replace />
 }
 

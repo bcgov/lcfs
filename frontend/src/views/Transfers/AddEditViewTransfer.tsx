@@ -102,7 +102,6 @@ export const AddEditViewTransfer = () => {
     'Recorded'
   ])
   const { data: currentUser, hasRoles, hasAnyRole } = useCurrentUser()
-  const { data: toOrgData } = useRegExtOrgs<TransferOrganization>({})
   const isGovernmentUser = !!currentUser?.isGovernmentUser
   const currentUserOrgId = currentUser?.organization?.organizationId
   const alertRef = useRef<BCAlertHandle | null>(null)
@@ -143,6 +142,9 @@ export const AddEditViewTransfer = () => {
     (currentUser.organization?.organizationId ===
       transferData?.fromOrganization?.organizationId ||
       mode === 'add')
+  const { data: toOrgData } = useRegExtOrgs<TransferOrganization>({
+    enabled: editorMode
+  })
 
   /**
    * Fetches and populates the form with existing transfer data for editing.
@@ -229,9 +231,19 @@ export const AddEditViewTransfer = () => {
           setAlertSeverity('success')
         } else {
           // Navigate to the transactions list view
+          const canOpenTransactions =
+            isGovernmentUser ||
+            hasAnyRole(
+              roles.transfers,
+              roles.compliance_reporting,
+              roles.ia_proponent,
+              roles.ia_signer
+            )
           navigate(
-            ROUTES.TRANSACTIONS.LIST +
-              `/?hid=transfer-${response.data.transferId}`,
+            canOpenTransactions
+              ? ROUTES.TRANSACTIONS.LIST +
+                  `/?hid=transfer-${response.data.transferId}`
+              : ROUTES.ORGANIZATION.ORG,
             {
               state: {
                 message: t('transfer:actionMsgs.successText', {
@@ -546,7 +558,19 @@ export const AddEditViewTransfer = () => {
                 style={{
                   gap: 8
                 }}
-                onClick={() => navigate(ROUTES.TRANSACTIONS.LIST)}
+                onClick={() =>
+                  navigate(
+                    isGovernmentUser ||
+                      hasAnyRole(
+                        roles.transfers,
+                        roles.compliance_reporting,
+                        roles.ia_proponent,
+                        roles.ia_signer
+                      )
+                      ? ROUTES.TRANSACTIONS.LIST
+                      : ROUTES.ORGANIZATION.ORG
+                  )
+                }
               >
                 <FontAwesomeIcon icon={faArrowLeft} fontSize={8} />
                 <BCTypography

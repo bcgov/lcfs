@@ -393,6 +393,7 @@ describe('AddEditViewTransfer', () => {
 
     renderComponent()
     expect(screen.getByTestId('transfer-view')).toBeInTheDocument()
+    expect(useRegExtOrgs).toHaveBeenCalledWith({ enabled: false })
   })
 
   it('renders stepper with basic data', () => {

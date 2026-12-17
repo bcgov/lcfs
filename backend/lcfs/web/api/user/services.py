@@ -238,12 +238,26 @@ class UserServices:
         if not user:
             raise DataNotFoundException("User not found")
 
-        if user_has_roles(self.request.user, [RoleEnum.GOVERNMENT]):
-            pass
-        elif (
-            not user.organization
-            or self.request.user.organization.organization_id
-            != user.organization.organization_id
+        caller_roles = self.request.user.role_names
+        user_organization = getattr(user, "organization", None)
+        is_directory_admin = any(
+            role in caller_roles
+            for role in (RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN)
+        )
+        if user_organization is None and not is_directory_admin:
+            raise HTTPException(
+                status_code=403,
+                detail="You do not have permission to view this user's information.",
+            )
+        if (
+            user_organization is not None
+            and not is_directory_admin
+            and not user_has_roles(self.request.user, [RoleEnum.GOVERNMENT])
+            and (
+                not getattr(self.request.user, "organization", None)
+                or getattr(self.request.user.organization, "organization_id", None)
+                != getattr(user_organization, "organization_id", None)
+            )
         ):
             raise HTTPException(
                 status_code=403,
@@ -380,6 +394,17 @@ class UserServices:
         user = await self.repo.get_user_by_id(user_id)
         if not user:
             raise DataNotFoundException("User not found")
+
+        if not user_has_roles(self.request.user, [RoleEnum.GOVERNMENT]) and (
+            not getattr(self.request.user, "organization", None)
+            or not getattr(user, "organization", None)
+            or getattr(self.request.user.organization, "organization_id", None)
+            != getattr(user.organization, "organization_id", None)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to update this user's information.",
+            )
 
         # Only government administrators may change identity fields. Other
         # callers must resubmit the stored values, which are written back as-is.

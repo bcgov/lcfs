@@ -2,7 +2,7 @@ import React from 'react'
 import { render, screen } from '@testing-library/react'
 import { vi } from 'vite-plus/test'
 
-import { useParams, useLocation } from 'react-router-dom'
+import { useParams, useLocation, useMatch } from 'react-router-dom'
 import { ViewOrgTransaction } from '@/views/Transactions/ViewOrgTransaction'
 
 import { useAdminAdjustment } from '@/hooks/useAdminAdjustment'
@@ -22,7 +22,8 @@ vi.mock('react-router-dom', async () => {
   return {
     ...actual,
     useParams: vi.fn(),
-    useLocation: vi.fn()
+    useLocation: vi.fn(),
+    useMatch: vi.fn()
   }
 })
 
@@ -91,6 +92,7 @@ describe('ViewOrgTransaction', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(useMatch).mockReturnValue(null)
 
     // Mock useRef
     vi.spyOn(React, 'useRef').mockReturnValue(mockAlertRef)

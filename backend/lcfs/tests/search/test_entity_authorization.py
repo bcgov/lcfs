@@ -19,6 +19,7 @@ from lcfs.web.api.search.entities.transfers import (
     _effective_transfer_status_values_for_supplier,
     search_transfers,
 )
+from lcfs.web.api.search.entities.users import search_users
 from lcfs.web.api.search.query import parse_query
 
 _ENTITIES = {entity.entity_type: entity for entity in SEARCH_ENTITIES}
@@ -49,6 +50,50 @@ def _government_context(query_str: str) -> SearchContext:
         organization_id=None,
         is_government=True,
     )
+
+
+@pytest.mark.anyio
+async def test_general_idir_user_search_returns_bceid_profiles_only():
+    db = _db_without_rows()
+    context = SearchContext(
+        query=parse_query("user"),
+        organization_id=None,
+        is_government=True,
+        can_search_idir_users=False,
+    )
+
+    await search_users(db, context)
+
+    assert "user_profile.organization_id IS NOT NULL" in _executed_sql(db)
+
+
+@pytest.mark.anyio
+async def test_general_idir_cannot_search_idir_user_profiles():
+    db = _db_without_rows()
+    context = SearchContext(
+        query=parse_query("idir users"),
+        organization_id=None,
+        is_government=True,
+        can_search_idir_users=False,
+    )
+
+    assert await search_users(db, context) == []
+    db.execute.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_administrator_can_search_idir_user_profiles():
+    db = _db_without_rows()
+    context = SearchContext(
+        query=parse_query("idir users"),
+        organization_id=None,
+        is_government=True,
+        can_search_idir_users=True,
+    )
+
+    await search_users(db, context)
+
+    assert "user_profile.organization_id IS NULL" in _executed_sql(db)
 
 
 def _executed_sql(db: AsyncMock) -> str:

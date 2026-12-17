@@ -8,6 +8,7 @@ owner and admit only the caller's own organization.
 """
 
 import uuid
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi import FastAPI, status
@@ -22,11 +23,13 @@ from lcfs.db.models.comment.ComplianceReportInternalComment import (
     ComplianceReportInternalComment,
 )
 from lcfs.db.models.comment.InternalComment import InternalComment
+from lcfs.db.models.comment.TransferInternalComment import TransferInternalComment
 from lcfs.db.models.compliance.ComplianceReport import (
     ComplianceReport,
     ReportingFrequency,
 )
 from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
+from lcfs.db.models.transfer.Transfer import Transfer, TransferRecommendationEnum
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.internal_comment.schema import (
     CommentVisibilityEnum,
@@ -38,10 +41,15 @@ COMPLIANCE_PERIOD_ID = 15
 AUTHOR = "IDIRUSER"
 
 
-def _set_bceid_user(fastapi_app, set_mock_user, organization_id: int = 1):
+def _set_bceid_user(
+    fastapi_app,
+    set_mock_user,
+    organization_id: int = 1,
+    roles=None,
+):
     set_mock_user(
         fastapi_app,
-        [RoleEnum.SUPPLIER],
+        roles or [RoleEnum.SUPPLIER],
         user_details={
             "keycloak_username": "BCEIDUSER",
             "organization_id": organization_id,
@@ -63,6 +71,7 @@ async def _seed_report_comment(
     organization_id: int,
     visibility: str = CommentVisibilityEnum.PUBLIC.value,
     comment: str = "<p>report note</p>",
+    create_date: datetime | None = None,
 ) -> InternalComment:
     report = ComplianceReport(
         compliance_report_id=compliance_report_id,
@@ -80,6 +89,7 @@ async def _seed_report_comment(
         comment_search_text=comment,
         visibility=visibility,
         create_user=AUTHOR,
+        create_date=create_date,
     )
     await add_models([ic])
     await add_models(
@@ -91,6 +101,76 @@ async def _seed_report_comment(
         ]
     )
     return ic
+
+
+@pytest.mark.anyio
+async def test_organization_comment_pagination_excludes_inaccessible_entities_before_page(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+):
+    """An inaccessible report comment must not displace a visible transfer comment."""
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        roles=[RoleEnum.SUPPLIER, RoleEnum.TRANSFER],
+    )
+    await _seed_author(add_models)
+    transfer = Transfer(
+        transfer_id=8830,
+        from_organization_id=1,
+        to_organization_id=1,
+        agreement_date=datetime.now(),
+        transaction_effective_date=datetime.now(),
+        price_per_unit=1.0,
+        quantity=100,
+        transfer_category_id=1,
+        current_status_id=1,
+        recommendation=TransferRecommendationEnum.Record,
+        effective_status=True,
+    )
+    await add_models([transfer])
+    transfer_comment = InternalComment(
+        comment="<p>Visible transfer comment</p>",
+        comment_search_text="Visible transfer comment",
+        visibility=CommentVisibilityEnum.PUBLIC.value,
+        create_user=AUTHOR,
+        create_date=datetime.now(),
+    )
+    await add_models([transfer_comment])
+    await add_models(
+        [
+            TransferInternalComment(
+                transfer_id=transfer.transfer_id,
+                internal_comment_id=transfer_comment.internal_comment_id,
+            )
+        ]
+    )
+    await _seed_report_comment(
+        add_models,
+        compliance_report_id=8831,
+        organization_id=1,
+        create_date=datetime.now() + timedelta(seconds=5),
+    )
+
+    response = await client.get(
+        fastapi_app.url_path_for("get_organization_comments", organization_id=1),
+        params={"page": 1, "size": 1},
+    )
+
+    assert response.status_code == status.HTTP_200_OK, response.text
+    body = response.json()
+    assert body["pagination"] == {
+        "page": 1,
+        "size": 1,
+        "total": 1,
+        "totalPages": 1,
+    }
+    assert [comment["comment"] for comment in body["comments"]] == [
+        "<p>Visible transfer comment</p>"
+    ]
 
 
 async def _seed_ci_application_comment(
@@ -142,7 +222,12 @@ async def test_bceid_can_read_own_orgs_compliance_report_comments(
     add_models,
 ):
     """Control: a supplier still reads the Public thread on its own report."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        roles=[RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+    )
     await _seed_author(add_models)
     ic = await _seed_report_comment(
         add_models, compliance_report_id=8801, organization_id=1
@@ -161,6 +246,28 @@ async def test_bceid_can_read_own_orgs_compliance_report_comments(
 
 
 @pytest.mark.anyio
+async def test_baseline_supplier_cannot_read_ci_application_comments(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+):
+    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    await _seed_author(add_models)
+    await _seed_ci_application_comment(
+        add_models, ci_application_id=8890, organization_id=1
+    )
+
+    url = fastapi_app.url_path_for(
+        "get_comments",
+        entity_type=EntityTypeEnum.CI_APPLICATION.value,
+        entity_id=8890,
+    )
+    response = await client.get(url)
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
 async def test_bceid_cannot_read_another_orgs_compliance_report_comments(
     client: AsyncClient,
     fastapi_app: FastAPI,
@@ -169,7 +276,12 @@ async def test_bceid_cannot_read_another_orgs_compliance_report_comments(
 ):
     """Public visibility is not an organization scope: a Public comment on
     another organization's report is not readable."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        roles=[RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+    )
     await _seed_author(add_models)
     await _seed_report_comment(
         add_models,
@@ -189,6 +301,27 @@ async def test_bceid_cannot_read_another_orgs_compliance_report_comments(
 
 
 @pytest.mark.anyio
+async def test_ia_only_staff_cannot_read_compliance_report_comments(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+):
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
+    )
+    url = fastapi_app.url_path_for(
+        "get_comments",
+        entity_type=EntityTypeEnum.COMPLIANCE_REPORT.value,
+        entity_id=8805,
+    )
+
+    response = await client.get(url)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
 async def test_bceid_cannot_read_another_orgs_ci_application_comments(
     client: AsyncClient,
     fastapi_app: FastAPI,
@@ -196,7 +329,12 @@ async def test_bceid_cannot_read_another_orgs_ci_application_comments(
     add_models,
 ):
     """Same gap on the CI application thread."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        roles=[RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
+    )
     await _seed_author(add_models)
     await _seed_ci_application_comment(
         add_models,
@@ -223,7 +361,12 @@ async def test_bceid_can_read_own_orgs_ci_application_comments(
     add_models,
 ):
     """Control: the CI applicant still reads its own application's thread."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        roles=[RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
+    )
     await _seed_author(add_models)
     ic = await _seed_ci_application_comment(
         add_models, ci_application_id=8804, organization_id=1
@@ -310,7 +453,7 @@ async def test_government_can_read_any_orgs_compliance_report_comments(
     """Government behaviour is unchanged: IDIR reads any organization."""
     set_mock_user(
         fastapi_app,
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
         user_details={"keycloak_username": AUTHOR},
     )
     await _seed_author(add_models)
@@ -339,7 +482,12 @@ async def test_reading_comments_on_a_missing_entity_is_refused_for_bceid(
     set_mock_user,
 ):
     """An entity id that resolves to no organization must fail closed."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        roles=[RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+    )
 
     url = fastapi_app.url_path_for(
         "get_comments",
@@ -382,7 +530,7 @@ async def _post_comment(
         (EntityTypeEnum.CI_APPLICATION, 8823),
     ],
 )
-async def test_ci_applicant_retains_existing_non_da_comment_access(
+async def test_ci_applicant_only_retains_ci_application_comment_access(
     client: AsyncClient,
     fastapi_app: FastAPI,
     set_mock_user,
@@ -408,26 +556,35 @@ async def test_ci_applicant_retains_existing_non_da_comment_access(
     read_url = fastapi_app.url_path_for(
         "get_comments", entity_type=entity_type.value, entity_id=entity_id
     )
-    assert (await client.get(read_url)).status_code == status.HTTP_200_OK
+    expected_status = (
+        status.HTTP_200_OK
+        if entity_type == EntityTypeEnum.CI_APPLICATION
+        else status.HTTP_403_FORBIDDEN
+    )
+    assert (await client.get(read_url)).status_code == expected_status
     posted = await _post_comment(
         client,
         fastapi_app,
         entity_type=entity_type.value,
         entity_id=entity_id,
     )
-    assert posted.status_code == status.HTTP_201_CREATED
+    assert posted.status_code == (
+        status.HTTP_201_CREATED
+        if entity_type == EntityTypeEnum.CI_APPLICATION
+        else status.HTTP_403_FORBIDDEN
+    )
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("ia_role", [RoleEnum.IA_PROPONENT, RoleEnum.IA_SIGNER])
-async def test_ci_applicant_with_ia_role_keeps_compliance_report_comment_access(
+async def test_ci_applicant_with_ia_role_cannot_access_compliance_report_comments(
     client: AsyncClient,
     fastapi_app: FastAPI,
     set_mock_user,
     add_models,
     ia_role,
 ):
-    """An IA role must not suppress a separately held CI Applicant permission."""
+    """CI Applicant permission remains limited to CI application threads."""
     set_mock_user(
         fastapi_app,
         [RoleEnum.CI_APPLICANT, ia_role],
@@ -442,7 +599,7 @@ async def test_ci_applicant_with_ia_role_keeps_compliance_report_comment_access(
         entity_id=8824,
     )
     response = await client.get(read_url)
-    assert response.status_code == status.HTTP_200_OK
+    assert response.status_code == status.HTTP_403_FORBIDDEN
 
     posted = await _post_comment(
         client,
@@ -450,7 +607,7 @@ async def test_ci_applicant_with_ia_role_keeps_compliance_report_comment_access(
         entity_type=EntityTypeEnum.COMPLIANCE_REPORT.value,
         entity_id=8824,
     )
-    assert posted.status_code == status.HTTP_201_CREATED
+    assert posted.status_code == status.HTTP_403_FORBIDDEN
 
 
 @pytest.mark.anyio
@@ -459,7 +616,7 @@ async def test_ci_applicant_with_ia_role_keeps_compliance_report_comment_access(
     "legacy_role",
     [RoleEnum.SIGNING_AUTHORITY, RoleEnum.TRANSFER, RoleEnum.MANAGE_USERS],
 )
-async def test_ia_user_with_other_bceid_role_keeps_compliance_report_access(
+async def test_ia_user_needs_compliance_reporting_or_signing_for_report_comments(
     client: AsyncClient,
     fastapi_app: FastAPI,
     set_mock_user,
@@ -467,7 +624,7 @@ async def test_ia_user_with_other_bceid_role_keeps_compliance_report_access(
     ia_role,
     legacy_role,
 ):
-    """IA assignment preserves existing access granted by another BCeID role."""
+    """Only report feature roles grant access to report comment threads."""
     set_mock_user(
         fastapi_app,
         [ia_role, legacy_role],
@@ -481,7 +638,12 @@ async def test_ia_user_with_other_bceid_role_keeps_compliance_report_access(
         entity_type=EntityTypeEnum.COMPLIANCE_REPORT.value,
         entity_id=8825,
     )
-    assert (await client.get(read_url)).status_code == status.HTTP_200_OK
+    expected_status = (
+        status.HTTP_200_OK
+        if legacy_role == RoleEnum.SIGNING_AUTHORITY
+        else status.HTTP_403_FORBIDDEN
+    )
+    assert (await client.get(read_url)).status_code == expected_status
 
     posted = await _post_comment(
         client,
@@ -489,7 +651,11 @@ async def test_ia_user_with_other_bceid_role_keeps_compliance_report_access(
         entity_type=EntityTypeEnum.COMPLIANCE_REPORT.value,
         entity_id=8825,
     )
-    assert posted.status_code == status.HTTP_201_CREATED
+    assert posted.status_code == (
+        status.HTTP_201_CREATED
+        if legacy_role == RoleEnum.SIGNING_AUTHORITY
+        else status.HTTP_403_FORBIDDEN
+    )
 
 
 @pytest.mark.anyio
@@ -526,7 +692,12 @@ async def test_bceid_can_comment_on_own_orgs_compliance_report(
     add_models,
 ):
     """Control: the supplier still posts on its own report."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        roles=[RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+    )
     await add_models(
         [
             ComplianceReport(
@@ -552,6 +723,38 @@ async def test_bceid_can_comment_on_own_orgs_compliance_report(
 
 
 @pytest.mark.anyio
+async def test_baseline_supplier_cannot_comment_on_own_ci_application(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+):
+    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    await add_models(
+        [
+            CIApplication(
+                ci_application_id=8891,
+                organization_id=1,
+                status_id=1,
+                facility_country="Canada",
+                facility_nameplate_capacity=1000,
+                facility_nameplate_capacity_unit=QuantityUnitsEnum.Litres,
+                group_uuid=str(uuid.uuid4()),
+                version=0,
+            )
+        ]
+    )
+
+    response = await _post_comment(
+        client,
+        fastapi_app,
+        entity_type=EntityTypeEnum.CI_APPLICATION.value,
+        entity_id=8891,
+    )
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
 async def test_bceid_cannot_comment_on_another_orgs_compliance_report(
     client: AsyncClient,
     fastapi_app: FastAPI,
@@ -559,7 +762,12 @@ async def test_bceid_cannot_comment_on_another_orgs_compliance_report(
     add_models,
 ):
     """Creates are scoped the same way reads are."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        roles=[RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+    )
     await add_models(
         [
             ComplianceReport(
@@ -592,7 +800,12 @@ async def test_bceid_cannot_comment_on_another_orgs_ci_application(
     add_models,
 ):
     """Same gap on the CI application thread."""
-    _set_bceid_user(fastapi_app, set_mock_user, organization_id=1)
+    _set_bceid_user(
+        fastapi_app,
+        set_mock_user,
+        organization_id=1,
+        roles=[RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
+    )
     await add_models(
         [
             CIApplication(

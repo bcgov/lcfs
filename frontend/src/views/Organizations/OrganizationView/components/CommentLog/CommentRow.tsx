@@ -16,10 +16,12 @@ import BCTypography from '@/components/BCTypography'
 import CommentForm from '@/components/Comments/CommentForm'
 import CommentAttachments from '@/components/Comments/CommentAttachments'
 import { useDownloadDocument } from '@/hooks/useDocuments'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 
 import { sanitizeAndHighlightCommentHtml } from '@/utils/sanitizeCommentHtml'
 import { MENTION_CHIP_STYLE } from '@/components/Comments/mentionUtils'
 import { formatCommentDateTime, isCommentEdited } from './dateUtils'
+import { getEntityLink } from './entityLink'
 import type {
   CommentLogVisibility,
   OrganizationCommentRecord
@@ -55,57 +57,6 @@ const metadataChipSx = {
   '& .MuiChip-label': {
     px: 2,
     fontSize: '0.86rem'
-  }
-}
-
-interface EntityTypeConfig {
-  label: string
-  path: (id: number, year: number | null) => string
-}
-
-const ENTITY_TYPE_CONFIG: Record<string, EntityTypeConfig> = {
-  penaltyLog: {
-    label: 'Penalty log',
-    path: (id: number) => `/organizations/${id}/penalty-log`
-  },
-  Transfer: {
-    label: 'Transfer',
-    path: (id: number) => `/transfers/${id}`
-  },
-  initiativeAgreement: {
-    label: 'IA',
-    path: (id: number) => `/initiative-agreement/${id}`
-  },
-  administrativeAdjustment: {
-    label: 'Admin Adj',
-    path: (id: number) => `/admin-adjustment/${id}`
-  },
-  complianceReport: {
-    label: 'CR',
-    path: (id: number, year: number | null) =>
-      `/compliance-reporting/${year}/${id}`
-  },
-  Assessment: {
-    label: 'Assessment',
-    path: (id: number, year: number | null) =>
-      `/compliance-reporting/${year}/${id}`
-  },
-  ciApplication: {
-    label: 'CI App',
-    path: (id: number) => `/fuel-codes/${id}`
-  }
-}
-
-const getEntityLink = (
-  comment: OrganizationCommentRecord
-): { label: string; to: string } | null => {
-  const cfg = comment.entityType
-    ? ENTITY_TYPE_CONFIG[comment.entityType]
-    : undefined
-  if (!cfg || !comment.entityId) return null
-  return {
-    label: `${cfg.label} #${comment.entityId}`,
-    to: cfg.path(comment.entityId, comment.complianceYear)
   }
 }
 
@@ -161,6 +112,7 @@ export const CommentRow = forwardRef<HTMLElement, CommentRowProps>(
     ref
   ) {
     const { t } = useTranslation(['internalComment'])
+    const { data: currentUser } = useCurrentUser()
     const [editing, setEditing] = useState(false)
     const [editText, setEditText] = useState('')
     const [editVisibility, setEditVisibility] =
@@ -326,7 +278,7 @@ export const CommentRow = forwardRef<HTMLElement, CommentRowProps>(
                   </>
                 )}
                 {(() => {
-                  const entity = getEntityLink(comment)
+                  const entity = getEntityLink(comment, currentUser ?? {})
                   return entity ? (
                     <>
                       {' - '}

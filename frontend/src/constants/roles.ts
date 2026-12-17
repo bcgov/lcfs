@@ -22,6 +22,26 @@ export const roles = {
 
 export type RoleName = (typeof roles)[keyof typeof roles]
 
+export const idirGeneralRoles: RoleName[] = [
+  roles.director,
+  roles.analyst,
+  roles.compliance_manager,
+  roles.administrator,
+  roles.system_admin
+]
+
+export const bceidTransactionRoles: RoleName[] = [
+  roles.compliance_reporting,
+  roles.ia_proponent,
+  roles.ia_signer,
+  roles.transfers
+]
+
+export const bceidComplianceReportRoles: RoleName[] = [
+  roles.compliance_reporting,
+  roles.signing_authority
+]
+
 export const govRoles: RoleName[] = [
   roles.government,
   roles.administrator,

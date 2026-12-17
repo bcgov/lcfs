@@ -49,7 +49,7 @@ async def test_get_compliance_periods_success(
     with patch(
         "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_all_compliance_periods"
     ) as mock_get_all_compliance_periods:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])  # Set a valid role
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])  # Set a valid role
 
         # Mock response data
         mock_get_all_compliance_periods.return_value = [
@@ -130,7 +130,7 @@ async def test_get_compliance_periods_not_found(
     with patch(
         "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_all_compliance_periods"
     ) as mock_get_all_compliance_periods:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])  # Set a valid role
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])  # Set a valid role
 
         # Simulate an empty list response indicating no compliance periods found
         mock_get_all_compliance_periods.return_value = []
@@ -155,7 +155,7 @@ async def test_get_compliance_reports_success(
     with patch(
         "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_compliance_reports_paginated"
     ) as mock_get_compliance_reports_paginated:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         mock_get_compliance_reports_paginated.return_value = (
             compliance_report_list_schema
@@ -298,7 +298,7 @@ async def test_get_compliance_reports_invalid_payload(
     fastapi_app: FastAPI,
     set_mock_user,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     url = fastapi_app.url_path_for("get_compliance_reports")
 
@@ -330,7 +330,7 @@ async def test_get_compliance_reports_not_found(
     with patch(
         "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_compliance_reports_paginated"
     ) as mock_get_compliance_reports_paginated:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         # Simulate DataNotFoundException for no reports found
         mock_get_compliance_reports_paginated.side_effect = DataNotFoundException(
@@ -361,7 +361,7 @@ async def test_get_compliance_report_by_id_success(
     ) as mock_validate_organization_access, patch(
         "lcfs.web.api.compliance_report.views.ComplianceReportValidation.validate_compliance_report_access"
     ) as mock_validate_compliance_report_access:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         mock_report = compliance_report_base_schema()
         mock_chained_schema = ChainedComplianceReportSchema(
@@ -423,7 +423,7 @@ async def test_get_compliance_report_by_id_invalid_payload(
     fastapi_app: FastAPI,
     set_mock_user,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     url = fastapi_app.url_path_for("get_compliance_report_by_id", report_id="invalid")
 
@@ -441,7 +441,7 @@ async def test_get_compliance_report_by_id_not_found(
     with patch(
         "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_compliance_report_by_id"
     ) as mock_get_compliance_report_by_id:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         # Simulate DataNotFoundException for a non-existent report
         mock_get_compliance_report_by_id.side_effect = DataNotFoundException(
@@ -1037,7 +1037,7 @@ async def test_get_compliance_report_summary_with_penalty_override_fields(
     ) as mock_get_compliance_report_summary, patch(
         "lcfs.web.api.compliance_report.views.ComplianceReportValidation.validate_organization_access"
     ) as mock_validate_organization_access:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         # Mock summary with penalty override fields
         mock_summary = compliance_report_summary_schema()
@@ -1163,7 +1163,7 @@ async def test_update_compliance_report_not_found(
     with patch(
         "lcfs.web.api.compliance_report.views.ComplianceReportUpdateService.update_compliance_report"
     ) as mock_update_compliance_report:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         # Simulate that the report does not exist by raising an exception
         mock_update_compliance_report.side_effect = DataNotFoundException(
@@ -1188,7 +1188,7 @@ async def test_update_compliance_report_invalid_payload(
     fastapi_app: FastAPI,
     set_mock_user,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     url = fastapi_app.url_path_for("update_compliance_report", report_id=1)
     payload = {"invalidField": "invalidValue"}  # Invalid payload structure
@@ -1258,7 +1258,7 @@ async def test_update_compliance_report_submitted_success(
     ) as mock_validate_organization_access, patch(
         "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_compliance_report_chain"
     ) as mock_get_compliance_report_chain:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         mock_compliance_report = compliance_report_base_schema()
         mock_validate_organization_access.return_value = MagicMock(
@@ -1304,7 +1304,7 @@ async def test_update_compliance_report_recommended_by_analyst_success(
     ) as mock_validate_organization_access, patch(
         "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_compliance_report_chain"
     ) as mock_get_compliance_report_chain:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         mock_compliance_report = compliance_report_base_schema()
         mock_validate_organization_access.return_value = MagicMock(
@@ -1353,7 +1353,7 @@ async def test_update_compliance_report_recommended_by_manager_success(
     ) as mock_validate_organization_access, patch(
         "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_compliance_report_chain"
     ) as mock_get_compliance_report_chain:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         mock_compliance_report = compliance_report_base_schema()
         mock_validate_organization_access.return_value = MagicMock(
@@ -1402,7 +1402,7 @@ async def test_update_compliance_report_assessed_success(
     ) as mock_validate_organization_access, patch(
         "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_compliance_report_chain"
     ) as mock_get_compliance_report_chain:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         mock_compliance_report = compliance_report_base_schema()
         mock_validate_organization_access.return_value = MagicMock(
@@ -1573,7 +1573,7 @@ async def test_assign_analyst_to_report_unassign(
         "lcfs.web.api.compliance_report.validation.ComplianceReportValidation.validate_compliance_report_access"
     ) as mock_validate_access:
 
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         # Mock responses
         mock_report = MagicMock()
