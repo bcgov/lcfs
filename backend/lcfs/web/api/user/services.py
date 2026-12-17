@@ -395,11 +395,16 @@ class UserServices:
         if not user:
             raise DataNotFoundException("User not found")
 
-        if not user_has_roles(self.request.user, [RoleEnum.GOVERNMENT]) and (
-            not getattr(self.request.user, "organization", None)
-            or not getattr(user, "organization", None)
-            or getattr(self.request.user.organization, "organization_id", None)
-            != getattr(user.organization, "organization_id", None)
+        is_own_profile = user.user_profile_id == self.request.user.user_profile_id
+        if (
+            not is_own_profile
+            and not user_has_roles(self.request.user, [RoleEnum.GOVERNMENT])
+            and (
+                not getattr(self.request.user, "organization", None)
+                or not getattr(user, "organization", None)
+                or getattr(self.request.user.organization, "organization_id", None)
+                != getattr(user.organization, "organization_id", None)
+            )
         ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
