@@ -237,7 +237,7 @@ async def test_get_organizations_missing_reports_success(
         "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_organizations_missing_report",
         return_value=result,
     ) as get_missing_reports:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
         url = fastapi_app.url_path_for("list_organizations_missing_reports")
 
         response = await client.post(
@@ -261,7 +261,7 @@ async def test_get_organizations_missing_reports_success(
 async def test_missing_reports_organization_only(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     url = fastapi_app.url_path_for("list_organizations_missing_reports")
     pagination = {"page": 1, "size": 10, "sortOrders": [], "filters": []}
     with patch(
