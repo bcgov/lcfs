@@ -36,6 +36,7 @@ def _service(username="author", roles=None):
     repo.is_penalty_log_comment = AsyncMock(return_value=True)
     repo.is_organization_comment = AsyncMock(return_value=False)
     repo.get_internal_comment_by_id = AsyncMock(return_value=_comment())
+    repo.get_comment_entity = AsyncMock(return_value=(EntityTypeEnum.PENALTY_LOG, 7))
     repo.create_internal_comment = AsyncMock(return_value=_comment())
     repo.update_internal_comment = AsyncMock(return_value=_comment())
     repo.get_entity_org_and_year = AsyncMock(return_value=(7, None))

@@ -1011,11 +1011,19 @@ async def test_comment_log_hides_agreement_attachments_from_portal_users():
 
 
 @pytest.mark.anyio
-async def test_general_idir_comment_log_hides_modern_agreement_public_comments():
-    service = _build_service_with_user_roles([RoleEnum.ANALYST])
+@pytest.mark.parametrize(
+    "role,can_read",
+    [
+        (RoleEnum.ANALYST, False),
+        (RoleEnum.ADMINISTRATOR, True),
+        (RoleEnum.SYSTEM_ADMIN, True),
+    ],
+)
+async def test_idir_comment_log_applies_modern_agreement_roles(role, can_read):
+    service = _build_service_with_user_roles([RoleEnum.GOVERNMENT, role])
     service.request.user = SimpleNamespace(
-        role_names=[RoleEnum.ANALYST],
-        keycloak_username="analyst",
+        role_names=[RoleEnum.GOVERNMENT, role],
+        keycloak_username="reader",
         organization=None,
     )
     row = {
@@ -1037,13 +1045,17 @@ async def test_general_idir_comment_log_hides_modern_agreement_public_comments()
         "record_kind": "agreement",
         "documents": [],
     }
+    row["create_user"] = "reader"
     service.repo.get_comments_for_organization.return_value = ([row], 1)
 
     result = await service.get_organization_comments(organization_id=7)
 
-    assert result.comments == []
+    assert [comment.internal_comment_id for comment in result.comments] == (
+        [101] if can_read else []
+    )
+    assert all(not comment.can_edit for comment in result.comments)
     call_kwargs = service.repo.get_comments_for_organization.await_args.kwargs
-    assert call_kwargs["can_view_modern_ia_comments"] is False
+    assert call_kwargs["can_view_modern_ia_comments"] is can_read
     assert call_kwargs["can_view_legacy_ia_comments"] is True
     assert call_kwargs["can_view_unapproved_legacy_awards"] is True
 

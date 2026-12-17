@@ -157,7 +157,7 @@ export function ReportsMenu() {
       location.pathname.startsWith(ROUTES.REPORTS.ORGANIZATIONS_MISSING_REPORTS)
     ) {
       return (
-        <Role roles={govRoles}>
+        <Role roles={idirGeneralRoles}>
           <Outlet />
         </Role>
       )

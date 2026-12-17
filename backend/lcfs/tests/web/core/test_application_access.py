@@ -1,555 +1,365 @@
 import pytest
 
-from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.Role import RoleEnum as Role
 from lcfs.web.core.application_access import has_application_access
 
-
-def test_bceid_transaction_access_is_additive_without_supplier_wildcard():
-    assert not has_application_access("/api/transactions/", [RoleEnum.SUPPLIER])
-    assert has_application_access(
-        "/api/transactions/",
-        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
-    )
-    assert has_application_access(
-        "/api/organization/transactions",
-        [RoleEnum.SUPPLIER, RoleEnum.IA_PROPONENT],
-    )
-
-
-def test_organization_transaction_endpoints_do_not_admit_idir_roles():
-    assert not has_application_access(
-        "/api/organization/transactions", [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]
-    )
-    assert not has_application_access(
-        "/api/organization/transactions/export",
-        [RoleEnum.GOVERNMENT, RoleEnum.DIRECTOR],
-    )
-    assert has_application_access("/api/organization/transactions", [RoleEnum.TRANSFER])
-    assert has_application_access(
-        "/api/organization/transactions",
-        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
-    )
-    assert has_application_access(
-        "/api/organization/transactions/export",
-        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
-    )
-
-
-def test_manage_users_has_access_to_only_organization_user_mutations():
-    assert has_application_access("/api/organization/1/users", [RoleEnum.MANAGE_USERS])
-    assert has_application_access(
-        "/api/organization/1/users/8", [RoleEnum.MANAGE_USERS]
-    )
-    assert has_application_access("/api/organization/1/users/list", [RoleEnum.SUPPLIER])
-    assert not has_application_access("/api/organization/1", [RoleEnum.MANAGE_USERS])
-
-
-def test_idir_user_directory_is_admin_only():
-    admin_only_paths = (
-        "/api/users/list",
-        "/api/users/42/roles",
-        "/api/users/42/assigned-work",
-    )
-    general_idir_paths = ("/api/users/export", "/api/users/42")
-    general_idir_roles = [
-        RoleEnum.ANALYST,
-        RoleEnum.DIRECTOR,
-        RoleEnum.COMPLIANCE_MANAGER,
-        RoleEnum.IA_ANALYST,
-        RoleEnum.IA_MANAGER,
-    ]
-
-    for path in admin_only_paths:
-        for role in general_idir_roles:
-            assert not has_application_access(
-                path, [RoleEnum.GOVERNMENT, role], [RoleEnum.GOVERNMENT]
-            )
-        assert has_application_access(
-            path,
-            [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR],
-            [RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN],
-        )
-        assert has_application_access(
-            path,
-            [RoleEnum.GOVERNMENT, RoleEnum.SYSTEM_ADMIN],
-            [RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN],
-        )
-
-    for path in general_idir_paths:
-        assert has_application_access(
-            path,
-            [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
-            [RoleEnum.GOVERNMENT],
-        )
-        assert not has_application_access(
-            path, [RoleEnum.SUPPLIER], [RoleEnum.GOVERNMENT]
-        )
-        assert not has_application_access(
-            path,
-            [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
-            [RoleEnum.GOVERNMENT],
-        )
-        assert has_application_access(
-            path,
-            [RoleEnum.GOVERNMENT, RoleEnum.SYSTEM_ADMIN],
-            [RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN],
-        )
+USERS = {
+    "supplier": [Role.SUPPLIER],
+    "reporter": [Role.SUPPLIER, Role.COMPLIANCE_REPORTING],
+    "proponent": [Role.SUPPLIER, Role.IA_PROPONENT],
+    "transfer": [Role.SUPPLIER, Role.TRANSFER],
+    "signer": [Role.SUPPLIER, Role.SIGNING_AUTHORITY],
+    "reporter_signer": [
+        Role.SUPPLIER,
+        Role.COMPLIANCE_REPORTING,
+        Role.SIGNING_AUTHORITY,
+    ],
+    "applicant": [Role.SUPPLIER, Role.CI_APPLICANT],
+    "lcjfip_applicant": [Role.SUPPLIER, Role.LCJFIP_APPLICANT],
+    "lcjfip_admin": [Role.SUPPLIER, Role.LCJFIP_ADMINISTRATOR],
+    "manager_without_base": [Role.MANAGE_USERS],
+    "transfer_without_base": [Role.TRANSFER],
+    "signer_without_base": [Role.SIGNING_AUTHORITY],
+    "analyst_without_base": [Role.ANALYST],
+    "government": [Role.GOVERNMENT],
+    "analyst": [Role.GOVERNMENT, Role.ANALYST],
+    "director": [Role.GOVERNMENT, Role.DIRECTOR],
+    "compliance_manager": [Role.GOVERNMENT, Role.COMPLIANCE_MANAGER],
+    "ia_analyst": [Role.GOVERNMENT, Role.IA_ANALYST],
+    "ia_manager": [Role.GOVERNMENT, Role.IA_MANAGER],
+    "admin": [Role.GOVERNMENT, Role.ADMINISTRATOR],
+    "system_admin": [Role.GOVERNMENT, Role.SYSTEM_ADMIN],
+}
+DIRECTORY_ROLES = [Role.ADMINISTRATOR, Role.SYSTEM_ADMIN]
+REPORT_SIGNER_ROLES = [Role.COMPLIANCE_REPORTING, Role.SIGNING_AUTHORITY]
+SNAPSHOT_ROLES = [Role.SUPPLIER, Role.GOVERNMENT, Role.SIGNING_AUTHORITY]
+COMMENT_ROLES = [Role.GOVERNMENT, Role.SUPPLIER, Role.IA_PROPONENT, Role.IA_SIGNER]
+CREDIT_MARKET_PATHS = [
+    "/api/organizations/credit-market-listings",
+    "/api/organizations/current/credit-market",
+]
+USER_DIRECTORY_PATHS = [
+    "/api/users/list",
+    "/api/users/42/roles",
+    "/api/users/42/assigned-work",
+]
+ORGANIZATION_NAME_PATHS = [
+    "/api/organizations/names/",
+    "/api/organizations/names/initiative_agreement_holder",
+    "/api/organizations/names/all",
+]
+UNCLASSIFIED_ORGANIZATION_PATHS = [
+    "/api/organization/1/unclassified",
+    "/api/organization/unclassified",
+]
+CHARGING_PATHS = ["/api/charging-sites/list-all", "/api/charging-equipment/list"]
 
 
-def test_unclassified_organization_endpoints_fail_closed():
-    for path in (
-        "/api/organization/1/unclassified",
-        "/api/organization/unclassified",
-    ):
-        assert not has_application_access(path, [RoleEnum.SUPPLIER])
-        assert not has_application_access(path, [RoleEnum.ANALYST])
-
-
-def test_idir_base_role_does_not_grant_general_application_access():
-    assert not has_application_access("/api/organizations/", [RoleEnum.GOVERNMENT])
-    assert not has_application_access("/api/transactions/", [RoleEnum.GOVERNMENT])
-    assert has_application_access(
-        "/api/transactions/", [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]
-    )
-    assert has_application_access(
-        "/api/initiative-agreements/", [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST]
-    )
-    assert not has_application_access(
-        "/api/organizations/", [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST]
-    )
-
-
-def test_transfer_mutations_require_transfer_role():
-    assert not has_application_access(
-        "/api/organization/1/transfers", [RoleEnum.SUPPLIER, RoleEnum.IA_PROPONENT]
-    )
-    assert has_application_access(
-        "/api/organization/1/transfers", [RoleEnum.SUPPLIER, RoleEnum.TRANSFER]
-    )
-    assert has_application_access(
-        "/api/organization/1/transfers",
-        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
-    )
-
-
-def test_ci_application_routes_do_not_follow_general_fuel_code_access():
-    assert not has_application_access(
-        "/api/ci-applications/table-options",
-        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
-    )
-    assert not has_application_access(
-        "/api/ci-applications/table-options",
-        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
-    )
-    assert has_application_access(
-        "/api/ci-applications/table-options",
-        [RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
-    )
-
-
-def test_internal_fuel_code_detail_allows_ci_applicant_but_group_is_idir_only():
-    detail_path = "/api/fuel-codes/123"
-    group_path = "/api/fuel-codes/123/group"
-    assert has_application_access(
-        detail_path,
-        [RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
-        ["*"],
-    )
-    assert not has_application_access(
-        detail_path,
-        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
-        ["*"],
-    )
-    assert has_application_access(
-        detail_path,
-        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
-        ["*"],
-    )
-    assert not has_application_access(
-        group_path,
-        [RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
-        [RoleEnum.GOVERNMENT],
-    )
-    assert has_application_access(
-        group_path,
-        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
-        [RoleEnum.GOVERNMENT],
-    )
-    assert has_application_access(
-        "/api/fuel-codes/bulletins",
-        [RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
-        ["*"],
-    )
-
-
-def test_bceid_can_read_its_organization_without_general_idir_access():
-    assert has_application_access("/api/organizations/1", [RoleEnum.SUPPLIER])
-    assert has_application_access(
-        "/api/organizations/current/balances", [RoleEnum.SUPPLIER]
-    )
-    assert not has_application_access("/api/organizations/", [RoleEnum.SUPPLIER])
-    assert not has_application_access(
-        "/api/organizations/1/penalties/logs/list", [RoleEnum.SUPPLIER]
-    )
-
-
-def test_compliance_organization_search_requires_compliance_access():
-    assert not has_application_access("/api/organizations/search", [RoleEnum.SUPPLIER])
-    assert has_application_access(
-        "/api/organizations/search",
-        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
-    )
-
-
-def test_credit_market_private_endpoints_require_transaction_roles():
-    for path in (
-        "/api/organizations/credit-market-listings",
-        "/api/organizations/current/credit-market",
-    ):
-        assert not has_application_access(path, [RoleEnum.SUPPLIER], ["*"])
-        assert has_application_access(
-            path,
-            [RoleEnum.SUPPLIER, RoleEnum.TRANSFER],
-            ["*"],
-        )
-        assert has_application_access(
-            path,
-            [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
-            ["*"],
-        )
-        assert has_application_access(
-            path,
+@pytest.mark.parametrize(
+    "actor,endpoints,allowed,denied",
+    [
+        (
+            "supplier",
+            None,
             [
-                RoleEnum.SUPPLIER,
-                RoleEnum.COMPLIANCE_REPORTING,
-                RoleEnum.SIGNING_AUTHORITY,
+                "/api/organization/1/users/list",
+                "/api/organizations/1",
+                "/api/organizations/current/balances",
             ],
-            ["*"],
-        )
-        assert has_application_access(
-            path,
-            [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
-            ["*"],
-        )
-        assert has_application_access(
-            path,
-            [RoleEnum.SUPPLIER, RoleEnum.IA_PROPONENT],
-            ["*"],
-        )
-        assert not has_application_access(
-            path,
-            [RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
-            ["*"],
-        )
-
-
-def test_transaction_status_lookup_is_shared_with_signing_authority():
-    for path in ("/api/transactions/statuses", "/api/transactions/statuses/"):
-        assert has_application_access(
-            path, [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY], ["*"]
-        )
-
-
-def test_validate_link_key_is_shared_with_authenticated_roles():
-    path = "/api/organizations/validate-link-key/example-key"
-    assert has_application_access(path, [RoleEnum.SUPPLIER], ["*"])
-    assert has_application_access(
-        path, [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST], ["*"]
-    )
-
-
-def test_ia_staff_can_use_filtered_organization_name_lookups():
-    paths = (
-        "/api/organizations/names/",
-        "/api/organizations/names/initiative_agreement_holder",
-        "/api/organizations/names/all",
-    )
-    for path in paths:
-        assert has_application_access(
-            path, [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST], [RoleEnum.GOVERNMENT]
-        )
-        assert has_application_access(
-            path, [RoleEnum.GOVERNMENT, RoleEnum.IA_MANAGER], [RoleEnum.GOVERNMENT]
-        )
-    assert not has_application_access(
-        "/api/organizations/", [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST]
-    )
-
-
-def test_compliance_report_documents_require_the_reporting_feature():
-    path = "/api/documents/compliance_report/42"
-    assert not has_application_access(path, [RoleEnum.SUPPLIER], ["*"])
-    assert has_application_access(
-        path, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING], ["*"]
-    )
-    assert has_application_access(
-        path, [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY], ["*"]
-    )
-
-
-def test_signing_authority_can_reach_only_internal_comment_document_routes():
-    signer = [RoleEnum.SIGNING_AUTHORITY]
-    assert has_application_access(
-        "/api/documents/internal_comment/42", signer, [RoleEnum.SIGNING_AUTHORITY]
-    )
-    assert not has_application_access(
-        "/api/internal_comments", signer, [RoleEnum.SIGNING_AUTHORITY]
-    )
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/charging-sites/list-all",
-        "/api/charging-equipment/list",
-    ],
-)
-def test_charging_area_routes_require_compliance_reporting(path):
-    assert not has_application_access(path, [RoleEnum.SUPPLIER], ["*"])
-    assert has_application_access(
-        path,
-        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
-        ["*"],
-    )
-    assert has_application_access(
-        "/api/charging-sites/intended-users",
-        [RoleEnum.SUPPLIER],
-        ["*"],
-    )
-
-
-def test_signing_authority_passes_only_explicit_compliance_actions():
-    signer_roles = [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY]
-    assert has_application_access(
-        "/api/reports/123/summary",
-        signer_roles,
-        [RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY],
-    )
-    assert has_application_access(
-        "/api/final-supply-equipments/reporting/list",
-        signer_roles,
-        [RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY],
-    )
-    for path in (
-        "/api/fuel-supply/table-options",
-        "/api/fuel-exports/table-options",
-        "/api/notional-transfers/table-options",
-        "/api/other-uses/table-options",
-        "/api/allocation-agreement/table-options",
-    ):
-        assert has_application_access(
-            path,
-            signer_roles,
             [
-                RoleEnum.COMPLIANCE_REPORTING,
-                RoleEnum.SIGNING_AUTHORITY,
-                RoleEnum.GOVERNMENT,
+                "/api/transactions/",
+                *UNCLASSIFIED_ORGANIZATION_PATHS,
+                "/api/organizations/",
+                "/api/organizations/1/penalties/logs/list",
+                "/api/organizations/search",
+                "/api/organization/1/2/supplemental",
+                "/api/organizations/registered/external",
             ],
-        )
-    assert has_application_access(
-        "/api/reports/uuid/changelog/fuel-supplies",
-        signer_roles,
-        [RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY],
-    )
-    assert has_application_access(
-        "/api/organizations/search",
-        signer_roles,
-        ["*"],
-    )
-    assert not has_application_access(
-        "/api/final-supply-equipments/reporting/batch",
-        signer_roles,
-        [RoleEnum.SUPPLIER, RoleEnum.ANALYST],
-    )
-    assert not has_application_access(
-        "/api/charging-sites/names",
-        signer_roles,
-        [RoleEnum.SUPPLIER, RoleEnum.ANALYST],
-    )
-    assert not has_application_access(
-        "/api/charging-sites/1",
-        signer_roles,
-        [RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY],
-    )
-    assert not has_application_access(
-        "/api/final-supply-equipments/reporting/bulk-update/123",
-        signer_roles,
-        [RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY],
-    )
-    assert has_application_access("/api/reports/statuses", signer_roles)
-    assert not has_application_access(
-        "/api/charging-equipment/", signer_roles, [RoleEnum.SUPPLIER]
-    )
-    assert has_application_access("/api/organizations/search", signer_roles, ["*"])
-    assert not has_application_access(
-        "/api/reports/compliance-periods", signer_roles, ["*"]
-    )
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/final-supply-equipments/table-options",
-        "/api/final-supply-equipments/list-all",
-        "/api/final-supply-equipments/save",
-        "/api/final-supply-equipments/search",
-        "/api/final-supply-equipments/export/42",
-        "/api/final-supply-equipments/import/42",
-        "/api/final-supply-equipments/template/42",
-        "/api/final-supply-equipments/status/42",
+        ),
+        (
+            "reporter",
+            None,
+            [
+                "/api/transactions/",
+                "/api/organizations/search",
+            ],
+            [
+                "/api/ci-applications/table-options",
+                "/api/organizations/registered/external",
+                "/api/report-openings",
+            ],
+        ),
+        (
+            "proponent",
+            None,
+            ["/api/organization/transactions"],
+            [
+                "/api/organization/1/transfers",
+                "/api/organizations/registered/external",
+            ],
+        ),
+        (
+            "analyst",
+            None,
+            [
+                "/api/transactions/",
+                "/api/initiative-agreements/",
+            ],
+            ["/api/organization/transactions", "/api/initiative-agreements/list"],
+        ),
+        (
+            "director",
+            None,
+            [],
+            [
+                "/api/organization/transactions/export",
+                "/api/organizations/registered/external",
+            ],
+        ),
+        ("transfer_without_base", None, ["/api/organization/transactions"], []),
+        (
+            "signer",
+            None,
+            [
+                "/api/organization/transactions",
+                "/api/organization/transactions/export",
+                "/api/organization/1/transfers",
+                "/api/reports/statuses",
+                "/api/transfers/123",
+            ],
+            ["/api/ci-applications/table-options", "/api/transfers/"],
+        ),
+        (
+            "manager_without_base",
+            None,
+            [
+                "/api/organization/1/users",
+                "/api/organization/1/users/8",
+            ],
+            ["/api/organization/1"],
+        ),
+        ("analyst_without_base", None, [], UNCLASSIFIED_ORGANIZATION_PATHS),
+        ("government", None, [], ["/api/organizations/", "/api/transactions/"]),
+        (
+            "ia_analyst",
+            None,
+            ["/api/initiative-agreements/"],
+            [
+                "/api/organizations/",
+                "/api/organizations/registered/external",
+            ],
+        ),
+        (
+            "transfer",
+            None,
+            [
+                "/api/organization/1/transfers",
+                "/api/initiative-agreements/123",
+                "/api/admin-adjustments/123",
+                "/api/organizations/registered/external",
+            ],
+            ["/api/admin-adjustments/123/other"],
+        ),
+        ("applicant", None, ["/api/ci-applications/table-options"], []),
+        ("lcjfip_applicant", None, ["/api/organizations/registered/external"], []),
+        ("lcjfip_admin", None, ["/api/organizations/registered/external"], []),
+        ("system_admin", None, ["/api/report-openings"], []),
+        (
+            "analyst",
+            [Role.GOVERNMENT],
+            [
+                "/api/users/export",
+                "/api/users/42",
+                "/api/fuel-codes/123/group",
+                "/api/unmapped-government-endpoint",
+            ],
+            USER_DIRECTORY_PATHS,
+        ),
+        ("director", [Role.GOVERNMENT], [], USER_DIRECTORY_PATHS),
+        ("compliance_manager", [Role.GOVERNMENT], [], USER_DIRECTORY_PATHS),
+        (
+            "ia_analyst",
+            [Role.GOVERNMENT],
+            ORGANIZATION_NAME_PATHS,
+            [
+                *USER_DIRECTORY_PATHS,
+                "/api/users/export",
+                "/api/users/42",
+                "/api/unmapped-government-endpoint",
+            ],
+        ),
+        (
+            "ia_manager",
+            [Role.GOVERNMENT],
+            ORGANIZATION_NAME_PATHS,
+            USER_DIRECTORY_PATHS,
+        ),
+        ("admin", DIRECTORY_ROLES, USER_DIRECTORY_PATHS, []),
+        (
+            "system_admin",
+            DIRECTORY_ROLES,
+            [
+                *USER_DIRECTORY_PATHS,
+                "/api/users/export",
+                "/api/users/42",
+            ],
+            [],
+        ),
+        ("supplier", [Role.GOVERNMENT], [], ["/api/users/export", "/api/users/42"]),
+        (
+            "applicant",
+            ["*"],
+            [
+                "/api/fuel-codes/123",
+                "/api/fuel-codes/bulletins",
+            ],
+            CREDIT_MARKET_PATHS,
+        ),
+        (
+            "reporter",
+            ["*"],
+            [
+                *CREDIT_MARKET_PATHS,
+                "/api/documents/compliance_report/42",
+                *CHARGING_PATHS,
+            ],
+            ["/api/fuel-codes/123"],
+        ),
+        ("analyst", ["*"], ["/api/fuel-codes/123", "/api/search/"], []),
+        ("applicant", [Role.GOVERNMENT], [], ["/api/fuel-codes/123/group"]),
+        (
+            "supplier",
+            ["*"],
+            [
+                "/api/organizations/validate-link-key/example-key",
+                "/api/charging-sites/intended-users",
+                "/api/search/",
+            ],
+            [
+                *CREDIT_MARKET_PATHS,
+                "/api/documents/compliance_report/42",
+                *CHARGING_PATHS,
+            ],
+        ),
+        ("transfer", ["*"], CREDIT_MARKET_PATHS, []),
+        (
+            "signer",
+            ["*"],
+            [
+                *CREDIT_MARKET_PATHS,
+                "/api/transactions/statuses",
+                "/api/transactions/statuses/",
+                "/api/documents/compliance_report/42",
+                "/api/organizations/search",
+            ],
+            ["/api/reports/compliance-periods"],
+        ),
+        ("reporter_signer", ["*"], CREDIT_MARKET_PATHS, []),
+        ("proponent", ["*"], CREDIT_MARKET_PATHS, []),
+        ("ia_analyst", ["*"], ["/api/organizations/validate-link-key/example-key"], []),
+        ("ia_manager", ["*"], ["/api/search/"], []),
+        (
+            "signer_without_base",
+            [Role.SIGNING_AUTHORITY],
+            [
+                "/api/documents/internal_comment/42",
+            ],
+            ["/api/internal_comments"],
+        ),
+        (
+            "signer",
+            REPORT_SIGNER_ROLES,
+            [
+                "/api/reports/123/summary",
+                "/api/organization/1/2/supplemental",
+                "/api/final-supply-equipments/table-options",
+                "/api/final-supply-equipments/list-all",
+                "/api/final-supply-equipments/save",
+                "/api/final-supply-equipments/search",
+                "/api/final-supply-equipments/export/42",
+                "/api/final-supply-equipments/import/42",
+                "/api/final-supply-equipments/template/42",
+                "/api/final-supply-equipments/status/42",
+            ],
+            [
+                "/api/charging-sites/1",
+                "/api/final-supply-equipments/reporting/bulk-update/123",
+            ],
+        ),
+        (
+            "signer",
+            SNAPSHOT_ROLES,
+            [
+                "/api/final-supply-equipments/reporting/list",
+                "/api/reports/uuid/changelog/fuel-supplies",
+                "/api/organization_snapshot/42",
+                "/api/organization_snapshot/+42",
+                "/api/organization_snapshot/-42",
+            ],
+            [],
+        ),
+        (
+            "signer",
+            [*REPORT_SIGNER_ROLES, Role.GOVERNMENT],
+            [
+                "/api/fuel-supply/table-options",
+                "/api/fuel-exports/table-options",
+                "/api/notional-transfers/table-options",
+                "/api/other-uses/table-options",
+                "/api/allocation-agreement/table-options",
+            ],
+            [],
+        ),
+        (
+            "signer",
+            [Role.SUPPLIER, Role.ANALYST],
+            [],
+            [
+                "/api/final-supply-equipments/reporting/batch",
+                "/api/charging-sites/names",
+            ],
+        ),
+        ("signer", [Role.SUPPLIER], [], ["/api/charging-equipment/"]),
+        (
+            "signer",
+            [Role.TRANSFER, Role.SIGNING_AUTHORITY],
+            [
+                "/api/organization/1/transfers/123",
+            ],
+            [],
+        ),
+        (
+            "ia_analyst",
+            COMMENT_ROLES,
+            [
+                "/api/internal_comments/designatedAction/42",
+            ],
+            ["/api/internal_comments/complianceReport/42"],
+        ),
+        ("ia_analyst", SNAPSHOT_ROLES, [], ["/api/organization_snapshot/42"]),
+        (
+            "supplier",
+            SNAPSHOT_ROLES,
+            [],
+            [
+                "/api/organization_snapshot/+42",
+                "/api/organization_snapshot/-42",
+            ],
+        ),
+        (
+            "reporter",
+            SNAPSHOT_ROLES,
+            [
+                "/api/organization_snapshot/+42",
+                "/api/organization_snapshot/-42",
+            ],
+            [],
+        ),
     ],
 )
-def test_signing_authority_can_use_legacy_fse_schedule_endpoints(path):
-    assert has_application_access(
-        path,
-        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
-        [RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY],
-    )
-
-
-def test_supplemental_delete_area_gate_requires_reporting_or_signing_role():
-    assert not has_application_access(
-        "/api/organization/1/2/supplemental", [RoleEnum.SUPPLIER]
-    )
-
-
-def test_signing_authority_transfer_access_is_limited_to_transfer_details():
-    signer = [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY]
-    assert not has_application_access("/api/transfers/", signer)
-    assert has_application_access("/api/transfers/123", signer)
-    assert has_application_access(
-        "/api/organization/1/transfers/123",
-        signer,
-        [RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY],
-    )
-    assert has_application_access(
-        "/api/organization/1/2/supplemental",
-        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
-        [RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY],
-    )
-
-
-def test_legacy_award_area_roles_do_not_open_agreement_management_routes():
-    assert has_application_access(
-        "/api/initiative-agreements/123", [RoleEnum.SUPPLIER, RoleEnum.TRANSFER]
-    )
-    assert has_application_access(
-        "/api/initiative-agreements/", [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]
-    )
-    assert not has_application_access(
-        "/api/initiative-agreements/list", [RoleEnum.GOVERNMENT, RoleEnum.ANALYST]
-    )
-
-
-def test_adjustment_path_fallback_does_not_open_other_api_areas():
-    assert has_application_access(
-        "/api/admin-adjustments/123", [RoleEnum.SUPPLIER, RoleEnum.TRANSFER]
-    )
-    assert not has_application_access(
-        "/api/admin-adjustments/123/other", [RoleEnum.SUPPLIER, RoleEnum.TRANSFER]
-    )
-
-
-def test_registered_supplier_lookup_requires_a_feature_role():
-    path = "/api/organizations/registered/external"
-    assert not has_application_access(path, [RoleEnum.SUPPLIER])
-    assert has_application_access(path, [RoleEnum.SUPPLIER, RoleEnum.TRANSFER])
-    assert has_application_access(path, [RoleEnum.SUPPLIER, RoleEnum.LCJFIP_APPLICANT])
-    assert has_application_access(
-        path, [RoleEnum.SUPPLIER, RoleEnum.LCJFIP_ADMINISTRATOR]
-    )
-    for unrelated_roles in (
-        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
-        [RoleEnum.SUPPLIER, RoleEnum.IA_PROPONENT],
-        [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
-        [RoleEnum.GOVERNMENT, RoleEnum.DIRECTOR],
-    ):
-        assert not has_application_access(path, unrelated_roles)
-
-
-def test_report_openings_are_system_admin_only():
-    assert has_application_access(
-        "/api/report-openings", [RoleEnum.GOVERNMENT, RoleEnum.SYSTEM_ADMIN]
-    )
-    assert not has_application_access(
-        "/api/report-openings", [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING]
-    )
-
-
-def test_unknown_government_endpoint_does_not_admit_ia_only_idir_users():
-    endpoint_roles = [RoleEnum.GOVERNMENT]
-    assert not has_application_access(
-        "/api/unmapped-government-endpoint",
-        [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
-        endpoint_roles,
-    )
-    assert has_application_access(
-        "/api/unmapped-government-endpoint",
-        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
-        endpoint_roles,
-    )
-
-
-def test_internal_comment_access_is_scoped_to_the_entity_feature():
-    ia_only = [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST]
-    endpoint_roles = [
-        RoleEnum.GOVERNMENT,
-        RoleEnum.SUPPLIER,
-        RoleEnum.IA_PROPONENT,
-        RoleEnum.IA_SIGNER,
-    ]
-    assert not has_application_access(
-        "/api/internal_comments/complianceReport/42", ia_only, endpoint_roles
-    )
-    assert has_application_access(
-        "/api/internal_comments/designatedAction/42", ia_only, endpoint_roles
-    )
-
-
-def test_organization_snapshot_is_compliance_scoped_with_signer_read_access():
-    assert not has_application_access(
-        "/api/organization_snapshot/42",
-        [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
-        [RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY],
-    )
-    assert has_application_access(
-        "/api/organization_snapshot/42",
-        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
-        [RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY],
-    )
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/organization_snapshot/+42",
-        "/api/organization_snapshot/-42",
-    ],
-)
-def test_signed_snapshot_ids_remain_compliance_scoped(path):
-    endpoint_roles = [
-        RoleEnum.SUPPLIER,
-        RoleEnum.GOVERNMENT,
-        RoleEnum.SIGNING_AUTHORITY,
-    ]
-    assert not has_application_access(path, [RoleEnum.SUPPLIER], endpoint_roles)
-    assert has_application_access(
-        path,
-        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
-        endpoint_roles,
-    )
-    assert has_application_access(
-        path,
-        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
-        endpoint_roles,
-    )
-
-
-def test_global_search_requires_general_idir_or_an_explicit_portal_role():
-    assert has_application_access(
-        "/api/search/", [RoleEnum.GOVERNMENT, RoleEnum.IA_MANAGER], ["*"]
-    )
-    assert has_application_access(
-        "/api/search/", [RoleEnum.GOVERNMENT, RoleEnum.ANALYST], ["*"]
-    )
-    assert has_application_access("/api/search/", [RoleEnum.SUPPLIER], ["*"])
+def test_application_access_matrix(actor, endpoints, allowed, denied):
+    for paths, expected in ((allowed, True), (denied, False)):
+        for path in paths:
+            assert (
+                has_application_access(path, USERS[actor], endpoints) is expected
+            ), f"{actor}: {path}, endpoint roles: {endpoints}"

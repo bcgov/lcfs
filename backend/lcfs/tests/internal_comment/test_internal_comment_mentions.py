@@ -99,7 +99,8 @@ def _mention_service(requester_id=99):
     # agreement is visible to the caller (#5553); this one is underway.
     mock_repo.get_parent_initiative_agreement = AsyncMock(
         return_value=SimpleNamespace(
-            lifecycle_status=SimpleNamespace(status=LIFECYCLE_STATUS_UNDERWAY)
+            record_kind="agreement",
+            lifecycle_status=SimpleNamespace(status=LIFECYCLE_STATUS_UNDERWAY),
         )
     )
 
@@ -224,6 +225,7 @@ async def test_mention_notification_in_app_link_matches_email(
 @pytest.mark.anyio
 async def test_create_internal_comment_designated_action_mention_links_to_action():
     service, mock_repo, mock_notification_service = _mention_service()
+    service.request.user.role_names.append(RoleEnum.IA_ANALYST)
     mock_repo.get_initiative_agreement_id_for_action = AsyncMock(return_value=4)
 
     await service.create_internal_comment(
@@ -249,9 +251,11 @@ async def test_a_mention_on_a_drafts_thread_notifies_the_colleague():
     """Government prepares a draft agreement (#5553), so its threads are
     open to government: a comment there is saved and its mention sent."""
     service, mock_repo, mock_notification_service = _mention_service()
+    service.request.user.role_names.append(RoleEnum.IA_ANALYST)
     mock_repo.get_initiative_agreement_id_for_action = AsyncMock(return_value=4)
     mock_repo.get_parent_initiative_agreement.return_value = SimpleNamespace(
-        lifecycle_status=SimpleNamespace(status=LIFECYCLE_STATUS_DRAFT)
+        record_kind="agreement",
+        lifecycle_status=SimpleNamespace(status=LIFECYCLE_STATUS_DRAFT),
     )
 
     await service.create_internal_comment(
@@ -335,7 +339,7 @@ async def test_create_internal_comment_bceid_comment_never_sends_mentions():
     service = InternalCommentService(
         request=SimpleNamespace(
             user=SimpleNamespace(
-                role_names=[RoleEnum.SUPPLIER],
+                role_names=[RoleEnum.SUPPLIER, RoleEnum.CI_APPLICANT],
                 keycloak_username="BCEIDUSER",
                 user_profile_id=12,
                 organization_id=7,
@@ -556,6 +560,9 @@ async def test_create_public_comment_strips_mentions_entirely_and_does_not_notif
 @pytest.mark.anyio
 async def test_update_comment_to_public_strips_existing_mentions_even_without_text_edit():
     mock_repo = MagicMock()
+    mock_repo.get_comment_entity = AsyncMock(
+        return_value=(EntityTypeEnum.CI_APPLICATION, 123)
+    )
     mock_repo.get_internal_comment_by_id = AsyncMock(
         return_value=SimpleNamespace(
             internal_comment_id=1,
@@ -752,7 +759,7 @@ async def test_edit_without_new_mentions_does_not_notify():
         1, InternalCommentUpdateSchema(comment=f"<p>{_mention(5)} edited</p>")
     )
 
-    mock_repo.get_comment_entity.assert_not_awaited()
+    mock_repo.get_comment_entity.assert_awaited_once_with(1)
     notification_service.send_mention_notification.assert_not_awaited()
 
 
@@ -775,7 +782,7 @@ async def test_edit_to_public_never_notifies():
 async def test_mentionable_users_endpoint_returns_matches_for_government(
     client, fastapi_app, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     users = [
         MentionableUserSchema(
             user_profile_id=5, first_name="Jane", last_name="Doe", email="j@gov.bc.ca"

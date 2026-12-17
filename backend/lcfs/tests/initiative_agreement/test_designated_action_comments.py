@@ -48,6 +48,63 @@ async def _post_da_comment(client, fastapi_app, designated_action_id, text, **ex
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("role", [RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN])
+@pytest.mark.parametrize("entity_type", ["initiativeAgreement", "designatedAction"])
+async def test_administrative_agreement_comments_remain_read_only(
+    client, fastapi_app, set_mock_user, dbsession, role, entity_type
+):
+    org_id, _ = await _two_org_ids(dbsession)
+    agreement = await _seed_agreement(dbsession, org_id, "IA-26ADMIN")
+    action = await _seed_action(dbsession, agreement, 1, "Commission station")
+    entity_id = (
+        agreement.initiative_agreement_id
+        if entity_type == "initiativeAgreement"
+        else action.designated_action_id
+    )
+    await _ensure_author_profile(dbsession)
+    _authenticate(fastapi_app, set_mock_user, IDIR_IA_ANALYST)
+    payload = {
+        "entityType": entity_type,
+        "entityId": entity_id,
+        "comment": "Internal agreement note",
+    }
+    posted = await client.post(fastapi_app.url_path_for("create_comment"), json=payload)
+    assert posted.status_code == status.HTTP_201_CREATED, posted.text
+    comment_id = posted.json()["internalCommentId"]
+
+    _authenticate(fastapi_app, set_mock_user, [RoleEnum.GOVERNMENT, role])
+    thread = await client.get(
+        fastapi_app.url_path_for(
+            "get_comments", entity_type=entity_type, entity_id=entity_id
+        )
+    )
+    assert thread.status_code == status.HTTP_200_OK, thread.text
+    assert [comment["internalCommentId"] for comment in thread.json()] == [comment_id]
+    if entity_type == "initiativeAgreement":
+        log = await client.get(
+            fastapi_app.url_path_for(
+                "get_organization_comments", organization_id=org_id
+            )
+        )
+        assert log.status_code == status.HTTP_200_OK, log.text
+        record = next(
+            row
+            for row in log.json()["comments"]
+            if row["internalCommentId"] == comment_id
+        )
+        assert record["canEdit"] is False
+
+    assert (
+        await client.post(fastapi_app.url_path_for("create_comment"), json=payload)
+    ).status_code == status.HTTP_403_FORBIDDEN
+    edited = await client.put(
+        fastapi_app.url_path_for("update_comment", internal_comment_id=comment_id),
+        json={"comment": "Changed note"},
+    )
+    assert edited.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
 async def test_action_comments_are_internal_by_default_and_stamp_the_group(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):

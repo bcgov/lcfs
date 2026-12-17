@@ -816,7 +816,7 @@ class DocumentService:
             notification_service=None,
         )
         # Use the same feature-role policy as thread reads and mutations.
-        comment_access._require_comment_entity_role(entity_type, agreement)
+        comment_access._require_comment_entity_role(entity_type, agreement, write=write)
         from lcfs.web.api.initiative_agreement.workflow import (
             is_legacy_award_hidden_from_portal,
         )

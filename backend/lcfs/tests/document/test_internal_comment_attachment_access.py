@@ -302,7 +302,9 @@ async def test_a_comment_on_a_draft_lcjfip_application_reads_as_missing_to_gover
     )
     with pytest.raises(HTTPException) as exc:
         await service.verify_internal_comment_access(
-            1, _user(username="author", roles=[RoleEnum.GOVERNMENT]), write=write
+            1,
+            _user(username="author", roles=[RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST]),
+            write=write,
         )
     assert exc.value.status_code == 404
 
@@ -341,6 +343,20 @@ async def test_government_reads_attachments_on_an_underway_agreements_comment():
         write=False,
     )
     assert result is not None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("role", [RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN])
+async def test_administrative_agreement_attachment_access_is_read_only(role):
+    service = _service_with_comment(
+        _comment(), agreement=_agreement(LIFECYCLE_STATUS_UNDERWAY)
+    )
+    user = _user(roles=[RoleEnum.GOVERNMENT, role])
+
+    assert await service.verify_internal_comment_access(1, user) is not None
+    with pytest.raises(HTTPException) as exc:
+        await service.verify_internal_comment_access(1, user, write=True)
+    assert exc.value.status_code == 403
 
 
 @pytest.mark.anyio

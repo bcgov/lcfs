@@ -16,6 +16,7 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
 from lcfs.db.models.user.role_domains import (
     IDIR_GENERAL_ACCESS_ROLES,
     INITIATIVE_AGREEMENT_ACCESS_ROLES,
+    INITIATIVE_AGREEMENT_COMMENT_READ_ACCESS_ROLES,
     LCJFIP_ACCESS_ROLES,
     LEGACY_AWARD_READ_ACCESS_ROLES,
     LEGACY_AWARD_STAFF_READ_ACCESS_ROLES,
@@ -275,19 +276,27 @@ class InternalCommentService:
         return getattr(current_user, "organization_id", None)
 
     def _can_access_comment_entity(
-        self, entity_type: EntityTypeEnum, agreement=None, record_kind=None
+        self,
+        entity_type: EntityTypeEnum,
+        agreement=None,
+        record_kind=None,
+        *,
+        write: bool = False,
     ) -> bool:
-        """Return whether the caller can see comments for this entity type."""
+        """Check entity access, preserving administrative reads without writes."""
         if entity_type in (
             EntityTypeEnum.INITIATIVE_AGREEMENT,
             EntityTypeEnum.DESIGNATED_ACTION,
         ):
             required_roles = (
-                LEGACY_AWARD_READ_ACCESS_ROLES
-                if (record_kind or getattr(agreement, "record_kind", None))
-                == RECORD_KIND_LEGACY_AWARD
-                else INITIATIVE_AGREEMENT_ACCESS_ROLES
+                INITIATIVE_AGREEMENT_ACCESS_ROLES
+                if write
+                else INITIATIVE_AGREEMENT_COMMENT_READ_ACCESS_ROLES
             )
+            if (
+                record_kind or getattr(agreement, "record_kind", None)
+            ) == RECORD_KIND_LEGACY_AWARD:
+                required_roles = LEGACY_AWARD_READ_ACCESS_ROLES
             return any(role in self.request.user.role_names for role in required_roles)
         if entity_type == EntityTypeEnum.LCJFIP_APPLICATION:
             return any(
@@ -310,10 +319,17 @@ class InternalCommentService:
         return any(role in role_names for role in required_roles)
 
     def _require_comment_entity_role(
-        self, entity_type: EntityTypeEnum, agreement=None, record_kind=None
+        self,
+        entity_type: EntityTypeEnum,
+        agreement=None,
+        record_kind=None,
+        *,
+        write: bool = False,
     ) -> None:
         """Keep portal comment roles scoped to the entity types they serve."""
-        if not self._can_access_comment_entity(entity_type, agreement, record_kind):
+        if not self._can_access_comment_entity(
+            entity_type, agreement, record_kind, write=write
+        ):
             raise HTTPException(status_code=403, detail="Forbidden resource")
 
     async def _require_own_organization(
@@ -664,9 +680,9 @@ class InternalCommentService:
         )
         is_government_user = self._is_government_user(data.entity_type)
         if data.entity_type == EntityTypeEnum.INITIATIVE_AGREEMENT:
-            self._require_comment_entity_role(data.entity_type, agreement)
+            self._require_comment_entity_role(data.entity_type, agreement, write=True)
         elif is_government_user:
-            self._require_comment_entity_role(data.entity_type)
+            self._require_comment_entity_role(data.entity_type, write=True)
 
         if data.entity_type == EntityTypeEnum.PENALTY_LOG:
             if not is_government_user:
@@ -911,7 +927,7 @@ class InternalCommentService:
         )
         if entity_type is None:
             raise HTTPException(status_code=403, detail="Forbidden resource")
-        self._require_comment_entity_role(entity_type, agreement)
+        self._require_comment_entity_role(entity_type, agreement, write=True)
         is_government_user = self._is_government_user(entity_type)
 
         existing_comment = await self.repo.get_internal_comment_by_id(
@@ -1140,8 +1156,8 @@ class InternalCommentService:
         )
 
         role_names = current_user.role_names
-        can_view_modern_ia_comments = any(
-            role in role_names for role in INITIATIVE_AGREEMENT_ACCESS_ROLES
+        can_view_modern_ia_comments = self._can_access_comment_entity(
+            EntityTypeEnum.INITIATIVE_AGREEMENT
         )
         can_view_legacy_ia_comments = any(
             role in role_names for role in LEGACY_AWARD_READ_ACCESS_ROLES
@@ -1237,6 +1253,12 @@ class InternalCommentService:
 
             can_edit = bool(
                 can_access_entity
+                and self._can_access_comment_entity(
+                    entity_type,
+                    agreement,
+                    record_kind=row.get("record_kind"),
+                    write=True,
+                )
                 and username is not None
                 and (
                     row["create_user"] == username
