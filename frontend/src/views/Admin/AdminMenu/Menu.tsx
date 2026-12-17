@@ -15,7 +15,8 @@ import {
   UserLoginHistory,
   AuditLog,
   LoginScreenBackground,
-  ReleaseNotesAdmin
+  ReleaseNotesAdmin,
+  FeatureFlags
 } from '.'
 import { roles } from '@/constants/roles'
 import { CONFIG } from '@/constants/config'
@@ -93,6 +94,12 @@ export function AdminMenu() {
           label: t('ReleaseNotesAdmin'),
           path: ROUTES.ADMIN.RELEASE_NOTES,
           component: <ReleaseNotesAdmin />
+        },
+        {
+          key: 'featureFlags',
+          label: t('FeatureFlags'),
+          path: ROUTES.ADMIN.FEATURE_FLAGS,
+          component: <FeatureFlags />
         }
       )
     }

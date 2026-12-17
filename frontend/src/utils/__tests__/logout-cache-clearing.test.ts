@@ -23,6 +23,11 @@ vi.mock('keycloak-js', () => {
   }
 })
 
+const { mockQueryClear } = vi.hoisted(() => ({ mockQueryClear: vi.fn() }))
+vi.mock('@/queryClient', () => ({
+  queryClient: { clear: mockQueryClear }
+}))
+
 // Import after mocks
 // oxlint-disable-next-line import/first
 import { logout } from '../keycloak'
@@ -93,14 +98,10 @@ describe('Logout - Cache Clearing', () => {
       expect(localStorage.clear).toHaveBeenCalled()
     })
 
-    it('should attempt to clear React Query cache via dynamic import', () => {
-      // Perform logout
+    it('should clear the React Query cache', () => {
       logout()
 
-      // The logout function dynamically imports the queryClient
-      // We verify that storage is cleared immediately
-      expect(sessionStorage.clear).toHaveBeenCalled()
-      expect(localStorage.clear).toHaveBeenCalled()
+      expect(mockQueryClear).toHaveBeenCalled()
     })
 
     it('should clear all caches before redirecting to logout URL', () => {

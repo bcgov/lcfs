@@ -8,6 +8,7 @@
   "AuditLog": "Audit log",
   "LoginScreenBackground": "Login screen background",
   "ReleaseNotesAdmin": "Release notes",
+  "FeatureFlags": "Feature flags",
   "AuditLogDetails": "Audit log details — ID: {{id}}",
   "Field": "Field",
   "OldValue": "Old value",
@@ -181,5 +182,113 @@
     "validation": "Select a seeded user and organization before saving.",
     "success": "Seeded user association updated successfully.",
     "supplierRoleNote": "Supplier role is always included"
+  },
+  "featureFlags": {
+    "title": "Feature flags",
+    "description": "Turn features on or off for everyone in this environment.",
+    "searchLabel": "Search feature flags",
+    "searchPlaceholder": "Search flags",
+    "noSearchResults": "No flags match “{{query}}”.",
+    "columns": {
+      "feature": "Feature",
+      "status": "Status",
+      "lastChanged": "Last changed",
+      "history": "History"
+    },
+    "groups": {
+      "complianceReporting": "Compliance reporting",
+      "chargingAndFse": "Charging sites and FSE",
+      "programs": "Programs",
+      "creditMarket": "Credit market",
+      "administration": "Administration"
+    },
+    "history": {
+      "open": "View history",
+      "openFor": "View history for {{label}}",
+      "title": "{{label}} history",
+      "close": "Close",
+      "loading": "Loading history",
+      "loadFailed": "History could not be loaded. Try again.",
+      "empty": "No changes yet. This flag uses its default."
+    },
+    "on": "On",
+    "off": "Off",
+    "usingDefault": "Default",
+    "toggleLabel": "Turn {{label}} on or off",
+    "confirmOnTitle": "Turn on {{label}}?",
+    "confirmOffTitle": "Turn off {{label}}?",
+    "confirmBody": "This applies to all users in this environment. Others see it after they refresh.",
+    "confirmDefaultNote": "This is the default, so the flag follows the deployment setting again.",
+    "reloadAfterSave": "Reload this page after saving",
+    "saved": "{{label}} updated.",
+    "savedWithoutReload": "{{label}} saved. Reload to see it here.",
+    "saveFailed": "{{label}} could not be saved. Try again.",
+    "loadFailed": "Feature flags could not be loaded. Refresh to try again.",
+    "flags": {
+      "supplementalReporting": {
+        "label": "Supplemental reporting",
+        "description": "Create supplemental reports from assessed reports."
+      },
+      "fseImportExport": {
+        "label": "FSE import and export",
+        "description": "Import and export buttons for FSE and charging sites."
+      },
+      "allocationAgreementImportExport": {
+        "label": "Allocation agreement import and export",
+        "description": "Import and export of allocation agreements."
+      },
+      "governmentAdjustment": {
+        "label": "Government adjustment",
+        "description": "Analysts can start government adjustments and reassessments."
+      },
+      "obfuscatedLinks": {
+        "label": "Obfuscated links",
+        "description": "Link key management on organization profiles."
+      },
+      "reporting2025Enabled": {
+        "label": "2025 reporting",
+        "description": "2025 compliance period reporting."
+      },
+      "manageChargingSites": {
+        "label": "Charging sites",
+        "description": "Charging sites area in compliance reporting."
+      },
+      "manageFse": {
+        "label": "Final supply equipment",
+        "description": "FSE area in compliance reporting."
+      },
+      "legacySupplementalLock": {
+        "label": "Legacy supplemental lock",
+        "description": "Blocks supplemental reports for 2023 and earlier periods without a year configuration."
+      },
+      "ciApplications": {
+        "label": "CI applications",
+        "description": "Carbon intensity applications, including the fuel codes tab."
+      },
+      "internalCommentSearch": {
+        "label": "Internal comment search",
+        "description": "Search in internal comments."
+      },
+      "deterministicReportSummary": {
+        "label": "Report summary for IDIR users",
+        "description": "Analyst review summary on compliance reports. Administrators always see it."
+      },
+      "creditMarketLoginPage": {
+        "label": "Credit market landing page",
+        "description": "Signed-out visitors see program information instead of the login page."
+      },
+      "publicMarketData": {
+        "label": "Public credit market data",
+        "description": "Public credit market data page."
+      },
+      "initiativeAgreements": {
+        "label": "Initiative agreements",
+        "description": "Initiative agreements module."
+      },
+      "lcjfip": {
+        "label": "LCJFIP",
+        "description": "Low carbon jet fuel incentive program."
+      }
+    }
   }
 }

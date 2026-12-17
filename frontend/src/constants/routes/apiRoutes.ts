@@ -402,5 +402,11 @@ export const apiRoutes = {
   // release notes (System Admin overrides on top of auto-generated content)
   releaseNoteOverrides: '/release-notes/overrides',
   updateReleaseNote: '/release-notes/:version',
-  resetReleaseNote: '/release-notes/:version'
+  resetReleaseNote: '/release-notes/:version',
+
+  // feature flags (System Admin overrides on top of the deployment config)
+  featureFlags: '/feature-flags',
+  featureFlagOverrides: '/feature-flags/overrides',
+  featureFlag: '/feature-flags/:flag',
+  featureFlagHistory: '/feature-flags/:flag/history'
 } as const satisfies Record<string, ApiRouteValue>
