@@ -6,6 +6,13 @@ on:
       # "**" also matches base branches containing a slash. With "*" a pull
       # request targeting e.g. feat/some-branch runs no checks at all.
       - "**"
+    # ready_for_review runs the suites once a draft is marked ready; drafts skip
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# A new push replaces the run for the previous commit
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -17,6 +24,7 @@ permissions:
 jobs:
   alembic-heads:
     name: "Alembic Single Head"
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6.0.2
@@ -69,13 +77,14 @@ jobs:
 
   backend-setup:
     name: "Backend Setup"
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     outputs:
       # Add output to signal completion
       setup-complete: ${{ steps.setup-complete.outputs.complete }}
     services:
       postgres:
-        image: postgres:17
+        image: ghcr.io/bcgov/lcfs/postgres:17 # copied by mirror-postgres.yml
         env:
           POSTGRES_DB: lcfs
           POSTGRES_USER: lcfs
@@ -122,8 +131,8 @@ jobs:
       - name: Wait for PostgreSQL to be ready
         run: |
           # Wait for PostgreSQL service to be fully ready using Docker
-          CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
-          until docker exec $CONTAINER_ID pg_isready -U lcfs; do
+          CONTAINER_ID="${{ job.services.postgres.id }}"
+          until docker exec "$CONTAINER_ID" pg_isready -U lcfs; do
             echo "Waiting for PostgreSQL..."
             sleep 2
           done
@@ -144,7 +153,7 @@ jobs:
         run: |
           # Use Docker container's pg_dump to avoid version mismatch issues
           # Ubuntu runner has PostgreSQL 16 client tools, but container runs PostgreSQL 17
-          CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
+          CONTAINER_ID="${{ job.services.postgres.id }}"
 
           if [ -z "$CONTAINER_ID" ]; then
             echo "Error: PostgreSQL container not found"
@@ -152,7 +161,7 @@ jobs:
           fi
 
           # Run pg_dump inside the container to ensure version compatibility
-          docker exec $CONTAINER_ID pg_dump -U lcfs -d lcfs \
+          docker exec "$CONTAINER_ID" pg_dump -U lcfs -d lcfs \
             --no-owner \
             --no-privileges \
             --no-comments \
@@ -181,7 +190,7 @@ jobs:
 
       - name: Mark setup as complete
         id: setup-complete
-        run: echo "complete=true" >> $GITHUB_OUTPUT
+        run: echo "complete=true" >> "$GITHUB_OUTPUT"
 
   backend-tests:
     name: "Backend Tests (Shard ${{ matrix.shard }}/${{ strategy.job-total }})"
@@ -191,7 +200,7 @@ jobs:
     if: needs.backend-setup.outputs.setup-complete == 'true'
     services:
       postgres:
-        image: postgres:17
+        image: ghcr.io/bcgov/lcfs/postgres:17 # copied by mirror-postgres.yml
         env:
           POSTGRES_DB: lcfs
           POSTGRES_USER: lcfs
@@ -295,8 +304,8 @@ jobs:
       - name: Wait for PostgreSQL to be ready
         run: |
           # Wait for PostgreSQL service to be fully ready using Docker
-          CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
-          until docker exec $CONTAINER_ID pg_isready -U lcfs; do
+          CONTAINER_ID="${{ job.services.postgres.id }}"
+          until docker exec "$CONTAINER_ID" pg_isready -U lcfs; do
             echo "Waiting for PostgreSQL..."
             sleep 2
           done
@@ -325,16 +334,16 @@ jobs:
       - name: Setup shard-specific database
         run: |
           # Get the container ID of the postgres service
-          CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
+          CONTAINER_ID="${{ job.services.postgres.id }}"
 
           # Create shard-specific database using Docker
-          docker exec $CONTAINER_ID createdb -U lcfs lcfs_shard_${{ matrix.shard }}
+          docker exec "$CONTAINER_ID" createdb -U lcfs lcfs_shard_${{ matrix.shard }}
 
           # Copy the dump file into the container
-          docker cp lcfs_template.pgdump $CONTAINER_ID:/tmp/lcfs_template.pgdump
+          docker cp lcfs_template.pgdump "$CONTAINER_ID":/tmp/lcfs_template.pgdump
 
           # Restore using pg_restore inside the container to avoid version mismatch
-          docker exec $CONTAINER_ID pg_restore \
+          docker exec "$CONTAINER_ID" pg_restore \
             -U lcfs \
             -d lcfs_shard_${{ matrix.shard }} \
             --no-owner \
@@ -387,7 +396,7 @@ jobs:
 
   post-backend-tests:
     name: "Publish Backend Test Results"
-    if: always()
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: backend-tests
     runs-on: ubuntu-latest
     steps:
@@ -430,6 +439,7 @@ jobs:
 
   frontend-setup:
     name: "Frontend Setup"
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     outputs:
       setup-complete: ${{ steps.setup-complete.outputs.complete }}
@@ -468,7 +478,7 @@ jobs:
 
       - name: Mark setup as complete
         id: setup-complete
-        run: echo "complete=true" >> $GITHUB_OUTPUT
+        run: echo "complete=true" >> "$GITHUB_OUTPUT"
 
   frontend-tests:
     name: "Frontend Tests (Shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})"
@@ -581,7 +591,7 @@ jobs:
 
   post-frontend-tests:
     name: "Publish Frontend Test Results"
-    if: always()
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: [frontend-setup, frontend-tests]
     runs-on: ubuntu-latest
     steps:
@@ -676,17 +686,17 @@ jobs:
     needs:
       [post-backend-tests, post-frontend-tests]
     runs-on: ubuntu-latest
-    if: always()
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     steps:
       - name: Determine Test Status
         id: test_status
         run: |
           if [[ "${{ contains(needs.post-backend-tests.result, 'failure') }}" == "true" || "${{ contains(needs.post-frontend-tests.result, 'failure') }}" == "true" ]]; then
-            echo "status=failure" >> $GITHUB_OUTPUT
-            echo "theme_color=FF0000" >> $GITHUB_OUTPUT
+            echo "status=failure" >> "$GITHUB_OUTPUT"
+            echo "theme_color=FF0000" >> "$GITHUB_OUTPUT"
           else
-            echo "status=success" >> $GITHUB_OUTPUT
-            echo "theme_color=00FF00" >> $GITHUB_OUTPUT
+            echo "status=success" >> "$GITHUB_OUTPUT"
+            echo "theme_color=00FF00" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Send custom Teams notification
@@ -704,7 +714,6 @@ jobs:
           AVATAR_URL="${{ github.event.pull_request.user.avatar_url }}"
           THREAD_ID="pr-${PR_NUMBER}"
           WORKFLOW_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          FRONTEND_SUMMARY="${{ steps.test_status.outputs.frontend_summary }}"
           MESSAGE="**Test Results**\n- Backend Tests: ${{ needs.post-backend-tests.result }}\n- Frontend Tests: ${{ needs.post-frontend-tests.result }}\n\n**Status:** $([[ '${{ steps.test_status.outputs.status }}' == 'failure' ]] && echo '❌ Failed' || echo '✅ Passed')"
           COLOR="${{ steps.test_status.outputs.theme_color }}"
 

@@ -56,7 +56,9 @@ DEFAULT_CATEGORY_BY_ENTITY: dict[EntityTypeEnum, str] = {
 }
 
 
-_HTML_TAG_RE = re.compile(r"<[^>]*>")
+# A tag never contains a raw "<" (editor HTML escapes it as &lt;), and leaving
+# it out of the class keeps the match linear on input like "<<<<...".
+_HTML_TAG_RE = re.compile(r"<[^<>]*>")
 _WHITESPACE_RE = re.compile(r"\s+")
 _MENTION_ID_RE = re.compile(r'data-mention-id="(\d+)"')
 
@@ -85,10 +87,12 @@ def _extract_mentioned_user_ids(html: Optional[str]) -> List[int]:
 
 # A mention span as Quill serializes it: an inner span plus zero-width guard
 # characters around the visible "@Name". The alternatives and quantifiers are
-# written so no two parts can match the same characters (avoids ReDoS).
+# written so no two parts can match the same characters (avoids ReDoS). Tag
+# bodies exclude "<" as well as ">", so an opener that is never closed stops at
+# the next tag instead of scanning to the end of the comment.
 _MENTION_SPAN_RE = re.compile(
-    r'(<span class="mention" data-mention-id="(\d+)"[^>]*>)'
-    r"(?:[\ufeff\u200b]*<span[^>]*>[^<]*</span>[\ufeff\u200b]*|[^<]*)"
+    r'(<span class="mention" data-mention-id="(\d+)"[^<>]*>)'
+    r"(?:[\ufeff\u200b]*<span[^<>]*>[^<]*</span>[\ufeff\u200b]*|[^<]*)"
     r"(</span>)"
 )
 
@@ -975,6 +979,7 @@ class InternalCommentService:
                 internal_comment_id,
                 "internal_comment",
                 defer_storage_delete=True,
+                include_deleted=True,
             )
             if file_key:
                 file_keys.append(file_key)

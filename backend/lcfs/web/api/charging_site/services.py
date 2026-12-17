@@ -790,9 +790,11 @@ class ChargingSiteService:
                 if status:
                     new_charging_site.status = status
                 if existing_charging_site.documents:
-                    new_charging_site.documents = list(
-                        existing_charging_site.documents
-                    )
+                    new_charging_site.documents = [
+                        document
+                        for document in existing_charging_site.documents
+                        if document.deleted_date is None
+                    ]
                 updated_charging_site = await self.repo.create_charging_site(
                     new_charging_site
                 )

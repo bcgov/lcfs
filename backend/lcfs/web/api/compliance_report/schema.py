@@ -8,6 +8,7 @@ from lcfs.db.models.compliance.ComplianceReportStatus import ComplianceReportSta
 from lcfs.web.api.base import BaseSchema, FilterModel, SortOrder
 from lcfs.web.api.base import PaginationResponseSchema
 from lcfs.web.api.common.schema import CompliancePeriodBaseSchema
+from lcfs.web.api.organizations.schema import OrganizationTypeSchema
 from lcfs.web.api.compliance_report.constants import FORMATS
 from lcfs.web.api.fuel_code.schema import EndUseTypeSchema, EndUserTypeSchema
 
@@ -125,6 +126,7 @@ class ComplianceReportHistorySchema(BaseSchema):
     status: ComplianceReportStatusSchema
     user_profile: ComplianceReportUserSchema
     display_name: Optional[str] = None
+    is_return: bool = False
     create_date: datetime
 
 
@@ -409,6 +411,25 @@ class ComplianceReportCreateSchema(BaseSchema):
 class ComplianceReportListSchema(BaseSchema):
     pagination: PaginationResponseSchema
     reports: List[ComplianceReportViewSchema]
+
+
+class MissingReportOrganizationSchema(BaseSchema):
+    organization_id: int
+    organization_code: str
+    name: Optional[str] = None
+    org_type: Optional[OrganizationTypeSchema] = None
+    org_types: List[OrganizationTypeSchema] = Field(default_factory=list)
+    submitted_periods: List[CompliancePeriodBaseSchema] = Field(default_factory=list)
+
+
+class MissingReportOrganizationsSchema(BaseSchema):
+    periods: List[CompliancePeriodBaseSchema] = Field(default_factory=list)
+    selected_period: Optional[CompliancePeriodBaseSchema] = None
+    previous_period: Optional[CompliancePeriodBaseSchema] = None
+    pagination: Optional[PaginationResponseSchema] = None
+    organizations: List[MissingReportOrganizationSchema] = Field(
+        default_factory=list
+    )
 
 
 class ComplianceReportSummaryRowSchema(BaseSchema):

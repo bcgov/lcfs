@@ -8,6 +8,7 @@ export interface DocumentMetadata {
   displayName?: string | null
   documentCategory?: string | null
   scanStatus?: string | null
+  scanFindings?: string[]
   scanning?: boolean
   deleting?: boolean
   virus?: boolean

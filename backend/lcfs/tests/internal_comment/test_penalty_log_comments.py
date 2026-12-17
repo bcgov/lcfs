@@ -151,10 +151,10 @@ async def test_delete_cleans_up_comment_documents_before_comment(is_admin):
     file_keys = await service.delete_internal_comment(42, documents)
     assert documents.delete_file.await_count == 2
     documents.delete_file.assert_any_await(
-        81, 42, "internal_comment", defer_storage_delete=True
+        81, 42, "internal_comment", defer_storage_delete=True, include_deleted=True
     )
     documents.delete_file.assert_any_await(
-        82, 42, "internal_comment", defer_storage_delete=True
+        82, 42, "internal_comment", defer_storage_delete=True, include_deleted=True
     )
     service.repo.delete_penalty_log_comment.assert_awaited_once_with(42)
     # Storage is only deleted by the caller, after the transaction commits;

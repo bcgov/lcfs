@@ -13,7 +13,7 @@ import {
 import { LinkRenderer } from '@/utils/grid/cellRenderers'
 import '@/constants/schedules'
 import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
-import { useAuditLogs } from '@/hooks/useAuditLog.js'
+import { useAuditLogs } from '@/hooks/useAuditLog'
 
 const initialPaginationOptions = {
   page: 1,

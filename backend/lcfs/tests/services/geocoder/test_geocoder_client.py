@@ -4,8 +4,9 @@ Tests for BC Geocoder service client.
 
 import pytest
 import asyncio
+import logging
 from unittest.mock import AsyncMock, patch, MagicMock
-from httpx import RequestError
+from httpx import HTTPStatusError, Request, RequestError, Response
 
 from lcfs.services.geocoder.client import BCGeocoderService, Address, GeocodingResult
 
@@ -148,6 +149,32 @@ class TestBCGeocoderService:
             assert geocoder_service._metrics["api_errors"] >= 1
 
     @pytest.mark.anyio
+    async def test_validate_address_error_log_has_no_address_or_api_key(
+        self, geocoder_service, caplog
+    ):
+        """An HTTP error's message carries the full URL; the log must not."""
+        geocoder_service.api_key = "test-key-value"
+        request = Request(
+            "GET",
+            "https://test.geocoder.api.gov.bc.ca/addresses.json",
+            params={"addressString": "123 Sample St", "apikey": "test-key-value"},
+        )
+        error = HTTPStatusError(
+            "Client error", request=request, response=Response(403, request=request)
+        )
+        with patch.object(
+            geocoder_service, "_make_request", new_callable=AsyncMock
+        ) as mock_request, caplog.at_level(
+            logging.DEBUG, logger="lcfs.services.geocoder"
+        ):
+            mock_request.side_effect = error
+            assert await geocoder_service.validate_address("123 Sample St") == []
+
+        assert "HTTP 403" in caplog.text
+        assert "Sample" not in caplog.text
+        assert "test-key-value" not in caplog.text
+
+    @pytest.mark.anyio
     async def test_forward_geocode_success(
         self, geocoder_service, mock_bc_geocoder_response
     ):
@@ -204,6 +231,24 @@ class TestBCGeocoderService:
                 mock_nominatim.assert_called_once()
 
     @pytest.mark.anyio
+    async def test_forward_geocode_no_match_without_fallback(self, geocoder_service):
+        """No-match result is returned (and cached) when fallback is disabled."""
+        with patch.object(
+            geocoder_service, "validate_address", new_callable=AsyncMock
+        ) as mock_validate:
+            mock_validate.return_value = []
+
+            result = await geocoder_service.forward_geocode(
+                "Nowhere St", use_fallback=False
+            )
+
+            assert result.success is False
+            assert "No coordinates found" in result.error
+
+            cached = await geocoder_service._cache.get("forward:Nowhere St")
+            assert cached is not None
+
+    @pytest.mark.anyio
     async def test_reverse_geocode_success(self, geocoder_service):
         """Test successful reverse geocoding."""
         with patch.object(
@@ -248,6 +293,7 @@ class TestBCGeocoderService:
             assert len(results) == 3
             assert all(result.success for result in results)
             assert mock_forward.call_count == 3
+            assert all(call.args[1] is False for call in mock_forward.call_args_list)
 
     @pytest.mark.anyio
     async def test_check_bc_boundary_with_geocoding(self, geocoder_service):

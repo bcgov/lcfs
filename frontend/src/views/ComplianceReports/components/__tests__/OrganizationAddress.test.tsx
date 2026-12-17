@@ -49,7 +49,7 @@ vi.mock('react-i18next', () => ({
   })
 }))
 
-vi.mock('@/hooks/useOrganizationSnapshot.js', () => ({
+vi.mock('@/hooks/useOrganizationSnapshot', () => ({
   useUpdateOrganizationSnapshot: mockUpdateSnapshot
 }))
 

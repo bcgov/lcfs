@@ -3,6 +3,7 @@ from collections import defaultdict
 
 import copy
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from lcfs.db.base import ActionTypeEnum
 import structlog
 import uuid
@@ -23,7 +24,12 @@ from lcfs.db.models.compliance.NotionalTransfer import NotionalTransfer
 from lcfs.db.models.compliance.OtherUses import OtherUses
 from lcfs.db.models.user import UserProfile
 from lcfs.db.models.user.Role import RoleEnum
-from lcfs.web.api.base import calculate_total_pages, PaginationResponseSchema
+from lcfs.web.api.base import (
+    calculate_total_pages,
+    PaginationRequestSchema,
+    PaginationResponseSchema,
+    validate_pagination,
+)
 from lcfs.web.api.common.schema import CompliancePeriodBaseSchema
 from lcfs.web.api.compliance_report.dtos import (
     ChangelogFuelSuppliesDTO,
@@ -43,6 +49,8 @@ from lcfs.web.api.compliance_report.schema import (
     ComplianceReportViewSchema,
     ComplianceReportYearNavigationItemSchema,
     ComplianceReportYearNavigationSchema,
+    MissingReportOrganizationsSchema,
+    MissingReportOrganizationSchema,
     ChainedComplianceReportSchema,
 )
 from lcfs.web.api.compliance_report.workflow import (
@@ -161,6 +169,62 @@ class ComplianceReportServices:
             CompliancePeriodBaseSchema.model_validate(period)
             for period in visible_periods
         ]
+
+    @service_handler
+    async def get_organizations_missing_report(
+        self,
+        selected_period_id: int | None = None,
+        pagination: PaginationRequestSchema | None = None,
+        organization_name: str | None = None,
+        organization_id: int | None = None,
+    ) -> MissingReportOrganizationsSchema:
+        today = datetime.now(ZoneInfo("America/Vancouver")).date()
+        latest_year = today.year - (2 if today.month <= 3 else 1)
+        periods = []
+        for item in await self.repo.get_all_compliance_periods():
+            period = CompliancePeriodBaseSchema.model_validate(item)
+            year = self._extract_compliance_year(period.description)
+            if year is not None and year <= latest_year:
+                periods.append(period)
+        if selected_period_id is None and organization_id is None:
+            return MissingReportOrganizationsSchema(periods=periods)
+        selected_period = None
+        previous_period = None
+        if selected_period_id is not None:
+            selected_period = next(
+                (
+                    period
+                    for period in periods
+                    if period.compliance_period_id == selected_period_id
+                ),
+                None,
+            )
+            if selected_period is None:
+                raise HTTPException(status_code=404, detail="Compliance period not found")
+            previous = await self.repo.get_previous_active_compliance_period(
+                selected_period_id
+            )
+            if previous is not None:
+                previous_period = CompliancePeriodBaseSchema.model_validate(previous)
+        pagination = validate_pagination(pagination or PaginationRequestSchema())
+        organizations, total = await self.repo.get_organizations_missing_report(
+            selected_period_id, pagination, organization_name, organization_id
+        )
+        return MissingReportOrganizationsSchema(
+            periods=periods,
+            selected_period=selected_period,
+            previous_period=previous_period,
+            pagination=PaginationResponseSchema(
+                total=total,
+                page=pagination.page,
+                size=pagination.size,
+                total_pages=calculate_total_pages(total, pagination.size),
+            ),
+            organizations=[
+                MissingReportOrganizationSchema.model_validate(org)
+                for org in organizations
+            ],
+        )
 
     @service_handler
     async def get_schedule_overview(
@@ -308,7 +372,9 @@ class ComplianceReportServices:
         Analyst adjustments are only allowed if the status of the current report is 'Submitted' or 'Assessed'
         """
         # Fetch the current report using the provided report_id
-        current_report = await self.repo.get_compliance_report_by_id(existing_report_id)
+        await self.repo.lock_compliance_report_group(existing_report_id)
+        await self.repo.lock_compliance_report_row(existing_report_id)
+        current_report = await self.repo.get_compliance_report_by_id(existing_report_id, refresh=True)
         if not current_report:
             raise DataNotFoundException("Compliance report not found.")
 
@@ -399,7 +465,9 @@ class ComplianceReportServices:
         Supplemental reports are only allowed if the status of the current report is 'Assessed'.
         """
         # Fetch the current report using the provided report_id
-        current_report = await self.repo.get_compliance_report_by_id(original_report_id)
+        await self.repo.lock_compliance_report_group(original_report_id)
+        await self.repo.lock_compliance_report_row(original_report_id)
+        current_report = await self.repo.get_compliance_report_by_id(original_report_id, refresh=True)
         if not current_report:
             raise DataNotFoundException("Compliance report not found.")
         # Get the group_uuid from the current report
@@ -515,7 +583,9 @@ class ComplianceReportServices:
         This new report starts in 'Draft' status for the supplier to edit.
         """
         # 1. Fetch the current report the Analyst is viewing
-        current_report = await self.repo.get_compliance_report_by_id(existing_report_id)
+        await self.repo.lock_compliance_report_group(existing_report_id)
+        await self.repo.lock_compliance_report_row(existing_report_id)
+        current_report = await self.repo.get_compliance_report_by_id(existing_report_id, refresh=True)
         if not current_report:
             raise DataNotFoundException("Compliance report not found.")
 
@@ -647,7 +717,9 @@ class ComplianceReportServices:
           status then allow Gov users to delete the report.
         """
         # Fetch the current report using the provided report_id
-        current_report = await self.repo.get_compliance_report_by_id(report_id)
+        await self.repo.lock_compliance_report_group(report_id)
+        await self.repo.lock_compliance_report_row(report_id)
+        current_report = await self.repo.get_compliance_report_by_id(report_id, refresh=True)
         if not current_report:
             raise DataNotFoundException("Compliance report not found.")
 
@@ -723,20 +795,7 @@ class ComplianceReportServices:
         if not report.transaction_id:
             return
 
-        transaction = await self.transaction_repo.get_transaction_by_id(
-            report.transaction_id
-        )
-        if transaction is None:
-            return
-        if transaction.transaction_action == TransactionActionEnum.Adjustment:
-            logger.warning(
-                "compliance_report.delete.adjustment_transaction_kept",
-                report_id=report.compliance_report_id,
-                transaction_id=report.transaction_id,
-            )
-            return
-
-        await self.transaction_repo.delete_transaction(
+        await self.transaction_repo.delete_reserved_transaction(
             report.transaction_id, report.compliance_report_id
         )
 
@@ -857,10 +916,16 @@ class ComplianceReportServices:
         """
         Check if the supplemental report was requested by gov user:
         """
+        initiator = getattr(chained_report, "supplemental_initiator", None)
+        if initiator is not None:
+            return initiator in (
+                SupplementalInitiatorType.GOVERNMENT_INITIATED,
+                SupplementalInitiatorType.GOVERNMENT_INITIATED.value,
+            )
         if not hasattr(chained_report, "history") or not chained_report.history:
             return False
 
-        for history_item in chained_report.history:
+        for history_item in sorted(chained_report.history, key=lambda h: h.create_date):
             if (
                 hasattr(history_item, "status")
                 and hasattr(history_item.status, "status")
@@ -870,6 +935,8 @@ class ComplianceReportServices:
                 and history_item.user_profile.organization is None
             ):
                 return True
+            if hasattr(history_item, "status") and getattr(history_item.status, "status", None) == ComplianceReportStatusEnum.Draft.value:
+                return False
 
         return False
 
@@ -1052,7 +1119,8 @@ class ComplianceReportServices:
             and transaction.transaction_action == TransactionActionEnum.Reserved
         ):
             await self.transaction_repo.release_transaction(
-                current_report.transaction_id
+                current_report.transaction_id,
+                organization_id=current_report.organization_id,
             )
 
     def _mask_report_status_for_history(

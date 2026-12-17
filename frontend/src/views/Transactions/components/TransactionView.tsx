@@ -10,7 +10,7 @@ import { roles } from '@/constants/roles'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { TRANSACTION_STATUSES } from '@/constants/statuses'
 import { numberFormatter } from '@/utils/formatters'
-import { useDocuments, useDownloadDocument } from '@/hooks/useDocuments.js'
+import { useDocuments, useDownloadDocument } from '@/hooks/useDocuments'
 import {
   ADMIN_ADJUSTMENT,
   INITIATIVE_AGREEMENT

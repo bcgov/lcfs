@@ -31,35 +31,36 @@ frontend/
 │   ├── services/               # Modules for interacting with external services (e.g., backend APIs, Keycloak)
 │   ├── stores/                 # Zustand state management stores
 │   ├── themes/                 # Material-UI theme configurations
-│   ├── types/                  # TypeScript type definitions (if/when using TypeScript)
+│   ├── types/                  # Shared TypeScript declarations and types
 │   ├── utils/                  # General utility functions
-│   ├── App.jsx                 # Root React component, router setup
-│   ├── main.jsx                # Application entry point (renders App)
+│   ├── App.tsx                 # Root React component, router setup
+│   ├── main.tsx                # Application entry point (renders App)
 │   └── global.scss             # Global styles (use sparingly, prefer MUI theming and component-scoped styles)
 ├── cypress/                    # Cypress E2E tests
-├── .eslint.cjs                 # ESLint configuration
-├── .prettierrc                 # Prettier configuration
-├── vite.config.js              # Vite build configuration
-├── jsconfig.json               # JS/TS path alias configuration (sync with vite.config.js)
+├── tsconfig.json               # Strict app TypeScript project and source alias
+├── tsconfig.vitest.json        # Vitest and test TypeScript project
+├── tsconfig.node.json          # Node tooling TypeScript project
+├── cypress/tsconfig.json       # Cypress TypeScript project
+├── vite.config.ts              # Vite+, lint, test, and build configuration
 └── package.json                # Project dependencies and scripts
 ```
 
 *   **Component Organization**:
-    *   Simple, self-contained components can be single `.jsx` files within `src/components/`.
-    *   More complex components that have their own specific child components, tests, stories, or styles should reside in their own subdirectory (e.g., `src/components/MyComplexComponent/MyComplexComponent.jsx`, `MyComplexComponent.test.jsx`, etc.).
-    *   Use an `index.js` or `index.jsx` file within such component directories to export the main component, allowing for cleaner imports: `import { MyComplexComponent } from '@/components/MyComplexComponent';`
+    *   Simple, self-contained components can be single `.tsx` files within `src/components/`.
+    *   More complex components that have their own specific child components, tests, or styles should reside in their own subdirectory (e.g., `src/components/MyComplexComponent/MyComplexComponent.tsx` and `MyComplexComponent.test.tsx`).
+    *   Use an `index.ts` or `index.tsx` file within such component directories when a barrel export is useful: `import { MyComplexComponent } from '@/components/MyComplexComponent';`
 
 ### 2.2. Naming Conventions
 
-*   **Components**: PascalCase (e.g., `UserProfile.jsx`, `DataGridComponent`).
-*   **Hooks**: camelCase, prefixed with `use` (e.g., `useAuth.js`, `useUserData`).
+*   **Components**: PascalCase (e.g., `UserProfile.tsx`, `DataGridComponent`).
+*   **Hooks**: camelCase, prefixed with `use` (e.g., `useAuth.ts`, `useUserData`).
 *   **Variables/Functions**: camelCase (e.g., `isLoading`, `fetchUserDetails`).
 *   **Constants**: UPPER_SNAKE_CASE (e.g., `API_BASE_URL`).
 *   **CSS/SCSS Classes**: Kebab-case (e.g., `user-profile-card`) when not using MUI's styling solutions.
 
 ### 2.3. Coding Style
 
-*   **JavaScript/JSX**: Adhere to the configuration in `.eslintrc.cjs` (likely based on a standard like Airbnb or StandardJS, plus React-specific rules) and `.prettierrc` for automated code formatting.
+*   **TypeScript/TSX**: Use the strict project configurations in `tsconfig.json`, `tsconfig.vitest.json`, `tsconfig.node.json`, and `cypress/tsconfig.json`. Run `npm run check` from `frontend/` for formatting, lint, and TypeScript diagnostics through Vite+.
 *   **Named Exports**: Prefer named exports over default exports for explicitness and consistency.
     ```javascript
     // Preferred
@@ -71,12 +72,12 @@ frontend/
     // export default MyComponent;
     // import MyComponent from '@/components/MyComponent';
     ```
-*   **Import Aliases**: Utilize import aliases configured in `jsconfig.json` and `vite.config.js` (e.g., `@/` mapping to `src/`) to avoid long relative paths: `import { MyComponent } from '@/components/MyComponent';`
+*   **Import Aliases**: Use the `@/` alias for imports from `src/`; it is configured in `tsconfig.json` and `vite.config.ts`: `import { MyComponent } from '@/components/MyComponent';`
 *   **Styling**: 
     *   Primarily use Material-UI's theming and styling solutions (`sx` prop, `styled` components).
     *   For global styles or rare cases where MUI isn't sufficient, use SCSS/CSS modules or a global stylesheet (`global.scss`) judiciously.
 *   **State Management**: Use Zustand for global state and React Query for server state management as per guidelines in [Libraries and Their Common Uses](Libraries-and-Their-Common-Uses.md).
-*   **PropTypes/TypeScript**: While the current project seems to be JavaScript-based, if TypeScript is introduced, use it for strong typing. Otherwise, consider `prop-types` for runtime type checking in components.
+*   **Types**: Use TypeScript interfaces and types for component props, callbacks, and shared data contracts. Preserve runtime validation where the application or API requires it; TypeScript annotations are removed at build time.
 
 ### 2.4. Comments
 
@@ -161,7 +162,7 @@ backend/
 ## 5. Pre-commit Hooks
 
 *   The backend uses `pre-commit` (configured in `backend/.pre-commit-config.yaml`) to automatically run linters (Flake8, MyPy), formatters (Black, Isort), and other checks before code is committed. Ensure pre-commit hooks are installed (`poetry run pre-commit install` in the `backend` directory).
-*   The frontend may also use pre-commit hooks (e.g., via Husky, check `frontend/.husky/`) for ESLint and Prettier.
+*   The frontend defines lint-staged checks for TypeScript files in `frontend/package.json`; run the frontend lint and format scripts directly when needed.
 
 ---
-*These guidelines are intended to evolve. Please discuss any proposed changes or additions with the team.* 
+*These guidelines are intended to evolve. Please discuss any proposed changes or additions with the team.*

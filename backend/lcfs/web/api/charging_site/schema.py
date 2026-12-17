@@ -12,6 +12,21 @@ from lcfs.web.api.base import (
 from lcfs.web.api.fuel_code.schema import EndUseTypeSchema, EndUserTypeSchema
 
 
+def _active_documents(documents):
+    if documents is None:
+        return documents
+    return [
+        document
+        for document in documents
+        if (
+            document.get("deleted_date", document.get("deletedDate"))
+            if isinstance(document, dict)
+            else getattr(document, "deleted_date", None)
+        )
+        is None
+    ]
+
+
 class OrganizationSchema(BaseSchema):
     organization_id: int
     name: str
@@ -55,6 +70,10 @@ class ChargingSiteSchema(BaseSchema):
     create_user: Optional[str] = None
     update_user: Optional[str] = None
     history: List["ChargingSiteHistoryVersionSchema"] = Field(default_factory=list)
+
+    _exclude_deleted_documents = field_validator("documents", mode="before")(
+        _active_documents
+    )
 
 
 class DeleteChargingSiteResponseSchema(BaseSchema):
@@ -243,6 +262,10 @@ class ChargingSiteHistoryVersionSchema(BaseSchema):
     update_date: Optional[datetime] = None
     create_user: Optional[str] = None
     update_user: Optional[str] = None
+
+    _exclude_deleted_documents = field_validator("documents", mode="before")(
+        _active_documents
+    )
 
 
 ChargingSiteSchema.model_rebuild()

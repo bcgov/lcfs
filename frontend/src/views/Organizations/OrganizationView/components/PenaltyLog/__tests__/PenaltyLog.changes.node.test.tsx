@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vite-plus/test'
 describe('Penalty Log Changes - Issue #3346', () => {
   describe('Year Filtering Logic', () => {
     /**
-     * Test the year filtering function that was added to PenaltyLogManage.jsx
+     * Test the year filtering function that was added to PenaltyLogManage.tsx
      * This filters compliance periods to exclude future years
      */
     it('should filter out compliance periods for future years', () => {

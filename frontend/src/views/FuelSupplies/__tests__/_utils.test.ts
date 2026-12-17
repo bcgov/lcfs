@@ -1,4 +1,5 @@
 import type { OptionsData } from '@/types/schema'
+import type { TFunction } from 'i18next'
 import type { FuelSupplyCellParams } from '../_utils'
 import type { RenewableClaimColumnVisibility } from '@/utils/renewableClaimUtils'
 import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
@@ -621,7 +622,7 @@ describe('fuelSupplyUtils', () => {
         validateFn: mockValidateFn,
         alertRef: mockAlertRef,
         saveRow: mockSaveRow,
-        t: mockT,
+        t: mockT as unknown as TFunction,
         setErrors: mockSetErrors,
         setWarnings: mockSetWarnings
       })
@@ -650,7 +651,7 @@ describe('fuelSupplyUtils', () => {
         validateFn: mockValidateFn,
         alertRef: mockAlertRef,
         saveRow: mockSaveRow,
-        t: mockT,
+        t: mockT as unknown as TFunction,
         setErrors: mockSetErrors,
         setWarnings: mockSetWarnings
       })

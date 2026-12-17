@@ -89,14 +89,28 @@ CHANGE_ORDER_ACTION_START = "start"
 CHANGE_ORDER_ACTION_ACCEPT = "accept"
 CHANGE_ORDER_ACTION_DISCARD = "discard"
 
-# Who edits a package's content: analysts and managers, and inside a change
-# order the Director as well.
+# Who edits a package's content: analysts and managers, and the Director as
+# well while government prepares it as a Draft (#5552) and inside a change
+# order (#5555). Any other status uses PACKAGE_EDITOR_ROLES, so the Director
+# cannot edit an Underway package even where a test opens it to edits.
 PACKAGE_EDITOR_ROLES = (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
+DRAFT_EDITOR_ROLES = (
+    RoleEnum.IA_ANALYST,
+    RoleEnum.IA_MANAGER,
+    RoleEnum.DIRECTOR,
+)
 CHANGE_ORDER_EDITOR_ROLES = (
     RoleEnum.IA_ANALYST,
     RoleEnum.IA_MANAGER,
     RoleEnum.DIRECTOR,
 )
+PACKAGE_EDITOR_ROLES_BY_LIFECYCLE = {
+    LIFECYCLE_STATUS_DRAFT: DRAFT_EDITOR_ROLES,
+    LIFECYCLE_STATUS_CHANGE_ORDER_DRAFT: CHANGE_ORDER_EDITOR_ROLES,
+}
+
+# An agreement can only be made with an organization of this type (#5552).
+ORG_TYPE_INITIATIVE_AGREEMENT_HOLDER = "initiative_agreement_holder"
 
 # What an organization sees in place of a status it is not shown. While a
 # change order is drafted, the organization still has the accepted package,
@@ -129,10 +143,13 @@ def lifecycle_status_aliases(user) -> dict:
     return dict(LIFECYCLE_STATUSES_SHOWN_TO_ORGANIZATIONS_AS)
 
 
-def may_edit_package(user, in_change_order: bool) -> bool:
-    """Whether this user may change a package's content. The Director edits
-    only inside a change order."""
-    roles = CHANGE_ORDER_EDITOR_ROLES if in_change_order else PACKAGE_EDITOR_ROLES
+def may_edit_package(user, lifecycle_status) -> bool:
+    """Whether this user may change a package's content in this lifecycle
+    status. The Director edits only a Draft (#5552) or inside a change
+    order (#5555)."""
+    roles = PACKAGE_EDITOR_ROLES_BY_LIFECYCLE.get(
+        lifecycle_status, PACKAGE_EDITOR_ROLES
+    )
     return has_any_role(user, roles)
 
 
@@ -186,15 +203,13 @@ def is_hidden_from(agreement, user) -> bool:
 
 def is_package_editable(agreement, user=None) -> bool:
     """Whether this agreement's package can be edited (#5554), and with a
-    user, whether that user may edit it: the Director edits only inside a
-    change order (#5555). The agreement's lifecycle_status must already be
-    loaded."""
+    user, whether that user may edit it: the Director edits only a Draft
+    (#5552) or inside a change order (#5555). The agreement's
+    lifecycle_status must already be loaded."""
     lifecycle = _lifecycle(agreement)
     if lifecycle not in LIFECYCLE_STATUSES_EDITABLE:
         return False
-    return user is None or may_edit_package(
-        user, lifecycle == LIFECYCLE_STATUS_CHANGE_ORDER_DRAFT
-    )
+    return user is None or may_edit_package(user, lifecycle)
 
 
 def ensure_package_editable(agreement, user=None) -> None:
@@ -203,15 +218,13 @@ def ensure_package_editable(agreement, user=None) -> None:
 
     Every write path that changes the package calls this, so the lock holds
     for an API call as well as the page. A caller who may not edit the
-    package in its current state (the Director outside a change order) is
-    403. A closed package is 409, not 403: the request is understood and
-    allowed for this caller, but the agreement's state refuses it, and
-    view_handler would replace a 403's message.
+    package in its current state (the Director outside a Draft or a change
+    order) is 403. A closed package is 409, not 403: the request is
+    understood and allowed for this caller, but the agreement's state
+    refuses it, and view_handler would replace a 403's message.
     """
     lifecycle = _lifecycle(agreement)
-    if user is not None and not may_edit_package(
-        user, lifecycle == LIFECYCLE_STATUS_CHANGE_ORDER_DRAFT
-    ):
+    if user is not None and not may_edit_package(user, lifecycle):
         raise HTTPException(
             status_code=403,
             detail="You are not permitted to edit this initiative agreement.",

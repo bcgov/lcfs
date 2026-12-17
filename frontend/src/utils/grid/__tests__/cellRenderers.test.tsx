@@ -241,7 +241,7 @@ describe('SelectRenderer & MultiSelectRenderer', () => {
 })
 
 /* -------------------------------------------------------------------------
- * Additional component tests (merged from cellRenderers.extra.test.jsx)
+ * Additional component tests (merged from cellRenderers.extra.test.tsx)
  * ----------------------------------------------------------------------- */
 
 describe('Additional cellRenderers components', () => {

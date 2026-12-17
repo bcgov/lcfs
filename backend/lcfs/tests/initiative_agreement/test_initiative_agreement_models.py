@@ -238,7 +238,6 @@ async def test_agreement_management_columns_roundtrip(dbsession):
     assert fetched is not None
     assert fetched.title == "Sustainable Aviation Fuel Production Facility"
     assert fetched.total_credits_allocated == 30234
-    assert fetched.agreement_type == "Initiative Agreement"
     assert fetched.record_kind == RECORD_KIND_AGREEMENT
     assert fetched.lifecycle_status.status == "Underway"
     # Agreement records carry no award status, which also keeps them out of

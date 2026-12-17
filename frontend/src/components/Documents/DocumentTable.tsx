@@ -680,9 +680,11 @@ function DocumentTable({
                         !file.virus &&
                         !file.scanning &&
                         !file.oversize &&
-                        !file.error &&
-                        file.createUser === currentUser?.keycloakUsername && (
+                        !file.error && (
                           <IconButton
+                            disabled={
+                              file.createUser !== currentUser?.keycloakUsername
+                            }
                             onClick={() => {
                               handleDeleteClick(file)
                             }}

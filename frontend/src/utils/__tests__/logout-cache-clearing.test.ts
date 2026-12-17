@@ -1,4 +1,4 @@
-// utils/__tests__/logout-cache-clearing.test.js
+// utils/__tests__/logout-cache-clearing.test.ts
 import { vi, describe, it, expect, beforeEach } from 'vite-plus/test'
 
 // Mock Keycloak first

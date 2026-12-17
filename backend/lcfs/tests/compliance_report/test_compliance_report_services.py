@@ -1,4 +1,5 @@
 from datetime import datetime
+from zoneinfo import ZoneInfo
 import copy
 from types import SimpleNamespace
 from lcfs.db.base import ActionTypeEnum
@@ -31,12 +32,113 @@ from lcfs.web.api.compliance_report.schema import (
     CompliancePeriodBaseSchema,
 )
 from lcfs.web.exception.exceptions import ServiceException, DataNotFoundException
+from lcfs.web.api.base import PaginationRequestSchema
 
 from lcfs.db.models.user.Role import Role, RoleEnum
 from lcfs.web.api.compliance_report.services import ComplianceReportServices
 from lcfs.db.models.compliance.ComplianceReport import SupplementalInitiatorType
 from lcfs.db.models.compliance.ComplianceReportSummary import ComplianceReportSummary
 from lcfs.tests.compliance_report.conftest import mock_summary_repo
+
+
+@pytest.mark.anyio
+async def test_get_organizations_missing_report_uses_selected_period_and_groups_history(
+    compliance_report_service, mock_repo
+):
+    mock_repo.get_all_compliance_periods.return_value = [
+        {"compliance_period_id": 3, "description": "2022"},
+        {"compliance_period_id": 2, "description": "2021"},
+        {"compliance_period_id": 1, "description": "2020"},
+    ]
+    mock_repo.get_previous_active_compliance_period.return_value = {
+        "compliance_period_id": 1, "description": "2020"
+    }
+    compliance_report_service.repo.get_organizations_missing_report.return_value = ([
+        {
+            "organization_id": 10,
+            "organization_code": "EX10",
+            "name": "Example Fuel Co",
+            "submitted_periods": [
+                {"compliance_period_id": 1, "description": "2020"},
+                {"compliance_period_id": 3, "description": "2022"},
+            ],
+        },
+    ], 1)
+
+    initial = await compliance_report_service.get_organizations_missing_report()
+    assert len(initial.periods) == 3
+    assert initial.selected_period is None
+    assert initial.previous_period is None
+    compliance_report_service.repo.get_organizations_missing_report.assert_not_awaited()
+
+    pagination = PaginationRequestSchema()
+    result = await compliance_report_service.get_organizations_missing_report(
+        2, pagination, "Example", 10
+    )
+    assert result.selected_period.compliance_period_id == 2
+    assert result.previous_period.description == "2020"
+    mock_repo.get_previous_active_compliance_period.assert_awaited_once_with(2)
+    assert result.organizations[0].organization_id == 10
+    assert [p.description for p in result.organizations[0].submitted_periods] == [
+        "2020",
+        "2022",
+    ]
+    assert result.pagination.total == 1
+    compliance_report_service.repo.get_organizations_missing_report.assert_awaited_once_with(
+        2, pagination, "Example", 10
+    )
+    result = await compliance_report_service.get_organizations_missing_report(
+        None, pagination, organization_id=10
+    )
+    assert result.selected_period is None
+    assert result.previous_period is None
+    assert [p.description for p in result.organizations[0].submitted_periods] == [
+        "2020", "2022"
+    ]
+    mock_repo.get_organizations_missing_report.assert_awaited_with(
+        None, pagination, None, 10
+    )
+    mock_repo.get_previous_active_compliance_period.return_value = None
+    result = await compliance_report_service.get_organizations_missing_report(1)
+    assert result.previous_period is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("current_date", "expected"),
+    [
+        (datetime(2027, 3, 30, 12), ["2025", "2024"]),
+        (datetime(2027, 3, 31, 23, 59), ["2025", "2024"]),
+        (datetime(2027, 4, 1, 0), ["2026", "2025", "2024"]),
+    ],
+)
+async def test_missing_report_periods_respect_local_deadline(
+    compliance_report_service, mock_repo, current_date, expected
+):
+    mock_repo.get_all_compliance_periods.return_value = [
+        {"compliance_period_id": year, "description": str(year)}
+        for year in (2028, 2027, 2026, 2025, 2024)
+    ]
+    with patch("lcfs.web.api.compliance_report.services.datetime") as clock:
+        clock.now.return_value = current_date
+        result = await compliance_report_service.get_organizations_missing_report()
+        assert [p.description for p in result.periods] == expected
+        clock.now.assert_called_with(ZoneInfo("America/Vancouver"))
+        if current_date.month == 3:
+            with pytest.raises(HTTPException) as exc:
+                await compliance_report_service.get_organizations_missing_report(2026)
+            assert exc.value.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_get_organizations_missing_report_rejects_unknown_period(
+    compliance_report_service, mock_repo
+):
+    mock_repo.get_all_compliance_periods.return_value = []
+    with pytest.raises(HTTPException) as exc:
+        await compliance_report_service.get_organizations_missing_report(123)
+    assert exc.value.status_code == 404
+    mock_repo.get_organizations_missing_report.assert_not_awaited()
 
 
 # get_all_compliance_periods
@@ -105,6 +207,16 @@ async def test_get_all_compliance_periods_filters_disabled_years(
 
     assert len(result) == 1
     assert result[0].description == "2024"
+
+    mock_repo.get_organizations_missing_report.return_value = ([], 0)
+    mock_repo.get_previous_active_compliance_period.return_value = {
+        "compliance_period_id": 1, "description": "2024"
+    }
+    with patch("lcfs.web.api.compliance_report.services.datetime") as clock:
+        clock.now.return_value = datetime(2027, 4, 1)
+        missing = await compliance_report_service.get_organizations_missing_report(2)
+    assert [period.description for period in missing.periods] == ["2024", "2025"]
+    assert missing.selected_period.description == "2025"
 
 
 @pytest.mark.anyio
@@ -683,8 +795,34 @@ async def test_delete_supplemental_report_success(compliance_report_service, moc
     result = await compliance_report_service.delete_compliance_report(996, mock_user)
 
     assert result is True
-    mock_repo.get_compliance_report_by_id.assert_called_once_with(996)
+    mock_repo.lock_compliance_report_group.assert_awaited_once_with(996)
+    mock_repo.lock_compliance_report_row.assert_awaited_once_with(996)
+    mock_repo.get_compliance_report_by_id.assert_called_once_with(996, refresh=True)
     mock_repo.delete_compliance_report.assert_called_once_with(996)
+
+
+@pytest.mark.anyio
+async def test_delete_rechecks_status_after_lock_without_transaction(
+    compliance_report_service, mock_repo
+):
+    report = MagicMock(
+        organization_id=998,
+        transaction_id=None,
+        current_status=MagicMock(status=ComplianceReportStatusEnum.Submitted),
+    )
+
+    async def refreshed_report(report_id, refresh=False):
+        mock_repo.lock_compliance_report_row.assert_awaited_once_with(report_id)
+        assert refresh
+        return report
+
+    mock_repo.get_compliance_report_by_id.side_effect = refreshed_report
+    with pytest.raises(HTTPException) as exc:
+        await compliance_report_service.delete_compliance_report(
+            996, MagicMock(organization_id=998)
+        )
+    assert exc.value.status_code == 403
+    mock_repo.delete_compliance_report.assert_not_awaited()
 
 
 @pytest.mark.anyio
@@ -699,7 +837,7 @@ async def test_delete_compliance_report_not_found(compliance_report_service, moc
     with pytest.raises(DataNotFoundException, match="Compliance report not found."):
         await compliance_report_service.delete_compliance_report(1000, mock_user)
 
-    mock_repo.get_compliance_report_by_id.assert_called_once_with(1000)
+    mock_repo.get_compliance_report_by_id.assert_called_once_with(1000, refresh=True)
     mock_repo.delete_compliance_report.assert_not_called()  # Ensure delete is not called
 
 
@@ -720,7 +858,7 @@ async def test_delete_compliance_report_supplier_no_permission(
         await compliance_report_service.delete_compliance_report(996, mock_user)
     assert exc.typename == "ServiceException"
 
-    mock_repo.get_compliance_report_by_id.assert_called_once_with(996)
+    mock_repo.get_compliance_report_by_id.assert_called_once_with(996, refresh=True)
     mock_repo.delete_compliance_report.assert_not_called()
 
 
@@ -740,7 +878,7 @@ async def test_delete_compliance_report_idir_no_permission(
         await compliance_report_service.delete_compliance_report(996, mock_user)
     assert exc.typename == "ServiceException"
 
-    mock_repo.get_compliance_report_by_id.assert_called_once_with(996)
+    mock_repo.get_compliance_report_by_id.assert_called_once_with(996, refresh=True)
     mock_repo.delete_compliance_report.assert_not_called()
 
 
@@ -762,7 +900,7 @@ async def test_delete_compliance_report_wrong_status(
 
     assert exc_info.value.status_code == 403
 
-    mock_repo.get_compliance_report_by_id.assert_called_once_with(996)
+    mock_repo.get_compliance_report_by_id.assert_called_once_with(996, refresh=True)
     mock_repo.delete_compliance_report.assert_not_called()
 
 
@@ -866,7 +1004,7 @@ async def test_create_government_initiated_supplemental_report_success(
         # Assert
         # Check repository calls
         mock_repo.get_compliance_report_by_id.assert_called_once_with(
-            existing_report_id
+            existing_report_id, refresh=True
         )
         mock_repo.get_draft_report_by_group_uuid.assert_called_once_with(group_uuid)
         mock_repo.get_latest_report_by_group_uuid.assert_called_once_with(group_uuid)
@@ -2661,6 +2799,9 @@ class TestIsSupplementalRequestedByGovUser:
         """Helper to create a mock chained report"""
         chained_report = MagicMock()
         chained_report.history = history_items or []
+        chained_report.supplemental_initiator = None
+        for i, item in enumerate(chained_report.history):
+            item.create_date = i
         return chained_report
 
     def test_returns_true_when_draft_status_created_by_gov_user(self, service):
@@ -2822,7 +2963,8 @@ async def test_create_analyst_adjustment_from_submitted_status_success(
 
     # Assert
     assert result is not None
-    mock_repo.get_compliance_report_by_id.assert_called_once_with(1)
+    mock_repo.lock_compliance_report_group.assert_awaited_once_with(1)
+    mock_repo.get_compliance_report_by_id.assert_called_once_with(1, refresh=True)
     mock_repo.create_compliance_report.assert_called_once()
 
 
@@ -3006,7 +3148,7 @@ async def test_create_analyst_adjustment_from_assessed_status_success(
 
     # Assert
     assert result is not None
-    mock_repo.get_compliance_report_by_id.assert_called_once_with(1)
+    mock_repo.get_compliance_report_by_id.assert_called_once_with(1, refresh=True)
     mock_repo.create_compliance_report.assert_called_once()
 
 

@@ -76,8 +76,8 @@ npm run test:run -- --coverage.enabled=false --reporter=dot --pool=forks --maxWo
 ```
 
 The comparison passes the sorted shared test file list as positive file filters to
-both runners. The candidate adds
-`src/views/OtherUses/__tests__/_schema.test.jsx`; exclude that file from the
+both runners. At the historical candidate revision, the candidate added
+`src/views/OtherUses/__tests__/_schema.test.jsx`; exclude that historical file from the
 controlled comparison, but include it in full compatibility/coverage runs.
 There are 424 common test files, including 50 Node test files. A CLI exclusion
 was insufficient because inline project configuration overrode it; that first
@@ -237,6 +237,21 @@ with measurements on hosted runners before changing the matrix.
 
 ### Lint and TypeScript comparison
 
+The measurements and reproduction commands below apply to the historical
+benchmark revisions. The Vite+ revision used the TypeScript-Go-backed
+`tsgolint` checker. TS44 now pins
+Vite+ 1.9.0, which uses the Rust `tsrs` TypeScript 7.1 checker, with both
+`typeAware` and `typeCheck` enabled in `frontend/vite.config.ts`.
+
+`frontend/src/tsconfig.json` gives Vite+ a discoverable config for application
+and Vitest source files. It extends the Vitest config so test globals and setup
+types are available; the root Node project reference and Cypress-local config
+remain explicit. The PR, test, and production workflows run `npm run check`
+for formatting, lint, and TypeScript diagnostics together. The separate
+`tsc` validation command is no longer part of the package scripts or CI gate.
+From the current `frontend/` directory, run `npm run check` for the full gate
+or `npm run check -- --no-fmt` for lint and types only.
+
 Follow-up measurements used the same revisions, machine, and Node version, with
 three sequential runs of each command and alternating revision order. Unlike
 the test benchmark, caches were not cleared. These medians describe repeated
@@ -249,19 +264,21 @@ times were 51.067 s for ESLint and 14.424 s for Vite+; later runs were much fast
 | Type check (`type-check` / `typecheck`) | 5.955 s | 2.548 s | Both pass |
 | `npm run check` | No corresponding script | 2.909 s | Passes |
 
-The old type-check command is `tsc --noEmit`; the new command is
-`vp lint --type-aware --type-check`. Vite+'s configuration enables type-aware
-linting and type checking globally, so its lint and type-check commands overlap.
-Do not add their durations together as separate required work. `vp check` also
-checks formatting. The TypeScript-command median decreased about 57%, despite
-the new command also running linting; the tools and rule implementations differ.
+For the historical comparison, the old type-check command was `tsc --noEmit`;
+the new command was `vp lint --type-aware --type-check`. That benchmark revision's
+Vite+ configuration enabled type-aware linting and type checking globally, so
+its lint and type-check commands overlapped. Do not add their durations together
+as separate required work. `vp check` also checked formatting. The
+TypeScript-command median decreased about 57%, despite the new command also
+running linting; the tools and rule implementations differ.
 
-The existing pre-migration ESLint failure is `react/display-name` in
-`src/hooks/__tests__/useMentionableUsers.test.jsx:21`; the migration names that
-wrapper. Vite+'s `npm run lint` instead fails on an unused
+The existing pre-migration ESLint failure was `react/display-name` in
+`src/hooks/__tests__/useMentionableUsers.test.jsx:21` at the historical
+pre-migration revision; the migration names that
+wrapper. Vite+'s `npm run lint` instead failed on an unused
 `react/exhaustive-deps` suppression at
 `src/components/BCDataGrid/components/StatusBar/BCPaginationActions.tsx:1`.
-`npm run check` and `npm run typecheck` do not request
+The benchmark revision's `npm run check` and `npm run typecheck` did not request
 `--report-unused-disable-directives`, so both passed at the time. This revealed
 a gate consistency gap, corrected in the aligned comparison below. These first
 lint timings are diagnostic measurements, not a comparison of equally passing
@@ -271,12 +288,12 @@ follow-up measurement.
 Logs, exact commands, exit statuses, timings, and the measurement driver are
 retained locally under `.paseo/benchmarks/issue-5100/quality/`.
 
-### Aligned passing quality gates
+### Aligned passing quality gates in the historical benchmark
 
-The follow-up makes unused-suppression reporting part of
-`lint.options.reportUnusedDisableDirectives` in `vite.config.ts`, with
+In the historical benchmark, the follow-up made unused-suppression reporting
+part of `lint.options.reportUnusedDisableDirectives` in `vite.config.ts`, with
 `maxWarnings: 0`. Consequently, `vp check`, `vp lint`, and the type-check script
-use the same policy. Before removing the stale suppression in
+used the same policy. Before removing the stale suppression in
 `BCPaginationActions.tsx`, `npm run check` was verified to exit 1 on that warning.
 The obsolete suppression was then removed; no lint rule was disabled.
 
@@ -294,18 +311,20 @@ for both revisions. These are comparisons of passing project quality gates
 with equivalent responsibilities; ESLint/Prettier and Oxlint/Oxfmt retain their
 different rule implementations and supported file formats.
 
-The quality comparison measures each complete command sequence directly, excludes
-one warm-up for each revision/scenario, then runs three measurements with
-alternating revision order. Caches are retained to measure repeated local use.
+The historical quality comparison measured each complete command sequence
+directly, excluded one warm-up for each revision/scenario, then ran three
+measurements with alternating revision order. Caches were retained to measure
+repeated local use.
 
-| Scenario | Pre-Vite+ commands, sequential | Vite+ command |
+| Scenario | Historical pre-Vite+ commands, sequential | Historical Vite+ command |
 | --- | --- | --- |
 | Lint and types | `npm run lint`, `npm run type-check` | `npm run check -- --no-fmt` |
 | Formatting, lint, and types | `npm run prettier`, `npm run lint`, `npm run type-check` | `npm run check` |
 
-Reproduce in each checkout's `frontend/` directory after applying the baseline
-repairs above. Time each complete sequence rather than adding standalone
-medians:
+To reproduce the recorded timings, use the `frontend/` directory of each
+historical benchmark revision and apply the baseline repairs above. The
+baseline scripts `type-check` and `prettier` are unavailable in the current
+checkout. Time each complete sequence.
 
 ```sh
 # Baseline: lint and TypeScript

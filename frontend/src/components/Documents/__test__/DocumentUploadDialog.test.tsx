@@ -1,8 +1,19 @@
 import { screen, fireEvent } from '@testing-library/react'
 import type { ReactNode, HTMLAttributes } from 'react'
 import { vi, describe, expect, beforeEach } from 'vite-plus/test'
-import DocumentUploadDialog from '../DocumentUploadDialog'
 import { test } from '@/tests/utils/fixtures'
+import DocumentUploadDialog from '../DocumentUploadDialog'
+
+vi.mock('@/components/Documents/DeletedItems', () => ({
+  __esModule: true,
+  default: ({
+    parentType,
+    parentID
+  }: {
+    parentType: string
+    parentID: number | string
+  }) => <div data-test={`deleted-items-${parentType}-${parentID}`} />
+}))
 
 // Mock dependencies
 vi.mock('@/components/BCModal', () => ({
@@ -114,6 +125,21 @@ describe('DocumentUploadDialog', () => {
       'Add file attachments (maximum file size: 50 MB):'
     )
     expect(screen.getByTestId('document-table')).toBeInTheDocument()
+  })
+
+  test('shows the shared deleted-items bin for supported upload parent types', ({
+    render,
+    theme,
+    router
+  }) => {
+    render(
+      <DocumentUploadDialog {...defaultProps} parentType="compliance_report" />,
+      [theme, router]
+    )
+
+    expect(
+      screen.getByTestId('deleted-items-compliance_report-123')
+    ).toBeInTheDocument()
   })
 
   test('should not render when open is false', ({ render, theme, router }) => {

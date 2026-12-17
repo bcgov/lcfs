@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import BCTypography from '@/components/BCTypography/index.jsx'
+import BCTypography from '@/components/BCTypography/index'
 import { StyledListItem } from '@/components/StyledListItem'
 import { COMPLIANCE_REPORT_STATUSES } from '@/constants/statuses'
-import { useCurrentUser } from '@/hooks/useCurrentUser.js'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { timezoneFormatter, currencyFormatter } from '@/utils/formatters'
+import { createHtmlTranslator } from '@/utils/translateHtml'
 import ExpandMore from '@mui/icons-material/ExpandMore'
 import List from '@mui/material/List'
 import ListItemText from '@mui/material/ListItemText'
@@ -89,6 +90,7 @@ export const HistoryCard = ({
   const { data: currentUser, hasRoles } = useCurrentUser()
   const isGovernmentUser = currentUser?.isGovernmentUser
   const { t } = useTranslation(['report'])
+  const tHtml = createHtmlTranslator(t)
 
   // Basic status checks
   const isCurrentAssessed =
@@ -358,19 +360,17 @@ export const HistoryCard = ({
                     >
                       <span
                         dangerouslySetInnerHTML={{
-                          __html: t(
-                            `report:complianceReportHistory.${item.status.status}`,
+                          // Rendered as HTML for the template's own <i>
+                          // markup; tHtml escapes the interpolated values
+                          __html: tHtml(
+                            `report:complianceReportHistory.${item.isReturn ? 'Returned' : item.status.status}`,
                             {
                               createDate: timezoneFormatter({
                                 value: item.createDate
                               }),
                               displayName:
                                 item.displayName ||
-                                `${item.userProfile.firstName} ${item.userProfile.lastName}`,
-                              // Rendered as HTML for the template's own <i>
-                              // markup, so escape the user-supplied values
-                              // (escaping is off globally in i18n.ts)
-                              interpolation: { escapeValue: true }
+                                `${item.userProfile.firstName} ${item.userProfile.lastName}`
                             }
                           )
                         }}

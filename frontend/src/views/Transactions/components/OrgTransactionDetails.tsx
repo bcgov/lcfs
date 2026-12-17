@@ -12,7 +12,7 @@ import {
 } from '@/utils/formatters'
 import BCWidgetCard from '@/components/BCWidgetCard/BCWidgetCard'
 import { ADMIN_ADJUSTMENT } from '@/views/Transactions/constants'
-import { useDocuments, useDownloadDocument } from '@/hooks/useDocuments.js'
+import { useDocuments, useDownloadDocument } from '@/hooks/useDocuments'
 import DocumentPreviewButton from '@/components/Documents/DocumentPreviewButton'
 
 interface TransactionHistoryEntry {

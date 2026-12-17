@@ -6,7 +6,7 @@ import type { useDownloadDocument } from '@/hooks/useDocuments'
 import type { timezoneFormatter } from '@/utils/formatters'
 
 // Mock dependencies
-vi.mock('@/hooks/useDocuments.js', () => ({
+vi.mock('@/hooks/useDocuments', () => ({
   useDownloadDocument: vi.fn()
 }))
 
@@ -62,7 +62,7 @@ describe('SupportingDocumentSummary', () => {
     vi.clearAllMocks()
 
     // Setup default mock implementations
-    const { useDownloadDocument } = await import('@/hooks/useDocuments.js')
+    const { useDownloadDocument } = await import('@/hooks/useDocuments')
     const { useCurrentUser } = await import('@/hooks/useCurrentUser')
     const { timezoneFormatter } = await import('@/utils/formatters')
 
@@ -230,7 +230,7 @@ describe('SupportingDocumentSummary', () => {
   })
 
   it('calls useDownloadDocument hook with correct parameters', async () => {
-    const { useDownloadDocument } = await import('@/hooks/useDocuments.js')
+    const { useDownloadDocument } = await import('@/hooks/useDocuments')
 
     render(
       <SupportingDocumentSummary
@@ -262,7 +262,7 @@ describe('SupportingDocumentSummary detailed mode', () => {
   }
 
   beforeEach(async () => {
-    const { useDownloadDocument } = await import('@/hooks/useDocuments.js')
+    const { useDownloadDocument } = await import('@/hooks/useDocuments')
     const { useCurrentUser } = await import('@/hooks/useCurrentUser')
     const { timezoneFormatter } = await import('@/utils/formatters')
     vi.mocked(useDownloadDocument).mockReturnValue(vi.fn())

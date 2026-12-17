@@ -40,7 +40,7 @@ from lcfs.tests.services.file_inspection.builders import (
     xlsm_bytes,
     xlsx_bytes,
 )
-from lcfs.web.exception.exceptions import DataNotFoundException
+from lcfs.web.exception.exceptions import DataNotFoundException, DatabaseException
 
 PDF_BYTES = b"%PDF-1.7\nfile-bytes"
 
@@ -176,6 +176,46 @@ def mock_file():
     file.file.seek = MagicMock()
     file.file.read = MagicMock(return_value=PDF_BYTES)
     return file
+
+
+@pytest.mark.anyio
+async def test_isolate_unshared_charging_site_document_keeps_original(
+    document_service, db_mock, s3_client_mock
+):
+    document = Document(document_id=10, file_key="charging_site/original.pdf")
+    db_mock.scalar.side_effect = [1] + [0] * (len(DOCUMENT_PARENT_ASSOCIATIONS) - 1)
+
+    isolated = await document_service.isolate_charging_site_document(document, 20)
+
+    assert isolated is document
+    s3_client_mock.copy_object.assert_not_called()
+    db_mock.add.assert_not_called()
+    db_mock.execute.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_charging_site_copy_failure_preserves_document_and_links(
+    document_service, db_mock, s3_client_mock
+):
+    document = Document(
+        document_id=10, file_key="charging_site/original.pdf", create_user="uploader"
+    )
+    db_mock.scalar.side_effect = [2] + [0] * (len(DOCUMENT_PARENT_ASSOCIATIONS) - 1)
+    failure = ClientError(
+        {"Error": {"Code": "InternalError", "Message": "Storage copy failed"}},
+        "CopyObject",
+    )
+    s3_client_mock.copy_object.side_effect = failure
+
+    with pytest.raises(DatabaseException) as exc_info:
+        await document_service.isolate_charging_site_document(document, 20)
+
+    assert exc_info.value.__cause__ is failure
+    assert document.file_key == "charging_site/original.pdf"
+    assert document.deleted_date is None
+    db_mock.add.assert_not_called()
+    db_mock.execute.assert_not_awaited()
+    s3_client_mock.delete_object.assert_not_called()
 
 
 @pytest.fixture
@@ -355,7 +395,6 @@ async def test_upload_file_sha256_mismatch_fallback(
     assert mock_file.file.seek.call_count >= 2
 
 
-
 @pytest.mark.anyio
 @patch("os.fstat")
 @patch("uuid.uuid4")
@@ -513,7 +552,7 @@ async def test_facility_upload_rejects_second_document_without_replacement(
 
 @pytest.mark.anyio
 @patch("os.fstat")
-async def test_facility_replacement_stores_new_document_before_removing_old(
+async def test_facility_replacement_moves_old_document_to_bin(
     mock_fstat,
     document_service,
     db_mock,
@@ -528,7 +567,8 @@ async def test_facility_replacement_stores_new_document_before_removing_old(
     query_result = MagicMock()
     query_result.all.return_value = [7]
     db_mock.scalars = AsyncMock(return_value=query_result)
-    document_service.delete_file = AsyncMock(return_value=True)
+    replaced_document = MagicMock(deleted_date=None)
+    db_mock.get.return_value = replaced_document
 
     result = await document_service.upload_file(
         mock_file,
@@ -539,10 +579,13 @@ async def test_facility_replacement_stores_new_document_before_removing_old(
     )
 
     assert isinstance(result, Document)
+    assert result.create_user == user_supplier.keycloak_username
     s3_client_mock.upload_fileobj.assert_called_once()
-    document_service.delete_file.assert_awaited_once_with(
-        7, 1, "fuel_production_facility"
-    )
+    db_mock.get.assert_awaited_once_with(Document, 7)
+    assert replaced_document.deleted_date is not None
+    assert replaced_document.deleted_by == user_supplier.keycloak_username
+    assert replaced_document.update_user == user_supplier.keycloak_username
+    s3_client_mock.delete_object.assert_not_called()
 
 
 @pytest.mark.anyio

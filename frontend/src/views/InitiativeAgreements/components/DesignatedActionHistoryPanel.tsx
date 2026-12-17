@@ -7,6 +7,9 @@ import AccordionSummary from '@mui/material/AccordionSummary'
 import AccordionDetails from '@mui/material/AccordionDetails'
 import Collapse from '@mui/material/Collapse'
 import IconButton from '@mui/material/IconButton'
+import Switch from '@mui/material/Switch'
+import Link from '@mui/material/Link'
+import type { SxProps, Theme } from '@mui/material/styles'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 
@@ -14,7 +17,6 @@ import BCBox from '@/components/BCBox'
 import BCTypography from '@/components/BCTypography'
 import Loading from '@/components/Loading'
 import { useDesignatedActionHistory } from '@/hooks/useInitiativeAgreements'
-import { timezoneFormatter } from '@/utils/formatters'
 import { evidencePlainText } from './evidenceRichText'
 import { OUTCOME_SATISFACTORY } from './evidenceConstants'
 
@@ -23,11 +25,8 @@ import { OUTCOME_SATISFACTORY } from './evidenceConstants'
 // happened and, for the rounds that captured it, what the evidence looked
 // like at the time.
 //
-// Entries are grouped by what kind of thing happened. A flat trail on a
-// long-lived action mixes assignment churn with the evidence decisions a
-// manager or director actually reads; grouping puts the review history in
-// one place. The grouping is presentation over a fixed set of event
-// types — changing it is this table and its copy, not a data change.
+// Entries are grouped by their Pacific calendar date. The API returns the
+// newest activity first, and that order is preserved within each day.
 
 // Snapshot keys are stored as written — snake_case — while the rest of the
 // response is camelCase. See DesignatedActionHistorySchema.
@@ -53,10 +52,20 @@ interface HistoryChange {
   to?: string | number | boolean | null
 }
 
+// The evidence items an information request named.
+interface RequestedEoc {
+  evidence_requirement_id?: number
+  requirement_number?: number | null
+  title?: string | null
+}
+
 interface HistorySnapshot {
   to_analyst?: string | null
+  to_analyst_username?: string | null
   from_analyst?: string | null
+  from_analyst_username?: string | null
   recommended_credits?: number | string
+  requested_eocs?: RequestedEoc[]
   requirement_number?: number
   requirement_title?: string
   changed?: Record<string, HistoryChange>
@@ -72,6 +81,7 @@ interface HistoryEntryData {
   designatedActionHistoryId: number
   event: string
   displayName?: string | null
+  actorUsername?: string | null
   createDate: string
   snapshot?: HistorySnapshot
   status?: { status?: string | null } | null
@@ -79,6 +89,7 @@ interface HistoryEntryData {
 
 interface HistoryGroupData {
   key: string
+  label: string
   entries: HistoryEntryData[]
 }
 
@@ -92,47 +103,69 @@ const EVENT_LABELS: Record<string, string> = {
   EVIDENCE_REVIEWED: 'evidenceReviewed',
   DETAILS_EDITED: 'detailsEdited',
   CHANGE_ORDER: 'changeOrder',
-  CREDITS_ISSUED: 'creditsIssued'
+  CREDITS_ISSUED: 'creditsIssued',
+  SUBMITTED: 'submitted',
+  UNDER_REVIEW: 'underReview',
+  RECOMMENDED_TO_MANAGER: 'recommendedToManager',
+  RECOMMENDED_TO_DIRECTOR: 'recommendedToDirector',
+  RETURNED_TO_MANAGER: 'returnedToManager',
+  RETURNED_TO_ANALYST: 'returnedToAnalyst',
+  ADDITIONAL_INFORMATION_SUBMITTED: 'additionalInformationSubmitted',
+  APPROVED: 'approved'
 }
 
-// In display order. An event no group claims lands in "other" so nothing
-// the trail recorded is ever silently dropped from the page.
-const HISTORY_GROUPS = [
-  {
-    key: 'evidenceReview',
-    events: ['EVIDENCE_REVIEWED']
-  },
-  {
-    key: 'informationRequests',
-    events: ['INFORMATION_REQUESTED']
-  },
-  {
-    key: 'recommendations',
-    events: ['CREDITS_RECOMMENDED']
-  },
-  {
-    key: 'workflow',
-    events: ['STATUS_CHANGE', 'CREDITS_ISSUED']
-  },
-  {
-    key: 'assignment',
-    events: ['ANALYST_ASSIGNED', 'ANALYST_REASSIGNED', 'ANALYST_UNASSIGNED']
-  },
-  { key: 'recordChanges', events: ['DETAILS_EDITED', 'CHANGE_ORDER'] }
-]
+const PACIFIC_TIME_ZONE = 'America/Vancouver'
 
-const groupHistory = (entries: HistoryEntryData[]): HistoryGroupData[] => {
-  const claimed = new Set(HISTORY_GROUPS.flatMap((group) => group.events))
-  const groups = HISTORY_GROUPS.map((group) => ({
-    key: group.key,
-    // The API lists newest first; the order is kept within each group.
-    entries: entries.filter((entry) => group.events.includes(entry.event))
-  }))
-  groups.push({
-    key: 'other',
-    entries: entries.filter((entry) => !claimed.has(entry.event))
+const dateParts = (value: string): Record<string, string> | null => {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return null
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: PACIFIC_TIME_ZONE
+  }).formatToParts(date)
+  return Object.fromEntries(parts.map(({ type, value: part }) => [type, part]))
+}
+
+const groupHistoryByDate = (
+  entries: HistoryEntryData[],
+  t: TFunction
+): HistoryGroupData[] => {
+  const groups = new Map<string, HistoryGroupData>()
+  entries.forEach((entry) => {
+    const parts = dateParts(entry.createDate)
+    const key = parts ? `${parts.year}-${parts.month}-${parts.day}` : 'unknown'
+    let group = groups.get(key)
+    if (!group) {
+      group = {
+        key,
+        label: parts
+          ? new Intl.DateTimeFormat('en-US', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+              timeZone: PACIFIC_TIME_ZONE
+            }).format(new Date(entry.createDate))
+          : t('initiativeAgreement:history.unknownDate'),
+        entries: []
+      }
+      groups.set(key, group)
+    }
+    group.entries.push(entry)
   })
-  return groups.filter((group) => group.entries.length > 0)
+  return [...groups.values()]
+}
+
+const formatHistoryTime = (value: string): string => {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: PACIFIC_TIME_ZONE,
+    timeZoneName: 'shortGeneric'
+  }).format(date)
 }
 
 // Requirements recorded before titles existed carry none; the
@@ -151,28 +184,37 @@ const evidenceCounts = (requirements: HistoryRequirement[]) => {
   }
 }
 
+const participant = (name?: string | null, username?: string | null) =>
+  name && username ? `${name} (${username})` : name || username
+
 // The lines an entry's detail is made of, in the order they read.
 const detailLines = (entry: HistoryEntryData, t: TFunction) => {
   const snapshot = entry.snapshot || {}
   const lines: string[] = []
+  const fromAnalyst = participant(
+    snapshot.from_analyst,
+    snapshot.from_analyst_username
+  )
+  const toAnalyst = participant(
+    snapshot.to_analyst,
+    snapshot.to_analyst_username
+  )
 
-  if (entry.event === 'ANALYST_ASSIGNED' && snapshot.to_analyst) {
-    lines.push(
-      t('initiativeAgreement:history.assignedTo', { name: snapshot.to_analyst })
-    )
+  if (entry.event === 'ANALYST_ASSIGNED' && toAnalyst) {
+    lines.push(t('initiativeAgreement:history.assignedTo', { name: toAnalyst }))
   }
   if (entry.event === 'ANALYST_REASSIGNED') {
     lines.push(
       t('initiativeAgreement:history.reassigned', {
-        from: snapshot.from_analyst || t('initiativeAgreement:history.nobody'),
-        to: snapshot.to_analyst || t('initiativeAgreement:history.nobody')
+        from: fromAnalyst || t('initiativeAgreement:history.nobody'),
+        to: toAnalyst || t('initiativeAgreement:history.nobody')
       })
     )
   }
-  if (entry.event === 'ANALYST_UNASSIGNED' && snapshot.from_analyst) {
+  if (entry.event === 'ANALYST_UNASSIGNED' && fromAnalyst) {
     lines.push(
       t('initiativeAgreement:history.unassignedFrom', {
-        name: snapshot.from_analyst
+        name: fromAnalyst
       })
     )
   }
@@ -225,7 +267,7 @@ const detailLines = (entry: HistoryEntryData, t: TFunction) => {
       ) => string)
     lines.push(
       translateCredits('initiativeAgreement:history.recommendedCredits', {
-        count: credits.toLocaleString()
+        count: credits.toLocaleString('en-CA')
       })
     )
   }
@@ -342,44 +384,85 @@ const HistoryEntry = ({ entry }: { entry: HistoryEntryData }) => {
     : []
   const lines = detailLines(entry, t)
 
-  // The collapsed line: for an evidence round, how the evidence stood;
-  // otherwise the first thing the detail would say.
-  const summary = requirements.length
-    ? t(
-        'initiativeAgreement:history.evidenceSummary',
-        evidenceCounts(requirements)
-      )
-    : lines[0] || null
   const hasDetail =
     requirements.length > 0 || lines.length > 1 || Boolean(snapshot.comment)
   const id = entry.designatedActionHistoryId
   const detailId = `history-entry-detail-${id}`
+  const requestedEocs = Array.isArray(snapshot.requested_eocs)
+    ? snapshot.requested_eocs
+        .map((eoc) => eoc.requirement_number)
+        .filter((number): number is number => number != null)
+    : []
+  const title = [
+    t(
+      `initiativeAgreement:history.events.${
+        EVENT_LABELS[entry.event] || 'unknown'
+      }`
+    ),
+    ...requestedEocs.map((number) =>
+      t('initiativeAgreement:history.eocNumber', { number })
+    )
+  ].join(' · ')
+  const summary =
+    requirements.length > 0
+      ? t(
+          'initiativeAgreement:history.evidenceSummary',
+          evidenceCounts(requirements)
+        )
+      : entry.event === 'INFORMATION_REQUESTED'
+        ? null
+        : lines[0] || null
 
   return (
-    <Box component="li" data-test={`history-entry-${id}`} sx={{ mb: 1 }}>
+    <Box
+      component="li"
+      data-test={`history-entry-${id}`}
+      sx={{ mb: 1, pl: 0.5 }}
+    >
       <Box
         sx={{
           display: 'flex',
           justifyContent: 'space-between',
           gap: 2,
-          flexWrap: 'wrap',
-          alignItems: 'center'
+          alignItems: 'flex-start'
         }}
       >
-        <BCTypography variant="body4" sx={{ fontWeight: 700 }}>
-          {t(
-            `initiativeAgreement:history.events.${
-              EVENT_LABELS[entry.event] || 'unknown'
-            }`
-          )}
-        </BCTypography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <BCTypography variant="body4" color="text.secondary">
-            {[entry.displayName, timezoneFormatter({ value: entry.createDate })]
+        <Box sx={{ minWidth: 0 }}>
+          <BCTypography
+            variant="body4"
+            component="p"
+            data-test={`history-entry-title-${id}`}
+            sx={{ fontWeight: 700, m: 0 }}
+          >
+            {title}
+          </BCTypography>
+          <BCTypography
+            variant="body4"
+            component="p"
+            color="text.secondary"
+            sx={{ m: 0, mt: 0.5 }}
+          >
+            {[
+              formatHistoryTime(entry.createDate),
+              participant(entry.displayName, entry.actorUsername)
+            ]
               .filter(Boolean)
               .join(' · ')}
           </BCTypography>
-          {hasDetail && (
+          {summary && (
+            <BCTypography
+              variant="body4"
+              component="p"
+              color="text.secondary"
+              data-test={`history-entry-summary-${id}`}
+              sx={{ m: 0, mt: 0.5 }}
+            >
+              {summary}
+            </BCTypography>
+          )}
+        </Box>
+        {hasDetail && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <IconButton
               size="small"
               data-test={`history-entry-toggle-${id}`}
@@ -394,21 +477,9 @@ const HistoryEntry = ({ entry }: { entry: HistoryEntryData }) => {
                 <ExpandMoreIcon fontSize="small" />
               )}
             </IconButton>
-          )}
-        </Box>
+          </Box>
+        )}
       </Box>
-
-      {summary && (
-        <BCTypography
-          variant="body4"
-          component="p"
-          color="text.secondary"
-          data-test={`history-entry-summary-${id}`}
-          sx={{ m: 0, mt: 0.5 }}
-        >
-          {summary}
-        </BCTypography>
-      )}
 
       {hasDetail && (
         <Collapse in={open}>
@@ -438,22 +509,26 @@ const HistoryEntry = ({ entry }: { entry: HistoryEntryData }) => {
   )
 }
 
-const HistoryGroup = ({ group }: { group: HistoryGroupData }) => {
-  const { t } = useTranslation(['initiativeAgreement'])
-  // Open by default: the reader came here to read, and each entry is
-  // already summarised on one line.
-  const [open, setOpen] = useState(true)
+const HistoryDateGroup = ({
+  group,
+  expanded,
+  onToggle
+}: {
+  group: HistoryGroupData
+  expanded: boolean
+  onToggle: () => void
+}) => {
   const bodyId = `history-group-body-${group.key}`
 
   return (
-    <Box data-test={`history-group-${group.key}`}>
+    <Box data-test={`history-group-${group.key}`} sx={{ mb: 1 }}>
       <Box
         component="button"
         type="button"
         data-test={`history-group-toggle-${group.key}`}
-        aria-expanded={open}
+        aria-expanded={expanded}
         aria-controls={bodyId}
-        onClick={() => setOpen((wasOpen) => !wasOpen)}
+        onClick={onToggle}
         sx={{
           width: '100%',
           display: 'flex',
@@ -462,8 +537,7 @@ const HistoryGroup = ({ group }: { group: HistoryGroupData }) => {
           background: 'none',
           border: 'none',
           px: 0,
-          py: 1,
-          mb: 1,
+          py: 0.75,
           cursor: 'pointer',
           textAlign: 'left',
           font: 'inherit',
@@ -476,13 +550,13 @@ const HistoryGroup = ({ group }: { group: HistoryGroupData }) => {
           }
         }}
       >
-        {open ? (
+        {expanded ? (
           <ExpandLessIcon fontSize="small" color="action" />
         ) : (
           <ExpandMoreIcon fontSize="small" color="action" />
         )}
-        <BCTypography variant="body4" color="primary">
-          {t(`initiativeAgreement:history.groups.${group.key}`)}
+        <BCTypography variant="body4" component="span" color="primary">
+          {group.label}
         </BCTypography>
         <BCBox
           component="span"
@@ -498,17 +572,16 @@ const HistoryGroup = ({ group }: { group: HistoryGroupData }) => {
           {group.entries.length}
         </BCBox>
       </Box>
-      <Collapse in={open}>
+      <Collapse in={expanded}>
         <Box
           component="ul"
           id={bodyId}
           sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1.5,
+            display: 'block',
+            listStyleType: 'disc',
             mt: 0,
-            pl: 5,
-            mb: 2
+            pl: 4,
+            mb: 1
           }}
         >
           {group.entries.map((entry) => (
@@ -527,9 +600,13 @@ export const DesignatedActionHistoryPanel = ({
 }) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [expanded, setExpanded] = useState(true)
+  const [activityOn, setActivityOn] = useState(true)
+  const [expandedDates, setExpandedDates] = useState<string[] | null>(null)
   const panelId = useId()
   const { data, isLoading } = useDesignatedActionHistory(designatedActionId)
   const entries = (data as HistoryEntryData[] | undefined) ?? []
+  const groups = groupHistoryByDate(entries, t)
+  const allDateKeys = groups.map((group) => group.key)
 
   return (
     <Accordion
@@ -554,25 +631,146 @@ export const DesignatedActionHistoryPanel = ({
         }}
       >
         <BCTypography variant="h6" component="span" color="primary">
-          {t('initiativeAgreement:history.title')}
+          {t('initiativeAgreement:history.sectionTitle')}
         </BCTypography>
       </AccordionSummary>
 
       <AccordionDetails id={`${panelId}-content`} sx={{ px: 3 }}>
-        {isLoading ? (
-          <Loading message={t('initiativeAgreement:history.loading')} />
-        ) : entries.length === 0 ? (
-          <BCTypography variant="body4" color="text.secondary">
-            {t('initiativeAgreement:history.empty')}
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 1,
+            mb: 2
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <BCTypography variant="body4" sx={{ fontWeight: 700 }}>
+              {t('initiativeAgreement:history.activity')}
+            </BCTypography>
+            <Switch
+              checked={activityOn}
+              onChange={(event) => setActivityOn(event.target.checked)}
+              inputProps={{
+                'aria-label': t('initiativeAgreement:history.activity')
+              }}
+              data-test="history-activity-switch"
+            />
+            <BCTypography variant="body4" data-test="history-activity-state">
+              {t(
+                activityOn
+                  ? 'initiativeAgreement:history.on'
+                  : 'initiativeAgreement:history.off'
+              )}
+            </BCTypography>
+            <Link
+              component="button"
+              type="button"
+              variant="body2"
+              data-test="history-expand-all"
+              onClick={() => setExpandedDates(allDateKeys)}
+              sx={textActionSx}
+            >
+              {t('initiativeAgreement:history.expandAll')}
+            </Link>
+            <BCTypography
+              component="span"
+              variant="body4"
+              color="text.secondary"
+            >
+              |
+            </BCTypography>
+            <Link
+              component="button"
+              type="button"
+              variant="body2"
+              data-test="history-collapse-all"
+              onClick={() => setExpandedDates([])}
+              sx={textActionSx}
+            >
+              {t('initiativeAgreement:history.collapseAll')}
+            </Link>
+          </Box>
+          <BCTypography
+            variant="body4"
+            color="text.secondary"
+            data-test="history-transaction-count"
+          >
+            {t('initiativeAgreement:history.transactionCount', {
+              count: activityOn ? entries.length : 0
+            })}
+            &nbsp;&nbsp; {t('initiativeAgreement:history.orderAndTimeZone')}
           </BCTypography>
+        </Box>
+
+        {!activityOn ? (
+          <Box sx={{ py: 2 }}>
+            <BCTypography variant="body4" color="text.secondary">
+              {t('initiativeAgreement:history.activityHidden')}
+            </BCTypography>
+            <BCTypography variant="body4" color="text.secondary" sx={{ mt: 3 }}>
+              {t('initiativeAgreement:history.noTransactionsShown')}
+            </BCTypography>
+          </Box>
         ) : (
-          groupHistory(entries).map((group) => (
-            <HistoryGroup key={group.key} group={group} />
-          ))
+          <Box
+            data-test="history-scroll-container"
+            sx={{
+              height: 400,
+              overflowY: 'auto',
+              overflowX: 'hidden',
+              pr: 1
+            }}
+          >
+            {isLoading ? (
+              <Loading message={t('initiativeAgreement:history.loading')} />
+            ) : entries.length === 0 ? (
+              <BCTypography variant="body4" color="text.secondary">
+                {t('initiativeAgreement:history.empty')}
+              </BCTypography>
+            ) : (
+              groups.map((group) => {
+                const open =
+                  expandedDates === null || expandedDates.includes(group.key)
+                return (
+                  <HistoryDateGroup
+                    key={group.key}
+                    group={group}
+                    expanded={open}
+                    onToggle={() =>
+                      setExpandedDates((previous) => {
+                        const current =
+                          previous === null ? allDateKeys : previous
+                        return current.includes(group.key)
+                          ? current.filter((key) => key !== group.key)
+                          : [...current, group.key]
+                      })
+                    }
+                  />
+                )
+              })
+            )}
+          </Box>
         )}
       </AccordionDetails>
     </Accordion>
   )
+}
+
+const textActionSx: SxProps<Theme> = {
+  border: 0,
+  background: 'none',
+  color: 'primary.main',
+  cursor: 'pointer',
+  p: 0,
+  textDecoration: 'underline',
+  '&:focus-visible': {
+    outline: '2px solid',
+    outlineColor: 'primary.main',
+    outlineOffset: 2
+  }
 }
 
 export default DesignatedActionHistoryPanel

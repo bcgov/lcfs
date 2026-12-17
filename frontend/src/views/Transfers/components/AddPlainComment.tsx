@@ -34,13 +34,11 @@ export const AddPlainComment = ({
   const handleToggle = () => {
     setIsExpanded(!isExpanded)
   }
-  if (
-    !(
-      (isGovernmentUser &&
-        ['Submitted', 'Recommended'].includes(transferStatus)) ||
-      (sameOrganization(toOrgId) && transferStatus === 'Sent')
-    )
-  )
+  if (!(
+    (isGovernmentUser &&
+      ['Submitted', 'Recommended'].includes(transferStatus)) ||
+    (sameOrganization(toOrgId) && transferStatus === 'Sent')
+  ))
     return null
 
   return (

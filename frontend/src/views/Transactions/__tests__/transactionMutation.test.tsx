@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterAll, vi } from 'vite-plus/test'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
+import type { TFunction } from 'i18next'
 import ThemeProvider from '@mui/material/styles/ThemeProvider'
 import theme from '@/themes'
 import { useTransactionMutation } from '../transactionMutation'
@@ -33,7 +34,7 @@ const renderComponent = (HookComponent: ReactNode) => {
 }
 
 describe('useTransactionMutation', () => {
-  const t = vi.fn((key: string) => key)
+  const t = vi.fn((key: string) => key) as unknown as TFunction
   const setAlertMessage = vi.fn()
   const setAlertSeverity = vi.fn()
   const setModalData = vi.fn()

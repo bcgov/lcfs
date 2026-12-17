@@ -39,7 +39,7 @@ from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
 from lcfs.web.api.initiative_agreement.workflow import is_hidden_from
 from lcfs.web.api.internal_comment.repo import InternalCommentRepository
 from lcfs.web.api.fuel_supply.repo import FuelSupplyRepository
-from sqlalchemy import select, delete, and_, func
+from sqlalchemy import select, delete, update, and_, func
 from sqlalchemy.engine import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 from lcfs.services.s3.dependency import get_s3_client
@@ -263,9 +263,16 @@ class DocumentService:
                         await self.db.scalars(
                             select(
                                 fuel_production_facility_document_association.c.document_id
-                            ).where(
+                            )
+                            .join(
+                                Document,
+                                Document.document_id
+                                == fuel_production_facility_document_association.c.document_id,
+                            )
+                            .where(
                                 fuel_production_facility_document_association.c.fuel_production_facility_id
-                                == parent_id
+                                == parent_id,
+                                Document.deleted_date.is_(None),
                             )
                         )
                     ).all()
@@ -278,9 +285,15 @@ class DocumentService:
             elif await self.db.scalar(
                 select(func.count())
                 .select_from(fuel_production_facility_document_association)
+                .join(
+                    Document,
+                    Document.document_id
+                    == fuel_production_facility_document_association.c.document_id,
+                )
                 .where(
                     fuel_production_facility_document_association.c.fuel_production_facility_id
-                    == parent_id
+                    == parent_id,
+                    Document.deleted_date.is_(None),
                 )
             ):
                 raise HTTPException(
@@ -397,6 +410,8 @@ class DocumentService:
             scan_reviewed_by=reviewed_by,
             scan_reviewed_date=reviewed_date,
         )
+        if user is not None:
+            document.create_user = user.keycloak_username
 
         if parent_type == "compliance_report":
             compliance_report = await self.db.get(ComplianceReport, parent_id)
@@ -502,13 +517,24 @@ class DocumentService:
             )
             await self.db.execute(stmt)
             if replace_document_id is not None:
-                await self.delete_file(replace_document_id, parent_id, parent_type)
+                replaced_document = await self.db.get(Document, replace_document_id)
+                if (
+                    replaced_document is None
+                    or replaced_document.deleted_date is not None
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="The facility document changed. Refresh and try again.",
+                    )
+                replaced_document.deleted_date = datetime.now(timezone.utc)
+                replaced_document.deleted_by = user.keycloak_username
+                replaced_document.deleted_group_uuid = None
+                replaced_document.update_user = user.keycloak_username
         elif parent_type == "internal_comment":
             internal_comment = await self.db.get(InternalComment, parent_id)
             if not internal_comment:
                 raise Exception("Internal comment not found")
 
-            document.create_user = user.keycloak_username
             self.db.add(document)
             await self.db.flush()
 
@@ -961,6 +987,49 @@ class DocumentService:
         return document
 
     @repo_handler
+    async def isolate_charging_site_document(
+        self, document: Document, parent_id: int
+    ) -> Document:
+        """Give a shared version's attachment independent metadata and storage."""
+        link_count = 0
+        for table, _ in DOCUMENT_PARENT_ASSOCIATIONS.values():
+            link_count += await self.db.scalar(
+                select(func.count())
+                .select_from(table)
+                .where(table.c.document_id == document.document_id)
+            )
+        if link_count <= 1:
+            return document
+
+        file_key = f"{settings.s3_docs_path}/charging_site/{parent_id}/{uuid.uuid4()}"
+        await run_in_threadpool(
+            self.s3_client.copy_object,
+            Bucket=BUCKET_NAME,
+            Key=file_key,
+            CopySource={"Bucket": BUCKET_NAME, "Key": document.file_key},
+        )
+        isolated = Document(
+            **{
+                column.key: getattr(document, column.key)
+                for column in Document.__table__.columns
+                if not column.primary_key and column.key != "file_key"
+            },
+            file_key=file_key,
+        )
+        self.db.add(isolated)
+        await self.db.flush()
+        await self.db.execute(
+            update(charging_site_document_association)
+            .where(
+                charging_site_document_association.c.charging_site_id == parent_id,
+                charging_site_document_association.c.document_id
+                == document.document_id,
+            )
+            .values(document_id=isolated.document_id)
+        )
+        return isolated
+
+    @repo_handler
     async def delete_file(
         self,
         document_id: int,
@@ -968,6 +1037,7 @@ class DocumentService:
         parent_type: str,
         require_physical_delete: bool = False,
         defer_storage_delete: bool = False,
+        include_deleted: bool = False,
     ) -> Union[bool, Optional[str]]:
         """Remove *parent_id*'s link to the document, and the document itself
         when that was its last link. Returns whether the file was physically
@@ -978,6 +1048,9 @@ class DocumentService:
         is returned instead (``None`` when the file was not physically
         deleted), so the caller can remove it once the database change has
         been committed (see ``delete_storage_objects``).
+
+        Use *include_deleted* when removing a parent and all its attachments,
+        including files already in its bin.
         """
         # The caller was authorized for the parent, so the document must hang
         # off that parent; one linked elsewhere reads as missing.
@@ -985,7 +1058,7 @@ class DocumentService:
             document_id,
             parent_id,
             parent_type,
-            include_deleted=require_physical_delete,
+            include_deleted=require_physical_delete or include_deleted,
         )
         association_table, parent_column = DOCUMENT_PARENT_ASSOCIATIONS[parent_type]
 

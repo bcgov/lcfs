@@ -75,14 +75,12 @@ describe('buttonConfigs', () => {
       transferData: TransferRecord & { currentStatus: { status: string } }
     }
     const makeModalDataMock = () =>
-      vi.fn((data: Parameters<ButtonClusterParams['setModalData']>[0]) => {
-        void data
-      })
+      vi.fn((_data: Parameters<ButtonClusterParams['setModalData']>[0]) => {})
     const makeCreateUpdateTransferMock = () =>
       vi.fn(
-        (input: Parameters<ButtonClusterParams['createUpdateTransfer']>[0]) => {
-          void input
-        }
+        (
+          _input: Parameters<ButtonClusterParams['createUpdateTransfer']>[0]
+        ) => {}
       )
     const createFormData = (
       values: Partial<AddEditTransferFormData> = {}

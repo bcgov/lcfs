@@ -80,8 +80,7 @@ vi.mock('../CommentLogFilters', () => ({
 const i18n = createInstance()
 i18n.init({
   lng: 'en',
-  resources: { en: { internalComment } },
-  initImmediate: false
+  resources: { en: { internalComment } }
 })
 
 const renderCommentLog = () => {

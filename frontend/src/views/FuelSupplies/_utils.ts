@@ -8,6 +8,7 @@ import {
   applyRenewableClaimColumnVisibility
 } from '@/utils/renewableClaimUtils'
 import type { MutableRefObject } from 'react'
+import type { TFunction } from 'i18next'
 import type { GridOptions } from 'ag-grid-community'
 import type { RowStyle } from 'ag-grid-community'
 import type { BCGridRow } from '@/components/BCDataGrid/types'
@@ -245,7 +246,7 @@ export const processCellEditingComplete = async ({
   validateFn: typeof validateFuelSupply
   alertRef: AlertRef
   saveRow: (row: FuelSupplyRow) => Promise<ScheduleSaveResponse>
-  t: (key: string, options?: { defaultValue?: string }) => string
+  t: TFunction
   setErrors: (errors: GridErrors) => void
   setWarnings: (warnings: GridWarnings) => void
 }): Promise<FuelSupplyRow | null> => {

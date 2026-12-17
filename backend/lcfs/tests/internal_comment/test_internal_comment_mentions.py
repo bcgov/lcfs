@@ -1,4 +1,5 @@
 import json
+import time
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -274,6 +275,16 @@ def test_mention_regex_handles_pathological_input_quickly():
     assert _strip_mention_names_for_storage(html) == html
     html = '<span class="mention" data-mention-id="9">' + "\u200b" * 20000
     assert _remove_mention_markup(html, {}) == html
+
+
+def test_mention_regex_is_linear_on_openers_that_never_close():
+    # "[^>]*>" in the opening tag scanned to the end of the comment from every
+    # opener with no ">", so this took quadratic time (several seconds).
+    html = '<span class="mention" data-mention-id="0"' * 20_000
+    started = time.perf_counter()
+    assert _strip_mention_names_for_storage(html) == html
+    assert _remove_mention_markup(html, {}) == html
+    assert time.perf_counter() - started < 1
 
 
 @pytest.mark.anyio

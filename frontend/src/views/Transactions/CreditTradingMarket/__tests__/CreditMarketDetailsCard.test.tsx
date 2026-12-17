@@ -679,7 +679,7 @@ describe('CreditMarketDetailsCard', () => {
       const onSuccess = vi.fn()
       const onSaveSuccess = vi.fn()
       mockUseUpdateCurrentOrgCreditMarket.mockImplementation(
-        ({ onSuccess: callback } = {}) => {
+        ({ onSuccess: callback }: MockMutationOptions = {}) => {
           if (callback) onSuccess.mockImplementation(callback)
           return mockUpdateMutation
         }
@@ -711,7 +711,7 @@ describe('CreditMarketDetailsCard', () => {
       const onError = vi.fn()
 
       mockUseUpdateCurrentOrgCreditMarket.mockImplementation(
-        ({ onError: callback } = {}) => {
+        ({ onError: callback }: MockMutationOptions = {}) => {
           if (callback) onError.mockImplementation(callback)
           return mockUpdateMutation
         }

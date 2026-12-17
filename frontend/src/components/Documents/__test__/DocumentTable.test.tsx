@@ -635,7 +635,7 @@ describe('DocumentTable', () => {
     expect(uploadCard).toBeInTheDocument()
   })
 
-  test('should not show delete button for files uploaded by other users', async ({
+  test('disables delete for files uploaded by other users', async ({
     render,
     theme,
     router
@@ -658,7 +658,11 @@ describe('DocumentTable', () => {
       expect(screen.getByText('other-user-file.pdf')).toBeInTheDocument()
     })
 
-    expect(screen.queryByTestId('delete-button')).not.toBeInTheDocument()
+    const deleteButton = screen.getByTestId('delete-button')
+    expect(deleteButton).toBeDisabled()
+    fireEvent.click(deleteButton)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(mockDeleteMutate).not.toHaveBeenCalled()
   })
 
   test('should handle file with virus detection', async ({

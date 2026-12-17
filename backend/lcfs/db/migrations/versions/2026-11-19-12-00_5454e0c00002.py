@@ -1,7 +1,7 @@
 """Store EOC responses for each evidence requirement.
 
 Revision ID: 5454e0c00002
-Revises: c7d8e9f0a1b2
+Revises: 3dba542ad821
 """
 
 from alembic import op
@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision = "5454e0c00002"
-down_revision = "c7d8e9f0a1b2"
+down_revision = "3dba542ad821"
 branch_labels = None
 depends_on = None
 

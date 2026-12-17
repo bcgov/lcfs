@@ -18,6 +18,9 @@ import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
 import BCTypography from '@/components/BCTypography'
 import DocumentPreviewButton from '@/components/Documents/DocumentPreviewButton'
 import DocumentScanStatus from '@/components/Documents/DocumentScanStatus'
+import DeletedItems, {
+  CombinedDeletedItems
+} from '@/components/Documents/DeletedItems'
 import { useDownloadDocument } from '@/hooks/useDocuments'
 import colors from '@/themes/base/colors'
 import {
@@ -61,6 +64,8 @@ type PathwaySnapshot = Partial<CIApplicationPathway> & {
   feedstock_transport_mode_details?: PathwayGridRow['feedstockTransportMode']
   finished_fuel_transport_mode?: string
   finished_fuel_transport_mode_details?: PathwayGridRow['finishedFuelTransportMode']
+  co_processed?: string | null
+  additional_attributes?: string[]
   fuelCode?: {
     fuelCode?: string
     expirationDate?: string
@@ -142,8 +147,10 @@ const PATHWAY_CHANGELOG_FIELD_MAP: Record<string, string> = {
   feedstock_transport_mode: 'feedstockTransportMode',
   feedstock_transport_mode_details: 'feedstockTransportMode',
   coproducts: 'coproducts',
+  co_processed: 'coProcessed',
   finished_fuel_transport_mode: 'finishedFuelTransportMode',
-  finished_fuel_transport_mode_details: 'finishedFuelTransportMode'
+  finished_fuel_transport_mode_details: 'finishedFuelTransportMode',
+  additional_attributes: 'additionalAttributes'
 }
 
 const toPathwayChangelogRow = (snapshot: PathwaySnapshot = {}) => ({
@@ -166,9 +173,11 @@ const toPathwayChangelogRow = (snapshot: PathwaySnapshot = {}) => ({
     snapshot.feedstock_transport_mode_details ||
     normalizeTransportModes(snapshot.feedstock_transport_mode),
   coproducts: snapshot.coproducts,
+  coProcessed: snapshot.co_processed,
   finishedFuelTransportMode:
     snapshot.finished_fuel_transport_mode_details ||
-    normalizeTransportModes(snapshot.finished_fuel_transport_mode)
+    normalizeTransportModes(snapshot.finished_fuel_transport_mode),
+  additionalAttributes: snapshot.additional_attributes
 })
 
 const toPlainPathwayChangelogRow = (
@@ -676,7 +685,7 @@ const ApplicationSummaryDetails = ({
           <DocumentScanStatus
             document={d}
             parentType={parentType}
-            parentID={parentID}
+            parentID={parentID ?? undefined}
           />
         </Box>
         <BCTypography variant="body2" color="text.secondary">
@@ -915,6 +924,12 @@ const ApplicationSummaryDetails = ({
             })
           )
         )}
+        {ciApplication?.ciApplicationId && !facilityId && (
+          <DeletedItems
+            parentType="ci_application"
+            parentID={ciApplication.ciApplicationId}
+          />
+        )}
         {facilityDocuments.length > 0 && (
           <>
             <BCTypography
@@ -934,6 +949,18 @@ const ApplicationSummaryDetails = ({
               })
             )}
           </>
+        )}
+        {facilityId && ciApplication?.ciApplicationId && (
+          <CombinedDeletedItems
+            first={{
+              parentType: 'ci_application',
+              parentID: ciApplication.ciApplicationId
+            }}
+            second={{
+              parentType: 'fuel_production_facility',
+              parentID: facilityId
+            }}
+          />
         )}
       </BCBox>
 

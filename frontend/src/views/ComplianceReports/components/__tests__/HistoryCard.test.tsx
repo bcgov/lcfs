@@ -5,6 +5,7 @@ import { COMPLIANCE_REPORT_STATUSES } from '@/constants/statuses'
 import { HistoryCard } from '@/views/ComplianceReports/components/HistoryCard.tsx'
 import { test, type TestRender } from '@/tests/utils/fixtures'
 import type { ComponentProps } from 'react'
+import type { ComplianceReportHistoryEntry } from '@/stores/useComplianceReportStore'
 import '@/constants/roles'
 
 // Mock useCurrentUser
@@ -72,6 +73,97 @@ const renderComponent = (
 describe('HistoryCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  test('distinguishes creation and return events, even when creation is hidden', ({
+    render,
+    query,
+    theme,
+    localization,
+    router,
+    i18n
+  }) => {
+    const event = (
+      status: string,
+      date: string,
+      isReturn: boolean,
+      displayName: string
+    ): ComplianceReportHistoryEntry => ({
+      complianceReportId: 123,
+      status: { status },
+      createDate: date,
+      isReturn,
+      displayName,
+      userProfile: { firstName: displayName, lastName: '' }
+    })
+    renderComponent(
+      render,
+      [query, theme, localization, router, i18n],
+      {
+        complianceReportId: 123,
+        currentStatus: { status: COMPLIANCE_REPORT_STATUSES.SUBMITTED },
+        history: [
+          event(
+            COMPLIANCE_REPORT_STATUSES.DRAFT,
+            '2024-01-01',
+            false,
+            'Creator'
+          ),
+          event(
+            COMPLIANCE_REPORT_STATUSES.DRAFT,
+            '2024-01-03',
+            true,
+            'Reviewer'
+          ),
+          event(
+            COMPLIANCE_REPORT_STATUSES.SUBMITTED,
+            '2024-01-04',
+            true,
+            'Manager'
+          )
+        ]
+      },
+      { defaultExpanded: true }
+    )
+
+    expect(
+      screen.getByText(/Created formatted-2024-01-01 by Creator/)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Returned formatted-2024-01-03 by Reviewer/)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Returned formatted-2024-01-04 by Manager/)
+    ).toBeInTheDocument()
+  })
+
+  test('labels a return when the original draft event is absent', ({
+    render,
+    query,
+    theme,
+    localization,
+    router,
+    i18n
+  }) => {
+    renderComponent(
+      render,
+      [query, theme, localization, router, i18n],
+      {
+        history: [
+          {
+            status: { status: COMPLIANCE_REPORT_STATUSES.DRAFT },
+            createDate: '2024-01-03',
+            isReturn: true,
+            displayName: 'Reviewer',
+            userProfile: { firstName: 'Reviewer', lastName: '' }
+          }
+        ]
+      },
+      { defaultExpanded: true }
+    )
+    expect(
+      screen.getByText(/Returned formatted-2024-01-03 by Reviewer/)
+    ).toBeInTheDocument()
   })
 
   test('renders without history', async ({

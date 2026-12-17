@@ -16,6 +16,8 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from lcfs.db.models.document import Document, DocumentFolder, DocumentFolderItem
+from lcfs.web.api.document_folder.constants import DOCUMENT_BIN_PARENT_TYPES
+from lcfs.web.api.document_folder.repo import BIN_PARENT_ASSOCIATIONS, BIN_PARENT_ROWS
 from lcfs.db.models.initiative_agreement.DesignatedAction import (
     designated_action_document_association,
 )
@@ -38,6 +40,13 @@ from lcfs.tests.initiative_agreement.test_initiative_agreement_api import (
 # These tests are about what an edit does; the package lock (#5554) has
 # its own tests in initiative_agreement/test_package_edit_lock.py.
 pytestmark = pytest.mark.usefixtures("underway_packages_editable")
+
+
+@pytest.mark.anyio
+async def test_every_bin_parent_type_has_repository_mappings():
+    enabled_types = set(DOCUMENT_BIN_PARENT_TYPES)
+    assert set(BIN_PARENT_ASSOCIATIONS) == enabled_types
+    assert set(BIN_PARENT_ROWS) == enabled_types
 
 
 async def _seed_da(dbsession, code="IA-26FLD1"):
@@ -1574,11 +1583,10 @@ async def test_agreement_folder_management_remains_idir_only(
 
 
 @pytest.mark.anyio
-async def test_legacy_credit_awards_get_no_folders(
+async def test_legacy_credit_awards_get_no_folders_but_use_bin(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
-    """Awards live on the transaction pages, which have no bin to restore
-    from, so the folder routes leave them alone."""
+    """Awards cannot use folders but their transaction documents can be binned."""
     award = await _seed_ia(
         dbsession,
         None,
@@ -1601,10 +1609,10 @@ async def test_legacy_credit_awards_get_no_folders(
     )
 
     assert tree.status_code == status.HTTP_400_BAD_REQUEST
-    assert removed.status_code == status.HTTP_400_BAD_REQUEST
+    assert removed.status_code == status.HTTP_204_NO_CONTENT
     row = (
         await dbsession.execute(
             select(Document).where(Document.document_id == document.document_id)
         )
     ).scalar_one()
-    assert row.deleted_date is None
+    assert row.deleted_date is not None

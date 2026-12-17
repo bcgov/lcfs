@@ -1,4 +1,5 @@
 import pytest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import HTTPException, Request
@@ -25,6 +26,7 @@ from lcfs.db.models.compliance import (
     EndUserType,
 )
 from lcfs.db.models.organization import Organization
+from lcfs.db.models.document import Document
 
 
 @pytest.fixture
@@ -555,7 +557,11 @@ class TestChargingSiteService:
         mock_existing_site.notes = "Test notes"
         mock_existing_site.status_id = 1
         mock_existing_site.group_uuid = "test-uuid"
-        mock_existing_site.documents = []
+        active_document = Document(document_id=10, deleted_date=None)
+        binned_document = Document(
+            document_id=11, deleted_date=datetime.now(timezone.utc)
+        )
+        mock_existing_site.documents = [active_document, binned_document]
         mock_repo.get_charging_site_by_id.return_value = mock_existing_site
         mock_repo.charging_site_name_exists.return_value = False
 
@@ -612,6 +618,9 @@ class TestChargingSiteService:
         assert result.version == 2
         mock_repo.get_charging_site_status_by_name.assert_called_once_with("Updated")
         mock_repo.create_charging_site.assert_called_once()
+        created_site = mock_repo.create_charging_site.call_args.args[0]
+        assert created_site.documents == [active_document]
+        assert mock_existing_site.documents == [active_document, binned_document]
 
     @pytest.mark.anyio
     async def test_update_charging_site_clears_allocating_organization(

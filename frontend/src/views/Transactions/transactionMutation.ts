@@ -10,6 +10,7 @@ import {
   type TransactionKind
 } from '@/views/Transactions/constants'
 import type { TransactionMutationData } from '@/hooks/types'
+import type { TFunction } from 'i18next'
 
 type TransactionId = string | number
 type SuccessArguments = [
@@ -17,11 +18,10 @@ type SuccessArguments = [
   TransactionId | null | undefined,
   TransactionKind
 ]
-type Translate = (key: string, options?: { status: string }) => string
 type AlertHandle = { triggerAlert: () => void }
 
 export const useTransactionMutation = (
-  t: Translate,
+  t: TFunction,
   setAlertMessage: (message: string) => void,
   setAlertSeverity: (severity: 'success' | 'error') => void,
   setModalData: (data: null) => void,

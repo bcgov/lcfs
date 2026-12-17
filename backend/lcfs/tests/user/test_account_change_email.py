@@ -84,6 +84,7 @@ def account_service():
     session = AsyncMock(spec=AsyncSession)
     request = SimpleNamespace(
         user=SimpleNamespace(
+            user_profile_id=1,
             first_name="Account",
             last_name="Administrator",
             keycloak_username="admin_user",

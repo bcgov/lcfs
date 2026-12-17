@@ -9,7 +9,7 @@ import BCTypography from '@/components/BCTypography'
 import { BCGridViewer } from '@/components/BCDataGrid/BCGridViewer'
 import { roles } from '@/constants/roles'
 import withRole from '@/utils/withRole'
-import { LinkRenderer } from '@/utils/grid/cellRenderers.jsx'
+import { LinkRenderer } from '@/utils/grid/cellRenderers'
 import { ROUTES } from '@/routes/routes'
 
 import { useAllDesignatedActions } from '@/hooks/useInitiativeAgreements'

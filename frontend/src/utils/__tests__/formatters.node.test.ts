@@ -126,8 +126,11 @@ describe('currencyFormatter', () => {
     expect(currencyFormatter({ value: 7890 })).toEqual('$7,890.00')
   })
 
-  it('should return original value if not a number', () => {
+  it('should return original value for non-numeric strings', () => {
     expect(currencyFormatter('abc')).toEqual('abc')
+  })
+
+  it('should return undefined for null input', () => {
     expect(currencyFormatter(null)).toEqual(undefined)
   })
 
@@ -154,11 +157,11 @@ describe('currencyFormatter', () => {
     expect(currencyFormatter(undefined)).toEqual(undefined)
   })
 
-  it('should handle empty object input', () => {
+  it('should return undefined for an empty object', () => {
     expect(currencyFormatter({})).toEqual(undefined)
   })
 
-  it('should handle objects without value property', () => {
+  it('should return undefined for objects without a value property', () => {
     expect(currencyFormatter({ amount: 100 })).toEqual(undefined)
   })
 
@@ -216,6 +219,11 @@ describe('dateFormatter', () => {
 
   it('should format date strings to YYYY-MM-DD', () => {
     expect(dateFormatter('2023-10-05T14:48:00.000Z')).toEqual('2023-10-05')
+  })
+
+  it('should preserve date-only calendar values without timezone conversion', () => {
+    expect(dateFormatter('2024-01-01')).toEqual('2024-01-01')
+    expect(dateFormatter('2024-01-01T00:00:00-08:00')).toEqual('2024-01-01')
   })
 
   it('should return empty string if value is null', () => {

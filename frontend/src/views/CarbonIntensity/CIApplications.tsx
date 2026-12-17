@@ -15,7 +15,7 @@ import { Role } from '@/components/Role'
 import { govRoles, roles } from '@/constants/roles'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import withRole from '@/utils/withRole'
-import { LinkRenderer } from '@/utils/grid/cellRenderers.jsx'
+import { LinkRenderer } from '@/utils/grid/cellRenderers'
 import ROUTES from '@/routes/routes'
 
 import { useGetCIApplications } from '@/hooks/useCIApplication'
@@ -150,7 +150,11 @@ const CIApplicationsBase = () => {
       <BCBox component="div" sx={{ height: '100%', width: '100%' }}>
         <BCGridViewer
           gridRef={gridRef}
-          gridKey="ci-applications-grid"
+          // Keep BCeID's filter cache separate so a previously saved internal
+          // Recommended filter cannot be restored for applicants.
+          gridKey={
+            isGovernment ? 'ci-applications-grid' : 'ci-applications-grid-bceid'
+          }
           columnDefs={columnDefs}
           getRowId={getRowId}
           overlayNoRowsTemplate={t('carbonIntensity:noCIApplicationsFound')}

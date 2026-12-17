@@ -106,7 +106,7 @@ export const useComments = (
       for (const documentId of removedIds) {
         if (changes.removed.has(documentId)) continue
         await apiService.delete(
-          `/documents/internal_comment/${commentId}/${documentId}`
+          `/document-folders/internal_comment/${commentId}/documents/${documentId}`
         )
         changes.removed.add(documentId)
       }
@@ -466,18 +466,17 @@ export const useComments = (
       ]) as CommentRecord[] | undefined
 
       if (previousComments) {
-        const updatedComments = previousComments.map(
-          (comment: CommentRecord) =>
-            comment.internalCommentId === commentId
-              ? {
-                  ...comment,
-                  comment: commentText.trim(),
-                  ...(typeof editVisibility === 'string'
-                    ? { visibility: editVisibility }
-                    : {}),
-                  isOptimistic: true
-                }
-              : comment
+        const updatedComments = previousComments.map((comment: CommentRecord) =>
+          comment.internalCommentId === commentId
+            ? {
+                ...comment,
+                comment: commentText.trim(),
+                ...(typeof editVisibility === 'string'
+                  ? { visibility: editVisibility }
+                  : {}),
+                isOptimistic: true
+              }
+            : comment
         )
 
         queryClient.setQueryData(

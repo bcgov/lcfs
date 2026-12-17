@@ -3,13 +3,15 @@ from unittest import mock
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from sqlalchemy import select
 from datetime import date
 
 from lcfs.db.models.compliance.ComplianceReport import (
     SupplementalInitiatorType,
     ComplianceReport,
 )
-from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.Role import Role, RoleEnum
+from lcfs.db.models.user.UserRole import UserRole
 from lcfs.db.models.user.UserProfile import UserProfile
 from httpx import AsyncClient
 from fastapi import FastAPI
@@ -298,7 +300,6 @@ async def test_update_transfer_success(
 
     payload = {"from_organization_id": 1, "to_organization_id": 2}
 
-    mock_organization_validation.update_transfer.return_value = None
     mock_transfer_services.update_transfer.return_value = {
         "transfer_id": 1,
         "from_organization": {"organization_id": 1, "name": "org1"},
@@ -697,3 +698,48 @@ async def test_update_user_supplier_keeps_login_identity_on_edit(
     await dbsession.refresh(user)
     assert user.first_name == "Renamed"
     assert user.keycloak_username == "org.member"
+
+
+@pytest.mark.anyio
+async def test_update_user_manage_users_cannot_change_own_roles(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+    dbsession,
+):
+    """Manage Users cannot add roles to their own profile."""
+    own_roles = [RoleEnum.SUPPLIER, RoleEnum.MANAGE_USERS]
+    result = await dbsession.execute(select(Role).where(Role.name.in_(own_roles)))
+    user = UserProfile(
+        keycloak_username="org.manager",
+        keycloak_email="org.manager@example.com",
+        email="org.manager@example.com",
+        first_name="Org",
+        last_name="Manager",
+        title="Manager",
+        is_active=True,
+        organization_id=1,
+        user_roles=[UserRole(role=role) for role in result.scalars().all()],
+    )
+    await add_models([user])
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.MANAGE_USERS],
+        {"organization_id": 1, "user_profile_id": user.user_profile_id},
+    )
+
+    url = fastapi_app.url_path_for(
+        "update_user", organization_id=1, user_id=user.user_profile_id
+    )
+    roles = [*own_roles, RoleEnum.SIGNING_AUTHORITY]
+    payload = _org_user_payload(user, roles=[role.value.lower() for role in roles])
+    response = await client.put(url, json=payload)
+
+    assert response.status_code == 403
+    stored = await dbsession.execute(
+        select(Role.name)
+        .join(UserRole, UserRole.role_id == Role.role_id)
+        .where(UserRole.user_profile_id == user.user_profile_id)
+    )
+    assert set(stored.scalars().all()) == set(own_roles)

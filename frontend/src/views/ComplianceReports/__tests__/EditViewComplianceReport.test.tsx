@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { EditViewComplianceReport } from '../EditViewComplianceReport'
 import type { FieldValues, SubmitHandler } from 'react-hook-form'
 import { CONFIG } from '@/constants/config'
+import { REPORT_SCHEDULES } from '@/constants/common'
 
 type TestMock = (...args: unknown[]) => unknown
 type StoreSelector = (state: { getCachedReport: () => unknown }) => unknown
@@ -1516,7 +1517,7 @@ describe('EditViewComplianceReport', () => {
 
     it('passes isNonAssessment flag to buttonClusterConfigFn context', () => {
       // This test verifies that the isNonAssessment property is included in the context
-      // The specific value testing is covered by the buttonConfigs.test.jsx file
+      // The specific value testing is covered by the buttonConfigs.test.tsx file
       render(<EditViewComplianceReport />)
 
       expect(buttonClusterConfigFn).toHaveBeenCalledWith(
@@ -1729,6 +1730,36 @@ describe('EditViewComplianceReport', () => {
         expect(
           screen.getByTestId('compliance-report-header')
         ).toBeInTheDocument()
+      })
+
+      it('keeps the original quarter when a later return to analyst is recorded', () => {
+        const returnedAcrossQuarterBoundary = {
+          ...defaultReportData,
+          report: {
+            ...defaultReportData.report,
+            reportingFrequency: REPORT_SCHEDULES.QUARTERLY,
+            history: [
+              {
+                status: { status: 'Submitted' },
+                createDate: '2024-06-28T10:00:00Z'
+              },
+              {
+                status: { status: 'Submitted' },
+                createDate: '2024-07-03T10:00:00Z',
+                isReturn: true
+              }
+            ]
+          }
+        }
+        useComplianceReportStore.mockImplementation((selector) =>
+          selector({ getCachedReport: () => returnedAcrossQuarterBoundary })
+        )
+
+        render(<EditViewComplianceReport />)
+
+        expect(
+          screen.getByTestId('compliance-report-header')
+        ).toHaveTextContent('2024 report:complianceReportEarlyIssuance 1')
       })
 
       it('calculates quarter 2 for July-September months', () => {

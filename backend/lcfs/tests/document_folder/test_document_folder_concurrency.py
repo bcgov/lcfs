@@ -192,7 +192,10 @@ async def test_parent_lock_uses_transaction_scoped_row_lock(parent_type, table, 
         ("delete_folder", [1]),
         ("move_items", [FolderItemsMoveSchema(document_ids=[7], folder_id=1)]),
         ("restore_folder", [1]),
-        ("soft_delete_document", [7, SimpleNamespace(keycloak_username="owner")]),
+        (
+            "soft_delete_document",
+            [7, SimpleNamespace(keycloak_username="owner"), SimpleNamespace()],
+        ),
         ("restore_document", [7, SimpleNamespace(keycloak_username="owner")]),
         (
             "hard_delete_document",

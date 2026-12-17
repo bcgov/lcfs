@@ -60,7 +60,7 @@ vi.mock('leaflet', () => {
   return { default: L }
 })
 
-describe('FinalSupplyEquipments utils.js', () => {
+describe('FinalSupplyEquipments utils', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
