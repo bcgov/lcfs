@@ -10,6 +10,7 @@ import ReactQuill from 'react-quill-new'
 import 'quill-next/dist/quill.snow.css'
 
 import BCBox from '@/components/BCBox'
+import BCQuill from '@/components/BCQuill'
 import BCAlert from '@/components/BCAlert'
 import BCTypography from '@/components/BCTypography'
 import Loading from '@/components/Loading'
@@ -17,6 +18,7 @@ import DocumentPreviewDialog from '@/components/Documents/DocumentPreviewDialog'
 import { DOCUMENT_FILE_TYPES, MAX_FILE_SIZE_BYTES } from '@/constants/common'
 import { useFolderUpload } from '@/hooks/useDocumentFolders'
 import { validateFile } from '@/utils/fileValidation'
+import { normalizeQuillHtml } from '@/utils/normalizeQuillHtml'
 import { quillAttachIcon } from '@/utils/quillAttachIcon'
 import { evidenceEditorHtml, evidencePlainText } from './evidenceRichText'
 
@@ -146,9 +148,10 @@ export const EvidenceRichTextField = ({
   readOnlyRef.current = readOnly
 
   const updateValue = (value: string) => {
+    const html = normalizeQuillHtml(value)
     if ('onChange' in field && field.onChange) {
-      field.onChange({ target: { value } })
-    } else setDraft(value)
+      field.onChange({ target: { value: html } })
+    } else setDraft(html)
   }
 
   const chooseAttachment = useCallback(() => {
@@ -382,7 +385,7 @@ export const EvidenceRichTextField = ({
           '& .ql-editor': { minHeight: 75, maxHeight: 1000, overflowY: 'auto' }
         }}
       >
-        <ReactQuill
+        <BCQuill
           ref={editorRef}
           theme="snow"
           value={evidenceEditorHtml(

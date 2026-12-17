@@ -12,6 +12,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import 'quill-next/dist/quill.snow.css'
 import { useTranslation } from 'react-i18next'
 import BCBox from '@/components/BCBox'
+import BCQuill from '@/components/BCQuill'
 import BCButton from '@/components/BCButton'
 import BCTypography from '@/components/BCTypography'
 import BCAlert from '@/components/BCAlert'
@@ -480,7 +481,7 @@ const CommentForm = ({
       data-mention-conflict={hasMentionConflict ? 'true' : 'false'}
       style={showUploadDropzone ? { minWidth: 0 } : undefined}
     >
-      <ReactQuill
+      <BCQuill
         ref={quillRef}
         value={commentText}
         readOnly={isSubmitting}

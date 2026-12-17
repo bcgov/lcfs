@@ -25,28 +25,36 @@ function isAtLeast(version, minimum) {
 test('spreadsheet support uses the patched SheetJS vendor build', () => {
   assert.match(
     packageJson.dependencies.xlsx,
-    /^https:\/\/cdn\.sheetjs\.com\/xlsx-0\.20\.[2-9]/
+    /^https:\/\/cdn\.sheetjs\.com\/xlsx-/
   )
   assert.match(
     lock.packages['node_modules/xlsx'].resolved,
-    /^https:\/\/cdn\.sheetjs\.com\/xlsx-0\.20\./
+    /^https:\/\/cdn\.sheetjs\.com\/xlsx-/
+  )
+  const version = lock.packages['node_modules/xlsx'].version
+  assert.ok(
+    isAtLeast(version, '0.20.2'),
+    `Expected SheetJS >= 0.20.2, received ${version}`
   )
 })
 
 test('rich text editor resolves Quill Next through the maintained React wrapper', () => {
   assert.ok(packageJson.dependencies['react-quill-new'])
   assert.equal(packageJson.dependencies['react-quill'], undefined)
-  assert.equal(packageJson.dependencies.quill, 'npm:quill-next@2.2.6')
-  assert.equal(packageJson.dependencies['quill-next'], '2.2.6')
+  assert.match(packageJson.dependencies.quill, /^npm:quill-next@/)
+  assert.ok(packageJson.dependencies['quill-next'])
   assert.equal(
     packageJson.overrides['react-quill-new'].quill,
-    'npm:quill-next@2.2.6'
+    packageJson.dependencies.quill
   )
-  assert.equal(lock.packages['node_modules/quill'].version, '2.2.6')
-  assert.match(
-    lock.packages['node_modules/quill'].resolved,
-    /quill-next-2\.2\.6\.tgz$/
-  )
+  for (const name of ['quill', 'quill-next']) {
+    const { version, resolved } = lock.packages[`node_modules/${name}`]
+    assert.ok(
+      isAtLeast(version, '2.2.6'),
+      `Expected ${name} >= 2.2.6, received ${version}`
+    )
+    assert.match(resolved, /\/quill-next\/-\/quill-next-[^/]+\.tgz$/)
+  }
   assert.equal(lock.packages['node_modules/react-quill'], undefined)
   assert.equal(
     lock.packages['node_modules/react-quill-new/node_modules/quill'],
@@ -56,10 +64,8 @@ test('rich text editor resolves Quill Next through the maintained React wrapper'
 
 test('React Router resolves to a release patched for the high severity advisory', () => {
   const version = lock.packages['node_modules/react-router'].version
-  const [major, minor, patch] = version.split('.').map(Number)
-
   assert.ok(
-    major > 7 || (major === 7 && (minor > 18 || (minor === 18 && patch >= 5))),
+    isAtLeast(version, '7.18.5'),
     `Expected react-router >= 7.18.5, received ${version}`
   )
 })

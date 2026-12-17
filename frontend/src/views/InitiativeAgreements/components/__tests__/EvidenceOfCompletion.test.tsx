@@ -675,7 +675,7 @@ describe('EvidenceOfCompletion', () => {
     })
   }
 
-  test('autosaves rich HTML on blur and acknowledges a successful save', async ({
+  test('autosaves rich HTML with ordinary spaces on blur and acknowledges a successful save', async ({
     render,
     app
   }) => {
@@ -684,7 +684,7 @@ describe('EvidenceOfCompletion', () => {
     editField('review')
     const field = screen.getByTestId('eoc-review-1')
     fireEvent.change(field, {
-      target: { value: '<p><strong>Permits</strong> verified.</p>' }
+      target: { value: '<p><strong>Permits</strong>&nbsp;verified.</p>' }
     })
     expect(mockUpdate).not.toHaveBeenCalled()
     await saveField('review')

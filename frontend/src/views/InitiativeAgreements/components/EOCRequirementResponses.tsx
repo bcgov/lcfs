@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import Box from '@mui/material/Box'
-import ReactQuill from 'react-quill-new'
+import type ReactQuill from 'react-quill-new'
 import { useTranslation } from 'react-i18next'
 import BCTypography from '@/components/BCTypography'
+import BCQuill from '@/components/BCQuill'
 import { evidenceEditorHtml, evidencePlainText } from './evidenceRichText'
 import { EOC_RESPONSE_FIELDS } from './EOCResponseFields'
 import type {
@@ -101,7 +102,7 @@ export const EOCRequirementResponses = ({
             >
               {label}
             </BCTypography>
-            <ReactQuill
+            <BCQuill
               ref={(editor) => {
                 editors.current[key] = editor
               }}

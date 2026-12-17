@@ -89,6 +89,46 @@ const ChainedMentionsForm = () => {
   )
 }
 
+test('submits semantic HTML with ordinary spaces and preserves formatting', async ({
+  render,
+  theme
+}) => {
+  const onCommentChange = vi.fn()
+  const onSubmit = vi.fn()
+  const ControlledForm = () => {
+    const [commentText, setCommentText] = useState('')
+    return (
+      <CommentForm
+        title="New internal comment"
+        commentText={commentText}
+        onCommentChange={(html) => {
+          onCommentChange(html)
+          setCommentText(html)
+        }}
+        onSubmit={onSubmit}
+      />
+    )
+  }
+  render(<ControlledForm />, [theme])
+  const quill = getQuill(document.querySelector('.ql-container'))
+
+  await act(async () => {
+    quill.insertText(0, 'Hello world', { bold: true }, 'user')
+  })
+
+  expect(onCommentChange).toHaveBeenLastCalledWith(
+    '<p><strong>Hello world</strong></p>'
+  )
+  expect(quill.getText()).toBe('Hello world\n')
+  fireEvent.click(
+    screen.getByRole('button', { name: 'internalComment:addComment' })
+  )
+  expect(onSubmit).toHaveBeenCalledWith(
+    '<p><strong>Hello world</strong></p>',
+    'Internal'
+  )
+})
+
 describe('Typing a mention after an existing mention', () => {
   test('keeps the text typed before the new "@" (no eaten space/letters)', async ({
     render,

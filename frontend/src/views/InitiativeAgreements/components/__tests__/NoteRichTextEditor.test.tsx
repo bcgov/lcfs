@@ -80,4 +80,22 @@ describe('NoteRichTextEditor', () => {
 
     expect(screen.getByTestId('quill')).toHaveAttribute('readonly')
   })
+
+  test('normalizes exported spaces without changing rich text markup', ({
+    render
+  }) => {
+    const onChange = vi.fn()
+    render(<NoteRichTextEditor value="" onChange={onChange} />)
+
+    fireEvent.change(screen.getByTestId('quill'), {
+      target: {
+        value:
+          '<p>A&nbsp;<strong>formatted\u00a0note</strong>&nbsp;&nbsp;&amp; text</p>'
+      }
+    })
+
+    expect(onChange).toHaveBeenCalledWith(
+      '<p>A <strong>formatted note</strong>  &amp; text</p>'
+    )
+  })
 })
