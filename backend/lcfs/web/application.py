@@ -74,11 +74,10 @@ class MiddlewareExceptionWrapper(BaseHTTPMiddleware):
             )
 
             # Check if the request origin is in the allowed origins or is a PR preview
-            request_origin = request.headers.get("origin")
-            if request_origin in origins or (
-                request_origin and pr_origin_pattern.match(request_origin)
-            ):
-                response.headers["Access-Control-Allow-Origin"] = request_origin
+            for name, value in _cors_error_headers(
+                request.headers.get("origin")
+            ).items():
+                response.headers[name] = value
 
             return response
 
@@ -129,6 +128,95 @@ def is_cors_preflight(conn: HTTPConnection) -> bool:
         and "origin" in conn.headers
         and "access-control-request-method" in conn.headers
     )
+
+
+def _cors_error_headers(request_origin: str | None) -> dict:
+    """CORS headers for error responses produced outside the CORS middleware."""
+    if request_origin in origins or (
+        request_origin and pr_origin_pattern.match(request_origin)
+    ):
+        return {"Access-Control-Allow-Origin": request_origin}
+    return {}
+
+
+class RequestBodyTooLarge(HTTPException):
+    def __init__(self, max_bytes: int):
+        super().__init__(
+            status_code=413,
+            detail=(
+                "Request body exceeds the maximum allowed size of "
+                f"{max_bytes // (1024 * 1024)} MB."
+            ),
+        )
+
+
+class RequestBodyLimitMiddleware:
+    """
+    Rejects oversized request bodies before they are buffered or spooled to disk.
+
+    A declared Content-Length over the limit is refused without reading any of
+    the body. Bodies without a usable Content-Length (chunked uploads) are
+    counted as they arrive and cut off as soon as they pass the limit, so no
+    more than the limit is ever read.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        max_bytes = settings.max_request_body_bytes
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        origin = headers.get(b"origin", b"").decode("latin-1") or None
+
+        try:
+            declared = int(headers.get(b"content-length", b""))
+        except ValueError:
+            declared = None
+
+        response_started = False
+
+        async def send_wrapper(message):
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        async def reject():
+            error = RequestBodyTooLarge(max_bytes)
+            response = JSONResponse(
+                status_code=error.status_code,
+                content={"status": error.status_code, "detail": error.detail},
+                headers={"Connection": "close", **_cors_error_headers(origin)},
+            )
+            await response(scope, receive, send)
+
+        if declared is not None and declared > max_bytes:
+            await reject()
+            return
+
+        received = 0
+
+        async def receive_wrapper():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > max_bytes:
+                    raise RequestBodyTooLarge(max_bytes)
+            return message
+
+        try:
+            await self.app(scope, receive_wrapper, send_wrapper)
+        except RequestBodyTooLarge:
+            # Normally the app's own HTTPException handling answers with 413;
+            # this covers a body read outside that handling.
+            if response_started:
+                raise
+            await reject()
 
 
 class LazyAuthenticationBackend(AuthenticationBackend):
@@ -221,6 +309,9 @@ def get_app() -> FastAPI:
     app.add_middleware(MiddlewareExceptionWrapper)
     app.add_middleware(CorrelationIdMiddleware)
     app.add_middleware(ContextMiddleware)
+    # Oversized bodies are refused before any other middleware or the
+    # multipart parser touches them; only the host check runs earlier.
+    app.add_middleware(RequestBodyLimitMiddleware)
     # Added last so it runs first, before authentication or any other work.
     app.add_middleware(
         HostHeaderMiddleware,

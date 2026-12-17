@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request, status
 
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.release_notes.schema import (
+    ReleaseNoteOverridePublicSchema,
     ReleaseNoteOverrideSchema,
     ReleaseNoteUpdateSchema,
 )
@@ -17,7 +18,7 @@ router = APIRouter()
 
 @router.get(
     "/overrides",
-    response_model=List[ReleaseNoteOverrideSchema],
+    response_model=List[ReleaseNoteOverridePublicSchema],
     status_code=status.HTTP_200_OK,
 )
 @public_view_handler

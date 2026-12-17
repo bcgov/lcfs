@@ -50,6 +50,7 @@ const MOCK_IMAGES = [
 
 vi.mock('@/hooks/useLoginBgImage', () => ({
   useLoginBgImages: () => ({ data: MOCK_IMAGES, isLoading: false }),
+  useLoginBgImagePreview: (imageId: number) => `blob:preview-${imageId}`,
   useUploadLoginBgImage: () => ({
     mutateAsync: mockUploadMutateAsync,
     isPending: false
