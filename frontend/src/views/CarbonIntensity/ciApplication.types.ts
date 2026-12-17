@@ -10,7 +10,7 @@ export type CIApplicationPathway = PathwayGridRow & {
   group_uuid?: string
   application_type_id?: number
   fuel_code_type_id?: number
-  design_data?: boolean
+  data_types?: string[]
   operating_data_from?: string
   operating_data_to?: string
   fuel_code_id?: number

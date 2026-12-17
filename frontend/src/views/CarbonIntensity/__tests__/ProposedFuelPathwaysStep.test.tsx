@@ -72,7 +72,8 @@ const optionsData = {
     { pathwayApplicationTypeId: 2, type: 'Renewal' }
   ],
   pathwayFuelCodeTypes: [
-    { pathwayFuelCodeTypeId: 1, type: '1-year provisional' }
+    { pathwayFuelCodeTypeId: 1, type: '1-year provisional' },
+    { pathwayFuelCodeTypeId: 2, type: '3-year' }
   ],
   fuelTypes: [{ fuelTypeId: 1, fuelType: 'Biodiesel' }],
   transportModes: ['Truck', 'Rail'],
@@ -219,7 +220,7 @@ describe('ProposedFuelPathwaysStep', () => {
           pathwayId: 1,
           applicationTypeId: 1,
           fuelCodeTypeId: 1,
-          designData: false,
+          dataTypes: ['Operational'],
           operatingDataFrom: '2025-01-01',
           operatingDataTo: '2025-12-31',
           fuelCodeId: null,
@@ -266,7 +267,7 @@ describe('ProposedFuelPathwaysStep', () => {
           pathwayId: 2,
           applicationTypeId: 2,
           fuelCodeTypeId: 1,
-          designData: false,
+          dataTypes: ['Operational'],
           operatingDataFrom: '2025-01-01',
           operatingDataTo: '2025-12-31',
           fuelCodeId: null,
@@ -308,7 +309,7 @@ describe('ProposedFuelPathwaysStep', () => {
           pathwayId: 3,
           applicationTypeId: 1,
           fuelCodeTypeId: 1,
-          designData: false,
+          dataTypes: ['Operational'],
           operatingDataFrom: '',
           operatingDataTo: '',
           fuelCodeId: null,
@@ -341,12 +342,105 @@ describe('ProposedFuelPathwaysStep', () => {
       )
     })
   })
+  test('shows the full-year message for partial Operational dates on a 3-year fuel code', async ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    const onSave = vi.fn()
+    const onValidationError = vi.fn()
+    const partialYear = {
+      ...baseCi,
+      pathways: [
+        {
+          pathwayId: 4,
+          applicationTypeId: 1,
+          fuelCodeTypeId: 2,
+          dataTypes: ['Operational', 'Design'],
+          operatingDataFrom: '2025-01-01',
+          operatingDataTo: '2025-06-30',
+          fuelCodeId: null,
+          proposedCi: 5.61,
+          fuelTypeId: 1,
+          feedstock: 'Canola',
+          feedstockRegion: 'Saskatchewan',
+          feedstockTransportMode: [{ transportMode: 'Truck', distance: 100 }],
+          coproducts: null,
+          finishedFuelTransportMode: [{ transportMode: 'Rail', distance: 200 }]
+        }
+      ]
+    }
+    render(
+      <ProposedFuelPathwaysStep
+        ciApplication={partialYear}
+        optionsData={optionsData}
+        onSave={onSave}
+        onValidationError={onValidationError}
+      />,
+      [query, theme, localization, router]
+    )
+    fireEvent.click(screen.getByTestId('ci-step2-save-btn'))
+    await waitFor(() => {
+      expect(onSave).not.toHaveBeenCalled()
+      expect(onValidationError).toHaveBeenCalledWith(
+        'carbonIntensity:step2.validation.operationalFullYearRequired'
+      )
+    })
+  })
+
+  test('saves a Design-only row without operating dates', async ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    const onSave = vi.fn()
+    const designOnly = {
+      ...baseCi,
+      pathways: [
+        {
+          pathwayId: 5,
+          applicationTypeId: 1,
+          fuelCodeTypeId: 2,
+          dataTypes: ['Design'],
+          operatingDataFrom: '',
+          operatingDataTo: '',
+          fuelCodeId: null,
+          proposedCi: 5.61,
+          fuelTypeId: 1,
+          feedstock: 'Canola',
+          feedstockRegion: 'Saskatchewan',
+          feedstockTransportMode: [{ transportMode: 'Truck', distance: 100 }],
+          coproducts: null,
+          finishedFuelTransportMode: [{ transportMode: 'Rail', distance: 200 }]
+        }
+      ]
+    }
+    render(
+      <ProposedFuelPathwaysStep
+        ciApplication={designOnly}
+        optionsData={optionsData}
+        onSave={onSave}
+      />,
+      [query, theme, localization, router]
+    )
+    fireEvent.click(screen.getByTestId('ci-step2-save-btn'))
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect(onSave.mock.calls[0][0].pathways[0]).toMatchObject({
+      dataTypes: ['Design'],
+      operatingDataFrom: null,
+      operatingDataTo: null
+    })
+  })
   describe('row delete confirmation', () => {
     const completeRow = {
       pathwayId: 7,
       applicationTypeId: 1,
       fuelCodeTypeId: 1,
-      designData: false,
+      dataTypes: ['Operational'],
       operatingDataFrom: '2025-01-01',
       operatingDataTo: '2025-12-31',
       fuelCodeId: null,
