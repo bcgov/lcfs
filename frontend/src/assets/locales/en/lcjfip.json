@@ -131,5 +131,52 @@
     "purchaseRequired": "Enter the LCJF purchase details.",
     "incentiveOption": "Select a preferred incentive option.",
     "declarations": "Select all of the declarations."
+  },
+  "letters": {
+    "heading": "Letters",
+    "intro": "Generate the award or disbursement letter for this approved application. Preview the letter to check it, then issue it. A letter cannot be issued while any field is unresolved.",
+    "letterType": "Letter",
+    "types": {
+      "Award": "Incentive award letter",
+      "CashDisbursement": "Cash incentive disbursement letter",
+      "CreditDisbursement": "Credit incentive disbursement letter"
+    },
+    "reference": "Ref",
+    "letterDate": "Letter date",
+    "awardAmountCash": "Approved incentive amount (CAD)",
+    "awardAmountCredit": "Approved incentive amount (credits)",
+    "estimateHint": "Pre-filled with the applicant's estimate of {{amount}}.",
+    "disbursementsHeading": "Disbursements",
+    "disbursementsHelp": "Each application in the letter needs an issued award letter; its date fills the Incentive Award Letter Date column. Applications added here must be approved and from the same organization and application period.",
+    "applicationNumber": "Application #",
+    "authorizedCash": "Authorized disbursement (CAD)",
+    "authorizedCredit": "Authorized disbursement (credits)",
+    "addApplication": "Add application",
+    "addApplicationLabel": "Application # to add (e.g. JF-12)",
+    "remove": "Remove {{number}}",
+    "thisApplication": "{{number}} (this application)",
+    "preview": "Preview letter",
+    "issue": "Issue letter",
+    "previewTitle": "Letter preview",
+    "previewStale": "The values changed since the preview. Preview the letter again before issuing it.",
+    "missing": "Resolve these fields before the letter can be issued:",
+    "ready": "Every field is resolved. Review the letter, then issue it.",
+    "issued": "Letter issued.",
+    "issueFailed": "The letter could not be issued.",
+    "previewFailed": "The letter could not be previewed.",
+    "issuedHeading": "Issued letters",
+    "noLetters": "No letters have been issued for this application.",
+    "download": "Download PDF",
+    "downloadLabel": "Download {{title}} dated {{date}} as PDF",
+    "downloadFailed": "The letter could not be downloaded.",
+    "columns": {
+      "letter": "Letter",
+      "reference": "Ref",
+      "date": "Letter date",
+      "applications": "Applications",
+      "issuedBy": "Issued by",
+      "actions": "Actions"
+    },
+    "analystOnly": "Only an IA analyst can issue letters."
   }
 }
