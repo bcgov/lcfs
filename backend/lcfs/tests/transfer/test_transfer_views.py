@@ -78,6 +78,23 @@ async def test_base_supplier_cannot_read_transfer_api(
 
 
 @pytest.mark.anyio
+async def test_signing_authority_can_read_transfer_list(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_transfer_services,
+):
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY])
+    mock_transfer_services.get_all_transfers.return_value = []
+    fastapi_app.dependency_overrides[TransferServices] = lambda: mock_transfer_services
+
+    response = await client.get(fastapi_app.url_path_for("get_all_transfers"))
+
+    assert response.status_code == 200
+    mock_transfer_services.get_all_transfers.assert_awaited_once()
+
+
+@pytest.mark.anyio
 async def test_government_update_transfer_success(
     client: AsyncClient,
     fastapi_app: FastAPI,

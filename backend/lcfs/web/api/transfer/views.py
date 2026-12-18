@@ -1,27 +1,26 @@
-from fastapi import APIRouter, Depends, Request, status, Body
-from typing import List, Annotated, Optional, Union
+from typing import Annotated, List, Optional, Union
 
-from lcfs.web.api.transfer.validation import TransferValidation
+from fastapi import APIRouter, Body, Depends, Request, status
+
 from lcfs.db import dependencies
+from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.role_domains import TRANSFER_READ_ACCESS_ROLES
 from lcfs.web.api.transfer.schema import (
-    TransferCreateSchema,
     TransferCategoryUpdateSchema,
+    TransferCreateSchema,
     TransferSchema,
 )
 from lcfs.web.api.transfer.services import TransferServices
+from lcfs.web.api.transfer.validation import TransferValidation
 from lcfs.web.core.decorators import view_handler
-from lcfs.db.models.user.Role import RoleEnum
-from lcfs.db.models.user.role_domains import TRANSACTION_ACCESS_ROLES
 
 router = APIRouter()
 get_async_db = dependencies.get_async_db_session
-TRANSFER_DETAIL_READ_ROLES = list(TRANSACTION_ACCESS_ROLES) + [
-    RoleEnum.SIGNING_AUTHORITY
-]
+TRANSFER_DETAIL_READ_ROLES = list(TRANSFER_READ_ACCESS_ROLES)
 
 
 @router.get("/", response_model=List[TransferSchema])
-@view_handler(list(TRANSACTION_ACCESS_ROLES))
+@view_handler(list(TRANSFER_READ_ACCESS_ROLES))
 async def get_all_transfers(request: Request, service: TransferServices = Depends()):
     """Endpoint to fetch all transfers."""
     return await service.get_all_transfers(request.user)

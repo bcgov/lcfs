@@ -11,11 +11,12 @@ from lcfs.db.models.user.role_domains import (
     IDIR_GENERAL_ACCESS_ROLES,
     INITIATIVE_AGREEMENT_ACCESS_ROLES,
     INITIATIVE_AGREEMENT_COMMENT_READ_ACCESS_ROLES,
+    LCJFIP_ACCESS_ROLES,
     LEGACY_AWARD_READ_ACCESS_ROLES,
     LEGACY_AWARD_WRITE_ACCESS_ROLES,
     ORGANIZATION_TRANSACTION_READ_ACCESS_ROLES,
-    LCJFIP_ACCESS_ROLES,
     TRANSACTION_ACCESS_ROLES,
+    TRANSFER_READ_ACCESS_ROLES,
 )
 
 INTERNAL_COMMENT_PORTAL_ROLES = (
@@ -178,7 +179,11 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
         if "/penalties/logs" in path:
             return IDIR_GENERAL_ACCESS_ROLES
         if "/comments" in path:
-            return IDIR_GENERAL_ACCESS_ROLES + (RoleEnum.SUPPLIER,)
+            return (
+                IDIR_GENERAL_ACCESS_ROLES
+                + INTERNAL_COMMENT_IA_ROLES
+                + (RoleEnum.SUPPLIER,)
+            )
         if "/reports" in path:
             return COMPLIANCE_REPORT_ACCESS_ROLES
         if "/transactions" in path:
@@ -214,7 +219,7 @@ def allowed_application_roles(path: str) -> tuple[RoleEnum, ...] | None:
     if _is_path_within(path, "/transactions"):
         return TRANSACTION_ACCESS_ROLES
     if path in {"/transfers", "/transfers/"}:
-        return TRANSACTION_ACCESS_ROLES
+        return TRANSFER_READ_ACCESS_ROLES
     if re.fullmatch(r"/transfers/[+-]?\d+", path):
         return TRANSACTION_ACCESS_ROLES + (RoleEnum.SIGNING_AUTHORITY,)
     if path == "/reports/statuses":

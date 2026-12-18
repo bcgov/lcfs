@@ -125,9 +125,10 @@ CHARGING_PATHS = ["/api/charging-sites/list-all", "/api/charging-equipment/list"
                 "/api/organization/transactions/export",
                 "/api/organization/1/transfers",
                 "/api/reports/statuses",
+                "/api/transfers/",
                 "/api/transfers/123",
             ],
-            ["/api/ci-applications/table-options", "/api/transfers/"],
+            ["/api/ci-applications/table-options"],
         ),
         (
             "manager_without_base",
@@ -148,6 +149,24 @@ CHARGING_PATHS = ["/api/charging-sites/list-all", "/api/charging-equipment/list"
                 "/api/organizations/",
                 "/api/organizations/registered/external",
             ],
+        ),
+        (
+            "ia_analyst",
+            None,
+            ["/api/organizations/1/comments"],
+            [],
+        ),
+        (
+            "ia_manager",
+            None,
+            ["/api/organizations/1/comments"],
+            [],
+        ),
+        (
+            "government",
+            None,
+            [],
+            ["/api/organizations/1/comments"],
         ),
         (
             "transfer",

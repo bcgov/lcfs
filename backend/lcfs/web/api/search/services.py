@@ -8,6 +8,7 @@ from lcfs.db.models.user.Role import RoleEnum
 from lcfs.db.models.user.role_domains import (
     CI_APPLICATION_ACCESS_ROLES,
     COMPLIANCE_REPORT_ACCESS_ROLES,
+    FUEL_CODE_ACCESS_ROLES,
     IDIR_GENERAL_ACCESS_ROLES,
     LEGACY_AWARD_READ_ACCESS_ROLES,
     TRANSACTION_ACCESS_ROLES,
@@ -24,7 +25,7 @@ SEARCH_ENTITY_ACCESS_ROLES = {
     "organization": IDIR_GENERAL_ACCESS_ROLES,
     "report": COMPLIANCE_REPORT_ACCESS_ROLES + (RoleEnum.SIGNING_AUTHORITY,),
     "transfer": TRANSFER_READ_ACCESS_ROLES,
-    "fuel_code": IDIR_GENERAL_ACCESS_ROLES + (RoleEnum.CI_APPLICANT,),
+    "fuel_code": FUEL_CODE_ACCESS_ROLES,
     "ci_application": CI_APPLICATION_ACCESS_ROLES,
     "initiative_agreement": LEGACY_AWARD_READ_ACCESS_ROLES,
     "admin_adjustment": TRANSACTION_ACCESS_ROLES,

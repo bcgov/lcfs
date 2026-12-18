@@ -1,18 +1,21 @@
 import json
 import re
 from html import escape, unescape
-import structlog
 from math import ceil
 from typing import TYPE_CHECKING, List, Optional
 
-from fastapi import Depends, Request, HTTPException
+import structlog
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy import func
 
-from lcfs.web.core.decorators import service_handler
-from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.comment.ComplianceReportInternalComment import (
+    ComplianceReportInternalComment,
+)
+from lcfs.db.models.comment.InternalComment import InternalComment
 from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
     RECORD_KIND_LEGACY_AWARD,
 )
+from lcfs.db.models.user.Role import RoleEnum
 from lcfs.db.models.user.role_domains import (
     IDIR_GENERAL_ACCESS_ROLES,
     INITIATIVE_AGREEMENT_ACCESS_ROLES,
@@ -22,31 +25,29 @@ from lcfs.db.models.user.role_domains import (
     LEGACY_AWARD_STAFF_READ_ACCESS_ROLES,
     TRANSACTION_ACCESS_ROLES,
 )
-from lcfs.db.models.comment.InternalComment import InternalComment
 from lcfs.services.comment_permissions import can_manage_penalty_comment
-from lcfs.db.models.comment.ComplianceReportInternalComment import (
-    ComplianceReportInternalComment,
-)
-from .repo import InternalCommentRepository
-from .schema import (
-    AudienceScopeEnum,
-    CommentVisibilityEnum,
-    InternalCommentCreateSchema,
-    InternalCommentUpdateSchema,
-    InternalCommentResponseSchema,
-    EntityTypeEnum,
-    MentionableUserSchema,
-    OrganizationCommentRecordSchema,
-    OrganizationCommentsFilterSchema,
-    OrganizationCommentsPaginationSchema,
-    OrganizationCommentsResponseSchema,
-)
 from lcfs.web.api.notification.schema import (
     CI_APPLICATION_NOTIFICATION_MAPPER,
     NotificationMessageSchema,
     NotificationRequestSchema,
 )
 from lcfs.web.api.notification.services import NotificationService
+from lcfs.web.core.decorators import service_handler
+
+from .repo import InternalCommentRepository
+from .schema import (
+    AudienceScopeEnum,
+    CommentVisibilityEnum,
+    EntityTypeEnum,
+    InternalCommentCreateSchema,
+    InternalCommentResponseSchema,
+    InternalCommentUpdateSchema,
+    MentionableUserSchema,
+    OrganizationCommentRecordSchema,
+    OrganizationCommentsFilterSchema,
+    OrganizationCommentsPaginationSchema,
+    OrganizationCommentsResponseSchema,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -1131,7 +1132,9 @@ class InternalCommentService:
         if filters is None:
             filters = OrganizationCommentsFilterSchema()
 
-        is_government_user = self._is_government_user()
+        is_government_user = self._is_government_user(
+            EntityTypeEnum.INITIATIVE_AGREEMENT
+        )
         current_user = self.request.user
 
         if not is_government_user:
@@ -1151,9 +1154,7 @@ class InternalCommentService:
 
         # Imported here: the initiative agreement package imports this
         # service, so a module-level import would be circular.
-        from lcfs.web.api.initiative_agreement.workflow import (
-            hidden_lifecycle_statuses,
-        )
+        from lcfs.web.api.initiative_agreement.workflow import hidden_lifecycle_statuses
 
         role_names = current_user.role_names
         can_view_modern_ia_comments = self._can_access_comment_entity(

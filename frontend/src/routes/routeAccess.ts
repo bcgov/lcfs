@@ -155,7 +155,7 @@ export const canAccessApplicationRoute = (
   }
 
   if (matchPath(ROUTES.CHARGING_SITES.EQUIPMENT_PROCESSING, pathname)) {
-    return canManageChargingSites
+    return isIdirGeneral
   }
   if (pathname === ROUTES.REPORTS.REPORT_OPENINGS) {
     return hasAnyRole(user, [roles.system_admin])

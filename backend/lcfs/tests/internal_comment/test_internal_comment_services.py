@@ -1,8 +1,8 @@
 import time
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from unittest.mock import AsyncMock, MagicMock
-from types import SimpleNamespace
 from fastapi import HTTPException
 
 from lcfs.db.models.comment.ComplianceReportInternalComment import (
@@ -11,9 +11,9 @@ from lcfs.db.models.comment.ComplianceReportInternalComment import (
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.base import NotificationTypeEnum
 from lcfs.web.api.internal_comment.schema import (
-    EntityTypeEnum,
     AudienceScopeEnum,
     CommentVisibilityEnum,
+    EntityTypeEnum,
     InternalCommentCreateSchema,
     InternalCommentUpdateSchema,
 )
@@ -737,6 +737,8 @@ async def test_update_internal_comment_internal_without_scope_defaults_to_analys
     assert call_kwargs["audience_scope"] == "Analyst"
 
 
+from lcfs.db.models.comment.InternalComment import InternalComment
+
 # ======================================================================
 # Comment Log metadata helper (`_populate_comment_metadata`)
 # ======================================================================
@@ -744,7 +746,6 @@ from lcfs.web.api.internal_comment.services import (
     DEFAULT_CATEGORY_BY_ENTITY,
     sanitize_comment_text,
 )
-from lcfs.db.models.comment.InternalComment import InternalComment
 
 
 def test_sanitize_comment_text_strips_html_and_collapses_whitespace():
@@ -926,6 +927,29 @@ async def test_get_organization_comments_bcid_own_org_public_only():
     assert call_kwargs["page"] == 1
     assert call_kwargs["size"] == 25
     assert call_kwargs["visibility_filter"] == "Public"
+
+
+@pytest.mark.anyio
+async def test_get_organization_comments_ia_staff_only_sees_ia_entities():
+    roles = [RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST]
+    service = _build_service_with_user_roles(roles)
+    service.request.user = SimpleNamespace(
+        role_names=roles,
+        keycloak_username="ia-analyst",
+        organization=None,
+    )
+    service.repo.get_comments_for_organization.return_value = ([], 0)
+
+    await service.get_organization_comments(organization_id=10)
+
+    call_kwargs = service.repo.get_comments_for_organization.await_args.kwargs
+    accessible_entity_types = set(call_kwargs["accessible_entity_types"])
+    assert call_kwargs["visibility_filter"] is None
+    assert call_kwargs["can_view_modern_ia_comments"] is True
+    assert EntityTypeEnum.INITIATIVE_AGREEMENT.value in accessible_entity_types
+    assert EntityTypeEnum.DESIGNATED_ACTION.value in accessible_entity_types
+    assert EntityTypeEnum.TRANSFER.value not in accessible_entity_types
+    assert EntityTypeEnum.COMPLIANCE_REPORT.value not in accessible_entity_types
 
 
 @pytest.mark.anyio

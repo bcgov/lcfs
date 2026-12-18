@@ -218,7 +218,8 @@ const cases: AccessCase[] = [
     [
       ROUTES.TRANSACTIONS.ADD,
       ROUTES.REPORTS.ORGANIZATIONS_MISSING_REPORTS,
-      '/fuel-codes/12/view'
+      '/fuel-codes/12/view',
+      '/charging-sites/12/equipment-processing'
     ],
     []
   ],
@@ -257,11 +258,8 @@ const cases: AccessCase[] = [
   ['unregisteredTransfer', [], [ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET]],
   [
     'reporter',
-    [
-      '/charging-sites/12/equipment-processing',
-      ROUTES.REPORTS.CHARGING_SITE.ADD
-    ],
-    [],
+    [ROUTES.REPORTS.CHARGING_SITE.ADD],
+    ['/charging-sites/12/equipment-processing'],
     { manageChargingSites: true }
   ],
   [
