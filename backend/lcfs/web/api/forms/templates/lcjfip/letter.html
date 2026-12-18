@@ -4,8 +4,8 @@
 
   Variable values come only from merge data. An unresolved value renders as
   its bracketed placeholder, marked, and the letter cannot be issued with one.
-  Text in [square brackets] that is not marked is stand-in for the approved
-  template's fixed wording, which has not been supplied yet.
+  Fixed wording follows the published BC-LCJFIP Application Guide and
+  Application Form; bump content.TEMPLATE_VERSION when it changes.
 -#}
 {%- from "lcjfip/_macros.html" import v -%}
 <!DOCTYPE html>
@@ -24,10 +24,10 @@
     body { font-family: "BC Sans", "Noto Sans", Arial, sans-serif; font-size: 10.5pt;
            color: #1a1a1a; line-height: 1.45; margin: 0; }
     .letterhead { border-bottom: 2px solid #003366; padding-bottom: 8px; margin-bottom: 20px; }
-    .letterhead .org { font-size: 13pt; font-weight: bold; color: #003366; }
-    .letterhead .unit { font-size: 9.5pt; color: #313132; }
-    .draft-banner { border: 1px solid #c8a000; background: #fff8e0; padding: 6px 10px;
-                    font-size: 8.5pt; margin-bottom: 16px; }
+    .letterhead .gov { font-size: 15pt; font-weight: bold; color: #003366;
+                       letter-spacing: 1.5px; }
+    .letterhead .org { font-size: 10pt; font-weight: bold; color: #003366; margin-top: 4px; }
+    .letterhead .unit { font-size: 9pt; color: #313132; }
     .meta p, .address p { margin: 0; }
     .meta, .address { margin-bottom: 16px; }
     .subject { font-weight: bold; margin: 16px 0; }
@@ -38,25 +38,22 @@
     th { background: #f2f2f2; }
     td.amount { text-align: right; white-space: nowrap; }
     .signature { margin-top: 28px; page-break-inside: avoid; }
-    .signature .line { margin-top: 36px; }
+    .signature .name { margin-top: 36px; margin-bottom: 0; }
+    .signature p { margin: 0; }
+    ul { margin: 0 0 10px; padding-left: 20px; }
+    li { margin-bottom: 4px; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden;
                        clip: rect(0 0 0 0); white-space: nowrap; }
     mark.missing { background: #fff200; color: #1a1a1a; font-weight: bold; }
   </style>
 </head>
 <body>
-  <div class="page-footer">{{ data.title }}{% if data.reference %} &middot; Ref {{ data.reference }}{% endif %}</div>
-
-  {%- if not data.wording_approved %}
-  <div class="draft-banner" role="note">
-    Draft template wording. Text in square brackets stands in for the approved
-    template and must be replaced before this letter is sent.
-  </div>
-  {%- endif %}
+  <div class="page-footer">{{ data.program_abbreviation }} &middot; {{ data.title }}{% if data.reference %} &middot; Ref {{ data.reference }}{% endif %}</div>
 
   <header class="letterhead">
-    <div class="org">[Ministry letterhead and BC Government logo from the approved template]</div>
-    <div class="unit">Low Carbon Fuels Branch &middot; Low Carbon Jet Fuel Incentive Program</div>
+    <div class="gov">BRITISH COLUMBIA</div>
+    <div class="org">{{ data.ministry }}</div>
+    <div class="unit">{{ data.branch }} &middot; {{ data.program_email }}</div>
   </header>
 
   <section class="meta">
@@ -84,9 +81,17 @@
 
   {% block body %}{% endblock %}
 
+  <p>
+    If you have any questions about this letter, please contact the
+    {{ data.branch }} at {{ data.program_email }}.
+  </p>
+
   <section class="signature" aria-label="Signature">
     <p>Sincerely,</p>
-    <p class="line">[Signature block from the approved template: name, title, branch]</p>
+    <p class="name">{{ v(data.signatory_name, "Signatory name") }}</p>
+    <p>{{ v(data.signatory_title, "Signatory title") }}</p>
+    <p>{{ data.branch }}</p>
+    <p>{{ data.ministry }}</p>
   </section>
 </body>
 </html>

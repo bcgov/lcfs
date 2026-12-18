@@ -14,12 +14,14 @@ from lcfs.web.api.lcjfip.letters import content
 from lcfs.web.api.lcjfip.letters.content import (
     DEFINITIONS,
     ApplicationFacts,
+    Signatory,
     build_merge_data,
 )
 from lcfs.web.api.lcjfip.letters.render import render_html, render_pdf
 
 CASH = LCJFIPIncentiveTypeEnum.Cash
 CREDIT = LCJFIPIncentiveTypeEnum.Credit
+SIGNATORY = Signatory(name="Sam Signer", title="Director")
 
 
 def _facts(number="JF-1", incentive_type=CASH, **overrides):
@@ -46,6 +48,7 @@ def _merge(letter_type, lines, addressee=None, **kwargs):
         letter_date=kwargs.get("letter_date", date(2027, 2, 1)),
         addressee=addressee or lines[0][0],
         lines=lines,
+        signatory=kwargs.get("signatory", SIGNATORY),
     )
 
 
@@ -111,6 +114,15 @@ def test_every_unavailable_value_is_reported_by_its_placeholder():
     ]
 
 
+def test_an_unconfigured_signatory_blocks_issuing():
+    _, merge = _merge(
+        LCJFIPLetterTypeEnum.Award,
+        [(_facts(), Decimal("5"))],
+        signatory=Signatory(name=None, title=""),
+    )
+    assert merge.missing_fields == ["Signatory name", "Signatory title"]
+
+
 def test_table_rows_come_only_from_their_own_application():
     first = _facts("JF-1", CREDIT, airline_name="First Air")
     second = _facts(
@@ -148,7 +160,7 @@ def test_the_cash_letter_needs_no_reference():
 
 
 @pytest.mark.parametrize("letter_type", list(LCJFIPLetterTypeEnum))
-def test_every_letter_renders_escaped_with_its_draft_banner(letter_type):
+def test_every_letter_renders_escaped_and_final(letter_type):
     incentive_type = CREDIT if letter_type.value.startswith("Credit") else CASH
     facts = _facts(incentive_type=incentive_type, airline_name="<b>Air</b> & Co")
     definition, merge = _merge(letter_type, [(facts, Decimal("100"))])
@@ -160,7 +172,23 @@ def test_every_letter_renders_escaped_with_its_draft_banner(letter_type):
     assert "mark class" not in html
     assert definition.title in html
     assert "Sincerely," in html
-    assert ("Draft template wording" in html) is not content.WORDING_APPROVED
+    assert "Sam Signer" in html
+    assert content.PROGRAM_EMAIL in html
+    # No stand-in wording or draft banner is left in any letter.
+    assert "[" not in html
+    assert "Draft" not in html
+    if definition.disbursement:
+        assert "within 60 days of the Incentive Award Letter Date" in html
+
+
+def test_the_award_letter_explains_credit_transfer_only_for_credits():
+    for incentive_type, expected in ((CREDIT, True), (CASH, False)):
+        definition, merge = _merge(
+            LCJFIPLetterTypeEnum.Award,
+            [(_facts(incentive_type=incentive_type), Decimal("100"))],
+        )
+        html = render_html(definition, merge.data)
+        assert ("LCFS Portal" in html) is expected
 
 
 @pytest.mark.parametrize("letter_type", list(LCJFIPLetterTypeEnum))

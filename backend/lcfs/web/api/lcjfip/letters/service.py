@@ -24,6 +24,7 @@ from lcfs.db.models.lcjfip import (
     LCJFIPLetter,
     LCJFIPLetterApplication,
 )
+from lcfs.settings import settings
 from lcfs.web.api.lcjfip.letters import content
 from lcfs.web.api.lcjfip.letters.content import (
     DEFINITIONS,
@@ -217,6 +218,10 @@ class LCJFIPLetterService:
             letter_date=request.letter_date,
             addressee=facts[application.lcjfip_application_id],
             lines=[(facts[app.lcjfip_application_id], amount) for app, amount in lines],
+            signatory=content.Signatory(
+                name=settings.lcjfip_letter_signatory_name,
+                title=settings.lcjfip_letter_signatory_title,
+            ),
         )
         return definition, merge, lines
 

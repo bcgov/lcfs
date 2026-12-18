@@ -20,12 +20,15 @@ from lcfs.db.models.lcjfip import LCJFIPIncentiveTypeEnum, LCJFIPLetterTypeEnum
 
 # Bump when a template's fixed content changes, so an issued letter records
 # which wording it was issued with.
-TEMPLATE_VERSION = "draft-2026-12-17"
+TEMPLATE_VERSION = "2026-12-18"
 
-# The approved templates' fixed wording has not been supplied yet. While this
-# is False every letter, previewed or issued, carries a "draft template
-# wording" banner, so a letter with stand-in wording cannot pass for final.
-WORDING_APPROVED = False
+# Fixed program details the letters print. They come from the published
+# BC-LCJFIP Application Guide and Application Form.
+PROGRAM_NAME = "British Columbia Low Carbon Jet Fuel Incentive Program"
+PROGRAM_ABBREVIATION = "BC-LCJFIP"
+MINISTRY = "Ministry of Energy and Climate Solutions"
+BRANCH = "Low Carbon Fuels Branch"
+PROGRAM_EMAIL = "strategicinvestment.lcfs@gov.bc.ca"
 
 DATE_FORMAT = "%Y-%m-%d"
 
@@ -41,6 +44,16 @@ INCENTIVE_AMOUNT = "Incentive amount"
 PORTAL_ORG_NAME = "LCFS Portal Org Name"
 AWARD_LETTER_DATE = "Incentive Award Letter Date"
 AUTHORIZED_DISBURSEMENT = "Authorized Disbursement"
+SIGNATORY_NAME = "Signatory name"
+SIGNATORY_TITLE = "Signatory title"
+
+
+@dataclass(frozen=True)
+class Signatory:
+    """Who signs the letters; configured per environment, not in the code."""
+
+    name: Optional[str]
+    title: Optional[str]
 
 
 @dataclass(frozen=True)
@@ -180,6 +193,7 @@ def build_merge_data(
     letter_date: Optional[date],
     addressee: ApplicationFacts,
     lines: Sequence[Tuple[ApplicationFacts, Optional[Decimal]]],
+    signatory: Signatory,
 ) -> MergeResult:
     """
     The values a letter shows, and the required ones still unresolved.
@@ -198,7 +212,11 @@ def build_merge_data(
     data = {
         "title": definition.title,
         "letter_type": definition.letter_type.value,
-        "wording_approved": WORDING_APPROVED,
+        "program_name": PROGRAM_NAME,
+        "program_abbreviation": PROGRAM_ABBREVIATION,
+        "ministry": MINISTRY,
+        "branch": BRANCH,
+        "program_email": PROGRAM_EMAIL,
         "show_reference": definition.requires_reference,
         "reference": (
             need(reference, REF) if definition.requires_reference else reference
@@ -208,11 +226,16 @@ def build_merge_data(
         "airline_name": need(addressee.airline_name, AIRLINE_NAME),
         "address_lines": list(need(addressee.address_lines, ADDRESS) or []),
         "application_period": need(addressee.application_period, APPLICATION_PERIOD),
+        "signatory_name": need(signatory.name, SIGNATORY_NAME),
+        "signatory_title": need(signatory.title, SIGNATORY_TITLE),
     }
 
     if not definition.disbursement:
         facts, amount = lines[0]
         data["application_number"] = facts.application_number
+        data["incentive_type"] = (
+            facts.incentive_type.value if facts.incentive_type else None
+        )
         data["incentive_amount"] = need(
             format_amount(amount, facts.incentive_type), INCENTIVE_AMOUNT
         )

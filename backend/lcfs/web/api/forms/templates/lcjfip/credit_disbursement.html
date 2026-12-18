@@ -1,17 +1,26 @@
 {% extends "lcjfip/letter.html" %}
 {% from "lcjfip/_macros.html" import v %}
-{% block subject %}Re: Low Carbon Jet Fuel Incentive Program &ndash; Credit Incentive Disbursement, {{ v(data.application_period, "Application Period") }}{% endblock %}
+{% block subject %}Re: {{ data.program_name }} ({{ data.program_abbreviation }}) &ndash; Credit Incentive Disbursement, {{ v(data.application_period, "Application Period") }} Application Period{% endblock %}
 {% block body %}
+  {% include "lcjfip/_disbursement_intro.html" %}
   <p>
-    This letter confirms the credit incentive disbursement authorized for
-    {{ v(data.airline_name, "Airline Name") }} under the Low Carbon Jet Fuel
-    Incentive Program for the
-    {{ v(data.application_period, "Application Period") }} application period,
-    as set out below.
+    Under the program, Low Carbon Fuel Standard (LCFS) credits have been
+    awarded to the Vancouver Airport Authority for subsequent disbursement to
+    participating airlines. The credit incentive disbursement authorized for
+    {{ v(data.airline_name, "Airline Name") }} is set out below. Credits are
+    rounded to the nearest whole number.
   </p>
   {% with amount_header="Authorized Disbursement (Credits)", amount_placeholder="Credits" %}
     {% include "lcjfip/_disbursement_table.html" %}
   {% endwith %}
-  <p>Disbursement must occur within 60 days of the Incentive Award Letter Date.</p>
-  <p>[Approved template wording: the award of credits for subsequent disbursement, and how the credits are transferred.]</p>
+  <p>
+    The credits will be transferred through the LCFS Portal to the
+    organization named in the LCFS Portal Org Name column. Where the LCFS
+    Credit Option: Fuel Supplier Incentive Transfer was selected, that
+    organization is the registered fuel supplier named in the application.
+    Contracts between an applicant and a fuel supplier are negotiated
+    separately between those parties; the program's role is limited to
+    facilitating the transfer of LCFS credits.
+  </p>
+  {% include "lcjfip/_disbursement_closing.html" %}
 {% endblock %}

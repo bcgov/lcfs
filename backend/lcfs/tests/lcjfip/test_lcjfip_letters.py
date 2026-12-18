@@ -1,6 +1,5 @@
 """API tests for LCJFIP letters (#5284, #5285, #5286), against the migrated test DB."""
 
-
 import pytest
 from fastapi import FastAPI, status
 from httpx import AsyncClient
@@ -16,6 +15,7 @@ from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.organization.OrganizationAddress import OrganizationAddress
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.db.models.user.UserProfile import UserProfile
+from lcfs.settings import settings
 from lcfs.tests.lcjfip.test_lcjfip_api import (
     APPLICANT,
     CASH,
@@ -34,6 +34,13 @@ from lcfs.tests.lcjfip.test_lcjfip_api import (
 
 IDIR_IA_MANAGER = [RoleEnum.IA_MANAGER, RoleEnum.GOVERNMENT]
 LETTER_DATE = "2027-02-01"
+
+
+@pytest.fixture(autouse=True)
+def _signatory(monkeypatch):
+    # The signatory is configured per environment; give the tests one.
+    monkeypatch.setattr(settings, "lcjfip_letter_signatory_name", "Sam Signer")
+    monkeypatch.setattr(settings, "lcjfip_letter_signatory_title", "Director")
 
 
 # ---------------------------------------------------------------------------
@@ -201,8 +208,8 @@ async def test_award_letter_populates_every_field_from_the_application(
     assert "$1,000,000.00" in html
     # The application number and airline name appear wherever the template
     # uses them, always with the same value.
-    assert html.count(f"JF-{application_id}") == 3
-    assert html.count(organization.name) == 3
+    assert html.count(f"JF-{application_id}") == 4
+    assert html.count(organization.name) == 5
 
     issued = await _issue(client, fastapi_app, application_id, body)
     assert issued.status_code == status.HTTP_201_CREATED, issued.text
