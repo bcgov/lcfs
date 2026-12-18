@@ -1,55 +1,26 @@
 """
 Render LCJFIP letters to HTML and PDF (#5284, #5285, #5286).
 
-Templates run in a sandbox with autoescaping and StrictUndefined: merge data
-is escaped wherever it lands, and a template that names a value the merge
-data does not have fails instead of printing a blank. PDFs go through the
-WeasyPrint renderer the forms export already uses, whose URL fetcher reaches
-nothing but inline data: URLs.
+Letters use the repo's existing document template engine, the one the forms
+export renders the fuel supplier declaration with (``lcfs.web.api.forms.export``):
+its templates live in ``forms/templates/lcjfip/``, it autoescapes everything,
+and its PDFs go through WeasyPrint with a URL fetcher that reaches nothing
+but inline data: URLs, off the event loop and under the render timeout.
+
+That engine uses Jinja's default Undefined, not StrictUndefined, so a name a
+template gets wrong renders as nothing rather than failing. Two things stand
+in for strict handling: the ``v()`` macro shows any undefined, None or blank
+value as its marked [placeholder], and the tests render every letter with
+StrictUndefined over the same templates.
 """
 
-import asyncio
-import os
-
-from fastapi import HTTPException, status
-from jinja2 import FileSystemLoader, StrictUndefined, select_autoescape
-from jinja2.sandbox import SandboxedEnvironment
-
-from lcfs.settings import settings
-from lcfs.web.api.forms.export import _render_pdf
-from lcfs.web.api.lcjfip.letters.content import DEFINITIONS, LetterDefinition
-
-_TEMPLATE_DIR = os.path.join(os.path.dirname(__file__), "templates")
-
-_ENV = SandboxedEnvironment(
-    loader=FileSystemLoader(_TEMPLATE_DIR),
-    autoescape=select_autoescape(
-        enabled_extensions=("html", "j2"), default_for_string=True
-    ),
-    undefined=StrictUndefined,
-    trim_blocks=True,
-    lstrip_blocks=True,
-)
+from lcfs.web.api.forms.export import render_pdf_bytes, render_template
+from lcfs.web.api.lcjfip.letters.content import LetterDefinition
 
 
 def render_html(definition: LetterDefinition, data: dict) -> str:
-    return _ENV.get_template(definition.template).render(data=data)
+    return render_template(definition.template, data=data)
 
 
 async def render_pdf(definition: LetterDefinition, data: dict) -> bytes:
-    html = render_html(definition, data)
-    # WeasyPrint is CPU-bound and synchronous: run it off the event loop and
-    # bound how long a request waits for it.
-    try:
-        return await asyncio.wait_for(
-            asyncio.to_thread(_render_pdf, html),
-            timeout=settings.pdf_render_timeout_seconds,
-        )
-    except asyncio.TimeoutError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-            detail="PDF generation timed out.",
-        ) from exc
-
-
-__all__ = ["DEFINITIONS", "render_html", "render_pdf"]
+    return await render_pdf_bytes(render_html(definition, data))

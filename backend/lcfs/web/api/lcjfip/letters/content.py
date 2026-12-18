@@ -61,7 +61,7 @@ DEFINITIONS: Dict[LCJFIPLetterTypeEnum, LetterDefinition] = {
     LCJFIPLetterTypeEnum.Award: LetterDefinition(
         letter_type=LCJFIPLetterTypeEnum.Award,
         title="Incentive Award Letter",
-        template="award.html.j2",
+        template="lcjfip/award.html",
         filename="LCJFIP-Incentive-Award-Letter",
         requires_reference=True,
         incentive_type=None,
@@ -70,7 +70,7 @@ DEFINITIONS: Dict[LCJFIPLetterTypeEnum, LetterDefinition] = {
     LCJFIPLetterTypeEnum.CashDisbursement: LetterDefinition(
         letter_type=LCJFIPLetterTypeEnum.CashDisbursement,
         title="Cash Incentive Disbursement Letter",
-        template="cash_disbursement.html.j2",
+        template="lcjfip/cash_disbursement.html",
         filename="LCJFIP-Cash-Incentive-Disbursement-Letter",
         # The cash template has no Ref placeholder (#5285).
         requires_reference=False,
@@ -80,7 +80,7 @@ DEFINITIONS: Dict[LCJFIPLetterTypeEnum, LetterDefinition] = {
     LCJFIPLetterTypeEnum.CreditDisbursement: LetterDefinition(
         letter_type=LCJFIPLetterTypeEnum.CreditDisbursement,
         title="Credit Incentive Disbursement Letter",
-        template="credit_disbursement.html.j2",
+        template="lcjfip/credit_disbursement.html",
         filename="LCJFIP-Credit-Incentive-Disbursement-Letter",
         requires_reference=True,
         incentive_type=LCJFIPIncentiveTypeEnum.Credit,

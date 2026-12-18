@@ -6,8 +6,10 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
+from jinja2 import StrictUndefined
 
 from lcfs.db.models.lcjfip import LCJFIPIncentiveTypeEnum, LCJFIPLetterTypeEnum
+from lcfs.web.api.forms import export as export_module
 from lcfs.web.api.lcjfip.letters import content
 from lcfs.web.api.lcjfip.letters.content import (
     DEFINITIONS,
@@ -169,3 +171,39 @@ def test_every_letter_renders_to_pdf(letter_type):
     )
     pdf = asyncio.run(render_pdf(definition, merge.data))
     assert pdf.startswith(b"%PDF")
+
+
+@pytest.mark.parametrize("letter_type", list(LCJFIPLetterTypeEnum))
+def test_every_letter_names_only_merge_data_that_exists(letter_type):
+    # The shared engine uses Jinja's default Undefined, so a misspelt name
+    # would render as nothing. Render every letter strictly over the same
+    # templates to catch one, with and without the optional values.
+    strict = export_module._JINJA_ENV.overlay(undefined=StrictUndefined)
+    incentive_type = CREDIT if letter_type.value.startswith("Credit") else CASH
+    for facts in (
+        _facts(incentive_type=incentive_type),
+        _facts(
+            incentive_type=incentive_type,
+            airline_name=None,
+            contact_name=None,
+            address_lines=(),
+            application_period=None,
+            award_letter_date=None,
+        ),
+    ):
+        definition, merge = _merge(letter_type, [(facts, Decimal("100"))])
+        html = strict.get_template(definition.template).render(data=merge.data)
+        assert html == render_html(definition, merge.data)
+
+
+def test_letters_render_on_the_shared_forms_engine():
+    for definition in DEFINITIONS.values():
+        assert definition.template.startswith("lcjfip/")
+        assert export_module._JINJA_ENV.get_template(definition.template)
+    assert export_module._JINJA_ENV.autoescape is True
+
+
+def test_an_undefined_value_shows_as_its_marked_placeholder():
+    macros = export_module._JINJA_ENV.get_template("lcjfip/_macros.html")
+    rendered = macros.module.v(export_module._JINJA_ENV.undefined(), "Airline Name")
+    assert str(rendered) == '<mark class="missing">[Airline Name]</mark>'
