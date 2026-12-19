@@ -1,0 +1,20 @@
+{% extends "lcjfip/letter.html" %}
+{% from "lcjfip/_macros.html" import v %}
+{% block subject %}Re: {{ data.program_name }} ({{ data.program_abbreviation }}) &ndash; Cash Incentive Disbursement, {{ v(data.application_period, "Application Period") }} Application Period{% endblock %}
+{% block body %}
+  {% include "lcjfip/_disbursement_intro.html" %}
+  <p>
+    The cash incentive disbursement authorized for
+    {{ v(data.airline_name, "Airline Name") }} is set out below. Amounts are
+    in Canadian dollars.
+  </p>
+  {% with amount_header="Authorized Disbursement ($)", amount_placeholder="$CAD" %}
+    {% include "lcjfip/_disbursement_table.html" %}
+  {% endwith %}
+  <p>
+    The Vancouver Airport Authority, which disburses incentives under the
+    program, will contact {{ v(data.airline_name, "Airline Name") }} to
+    arrange payment of the authorized amount.
+  </p>
+  {% include "lcjfip/_disbursement_closing.html" %}
+{% endblock %}

@@ -8,7 +8,7 @@ what was saved, so the applicant saves the form before submitting it.
 import re
 from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Dict, List, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Dict, List, Optional
 
 from fastapi import Depends, HTTPException, status
 
@@ -22,18 +22,18 @@ from lcfs.db.models.lcjfip import (
     LCJFIPPurchaseDetail,
 )
 from lcfs.utils.dates import to_pacific_date
-from lcfs.web.api.lcjfip import calculations
-from lcfs.web.api.lcjfip.repo import LCJFIPRepository
 from lcfs.web.api.base import (
     PaginationRequestSchema,
     PaginationResponseSchema,
     calculate_total_pages,
 )
+from lcfs.web.api.lcjfip import calculations
+from lcfs.web.api.lcjfip.repo import LCJFIPRepository
 from lcfs.web.api.lcjfip.schema import (
     LCJFIPApplicationListItemSchema,
     LCJFIPApplicationSaveSchema,
-    LCJFIPApplicationsListSchema,
     LCJFIPApplicationSchema,
+    LCJFIPApplicationsListSchema,
     LCJFIPContactSchema,
     LCJFIPFuelCodeOptionSchema,
     LCJFIPFuelSupplierOrganizationSchema,
@@ -224,9 +224,18 @@ class LCJFIPServices:
                     if application.incentive_option
                     else None
                 ),
+                incentive_award_date=award_date,
+                authorized_disbursement=_float(disbursement),
                 update_date=application.update_date,
             )
-            for application, status_name, organization_name, contact_name in rows
+            for (
+                application,
+                status_name,
+                organization_name,
+                contact_name,
+                award_date,
+                disbursement,
+            ) in rows
         ]
         return LCJFIPApplicationsListSchema(
             applications=applications,
