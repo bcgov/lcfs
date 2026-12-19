@@ -16,7 +16,7 @@ import { evidencePlainText } from '../evidenceRichText'
 import { roles } from '@/constants/roles'
 import { test } from '@/tests/utils/fixtures'
 
-vi.mock('react-quill', async () => {
+vi.mock('react-quill-new', async () => {
   const React = await import('react')
   interface MockQuillProps {
     value: string
@@ -675,7 +675,7 @@ describe('EvidenceOfCompletion', () => {
     })
   }
 
-  test('autosaves rich HTML on blur and acknowledges a successful save', async ({
+  test('autosaves rich HTML with ordinary spaces on blur and acknowledges a successful save', async ({
     render,
     app
   }) => {
@@ -684,7 +684,7 @@ describe('EvidenceOfCompletion', () => {
     editField('review')
     const field = screen.getByTestId('eoc-review-1')
     fireEvent.change(field, {
-      target: { value: '<p><strong>Permits</strong> verified.</p>' }
+      target: { value: '<p><strong>Permits</strong>&nbsp;verified.</p>' }
     })
     expect(mockUpdate).not.toHaveBeenCalled()
     await saveField('review')
@@ -822,16 +822,7 @@ describe('EvidenceOfCompletion', () => {
         screen.getByTestId('eoc-description-1').getAttribute('data-formats') ??
           ''
       )
-    ).toEqual([
-      'size',
-      'bold',
-      'italic',
-      'align',
-      'list',
-      'bullet',
-      'indent',
-      'link'
-    ])
+    ).toEqual(['size', 'bold', 'italic', 'align', 'list', 'indent', 'link'])
     expect(
       JSON.parse(
         screen.getByTestId('eoc-description-1').getAttribute('data-toolbar') ??
