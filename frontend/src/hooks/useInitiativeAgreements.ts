@@ -101,6 +101,9 @@ export interface DesignatedActionProfile {
   packageEditable?: boolean
   // See InitiativeAgreementProfile.canEditPackage.
   canEditPackage?: boolean
+  // Whether review, assessments, credits and assignment are open: only
+  // while the package is Underway (#5753). The API enforces it.
+  daActivityOpen?: boolean
   changeOrderState?: string | null
   iaCode?: string | null
   creditAllocation?: number | null
