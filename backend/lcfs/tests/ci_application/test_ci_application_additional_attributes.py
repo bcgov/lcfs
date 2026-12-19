@@ -102,7 +102,7 @@ async def _pathway_input(repo, **overrides):
     values = dict(
         application_type_id=application_type.pathway_application_type_id,
         fuel_code_type_id=fuel_code_type.pathway_fuel_code_type_id,
-        design_data=False,
+        data_types=["Operational"],
         operating_data_from=date(2025, 1, 1),
         operating_data_to=date(2025, 12, 31),
         proposed_ci=12.5,

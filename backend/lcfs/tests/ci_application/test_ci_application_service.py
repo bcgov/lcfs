@@ -30,6 +30,7 @@ from lcfs.web.api.ci_application.schema import (
     CIRiskAssessmentEnum,
     CITableOptionsSchema,
     PathwayInputSchema,
+    operating_dates_cover_full_year,
 )
 from lcfs.web.api.ci_application.services import (
     CIApplicationServices,
@@ -1154,7 +1155,7 @@ def _new_pathway_input(**overrides):
     base = dict(
         application_type_id=1,
         fuel_code_type_id=1,
-        design_data=False,
+        data_types=["Operational"],
         operating_data_from=date(2025, 1, 1),
         operating_data_to=date(2025, 12, 31),
         fuel_code_id=None,
@@ -1176,25 +1177,63 @@ def test_pathway_input_allows_negative_proposed_ci():
     assert payload.proposed_ci == Decimal("-5.61")
 
 
-def test_pathway_input_allows_design_data_without_operating_dates():
+def test_pathway_input_allows_design_only_without_operating_dates():
     payload = _new_pathway_input(
-        design_data=True,
+        data_types=["Design"],
         operating_data_from=None,
         operating_data_to=None,
     )
 
-    assert payload.design_data is True
+    assert payload.data_types == ["Design"]
     assert payload.operating_data_from is None
     assert payload.operating_data_to is None
 
 
-def test_pathway_input_requires_operating_dates_for_operational_data():
+@pytest.mark.parametrize(
+    "data_types",
+    [
+        ["Operational"],
+        ["Trial"],
+        ["Design", "Operational"],
+        ["Design", "Trial"],
+        ["Operational", "Design", "Trial"],
+    ],
+)
+def test_pathway_input_requires_operating_dates_unless_design_only(data_types):
     with pytest.raises(RequestValidationError):
         _new_pathway_input(
-            design_data=False,
+            data_types=data_types,
             operating_data_from=None,
             operating_data_to=None,
         )
+
+
+def test_pathway_input_normalizes_data_type_order_and_duplicates():
+    payload = _new_pathway_input(data_types=["Trial", "Design", "Trial"])
+
+    assert payload.data_types == ["Design", "Trial"]
+
+
+@pytest.mark.parametrize("data_types", [[], ["Modelled"], None])
+def test_pathway_input_rejects_missing_or_unknown_data_types(data_types):
+    with pytest.raises(ValidationError):
+        _new_pathway_input(data_types=data_types)
+
+
+@pytest.mark.parametrize(
+    "start,end,expected",
+    [
+        (date(2025, 1, 1), date(2025, 12, 31), True),
+        (date(2025, 1, 1), date(2025, 12, 30), False),
+        (date(2025, 3, 15), date(2026, 3, 14), True),
+        (date(2025, 1, 1), date(2026, 6, 30), True),
+        (date(2024, 2, 29), date(2025, 2, 28), True),
+        (date(2024, 2, 29), date(2025, 2, 27), False),
+        (None, date(2025, 12, 31), False),
+    ],
+)
+def test_operating_dates_cover_full_year(start, end, expected):
+    assert operating_dates_cover_full_year(start, end) is expected
 
 
 def test_pathway_input_requires_mode_level_distances():
@@ -1246,7 +1285,7 @@ def _existing_pathway(**overrides):
         pathway_id=1,
         application_type_id=1,
         fuel_code_type_id=1,
-        design_data=False,
+        data_types=["Operational"],
         operating_data_from=date(2025, 1, 1),
         operating_data_to=date(2025, 12, 31),
         fuel_code_id=None,
@@ -1761,6 +1800,88 @@ async def test_update_step2_rejects_new_with_fuel_code(service, repo, mock_user)
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    "data_types", [["Operational"], ["Operational", "Design"], ["Operational", "Trial"]]
+)
+async def test_update_step2_rejects_partial_year_operational_data_for_three_year_code(
+    service, repo, mock_user, data_types
+):
+    ci = _ci_application()
+    _stub_step2_lookups(repo)
+
+    payload = CIApplicationStep2Schema(
+        pathways=[
+            _new_pathway_input(
+                fuel_code_type_id=2,
+                data_types=data_types,
+                operating_data_from=date(2025, 1, 1),
+                operating_data_to=date(2025, 6, 30),
+            )
+        ],
+    )
+
+    with pytest.raises(Exception) as exc:
+        await service.update_step2(ci, payload, mock_user)
+    assert "full year" in str(exc.value)
+    repo.replace_pathways.assert_not_called()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "fuel_code_type_id,data_types,operating_data_to",
+    [
+        # 3-year Operational with a full year of data
+        (2, ["Operational"], date(2025, 12, 31)),
+        # 3-year Trial (no Operational) keeps the existing date rules only
+        (2, ["Trial"], date(2025, 6, 30)),
+        # 1-year provisional Operational has no full-year requirement
+        (1, ["Operational"], date(2025, 6, 30)),
+    ],
+)
+async def test_update_step2_full_year_rule_only_for_three_year_operational(
+    service, repo, mock_user, fuel_code_type_id, data_types, operating_data_to
+):
+    _stub_step2_lookups(repo)
+
+    payload = CIApplicationStep2Schema(
+        pathways=[
+            _new_pathway_input(
+                fuel_code_type_id=fuel_code_type_id,
+                data_types=data_types,
+                operating_data_from=date(2025, 1, 1),
+                operating_data_to=operating_data_to,
+            )
+        ],
+    )
+
+    lookups = await service._validate_step2_payload(payload)
+
+    assert set(lookups["fuel_code_types"]) == {1, 2}
+
+
+@pytest.mark.anyio
+async def test_update_step2_allows_three_year_design_only_without_dates(
+    service, repo, mock_user
+):
+    _stub_step2_lookups(repo)
+
+    payload = CIApplicationStep2Schema(
+        pathways=[
+            _new_pathway_input(
+                fuel_code_type_id=2,
+                data_types=["Design"],
+                operating_data_from=None,
+                operating_data_to=None,
+            )
+        ],
+    )
+
+    lookups = await service._validate_step2_payload(payload)
+
+    assert lookups["fuel_code_types"][2].type == "3-year"
+
+
+@pytest.mark.anyio
 async def test_update_step2_renewal_with_valid_fuel_code(service, repo, mock_user):
     ci = _ci_application()
     ci.pathways = []
@@ -2268,7 +2389,7 @@ def _generation_pathway(**overrides):
         application_type=_pathway_app_type(),
         fuel_code_type_id=1,
         fuel_code_type=_pathway_fc_type(),
-        design_data=False,
+        data_types=["Operational"],
         operating_data_from=date(2026, 1, 1),
         fuel_code_id=None,
         fuel_code=None,
@@ -2473,7 +2594,7 @@ def test_sync_generated_fuel_code_transport_modes_preserves_null_distance(servic
 
 
 @pytest.mark.anyio
-async def test_generate_fuel_codes_uses_fuel_code_duration_for_design_data_expiry(
+async def test_generate_fuel_codes_uses_fuel_code_duration_for_design_only_expiry(
     service, repo, mock_user
 ):
     mock_user.role_names = {RoleEnum.ANALYST}
@@ -2481,7 +2602,7 @@ async def test_generate_fuel_codes_uses_fuel_code_duration_for_design_data_expir
     ci.proposed_fuel_code_effective_date = date(2027, 1, 1)
     ci.pathways = [
         _generation_pathway(
-            design_data=True,
+            data_types=["Design"],
             operating_data_from=None,
             operating_data_to=None,
             fuel_code_type=_pathway_fc_type(2, "3-year"),
@@ -2505,7 +2626,7 @@ async def test_generate_fuel_codes_defaults_effective_date_to_application_date(
     ci.proposed_fuel_code_effective_date = None
     ci.pathways = [
         _generation_pathway(
-            design_data=True,
+            data_types=["Design"],
             operating_data_from=None,
             operating_data_to=None,
             fuel_code_type=_pathway_fc_type(1, "1-year provisional"),

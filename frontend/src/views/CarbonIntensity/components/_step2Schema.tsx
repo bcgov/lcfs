@@ -55,7 +55,7 @@ export type PathwayGridRow = {
   pathwayId?: number | null
   applicationTypeId?: number | null
   fuelCodeTypeId?: number | null
-  designData?: boolean | null
+  dataTypes?: string[] | null
   operatingDataFrom?: string | null
   operatingDataTo?: string | null
   fuelCodeId?: number | null
@@ -105,6 +105,10 @@ export type PathwayOptions = {
 export type PathwayApplicationType = {
   pathwayApplicationTypeId: number
   type: string
+}
+export type PathwayFuelCodeType = {
+  pathwayFuelCodeTypeId?: number
+  type?: string
 }
 type TransportModeEntry = string | TransportModeDistance | null | undefined
 export type PathwayLookupRow = PathwayGridRow & {
@@ -282,20 +286,99 @@ const renderNumberPlaceholder = (
     <BCTypography variant="body4">Enter number</BCTypography>
   )
 
-const yesNoOptions = ['Yes', 'No']
 const coProcessedOptions = ['No', 'Yes - FCC', 'Yes - DHT', 'Yes - Other']
 
-const boolToYesNo = (value: unknown): string => {
-  if (value === true) return 'Yes'
-  if (value === false) return 'No'
-  return ''
+export const DATA_TYPE_OPERATIONAL = 'Operational'
+export const DATA_TYPE_DESIGN = 'Design'
+export const DATA_TYPE_TRIAL = 'Trial'
+export const PATHWAY_DATA_TYPES = [
+  DATA_TYPE_OPERATIONAL,
+  DATA_TYPE_DESIGN,
+  DATA_TYPE_TRIAL
+]
+
+/** De-duplicate data types, drop unknown values, and use the display order. */
+export const normalizeDataTypes = (value: unknown): string[] => {
+  const values = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(',').map((item) => item.trim())
+      : []
+  return PATHWAY_DATA_TYPES.filter((type) => values.includes(type))
 }
 
-const yesNoToBool = (value: unknown): boolean | null => {
-  if (value === 'Yes') return true
-  if (value === 'No') return false
-  return null
+export const formatDataTypes = (value: unknown): string =>
+  normalizeDataTypes(value).join(', ')
+
+/** Operating data dates are optional only when Design is the sole data type. */
+export const requiresOperatingDates = (value: unknown): boolean => {
+  const dataTypes = normalizeDataTypes(value)
+  return !(dataTypes.length === 1 && dataTypes[0] === DATA_TYPE_DESIGN)
 }
+
+const parseIsoDate = (value: string): Date | null => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (!match) return null
+  return new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  )
+}
+
+/**
+ * True when the inclusive range spans at least one full year:
+ * 2025-01-01 to 2025-12-31 passes, 2025-01-01 to 2025-12-30 does not.
+ * Mirrors ``operating_dates_cover_full_year`` in the backend schema.
+ */
+export const operatingDatesCoverFullYear = (
+  from?: string | null,
+  to?: string | null
+): boolean => {
+  if (!from || !to) return false
+  const start = parseIsoDate(from)
+  const end = parseIsoDate(to)
+  if (!start || !end) return false
+  const anniversary = new Date(start)
+  anniversary.setUTCFullYear(start.getUTCFullYear() + 1)
+  // Feb 29 has no anniversary; setUTCFullYear rolls it to Mar 1, which
+  // makes the year end on Feb 28 as the backend does.
+  const day = 24 * 60 * 60 * 1000
+  const coveredDays = Math.round((end.getTime() - start.getTime()) / day) + 1
+  const yearDays = Math.round((anniversary.getTime() - start.getTime()) / day)
+  return coveredDays >= yearDays
+}
+
+const FULL_YEAR_FUEL_CODE_DURATION_YEARS = 3
+
+const fuelCodeTypeDurationYears = (type?: string | null): number => {
+  const match = /(\d+)\s*-\s*year/i.exec(type || '')
+  return match ? Number(match[1]) : 1
+}
+
+/** Operational data for a 3-year fuel code must cover a full year. */
+export const requiresFullYearOfOperatingData = (
+  row: PathwayGridRow,
+  fuelCodeTypes: PathwayFuelCodeType[] = []
+): boolean => {
+  if (!normalizeDataTypes(row.dataTypes).includes(DATA_TYPE_OPERATIONAL)) {
+    return false
+  }
+  const fuelCodeType = fuelCodeTypes.find(
+    (type) => type.pathwayFuelCodeTypeId === row.fuelCodeTypeId
+  )
+  return (
+    fuelCodeTypeDurationYears(fuelCodeType?.type) ===
+    FULL_YEAR_FUEL_CODE_DURATION_YEARS
+  )
+}
+
+/** Operational row on a 3-year fuel code whose dates are less than a year. */
+export const hasPartialYearOperatingData = (
+  row: PathwayGridRow,
+  fuelCodeTypes: PathwayFuelCodeType[] = []
+): boolean =>
+  requiresFullYearOfOperatingData(row, fuelCodeTypes) &&
+  Boolean(row.operatingDataFrom && row.operatingDataTo) &&
+  !operatingDatesCoverFullYear(row.operatingDataFrom, row.operatingDataTo)
 
 const cellErrorStyle = (
   params: CellClassParams<PathwayGridRow, unknown, GridContext>
@@ -459,31 +542,35 @@ export const buildPathwayColDefs = ({
       minWidth: 280
     },
     {
-      field: 'designData',
-      headerName: i18n.t('carbonIntensity:step2.designData'),
+      field: 'dataTypes',
+      headerName: i18n.t('carbonIntensity:step2.dataType'),
       headerComponent: canEdit ? RequiredHeader : undefined,
       editable: canEdit,
       cellEditor: AutocompleteCellEditor,
       cellEditorParams: {
-        options: yesNoOptions,
-        multiple: false,
-        disableCloseOnSelect: false,
+        options: PATHWAY_DATA_TYPES,
+        multiple: true,
+        disableCloseOnSelect: true,
         freeSolo: false,
         openOnFocus: true
       },
       suppressKeyboardEvent,
-      cellRenderer: (params: ICellRendererParams<PathwayGridRow, unknown>) =>
-        params.value || <BCTypography variant="body4">Select</BCTypography>,
       valueGetter: (params: ValueGetterParams<PathwayGridRow>) =>
-        boolToYesNo(params.data?.designData),
+        normalizeDataTypes(params.data?.dataTypes),
       valueSetter: (params: ValueSetterParams<PathwayGridRow>) => {
         if (!params.data) return false
-        const value = yesNoToBool(params.newValue)
-        if (value === null) return false
-        params.data.designData = value
+        params.data.dataTypes = normalizeDataTypes(params.newValue)
         return true
       },
-      minWidth: 170
+      cellRenderer: (params: ICellRendererParams<PathwayGridRow, unknown>) => {
+        const values = Array.isArray(params.value) ? params.value : []
+        return values.length ? (
+          <CommonArrayRenderer {...params} value={values} disableLink />
+        ) : (
+          <BCTypography variant="body4">Select</BCTypography>
+        )
+      },
+      minWidth: 240
     },
     {
       field: 'operatingDataFrom',
@@ -843,10 +930,10 @@ export const ciApplicationPathwaySummaryColDefs = ({
       minWidth: 240
     },
     {
-      field: 'designData',
-      headerName: i18n.t('carbonIntensity:step2.designData'),
-      valueGetter: ({ data }) => boolToYesNo(data?.designData),
-      minWidth: 150
+      field: 'dataTypes',
+      headerName: i18n.t('carbonIntensity:step2.dataType'),
+      valueGetter: ({ data }) => formatDataTypes(data?.dataTypes),
+      minWidth: 200
     },
     {
       field: 'operatingDataFrom',
@@ -995,15 +1082,16 @@ export const defaultColDef = {
  */
 export const validatePathwayRow = (
   row: PathwayGridRow,
-  applicationTypes: PathwayApplicationType[]
+  applicationTypes: PathwayApplicationType[],
+  fuelCodeTypes: PathwayFuelCodeType[] = []
 ): string[] => {
   const errors = []
   if (!row.applicationTypeId) errors.push('applicationTypeId')
   if (!row.fuelCodeTypeId) errors.push('fuelCodeTypeId')
-  if (row.designData !== true && row.designData !== false) {
-    errors.push('designData')
-  }
-  if (row.designData === false) {
+  const dataTypes = normalizeDataTypes(row.dataTypes)
+  if (!dataTypes.length) {
+    errors.push('dataTypes')
+  } else if (requiresOperatingDates(dataTypes)) {
     if (!row.operatingDataFrom) errors.push('operatingDataFrom')
     if (!row.operatingDataTo) errors.push('operatingDataTo')
   }
@@ -1013,6 +1101,8 @@ export const validatePathwayRow = (
     row.operatingDataTo < row.operatingDataFrom
   ) {
     errors.push('operatingDataTo')
+  } else if (hasPartialYearOperatingData(row, fuelCodeTypes)) {
+    errors.push('operatingDataFrom', 'operatingDataTo')
   }
   if (
     row.proposedCi === null ||
@@ -1048,7 +1138,7 @@ export const validatePathwayRow = (
 const FIELD_LABEL_KEYS: Record<string, string> = {
   applicationTypeId: 'carbonIntensity:step2.applicationType',
   fuelCodeTypeId: 'carbonIntensity:step2.proposedFuelCodeType',
-  designData: 'carbonIntensity:step2.designData',
+  dataTypes: 'carbonIntensity:step2.dataType',
   operatingDataFrom: 'carbonIntensity:step2.operatingDataFrom',
   operatingDataTo: 'carbonIntensity:step2.operatingDataTo',
   fuelCodeId: 'carbonIntensity:step2.fuelCodeIteration',
@@ -1079,7 +1169,7 @@ export const rowToApiPayload = (row: PathwayGridRow) => ({
   pathwayId: row.pathwayId ?? null,
   applicationTypeId: Number(row.applicationTypeId),
   fuelCodeTypeId: Number(row.fuelCodeTypeId),
-  designData: row.designData,
+  dataTypes: normalizeDataTypes(row.dataTypes),
   operatingDataFrom: row.operatingDataFrom || null,
   operatingDataTo: row.operatingDataTo || null,
   fuelCodeId: row.fuelCodeId ? Number(row.fuelCodeId) : null,
@@ -1101,7 +1191,7 @@ export const apiToRow = (pathway: PathwayGridRow & { pathwayId: number }) => ({
   pathwayId: pathway.pathwayId,
   applicationTypeId: pathway.applicationTypeId,
   fuelCodeTypeId: pathway.fuelCodeTypeId,
-  designData: pathway.designData,
+  dataTypes: normalizeDataTypes(pathway.dataTypes),
   operatingDataFrom: pathway.operatingDataFrom || '',
   operatingDataTo: pathway.operatingDataTo || '',
   fuelCodeId: pathway.fuelCodeId,
