@@ -88,7 +88,7 @@ def account_service():
             first_name="Account",
             last_name="Administrator",
             keycloak_username="admin_user",
-            role_names=[RoleEnum.GOVERNMENT],
+            role_names=[RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR],
             is_government=True,
         )
     )

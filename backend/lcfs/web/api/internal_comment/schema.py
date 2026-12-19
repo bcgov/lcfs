@@ -76,6 +76,7 @@ class OrganizationCommentRecordSchema(BaseSchema):
     plain_text_comment: Optional[str] = None
     entity_type: Optional[str] = None
     entity_id: Optional[int] = None
+    entity_record_kind: Optional[str] = None
     category: Optional[str] = None
     compliance_year: Optional[int] = None
     organization_id: Optional[int] = None

@@ -1,5 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+from types import SimpleNamespace
 from fastapi import HTTPException
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.base import NotificationTypeEnum
@@ -10,6 +11,8 @@ def _caller_request(is_government: bool):
     """A request whose signed-in user is an IDIR admin or a BCeID Manage Users user."""
     caller = MagicMock()
     caller.is_government = is_government
+    if not is_government:
+        caller.organization = SimpleNamespace(organization_id=1)
     caller.role_names = (
         [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR]
         if is_government
@@ -18,6 +21,90 @@ def _caller_request(is_government: bool):
     request = MagicMock()
     request.user = caller
     return request
+
+
+@pytest.mark.anyio
+async def test_get_user_by_id_rejects_bceid_user_without_organization():
+    caller = MagicMock()
+    caller.is_government = False
+    caller.role_names = [RoleEnum.SUPPLIER]
+    caller.organization = None
+    request = MagicMock()
+    request.user = caller
+
+    target = MagicMock()
+    target.organization = MagicMock()
+    target.organization.organization_id = 1
+    target.keycloak_username = "target"
+
+    fake_repo = MagicMock()
+    fake_repo.get_user_by_id = AsyncMock(return_value=target)
+    service = UserServices(request=request)
+    service.repo = fake_repo
+
+    with pytest.raises(HTTPException) as exc:
+        await service.get_user_by_id(42)
+
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_general_idir_can_read_bceid_user_details():
+    caller = SimpleNamespace(
+        is_government=True,
+        role_names=[RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
+        organization=None,
+    )
+    request = SimpleNamespace(user=caller)
+    target = SimpleNamespace(
+        user_profile_id=42,
+        keycloak_username="bceid.user",
+        keycloak_email="bceid@example.com",
+        email="bceid@example.com",
+        title=None,
+        phone=None,
+        first_name="BCeID",
+        last_name="User",
+        is_active=True,
+        mobile_phone=None,
+        organization=SimpleNamespace(organization_id=1, name="Org"),
+        user_roles=[],
+    )
+    fake_repo = MagicMock()
+    fake_repo.get_user_by_id = AsyncMock(return_value=target)
+    fake_repo.is_user_safe_to_remove = AsyncMock(return_value=True)
+    service = UserServices(request=request)
+    service.repo = fake_repo
+
+    result = await service.get_user_by_id(42)
+
+    assert result.user_profile_id == 42
+
+
+@pytest.mark.anyio
+async def test_general_idir_cannot_read_idir_user_details():
+    caller = SimpleNamespace(
+        is_government=True,
+        role_names=[RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
+        organization=None,
+    )
+    target = SimpleNamespace(
+        user_profile_id=42,
+        keycloak_username="idir.user",
+        organization=None,
+    )
+    fake_repo = MagicMock()
+    fake_repo.get_user_by_id = AsyncMock(return_value=target)
+    fake_repo.is_user_safe_to_remove = AsyncMock()
+    request = SimpleNamespace(user=caller)
+    service = UserServices(request=request)
+    service.repo = fake_repo
+
+    with pytest.raises(HTTPException) as exc:
+        await service.get_user_by_id(42)
+
+    assert exc.value.status_code == 403
+    fake_repo.is_user_safe_to_remove.assert_not_awaited()
 
 
 @pytest.mark.anyio
@@ -602,7 +689,7 @@ def _update_payload(roles, **identity):
 def _bceid_user_with_ia_signer():
     """A BCeID user who currently has IA Signer."""
     user = MagicMock(**_BCEID_IDENTITY)
-    user.organization = MagicMock()
+    user.organization = SimpleNamespace(organization_id=1)
     user.is_active = True
     user.is_government = False
     user.role_names = [RoleEnum.IA_SIGNER, RoleEnum.IA_PROPONENT, RoleEnum.SUPPLIER]
@@ -612,7 +699,7 @@ def _bceid_user_with_ia_signer():
 def _bceid_user_without_ia_signer():
     """A BCeID user who does NOT currently have IA Signer."""
     user = MagicMock(**_BCEID_IDENTITY)
-    user.organization = MagicMock()
+    user.organization = SimpleNamespace(organization_id=1)
     user.is_active = True
     user.is_government = False
     user.role_names = [RoleEnum.IA_PROPONENT, RoleEnum.SUPPLIER]
@@ -625,6 +712,7 @@ def _updated_user_stub(role_names):
     u.is_active = True
     u.is_government = False
     u.role_names = role_names
+    u.organization = SimpleNamespace(organization_id=1)
     return u
 
 
@@ -653,7 +741,7 @@ async def test_bceid_caller_cannot_remove_ia_signer():
 
 def _bceid_user_with_lcjfip_administrator():
     user = MagicMock(**_BCEID_IDENTITY)
-    user.organization = MagicMock()
+    user.organization = SimpleNamespace(organization_id=1)
     user.is_active = True
     user.is_government = False
     user.role_names = [
@@ -801,6 +889,26 @@ async def test_bceid_caller_cannot_change_login_identity(identity):
     )
     user_create = _update_payload(
         [RoleEnum.IA_PROPONENT.value, RoleEnum.SUPPLIER.value], **identity
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.update_user(user_create, 99)
+
+    assert exc_info.value.status_code == 403
+    fake_repo.update_user.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_bceid_caller_cannot_update_user_in_another_organization():
+    current_user = _bceid_user_without_ia_signer()
+    current_user.organization = SimpleNamespace(organization_id=2)
+    updated = _updated_user_stub([RoleEnum.IA_PROPONENT, RoleEnum.SUPPLIER])
+    updated.organization = SimpleNamespace(organization_id=1)
+    service, fake_repo = _make_update_service(
+        current_user, updated, is_government_caller=False
+    )
+    user_create = _update_payload(
+        [RoleEnum.IA_PROPONENT.value, RoleEnum.SUPPLIER.value]
     )
 
     with pytest.raises(HTTPException) as exc_info:
@@ -1084,10 +1192,19 @@ async def test_system_admin_can_create_user_with_system_admin():
 async def test_get_user_assigned_work_returns_schema():
     raw = {
         "compliance_reports": [
-            {"compliance_report_id": 1, "organization": "Acme Corp", "period": "2024", "status": "Submitted"}
+            {
+                "compliance_report_id": 1,
+                "organization": "Acme Corp",
+                "period": "2024",
+                "status": "Submitted",
+            }
         ],
         "ci_applications": [
-            {"ci_application_id": 10, "organization": "Acme Corp", "status": "In Review"}
+            {
+                "ci_application_id": 10,
+                "organization": "Acme Corp",
+                "status": "In Review",
+            }
         ],
     }
     fake_repo = MagicMock()

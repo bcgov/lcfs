@@ -161,6 +161,24 @@ describe('ReportsMenu - FSE / charging-sites tab visibility', () => {
     expect(screen.queryByTestId('outlet')).not.toBeInTheDocument()
   })
 
+  test('renders missing reports content for an authorized IDIR user', ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    mockUserRoles = ['Government', 'Analyst']
+    mockLocation.pathname =
+      '/compliance-reporting/organizations-missing-reports'
+    render(<ReportsMenu />, [query, theme, localization, router])
+
+    expect(screen.getByTestId('outlet')).toBeInTheDocument()
+    expect(
+      screen.getByRole('tab', { name: 'tabs.organizationsMissingReports' })
+    ).toHaveAttribute('aria-selected', 'true')
+  })
+
   test('hides the allocation agreements tab from BCeID users', ({
     render,
     query,

@@ -103,8 +103,11 @@ def _ci_list_schema() -> CIApplicationsListSchema:
 
 @pytest.fixture
 def set_user_role(fastapi_app, set_mock_user):
-    def _set(role):
-        set_mock_user(fastapi_app, [role])
+    def _set(*role_names):
+        roles = list(role_names)
+        if RoleEnum.GOVERNMENT in roles and RoleEnum.ANALYST not in roles:
+            roles.append(RoleEnum.ANALYST)
+        set_mock_user(fastapi_app, roles)
 
     return _set
 
@@ -133,7 +136,7 @@ async def test_table_options_success(
     fastapi_app: FastAPI,
     set_user_role,
 ):
-    set_user_role(RoleEnum.CI_APPLICANT)
+    set_user_role(RoleEnum.CI_APPLICANT, RoleEnum.SIGNING_AUTHORITY)
     with patch(
         "lcfs.web.api.ci_application.services.CIApplicationServices.get_table_options"
     ) as mock:
@@ -148,6 +151,17 @@ async def test_table_options_success(
             "Submitted",
             "Recommended",
         }
+
+
+@pytest.mark.anyio
+async def test_non_ci_bceid_role_cannot_call_wildcard_table_options(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_user_role,
+):
+    set_user_role(RoleEnum.COMPLIANCE_REPORTING)
+    response = await client.get("/api/ci-applications/table-options")
+    assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
 # ---------------------------------------------------------------------------
@@ -180,7 +194,7 @@ async def test_location_search_by_province(
     fastapi_app: FastAPI,
     set_user_role,
 ):
-    set_user_role(RoleEnum.SIGNING_AUTHORITY)
+    set_user_role(RoleEnum.CI_APPLICANT)
     with patch(
         "lcfs.web.api.ci_application.services.CIApplicationServices.search_facility_location"
     ) as mock:
@@ -191,6 +205,19 @@ async def test_location_search_by_province(
         assert response.status_code == status.HTTP_200_OK
         assert response.json() == ["BC, Canada"]
         mock.assert_awaited_once_with(None, "BC", None)
+
+
+@pytest.mark.anyio
+async def test_location_search_forbidden_for_signing_authority_without_ci_applicant(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_user_role,
+):
+    set_user_role(RoleEnum.SIGNING_AUTHORITY)
+    response = await client.get(
+        "/api/ci-applications/location-search", params={"province": "BC"}
+    )
+    assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
 @pytest.mark.anyio
@@ -515,7 +542,7 @@ async def test_submit_endpoint_success(
     fastapi_app: FastAPI,
     set_user_role,
 ):
-    set_user_role(RoleEnum.SIGNING_AUTHORITY)
+    set_user_role(RoleEnum.CI_APPLICANT, RoleEnum.SIGNING_AUTHORITY)
     with patch(
         "lcfs.web.api.ci_application.validation.CIApplicationValidation.validate_access",
         new=AsyncMock(return_value=None),
@@ -550,7 +577,7 @@ async def test_submit_endpoint_validation_error_when_declarations_incomplete(
     fastapi_app: FastAPI,
     set_user_role,
 ):
-    set_user_role(RoleEnum.SIGNING_AUTHORITY)
+    set_user_role(RoleEnum.CI_APPLICANT, RoleEnum.SIGNING_AUTHORITY)
     payload = _step4_payload()
     payload["declarationSection206"] = False
     response = await client.post("/api/ci-applications/10/submit", json=payload)

@@ -55,7 +55,7 @@ async def test_gov_can_create_company_overview_comment(
     """IDIR can create an ORGANIZATION-scoped Company Overview comment."""
     set_mock_user(
         fastapi_app,
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.ANALYST],
         user_details={"keycloak_username": "IDIRUSER"},
     )
     await add_models(
@@ -93,7 +93,7 @@ async def test_company_overview_comment_appears_in_org_comment_log(
     category, and is filterable by that category."""
     set_mock_user(
         fastapi_app,
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.ANALYST],
         user_details={"keycloak_username": "IDIRUSER"},
     )
     await add_models(
@@ -142,7 +142,7 @@ async def test_company_overview_comment_searchable_in_org_comment_log(
     """Company Overview comment bodies are keyword-searchable in the Comment Log."""
     set_mock_user(
         fastapi_app,
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.ANALYST],
         user_details={"keycloak_username": "IDIRUSER"},
     )
     await add_models(

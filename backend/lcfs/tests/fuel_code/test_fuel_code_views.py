@@ -188,7 +188,10 @@ def valid_fuel_code_data():
 @pytest.fixture
 def set_user_role(fastapi_app, set_mock_user):
     def _set_user_role(role):
-        set_mock_user(fastapi_app, [role])
+        roles = [role]
+        if role == RoleEnum.GOVERNMENT:
+            roles.append(RoleEnum.ANALYST)
+        set_mock_user(fastapi_app, roles)
 
     return _set_user_role
 
@@ -201,7 +204,7 @@ async def test_get_table_options_success(
     set_mock_user,
     mock_table_options,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     url = "/api/fuel-codes/table-options"
     with patch(
         "lcfs.web.api.fuel_code.services.FuelCodeServices.get_table_options"
@@ -774,6 +777,15 @@ async def test_save_fuel_code_unauthorized(
 
     response = await client.post(url, json=request_fuel_code_data)
 
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
+async def test_get_internal_fuel_code_detail_rejects_bceid_feature_roles(
+    client: AsyncClient, set_user_role
+):
+    set_user_role(RoleEnum.CI_APPLICANT)
+    response = await client.get("/api/fuel-codes/1")
     assert response.status_code == status.HTTP_403_FORBIDDEN
 
 

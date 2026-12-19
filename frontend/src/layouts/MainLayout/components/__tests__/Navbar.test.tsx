@@ -136,7 +136,7 @@ describe('Navbar', () => {
       theme,
       router
     }) => {
-      mockNavUser([roles.government], true)
+      mockNavUser([roles.government, roles.analyst], true)
       render(<Navbar />, [query, theme, router])
 
       expect(fuelCodesLink()).toHaveAttribute(
@@ -145,7 +145,7 @@ describe('Navbar', () => {
       )
     })
 
-    test('opens Current for IDIR users without CI application access', ({
+    test('opens CI applications for general IDIR users', ({
       render,
       query,
       theme,
@@ -156,7 +156,7 @@ describe('Navbar', () => {
 
       expect(fuelCodesLink()).toHaveAttribute(
         'href',
-        `${ROUTES.FUEL_CODES.LIST}?type=current`
+        ROUTES.CI_APPLICATIONS.LIST
       )
     })
 
@@ -175,7 +175,7 @@ describe('Navbar', () => {
       )
     })
 
-    test('opens Current bulletins for BCeID users without CI application access', ({
+    test('hides Fuel codes for BCeID users without fuel code access', ({
       render,
       query,
       theme,
@@ -184,10 +184,7 @@ describe('Navbar', () => {
       mockNavUser([roles.signing_authority], false)
       render(<Navbar />, [query, theme, router])
 
-      expect(fuelCodesLink()).toHaveAttribute(
-        'href',
-        ROUTES.FUEL_CODES.BULLETINS
-      )
+      expect(screen.queryByText('FuelCodes')).not.toBeInTheDocument()
     })
 
     test('opens Current for eligible IDIR users when CI applications are disabled', ({
@@ -197,13 +194,25 @@ describe('Navbar', () => {
       router
     }) => {
       CONFIG.feature_flags.ciApplications = false
-      mockNavUser([roles.government], true)
+      mockNavUser([roles.government, roles.analyst], true)
       render(<Navbar />, [query, theme, router])
 
       expect(fuelCodesLink()).toHaveAttribute(
         'href',
         `${ROUTES.FUEL_CODES.LIST}?type=current`
       )
+    })
+
+    test('hides Fuel Codes from IA-only IDIR users', ({
+      render,
+      query,
+      theme,
+      router
+    }) => {
+      mockNavUser([roles.government, roles.ia_analyst], true)
+      render(<Navbar />, [query, theme, router])
+
+      expect(screen.queryByText('FuelCodes')).not.toBeInTheDocument()
     })
 
     test('opens Current bulletins for eligible BCeID users when CI applications are disabled', ({
@@ -249,19 +258,51 @@ describe('Navbar', () => {
     expect(screen.getByText('Administration')).toBeInTheDocument() // Admin role allows this
   })
 
-  test('displays the correct navigation menu items for non-government users', ({
+  test('limits base BCeID users to Dashboard and Organization', ({
     render,
     query,
     theme,
     router
   }) => {
     mockUser.isGovernmentUser = false
+    mockUser.roles = [{ name: roles.supplier }]
     render(<Navbar />, [query, theme, router])
 
     expect(screen.getByText('Dashboard')).toBeInTheDocument()
-    expect(screen.queryByText('Organizations')).not.toBeInTheDocument() // Should not be present
-    expect(screen.getByText('Transactions')).toBeInTheDocument()
+    expect(screen.queryByText('Organizations')).not.toBeInTheDocument()
+    expect(screen.queryByText('Transactions')).not.toBeInTheDocument()
+    expect(screen.queryByText('ComplianceReporting')).not.toBeInTheDocument()
+    expect(screen.queryByText('FuelCodes')).not.toBeInTheDocument()
     expect(screen.getByText('Organization')).toBeInTheDocument()
+  })
+
+  test('shows Administration to BCeID users with Manage Users', ({
+    render,
+    query,
+    theme,
+    router
+  }) => {
+    mockUser.isGovernmentUser = false
+    mockUser.roles = [{ name: roles.supplier }, { name: roles.manage_users }]
+    render(<Navbar />, [query, theme, router])
+    expect(screen.getByText('Administration')).toBeInTheDocument()
+    expect(screen.queryByText('Transactions')).not.toBeInTheDocument()
+  })
+
+  test('shows Transactions to Signing Authority users', ({
+    render,
+    query,
+    theme,
+    router
+  }) => {
+    mockUser.isGovernmentUser = false
+    mockUser.roles = [
+      { name: roles.supplier },
+      { name: roles.signing_authority }
+    ]
+    render(<Navbar />, [query, theme, router])
+
+    expect(screen.getByText('Transactions')).toBeInTheDocument()
   })
 
   test('displays compliance reporting for non-government users with compliance reporting role', ({

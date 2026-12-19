@@ -20,8 +20,8 @@ async def test_get_charging_equipment_list_success(
     valid_charging_equipment_base_schema,
 ):
     """Test GET /charging-equipment/list endpoint successfully."""
-    # Mock user with supplier role
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    # Mock BCeID user with Compliance Reporting access
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     # Mock service response
     mock_list_schema = {
@@ -85,8 +85,8 @@ async def test_get_charging_equipment_by_id_success(
     valid_charging_equipment_base_schema,
 ):
     """Test GET /charging-equipment/{id} endpoint successfully."""
-    # Mock user with supplier role
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    # Mock BCeID user with Compliance Reporting access
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     # Mock the service dependency
     mock_service = AsyncMock()
@@ -120,8 +120,8 @@ async def test_create_charging_equipment_success(
     valid_charging_equipment_create_schema,
 ):
     """Test POST /charging-equipment/ endpoint successfully."""
-    # Mock user with supplier role
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    # Mock BCeID user with Compliance Reporting access
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     # Mock the service dependency
     mock_service = AsyncMock()
@@ -158,8 +158,8 @@ async def test_update_charging_equipment_success(
     valid_charging_equipment_update_schema,
 ):
     """Test PUT /charging-equipment/{id} endpoint successfully."""
-    # Mock user with supplier role
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    # Mock BCeID user with Compliance Reporting access
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     # Mock the service dependency
     mock_service = AsyncMock()
@@ -191,8 +191,8 @@ async def test_delete_charging_equipment_success(
     client: AsyncClient, fastapi_app, set_mock_user
 ):
     """Test DELETE /charging-equipment/{id} endpoint successfully."""
-    # Mock user with supplier role
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    # Mock BCeID user with Compliance Reporting access
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     # Mock the service dependency
     mock_service = AsyncMock()
@@ -217,8 +217,8 @@ async def test_bulk_submit_equipment_success(
     client: AsyncClient, fastapi_app, set_mock_user
 ):
     """Test POST /charging-equipment/bulk/submit endpoint successfully."""
-    # Mock user with supplier role
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    # Mock BCeID user with Compliance Reporting access
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     mock_response = BulkActionResponseSchema(
         success=True,
@@ -256,8 +256,8 @@ async def test_bulk_decommission_equipment_success(
     client: AsyncClient, fastapi_app, set_mock_user
 ):
     """Test POST /charging-equipment/bulk/decommission endpoint successfully."""
-    # Mock user with supplier role
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    # Mock BCeID user with Compliance Reporting access
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     mock_response = BulkActionResponseSchema(
         success=True,
@@ -295,8 +295,8 @@ async def test_get_equipment_statuses_success(
     client: AsyncClient, fastapi_app, set_mock_user
 ):
     """Test GET /charging-equipment/statuses/list endpoint successfully."""
-    # Mock user with supplier role
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    # Mock BCeID user with Compliance Reporting access
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     mock_statuses = [
         {"status_id": 1, "status": "Draft"},
@@ -329,8 +329,8 @@ async def test_get_levels_of_equipment_success(
     client: AsyncClient, fastapi_app, set_mock_user
 ):
     """Test GET /charging-equipment/levels/list endpoint successfully."""
-    # Mock user with supplier role
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    # Mock BCeID user with Compliance Reporting access
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     mock_levels = [
         {"level_of_equipment_id": 1, "name": "Level 1", "description": "Fast charging"},
@@ -367,8 +367,8 @@ async def test_get_end_use_types_success(
     client: AsyncClient, fastapi_app, set_mock_user
 ):
     """Test GET /charging-equipment/end-use-types/list endpoint successfully."""
-    # Mock user with supplier role
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    # Mock BCeID user with Compliance Reporting access
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     mock_end_use_types = [
         {"end_use_type_id": 1, "type": "Commercial", "sub_type": "Fleet"},
@@ -428,7 +428,7 @@ async def test_create_charging_equipment_fails_with_empty_intended_use_ids(
     client: AsyncClient, fastapi_app, set_mock_user
 ):
     """Test that create fails when intended_use_ids is empty."""
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     response = await client.post(
         "/api/charging-equipment/",
@@ -452,7 +452,7 @@ async def test_create_charging_equipment_fails_with_empty_intended_user_ids(
     client: AsyncClient, fastapi_app, set_mock_user
 ):
     """Test that create fails when intended_user_ids is empty."""
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     response = await client.post(
         "/api/charging-equipment/",
@@ -476,7 +476,7 @@ async def test_update_charging_equipment_fails_with_empty_intended_use_ids(
     client: AsyncClient, fastapi_app, set_mock_user
 ):
     """Test that update fails when intended_use_ids is explicitly set to empty."""
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     response = await client.put(
         "/api/charging-equipment/1",
@@ -495,7 +495,7 @@ async def test_update_charging_equipment_fails_with_empty_intended_user_ids(
     client: AsyncClient, fastapi_app, set_mock_user
 ):
     """Test that update fails when intended_user_ids is explicitly set to empty."""
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     response = await client.put(
         "/api/charging-equipment/1",
@@ -517,7 +517,7 @@ async def test_create_charging_equipment_with_no_default_ports(
     valid_charging_equipment_base_schema,
 ):
     """Test that ports field has no default value and remains null if not provided."""
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     mock_service = AsyncMock()
     mock_service.create_charging_equipment.return_value = (

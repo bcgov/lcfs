@@ -186,13 +186,20 @@ const ReportDetails = ({
   }, [hasAnalystRole, hasSupplierRole, currentStatus])
 
   const shouldShowEditIcon = useCallback(
-    (activityName: string) => {
-      if (activityName === t('report:supportingDocs')) {
+    (activityKey: ActivityKey) => {
+      if (activityKey === 'supportingDocs') {
         return editSupportingDocs
+      }
+      if (
+        activityKey === 'finalSupplyEquipments' &&
+        !hasRoles(roles.compliance_reporting) &&
+        !hasAnalystRole
+      ) {
+        return false
       }
       return canEdit
     },
-    [editSupportingDocs, canEdit, t]
+    [editSupportingDocs, canEdit, hasAnalystRole, hasRoles]
   )
 
   // Backend-computed flag on the activity list response. Detects edits even
@@ -733,7 +740,7 @@ const ReportDetails = ({
               scheduleData.length > 0 &&
               scheduleData.every((item) => item.actionType === 'DELETE')
 
-        const showEditIcon = shouldShowEditIcon(activity.name)
+        const showEditIcon = shouldShowEditIcon(activity.key)
         const editAction = showEditIcon && (
           <Role
             roles={[

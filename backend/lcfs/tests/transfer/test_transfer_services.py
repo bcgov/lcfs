@@ -12,6 +12,7 @@ from lcfs.web.api.transfer.schema import (
 )
 from lcfs.db.models.transfer.Transfer import Transfer, TransferRecommendationEnum
 from lcfs.db.models.transfer.TransferStatus import TransferStatus, TransferStatusEnum
+from lcfs.db.models.transfer.TransferComment import TransferCommentSourceEnum
 from lcfs.db.models.organization.Organization import Organization
 
 
@@ -21,13 +22,18 @@ def _make_mock_transfer(transfer_id=1, from_org_id=1, to_org_id=2):
     mock_transfer.transfer_id = transfer_id
     mock_transfer.from_organization = MagicMock()
     mock_transfer.from_organization.organization_id = from_org_id
+    mock_transfer.from_organization_id = from_org_id
     mock_transfer.from_organization.name = f"org{from_org_id}"
     mock_transfer.to_organization = MagicMock()
     mock_transfer.to_organization.organization_id = to_org_id
+    mock_transfer.to_organization_id = to_org_id
     mock_transfer.to_organization.name = f"org{to_org_id}"
     mock_transfer.current_status = MagicMock(spec=TransferStatus)
     mock_transfer.current_status.transfer_status_id = 1
     mock_transfer.current_status.status = "Draft"
+    mock_transfer.current_status.visible_to_transferor = True
+    mock_transfer.current_status.visible_to_transferee = True
+    mock_transfer.current_status.visible_to_government = True
     mock_category = MagicMock()
     mock_category.transfer_category_id = 123
     mock_category.category = "A"
@@ -90,6 +96,7 @@ def _make_signer(org_id):
     user = MagicMock(spec=UserProfile)
     user.role_names = [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY]
     user.organization_id = org_id
+    user.organization = SimpleNamespace(organization_id=org_id)
     user.first_name = "First Name"
     user.last_name = "Last Name"
     return user
@@ -129,7 +136,7 @@ async def test_get_all_transfers_supplier_scoped_to_own_org(
 
 
 @pytest.mark.anyio
-async def test_get_all_transfers_supplier_no_organization_sends_none(
+async def test_get_all_transfers_supplier_without_organization_is_denied(
     transfer_service, mock_transfer_repo
 ):
     """Supplier user with no organization attribute falls back to no filter."""
@@ -139,9 +146,11 @@ async def test_get_all_transfers_supplier_no_organization_sends_none(
     user.role_names = [RoleEnum.SUPPLIER]
     user.organization = None
 
-    await transfer_service.get_all_transfers(user)
+    with pytest.raises(HTTPException) as exc:
+        await transfer_service.get_all_transfers(user)
 
-    mock_transfer_repo.get_all_transfers.assert_called_once_with(None)
+    assert exc.value.status_code == 403
+    mock_transfer_repo.get_all_transfers.assert_not_called()
 
 
 @pytest.mark.anyio
@@ -170,9 +179,7 @@ async def test_transfer_recommendation_is_supplier_masked_and_government_visible
     [supplier_snapshot] = await transfer_service.get_all_transfers(
         _make_supplier_user()
     )
-    [government_snapshot] = await transfer_service.get_all_transfers(
-        _make_govt_user()
-    )
+    [government_snapshot] = await transfer_service.get_all_transfers(_make_govt_user())
 
     assert supplier_snapshot.recommendation is None
     assert government_snapshot.recommendation.value == "Record"
@@ -184,7 +191,11 @@ async def test_get_transfer_success(transfer_service, mock_transfer_repo):
 
     from_org = Organization(organization_id=1, name="org1")
     to_org = Organization(organization_id=2, name="org2")
-    current_status = TransferStatus(transfer_status_id=1, status="Draft")
+    current_status = TransferStatus(
+        transfer_status_id=1,
+        status=TransferStatusEnum.Submitted,
+        visible_to_government=True,
+    )
 
     transfer_obj = Transfer(
         transfer_id=transfer_id,
@@ -200,7 +211,8 @@ async def test_get_transfer_success(transfer_service, mock_transfer_repo):
 
     mock_transfer_repo.get_transfer_by_id.return_value = transfer_obj
 
-    result = await transfer_service.get_transfer(UserProfile(), transfer_id)
+    user = SimpleNamespace(role_names=[RoleEnum.GOVERNMENT], organization=None)
+    result = await transfer_service.get_transfer(user, transfer_id)
     assert result.transfer_id == transfer_id
     assert isinstance(result, TransferSchema)
     mock_transfer_repo.get_transfer_by_id.assert_called_once_with(transfer_id)
@@ -212,6 +224,7 @@ async def test_create_transfer_success(transfer_service, mock_transfer_repo):
     Ensure we supply a valid status from TransferStatusEnum. E.g. 'Sent', 'Draft', etc.
     """
     sender = _make_signer(org_id=1)
+    sender.role_names.append(RoleEnum.TRANSFER)
     mock_transfer_repo.get_transfer_status_by_name.return_value = TransferStatus(
         transfer_status_id=1, status="Sent"
     )
@@ -285,7 +298,10 @@ async def test_update_transfer_success(transfer_service, mock_transfer_repo):
         agreement_date=date.today(),
         quantity=1,
         price_per_unit=7.99,
-        recommendation="Record",  # the stored value, sent back unchanged
+        from_org_comment="forged sender comment",
+        to_org_comment="receiver comment",
+        gov_comment="forged government comment",
+        recommendation="Record",
     )
 
     result = await transfer_service.update_transfer(update_data, receiver)
@@ -297,6 +313,14 @@ async def test_update_transfer_success(transfer_service, mock_transfer_repo):
         transfer_id, for_update=True
     )
     mock_transfer_repo.update_transfer.assert_called_once_with(transfer_obj)
+    assert transfer_obj.recommendation == TransferRecommendationEnum.Record
+    assert mock_transfer_repo.upsert_transfer_comment.await_count == 1
+    mock_transfer_repo.upsert_transfer_comment.assert_awaited_once_with(
+        transfer_id=transfer_id,
+        comment="receiver comment",
+        comment_source=TransferCommentSourceEnum.TO_ORG,
+        author=receiver.keycloak_username,
+    )
     transfer_service._perform_notification_call.assert_awaited_once_with(
         transfer_obj, status="Submitted", user=receiver
     )
@@ -307,6 +331,7 @@ async def test_update_draft_transfer_persists_agreement_date(
     transfer_service, mock_transfer_repo
 ):
     sender = _make_signer(org_id=1)
+    sender.role_names.append(RoleEnum.TRANSFER)
     draft_status = TransferStatus(transfer_status_id=1, status=TransferStatusEnum.Draft)
     original_date = date(2026, 10, 1)
     updated_date = date(2026, 10, 2)
@@ -341,6 +366,48 @@ async def test_update_draft_transfer_persists_agreement_date(
     assert update_data.current_status is TransferStatusEnum.Draft
     assert transfer.agreement_date == updated_date
     mock_transfer_repo.update_transfer.assert_awaited_once_with(transfer)
+
+
+@pytest.mark.anyio
+async def test_signing_authority_rechecks_registration_when_sending_saved_draft(
+    transfer_service, mock_transfer_repo, mock_orgs_repo
+):
+    signer = _make_signer(org_id=1)
+    draft_status = TransferStatus(transfer_status_id=1, status=TransferStatusEnum.Draft)
+    sent_status = TransferStatus(transfer_status_id=2, status=TransferStatusEnum.Sent)
+    transfer = Transfer(
+        transfer_id=1,
+        from_organization_id=1,
+        to_organization_id=2,
+        agreement_date=date.today(),
+        quantity=10,
+        price_per_unit=5.75,
+        current_status=draft_status,
+    )
+    transfer.transfer_history = []
+    transfer.transfer_comments = []
+    mock_transfer_repo.get_transfer_by_id.return_value = transfer
+    mock_transfer_repo.get_transfer_status_by_name.return_value = sent_status
+    mock_orgs_repo.is_registered_for_transfer = AsyncMock(side_effect=[True, False])
+    transfer_service.sign_and_send_from_supplier = AsyncMock()
+
+    update_data = TransferCreateSchema(
+        transfer_id=1,
+        from_organization_id=1,
+        to_organization_id=2,
+        agreement_date=date.today(),
+        quantity=10,
+        price_per_unit=5.75,
+        current_status="Sent",
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await transfer_service.update_transfer(update_data, signer)
+
+    assert exc_info.value.status_code == 403
+    assert mock_orgs_repo.is_registered_for_transfer.await_args_list[0].args == (1,)
+    assert mock_orgs_repo.is_registered_for_transfer.await_args_list[1].args == (2,)
+    transfer_service.sign_and_send_from_supplier.assert_not_awaited()
 
 
 @pytest.mark.anyio
@@ -563,9 +630,7 @@ async def test_effective_date_stamped_when_category_preassigned(
     dummy_transfer.transfer_category.category = "D"
     dummy_transfer.price_per_unit = 0.0
 
-    transfer_service.transaction_repo.confirm_transaction = AsyncMock(
-        return_value=True
-    )
+    transfer_service.transaction_repo.confirm_transaction = AsyncMock(return_value=True)
     transfer_service.org_service.adjust_balance = AsyncMock(
         return_value=SimpleNamespace(transaction_id=123)
     )
@@ -585,9 +650,7 @@ async def test_effective_date_not_overwritten_when_already_set(
     dummy_transfer.transfer_category.category = "D"
     dummy_transfer.transaction_effective_date = existing_date
 
-    transfer_service.transaction_repo.confirm_transaction = AsyncMock(
-        return_value=True
-    )
+    transfer_service.transaction_repo.confirm_transaction = AsyncMock(return_value=True)
     transfer_service.org_service.adjust_balance = AsyncMock(
         return_value=SimpleNamespace(transaction_id=123)
     )
@@ -681,9 +744,7 @@ async def test_director_record_transfer_persists_to_transaction_id(
 
     # Mock the creation of the receiving transaction
     to_transaction = SimpleNamespace(transaction_id=102)
-    transfer_service.org_service.adjust_balance = AsyncMock(
-        return_value=to_transaction
-    )
+    transfer_service.org_service.adjust_balance = AsyncMock(return_value=to_transaction)
 
     # Mock other repo calls that are part of the flow
     transfer_service.transaction_repo.confirm_transaction = AsyncMock(return_value=True)
@@ -741,9 +802,7 @@ async def test_director_can_recommend_transfer(
         recommendation="Record",
     )
 
-    mock_transfer_repo.get_transfer_status_by_name.return_value = (
-        recommended_status
-    )
+    mock_transfer_repo.get_transfer_status_by_name.return_value = recommended_status
     mock_transfer_repo.get_transfer_by_id.return_value = mock_transfer
     mock_transfer_repo.update_transfer.return_value = mock_transfer
     mock_transfer_repo.add_transfer_history.return_value = None
@@ -778,6 +837,7 @@ _TRANSFER_STATUS_FLAGS = {
     "Recorded": (True, True, True),
     "Refused": (True, True, True),
     "Declined": (True, True, False),
+    "Rescinded": (True, True, True),
 }
 
 
@@ -828,6 +888,22 @@ async def test_government_opens_a_submitted_transfer(
     result = await transfer_service.get_transfer(_make_govt_user(), 7)
 
     assert result.transfer_id == 7
+
+
+@pytest.mark.anyio
+async def test_rescinded_before_submission_remains_hidden_from_all_viewers(
+    transfer_service, mock_transfer_repo
+):
+    from lcfs.web.exception.exceptions import DataNotFoundException
+
+    transfer = _transfer_in("Rescinded")
+    transfer.current_status.status = TransferStatusEnum.Rescinded
+    mock_transfer_repo.get_transfer_by_id.return_value = transfer
+
+    with pytest.raises(DataNotFoundException):
+        await transfer_service.get_transfer(_make_signer(org_id=1), 7)
+    with pytest.raises(DataNotFoundException):
+        await transfer_service.get_transfer(_make_govt_user(), 7)
 
 
 @pytest.mark.anyio

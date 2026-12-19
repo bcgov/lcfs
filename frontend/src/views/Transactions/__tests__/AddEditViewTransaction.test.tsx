@@ -1,7 +1,13 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor
+} from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ThemeProvider from '@mui/material/styles/ThemeProvider'
 import theme from '@/themes'
@@ -10,8 +16,10 @@ import {
   MemoryRouter,
   useLocation,
   useMatches,
+  useNavigate,
   useParams
 } from 'react-router-dom'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 import {
   useAdminAdjustment,
   useCreateUpdateAdminAdjustment
@@ -24,6 +32,7 @@ import { useOrganizationNames } from '@/hooks/useOrganizations'
 import { useOrganizationBalance } from '@/hooks/useOrganization'
 import { useTransactionMutation } from '../transactionMutation'
 import { TRANSACTION_STATUSES } from '@/constants/statuses'
+import { ROUTES } from '@/routes/routes'
 import {
   ADMIN_ADJUSTMENT,
   INITIATIVE_AGREEMENT
@@ -95,7 +104,7 @@ vi.mock('@/hooks/useInitiativeAgreement', () => ({
 
 // Mocking Keycloak and Current User
 vi.mock('@/hooks/useCurrentUser', () => ({
-  useCurrentUser: () => ({
+  useCurrentUser: vi.fn(() => ({
     data: {
       roles: [
         { name: 'Administrator' },
@@ -105,7 +114,7 @@ vi.mock('@/hooks/useCurrentUser', () => ({
     },
     hasRoles: vi.fn(),
     hasAnyRole: vi.fn().mockReturnValue(true)
-  })
+  }))
 }))
 
 vi.mock('../transactionMutation', () => ({
@@ -257,6 +266,17 @@ describe('AddEditViewTransaction Component Tests', () => {
   afterEach(() => {
     cleanup()
     vi.clearAllMocks()
+    setMockReturnValue<typeof useCurrentUser>(vi.mocked(useCurrentUser), {
+      data: {
+        roles: [
+          { name: 'Administrator' },
+          { name: 'Government' },
+          { name: 'Analyst' }
+        ]
+      },
+      hasRoles: vi.fn(),
+      hasAnyRole: vi.fn().mockReturnValue(true)
+    })
   })
 
   it('renders without crashing', () => {
@@ -273,6 +293,44 @@ describe('AddEditViewTransaction Component Tests', () => {
       { data: null }
     )
     renderComponent()
+  })
+
+  it('returns IA-only staff to the agreements list from a legacy award', () => {
+    const navigate = vi.fn()
+    setMockReturnValue<typeof useNavigate>(vi.mocked(useNavigate), navigate)
+    setMockReturnValue<typeof useCurrentUser>(vi.mocked(useCurrentUser), {
+      data: { roles: [{ name: 'Government' }, { name: 'IA Analyst' }] },
+      hasRoles: vi.fn(),
+      hasAnyRole: vi.fn()
+    })
+    setMockReturnValue<typeof useParams>(vi.mocked(useParams), {
+      transactionId: '123'
+    })
+    setMockReturnValue<typeof useMatches>(vi.mocked(useMatches), [
+      { handle: { mode: 'view' } }
+    ])
+    setMockReturnValue<typeof useLocation>(vi.mocked(useLocation), {
+      pathname: '/initiative-agreement/123',
+      state: null
+    })
+    setMockReturnValue<typeof useInitiativeAgreement>(
+      vi.mocked(useInitiativeAgreement),
+      {
+        data: {
+          initiativeAgreementId: 123,
+          currentStatus: { status: TRANSACTION_STATUSES.DRAFT },
+          history: []
+        },
+        isLoading: false,
+        isFetched: true,
+        isLoadingError: false
+      }
+    )
+
+    renderComponent('view', INITIATIVE_AGREEMENT)
+    fireEvent.click(screen.getByText('backBtn'))
+
+    expect(navigate).toHaveBeenCalledWith(ROUTES.INITIATIVE_AGREEMENTS.LIST)
   })
 
   it('displays an error message when there is a loading error', () => {

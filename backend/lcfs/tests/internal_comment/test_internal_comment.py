@@ -26,7 +26,7 @@ async def test_create_internal_comment_with_transfer(
     """
     Test creating an internal comment associated with a Transfer entity.
     """
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     transfer = Transfer(
         transfer_id=1,
@@ -76,7 +76,7 @@ async def test_create_internal_comment_with_initiative_agreement(
     """
     Test creating an internal comment associated with an Initiative Agreement entity.
     """
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     initiative_agreement = InitiativeAgreement(
         initiative_agreement_id=1,
@@ -121,7 +121,7 @@ async def test_create_internal_comment_with_admin_adjustment(
     """
     Test creating an internal comment associated with an Admin Adjustment entity.
     """
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     admin_adjustment = AdminAdjustment(
         admin_adjustment_id=100,
@@ -165,7 +165,7 @@ async def test_create_internal_comment_invalid_entity_type(
     """
     Test creating an internal comment with an invalid entity type.
     """
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     payload = {
         "entity_type": "InvalidType",
@@ -192,7 +192,7 @@ async def test_create_internal_comment_missing_fields(
     """
     Test creating an internal comment with missing required fields.
     """
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     payload = {
         # Missing 'entity_type', 'entity_id', 'comment', 'audience_scope'
@@ -215,7 +215,7 @@ async def test_create_internal_comment_invalid_audience_scope(
     """
     Test creating an internal comment with an invalid audience scope.
     """
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     transfer = Transfer(
         transfer_id=2,
@@ -256,7 +256,7 @@ async def test_get_internal_comments_no_comments(
     """
     Test retrieving internal comments when none exist for the entity.
     """
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     transfer = Transfer(
         transfer_id=3,
@@ -319,7 +319,9 @@ async def test_get_internal_comments_multiple_comments(
     Test retrieving multiple internal comments for an entity.
     """
     set_mock_user(
-        fastapi_app, [RoleEnum.GOVERNMENT], user_details={"username": "IDIRUSER"}
+        fastapi_app,
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
+        user_details={"username": "IDIRUSER"},
     )
 
     transfer = Transfer(
@@ -398,7 +400,7 @@ async def test_update_internal_comment_success(
     """
     set_mock_user(
         fastapi_app,
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
         user_details={"keycloak_username": "IDIRUSER"},
     )
 
@@ -485,7 +487,7 @@ async def test_update_internal_comment_nonexistent(
     """
     Test trying to update an internal comment that does not exist.
     """
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     # Prepare payload for the update attempt
     update_payload = {"comment": "Updated Comment"}
@@ -685,7 +687,7 @@ async def test_org_comments_idir_sees_internal_and_public(
     """AC: IDIR sees Internal + Public comments for the organization."""
     set_mock_user(
         fastapi_app,
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
         user_details={"keycloak_username": "IDIRUSER"},
     )
     await add_models(
@@ -738,7 +740,7 @@ async def test_org_comments_bcid_own_org_public_only(
     """AC: BCeID for own org sees only Public comments."""
     set_mock_user(
         fastapi_app,
-        [RoleEnum.SUPPLIER],
+        [RoleEnum.SUPPLIER, RoleEnum.TRANSFER],
         user_details={"keycloak_username": "BCEIDUSER", "organization_id": 1},
     )
     await add_models(
@@ -805,7 +807,7 @@ async def test_org_comments_pagination_metadata(
     """AC: page=2&size=25 returns correct pagination block."""
     set_mock_user(
         fastapi_app,
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
         user_details={"keycloak_username": "IDIRUSER"},
     )
     await add_models(
@@ -846,7 +848,7 @@ async def test_org_comments_reflect_parent_update(
     the comment to the new org's Comment Log without any sync code."""
     set_mock_user(
         fastapi_app,
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
         user_details={"keycloak_username": "IDIRUSER"},
     )
     await add_models(
@@ -954,7 +956,7 @@ async def _seed_org_comment_full(
 async def _gov_setup(fastapi_app, set_mock_user, add_models):
     set_mock_user(
         fastapi_app,
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
         user_details={"keycloak_username": "IDIRUSER"},
     )
     await add_models(
@@ -1176,7 +1178,7 @@ async def test_org_comments_bceid_visibility_param_ignored(
     """AC: BCeID passing visibility=Internal still gets Public only."""
     set_mock_user(
         fastapi_app,
-        [RoleEnum.SUPPLIER],
+        [RoleEnum.SUPPLIER, RoleEnum.TRANSFER],
         user_details={"keycloak_username": "BCEIDUSER", "organization_id": 1},
     )
     await add_models(
@@ -1475,7 +1477,9 @@ async def test_get_internal_comments_embeds_attachments(
     from lcfs.db.models.document.Document import Document
 
     set_mock_user(
-        fastapi_app, [RoleEnum.GOVERNMENT], user_details={"username": "IDIRUSER"}
+        fastapi_app,
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
+        user_details={"username": "IDIRUSER"},
     )
 
     transfer = Transfer(
@@ -1552,7 +1556,7 @@ async def test_org_comments_pagination_counts_comments_not_conversations(
     """
     set_mock_user(
         fastapi_app,
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
         user_details={"keycloak_username": "IDIRUSER"},
     )
     await add_models(

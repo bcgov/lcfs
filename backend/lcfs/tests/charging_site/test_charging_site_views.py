@@ -246,7 +246,7 @@ async def test_get_charging_equipment_statuses_success(
             )
         ]
 
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
         url = fastapi_app.url_path_for("get_charging_equipment_statuses")
         response = await client.get(url)
 
@@ -269,7 +269,7 @@ async def test_get_charging_site_statuses_success(
             )
         ]
 
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
         url = fastapi_app.url_path_for("get_charging_site_statuses")
         response = await client.get(url)
 
@@ -292,7 +292,11 @@ async def test_get_site_names_success(
         ]
 
         user_details = {"organization_id": 3}
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], user_details)
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+            user_details,
+        )
         url = fastapi_app.url_path_for("get_site_names")
         response = await client.get(url)
 
@@ -347,7 +351,7 @@ async def test_get_charging_site_success(
     ) as mock_get_site:
         mock_get_site.return_value = valid_charging_site_schema
 
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
         url = fastapi_app.url_path_for("get_charging_site", site_id=1)
         response = await client.get(url)
 
@@ -365,7 +369,7 @@ async def test_get_charging_site_history_success(
     ) as mock_get_site:
         mock_get_site.return_value = valid_charging_site_schema
 
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
         url = fastapi_app.url_path_for("get_charging_site", site_id=1)
         response = await client.get(url, params={"history_mode": True})
 
@@ -378,7 +382,7 @@ async def test_get_charging_sites_unauthorized(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
     """Test unauthorized access to charging sites"""
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
     url = fastapi_app.url_path_for("get_charging_sites", organization_id=3)
     payload = {"page": 1, "size": 10}
     response = await client.post(url, json=payload)
@@ -403,7 +407,7 @@ async def test_get_charging_site_equipment_paginated_success(
             ),
         )
 
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
         url = fastapi_app.url_path_for(
             "get_charging_site_equipment_paginated", site_id=1
         )
@@ -432,14 +436,12 @@ async def test_get_charging_site_equipment_history_paginated_success(
             ),
         )
 
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
         url = fastapi_app.url_path_for(
             "get_charging_site_equipment_paginated", site_id=1
         )
         payload = {"page": 1, "size": 10, "filters": [], "sortOrders": []}
-        response = await client.post(
-            url, json=payload, params={"history_mode": True}
-        )
+        response = await client.post(url, json=payload, params={"history_mode": True})
 
         assert response.status_code == 200
         mock_get_equipment.assert_called_once()
@@ -458,7 +460,7 @@ async def test_bulk_update_equipment_status_success(
         mock_validate.return_value = None
         mock_bulk_update.return_value = True
 
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
         url = fastapi_app.url_path_for("bulk_update_equipment_status", site_id=1)
         payload = {"equipmentIds": [1, 2], "newStatus": "Validated"}
         response = await client.post(url, json=payload)
@@ -472,7 +474,7 @@ async def test_create_charging_site_unauthorized(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
     """Test unauthorized creation of charging site"""
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
     url = fastapi_app.url_path_for("create_charging_site_row", organization_id=3)
     payload = {
         "organizationId": 3,
@@ -508,7 +510,11 @@ async def test_get_charging_sites_paginated_success(
         # Mock user with matching organization ID
         user_details = {"organization_id": 3}
 
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], user_details)
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+            user_details,
+        )
         url = fastapi_app.url_path_for("get_charging_sites", organization_id=3)
         payload = {"page": 1, "size": 10, "filters": [], "sortOrders": []}
         response = await client.post(url, json=payload)
@@ -533,7 +539,7 @@ async def test_get_all_charging_sites_success(
             ),
         )
 
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
         url = fastapi_app.url_path_for("get_all_charging_sites")
         payload = {"page": 1, "size": 10, "filters": [], "sortOrders": []}
         response = await client.post(url, json=payload)
@@ -656,7 +662,9 @@ async def test_import_charging_sites_success(
 
         # Mock user with government role to bypass organization check
         user_details = {"organization_id": 3, "organization_name": "Test Organization"}
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT], user_details)
+        set_mock_user(
+            fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST], user_details
+        )
         url = fastapi_app.url_path_for("import_charging_sites")
 
         # Create a mock file
@@ -690,7 +698,9 @@ async def test_get_charging_site_template_success(
 
         # Mock user with government role to bypass organization check
         user_details = {"organization_id": 3, "organization_name": "Test Organization"}
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT], user_details)
+        set_mock_user(
+            fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST], user_details
+        )
         url = fastapi_app.url_path_for(
             "get_charging_site_template", organization_id="3"
         )
@@ -738,7 +748,7 @@ async def test_bulk_update_equipment_status_error(
         mock_validate.return_value = None
         mock_bulk_update.side_effect = Exception("Update failed")
 
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
         url = fastapi_app.url_path_for("bulk_update_equipment_status", site_id=1)
         payload = {"equipmentIds": [1, 2], "newStatus": "Validated"}
         response = await client.post(url, json=payload)
@@ -759,7 +769,11 @@ async def test_get_charging_sites_exception_handling(
 
         # Mock user with supplier role and matching organization
         user_details = {"organization_id": 3, "organization_name": "Test Organization"}
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], user_details)
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+            user_details,
+        )
         url = fastapi_app.url_path_for("get_charging_sites", organization_id=3)
         payload = {}
         response = await client.post(url, json=payload)
@@ -778,7 +792,7 @@ async def test_get_all_charging_sites_exception_handling(
     ) as mock_get_all:
         mock_get_all.side_effect = Exception("Database error")
 
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
         url = fastapi_app.url_path_for("get_all_charging_sites")
         payload = {"page": 1, "size": 10}
         response = await client.post(url, json=payload)
@@ -798,7 +812,11 @@ async def test_get_site_names_service_exception(
         mock_get_site_names.side_effect = Exception("Service error")
 
         user_details = {"organization_id": 3}
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], user_details)
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+            user_details,
+        )
         url = fastapi_app.url_path_for("get_site_names")
         response = await client.get(url)
 
@@ -820,7 +838,11 @@ async def test_search_allocation_organizations_success(
         ]
 
         user_details = {"organization_id": 3}
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], user_details)
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+            user_details,
+        )
         url = fastapi_app.url_path_for("search_allocation_organizations")
         response = await client.get(url, params={"query": "test"})
 
@@ -846,7 +868,11 @@ async def test_search_allocation_organizations_empty_query(
         ]
 
         user_details = {"organization_id": 3}
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], user_details)
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+            user_details,
+        )
         url = fastapi_app.url_path_for("search_allocation_organizations")
         response = await client.get(url, params={"query": ""})
 
@@ -866,7 +892,11 @@ async def test_search_allocation_organizations_no_query_param(
         mock_search.return_value = []
 
         user_details = {"organization_id": 3}
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], user_details)
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+            user_details,
+        )
         url = fastapi_app.url_path_for("search_allocation_organizations")
         response = await client.get(url)
 
@@ -885,7 +915,9 @@ async def test_search_allocation_organizations_government_user(
         mock_search.return_value = [{"organizationId": 1, "name": "Test Org"}]
 
         user_details = {"organization_id": None}
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT], user_details)
+        set_mock_user(
+            fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST], user_details
+        )
         url = fastapi_app.url_path_for("search_allocation_organizations")
         response = await client.get(url, params={"query": "test"})
 
@@ -902,7 +934,9 @@ async def test_search_allocation_organizations_unauthorized(
     # Actually, we need to test with a role that doesn't get SUPPLIER or GOVERNMENT
     # Since all roles get auto-added, let's just remove this test as it's not realistic
     # Instead, let's verify the endpoint requires authentication
-    pytest.skip("All roles automatically get SUPPLIER or GOVERNMENT role added in test setup")
+    pytest.skip(
+        "All roles automatically get SUPPLIER or GOVERNMENT role added in test setup"
+    )
 
 
 @pytest.mark.anyio
@@ -916,7 +950,11 @@ async def test_search_allocation_organizations_service_error(
         mock_search.side_effect = Exception("Service error")
 
         user_details = {"organization_id": 3}
-        set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], user_details)
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+            user_details,
+        )
         url = fastapi_app.url_path_for("search_allocation_organizations")
         response = await client.get(url, params={"query": "test"})
 
@@ -1001,7 +1039,7 @@ async def test_update_charging_site_status_validation_error(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
     """Test PATCH with invalid body returns 422."""
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     url = fastapi_app.url_path_for("update_charging_site_status", site_id=1)
     response = await client.patch(url, json={})
 

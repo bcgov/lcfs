@@ -128,6 +128,46 @@ async def test_bceid_fuel_code_search_includes_owned_and_all_approved_records():
 
 
 @pytest.mark.anyio
+async def test_ci_applicant_search_is_scoped_and_hides_internal_fields():
+    db = _db_returning()
+    context = SearchContext(
+        query=parse_query("BCLCF"),
+        organization_id=17,
+        is_government=False,
+        is_ci_applicant=True,
+    )
+
+    await search_fuel_codes(db, context)
+
+    sql = _executed_sql(db)
+    where_clause = sql.split("WHERE", maxsplit=1)[1]
+    assert "fuel_code.organization_id = 17" in where_clause
+    assert "CAST(vw_fuel_code_base.status AS VARCHAR) = 'Approved'" in where_clause
+    assert "Contact name: " not in sql
+    assert "Contact email: " not in sql
+    assert "Notes: " not in sql
+    assert "EDRMS record: " not in sql
+    for field in ("contact_name", "contact_email", "notes", "edrms"):
+        assert f"vw_fuel_code_base.{field}" not in where_clause
+
+
+@pytest.mark.anyio
+async def test_ci_applicant_without_organization_cannot_search_fuel_codes():
+    db = _db_returning()
+    context = SearchContext(
+        query=parse_query("BCLCF"),
+        organization_id=None,
+        is_government=False,
+        is_ci_applicant=True,
+    )
+
+    await search_fuel_codes(db, context)
+
+    where_clause = _executed_sql(db).split("WHERE", maxsplit=1)[1]
+    assert "false" in where_clause
+
+
+@pytest.mark.anyio
 async def test_bceid_without_an_organization_only_sees_approved_records():
     db = _db_returning()
     context = SearchContext(
@@ -285,6 +325,7 @@ async def test_admin_adjustment_link_uses_entity_id(
 # ---------------------------------------------------------------------------
 # Compliance report: status masking and analyst-field hiding for suppliers
 # ---------------------------------------------------------------------------
+
 
 def _compliance_report_row(
     status: ComplianceReportStatusEnum,
