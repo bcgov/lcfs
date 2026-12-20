@@ -1,9 +1,10 @@
-from typing import Any, List, Optional
+from typing import Any, Iterable, List, Optional
 from enum import Enum
 from typing_extensions import deprecated
 from sqlalchemy import and_, asc, cast, Date, desc, func, select, String
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm.attributes import InstrumentedAttribute
+from sqlalchemy.sql.base import ColumnCollection
 from fastapi import HTTPException, Query, Request, Response
 from fastapi_cache import FastAPICache
 from fastapi_cache.coder import JsonCoder
@@ -201,34 +202,64 @@ async def paginate_with_window_count(
     return rows, (rows[0]._wf_total if rows else 0)
 
 
+def resolve_column(model, name):
+    """
+    Return the mapped column called ``name`` on ``model``, or ``None``.
+
+    ``model`` is an ORM class or a column collection such as ``subquery.c``.
+    Only real columns resolve: relationships, methods, private attributes and
+    anything else ``getattr`` could reach are never handed to the query.
+    """
+    if not isinstance(name, str) or not name or name.startswith("_"):
+        return None
+    if isinstance(model, ColumnCollection):
+        return model[name] if name in model.keys() else None
+    mapper = sa_inspect(model, raiseerr=False)
+    column_attrs = getattr(mapper, "column_attrs", None)
+    if column_attrs is None or name not in column_attrs:
+        return None
+    return column_attrs[name].columns[0]
+
+
+def unsupported_filter_field(field) -> HTTPException:
+    return HTTPException(status_code=400, detail=f"Unsupported filter field: {field}")
+
+
 def get_field_for_filter(model, field):
     """
-    Get the field from the model based on the field name.
+    Get the column for ``field`` on ``model``, rejecting anything that is not a
+    mapped column of that model with a 400.
 
     Args:
         model: The model to get the field from
         field: The field name to get
     """
-    try:
-        if hasattr(model, field):
-            field = getattr(model, field)
-            if isinstance(field, InstrumentedAttribute):
-                return field.property.columns[0]
-            else:
-                return field
-        return model[field]
-    except Exception as e:
-        logger.error(
-            "Not able to get the required field",
-            error=str(e),
-            field=field,
-            model=model,
-            exc_info=e,
-        )
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to apply filter conditions",
-        )
+    column = resolve_column(model, field)
+    if column is None:
+        raise unsupported_filter_field(field)
+    return column
+
+
+def log_unsupported_filter(field) -> None:
+    logger.warning("Ignoring filter on unsupported field", field=field)
+
+
+def drop_unsupported_filters(
+    pagination: "PaginationRequestSchema", allowed
+) -> "PaginationRequestSchema":
+    """
+    Return ``pagination`` without the filters on fields outside ``allowed``,
+    logging each one. Like an unsupported sort, an unsupported filter is
+    ignored rather than rejected, so stale saved grid state does not break.
+    """
+    filters = pagination.filters or []
+    kept = [f for f in filters if f.field in allowed]
+    if len(kept) == len(filters):
+        return pagination
+    for filter_model in filters:
+        if filter_model.field not in allowed:
+            log_unsupported_filter(filter_model.field)
+    return pagination.model_copy(update={"filters": kept})
 
 
 def get_enum_value(enum_class, filter_value):
@@ -378,6 +409,8 @@ def apply_filter_conditions(field, filter_value, filter_option, filter_type):
                 status_code=400,
                 detail=f"Invalid filter type: {filter_type}",
             )
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(
             "Failed to apply filter conditions",
@@ -417,6 +450,14 @@ class PaginatedQueryBuilder:
         standard field-lookup/date-handling for any field with no
         ``custom_filters`` entry - for repos where most fields need bespoke
         handling rather than just a few.
+      - ``allowed_fields``: the only field names (incoming or mapped) a client
+        may filter or sort on. Without it, any mapped column of ``model`` plus
+        the custom entries are allowed; pass it when ``model`` has columns the
+        endpoint does not return.
+
+    A filter or sort on a field that is not allowed, or that is not a column
+    of ``model``, is skipped (filters are logged), so stale saved grid state
+    does not break the page.
     """
 
     def __init__(
@@ -426,27 +467,36 @@ class PaginatedQueryBuilder:
         custom_filters: Optional[dict] = None,
         custom_sorts: Optional[dict] = None,
         default_filter: Optional[Any] = None,
+        allowed_fields: Optional[Iterable[str]] = None,
     ):
         self.model = model
         self.field_map = field_map or {}
         self.custom_filters = custom_filters or {}
         self.custom_sorts = custom_sorts or {}
         self.default_filter = default_filter
+        self.allowed_fields = (
+            set(allowed_fields) if allowed_fields is not None else None
+        )
+
+    def _is_allowed(self, name: str, mapped_name: str) -> bool:
+        if self.allowed_fields is None:
+            return True
+        return name in self.allowed_fields or mapped_name in self.allowed_fields
 
     def _field(self, name: str):
         return get_field_for_filter(self.model, self.field_map.get(name, name))
 
     def _default_sort_field(self, name: str):
-        # Unlike filtering, an unknown sort field is silently skipped rather
-        # than raising - several repos rely on this to ignore stale/invalid
-        # sort params instead of 500ing.
-        return self._field(name) if hasattr(self.model, name) else None
+        return resolve_column(self.model, name)
 
     def build_conditions(self, filters: List["FilterModel"]) -> list:
         """Translate pagination filters into a list of SQLAlchemy conditions."""
         conditions = []
         for filter_model in filters:
             mapped_field = self.field_map.get(filter_model.field, filter_model.field)
+            if not self._is_allowed(filter_model.field, mapped_field):
+                log_unsupported_filter(filter_model.field)
+                continue
             handler = self.custom_filters.get(
                 mapped_field, self.custom_filters.get(filter_model.field)
             )
@@ -478,8 +528,13 @@ class PaginatedQueryBuilder:
                         continue
                     filter_value = filter_model.date_from
 
+            column = resolve_column(self.model, mapped_field)
+            if column is None:
+                log_unsupported_filter(filter_model.field)
+                continue
+
             condition = apply_filter_conditions(
-                self._field(filter_model.field),
+                column,
                 filter_value,
                 filter_model.type,
                 filter_model.filter_type,
@@ -508,6 +563,8 @@ class PaginatedQueryBuilder:
             for order in sort_orders:
                 sort_method = asc if order.direction == "asc" else desc
                 mapped_field = self.field_map.get(order.field, order.field)
+                if not self._is_allowed(order.field, mapped_field):
+                    continue
                 override = self.custom_sorts.get(
                     mapped_field, self.custom_sorts.get(order.field)
                 )
