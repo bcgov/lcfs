@@ -41,7 +41,11 @@ from lcfs.db.models.organization.OrganizationStatus import (
     OrgStatusEnum,
 )
 from lcfs.db.models.user.UserProfile import UserProfile
-from lcfs.web.api.base import PaginationRequestSchema, apply_filter_conditions
+from lcfs.web.api.base import (
+    PaginationRequestSchema,
+    apply_filter_conditions,
+    log_unsupported_filter,
+)
 from lcfs.web.core.decorators import repo_handler
 
 # The fuel type of low carbon jet fuel. Fuel codes of other jet-category fuel
@@ -119,6 +123,7 @@ def _list_condition(filter_model):
     """One grid filter as a SQL condition, or None to ignore it."""
     field = filter_model.field
     if field not in _LIST_COLUMNS:
+        log_unsupported_filter(field)
         return None
     value = _filter_value(filter_model)
     if value in (None, "", []):

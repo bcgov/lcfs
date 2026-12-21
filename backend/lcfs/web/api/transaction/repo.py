@@ -42,8 +42,7 @@ from lcfs.db.models.compliance.ComplianceReportStatus import (
 from lcfs.db.models.compliance.ComplianceReport import ComplianceReport
 from lcfs.db.models.compliance.CompliancePeriod import CompliancePeriod
 from lcfs.web.core.decorators import repo_handler
-from lcfs.web.api.base import paginate_with_window_count
-
+from lcfs.web.api.base import paginate_with_window_count, resolve_column
 
 class EntityType(Enum):
     Government = "Government"
@@ -57,6 +56,21 @@ logger = structlog.get_logger(__name__)
 # balance changes; the second key is the organization ID. Two-key advisory
 # locks never collide with the single-key ones the scheduled jobs take.
 BALANCE_LOCK_NAMESPACE = 1001
+
+# Columns the transactions grid may filter and sort on; the view also carries
+# party comments and organization ids that must not be probed.
+TRANSACTION_LIST_FIELDS = {
+    "status",
+    "transaction_id",
+    "compliance_period",
+    "transaction_type",
+    "from_organization",
+    "to_organization",
+    "quantity",
+    "price_per_unit",
+    "create_date",
+    "update_date",
+}
 
 
 class TransactionRepository:
@@ -202,8 +216,10 @@ class TransactionRepository:
                     direction(TransactionView.transaction_type),
                     direction(TransactionView.transaction_id),
                 )
-            else:
-                query = query.order_by(direction(getattr(TransactionView, order.field)))
+            elif order.field in TRANSACTION_LIST_FIELDS:
+                column = resolve_column(TransactionView, order.field)
+                if column is not None:
+                    query = query.order_by(direction(column))
 
         transactions, total_count = await paginate_with_window_count(
             self.db, query, offset, limit
