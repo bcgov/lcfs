@@ -69,12 +69,15 @@ from lcfs.db.models.fuel.TargetCarbonIntensity import TargetCarbonIntensity
 from lcfs.db.models.fuel.TransportMode import TransportMode
 from lcfs.db.models.fuel.UnitOfMeasure import UnitOfMeasure
 from lcfs.db.models.fuel.FuelCodeListView import FuelCodeListView
+from lcfs.db.models.fuel.AdditionalAttribute import AdditionalAttribute
 from lcfs.db.models.organization.Organization import Organization
 from lcfs.web.api.base import (
     PaginationRequestSchema,
     get_field_for_filter,
     apply_filter_conditions,
+    log_unsupported_filter,
     PaginatedQueryBuilder,
+    resolve_column,
 )
 from lcfs.web.api.fuel_code.schema import (
     FuelCodeCloneSchema,
@@ -183,11 +186,13 @@ class FuelCodeRepository:
                 raise HTTPException(
                     status_code=400, detail="Unsupported public bulletin filter"
                 )
-            field = (
-                filter_field_map[filter.field]
-                if filter.field in filter_field_map
-                else get_field_for_filter(FuelCodeListView, filter.field)
-            )
+            if filter.field in filter_field_map:
+                field = filter_field_map[filter.field]
+            else:
+                field = resolve_column(FuelCodeListView, filter.field)
+                if field is None:
+                    log_unsupported_filter(filter.field)
+                    continue
             conditions.append(
                 apply_filter_conditions(field, filter_value, filter_option, filter_type)
             )
@@ -660,6 +665,24 @@ class FuelCodeRepository:
     async def get_transport_modes(self) -> List[TransportMode]:
         """Get all transport mode options"""
         return (await self.db.execute(select(TransportMode))).scalars().all()
+
+    @repo_handler
+    async def get_additional_attributes(self) -> List[AdditionalAttribute]:
+        """Get active additional attribute options."""
+        return (
+            (
+                await self.db.execute(
+                    select(AdditionalAttribute)
+                    .where(AdditionalAttribute.active.is_(True))
+                    .order_by(
+                        AdditionalAttribute.display_order,
+                        AdditionalAttribute.name,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
 
     @repo_handler
     async def get_transport_mode(self, transport_mode_id: int) -> TransportMode:
@@ -1679,6 +1702,37 @@ class FuelCodeRepository:
         result = await self.db.execute(stmt)
 
         return result.scalar_one_or_none()
+
+    @repo_handler
+    async def is_fuel_code_public_for_year(
+        self, fuel_code_id: int, compliance_year: int
+    ) -> bool:
+        """
+        True when the fuel code is Approved and in effect at some point during
+        the compliance year. These are the codes the public calculator and the
+        public bulletins already show; a missing date is open-ended.
+        """
+        return bool(
+            await self.db.scalar(
+                select(FuelCode.fuel_code_id)
+                .join(
+                    FuelCodeStatus,
+                    FuelCode.fuel_status_id == FuelCodeStatus.fuel_code_status_id,
+                )
+                .where(
+                    FuelCode.fuel_code_id == fuel_code_id,
+                    FuelCodeStatus.status == FuelCodeStatusEnum.Approved,
+                    or_(
+                        FuelCode.effective_date.is_(None),
+                        FuelCode.effective_date <= date(compliance_year, 12, 31),
+                    ),
+                    or_(
+                        FuelCode.expiration_date.is_(None),
+                        FuelCode.expiration_date >= date(compliance_year, 1, 1),
+                    ),
+                )
+            )
+        )
 
     async def ensure_fuel_code_reportable(
         self,

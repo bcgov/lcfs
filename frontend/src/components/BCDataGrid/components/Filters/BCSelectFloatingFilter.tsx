@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import IconButton from '@mui/material/IconButton'
 import ClearIcon from '@mui/icons-material/Clear'
 import type { ChangeEvent, MouseEvent } from 'react'
@@ -44,25 +44,36 @@ export const BCSelectFloatingFilter = ({
   const [options, setOptions] = useState<FilterOption[]>([])
   const { data: optionsData, isLoading, isError, error } = optionsQuery(params)
   const optionsDataRef = useRef(optionsData)
-  const optionsRef = useRef(options)
   const initialSelectedValuesRef = useRef(initialSelectedValues)
-  const optionKeysRef = useRef({ valueKey, labelKey })
+  const combinedPresetOption = useMemo(
+    () =>
+      !multiple && model?.filter?.includes(',')
+        ? {
+            [String(valueKey)]: model.filter,
+            [String(labelKey)]: model.filter
+          }
+        : null,
+    [multiple, model?.filter, valueKey, labelKey]
+  )
+  const renderedOptions = useMemo(
+    () =>
+      combinedPresetOption &&
+      !options.some(
+        (option) =>
+          option[String(valueKey)]?.toString() === model?.filter?.toString()
+      )
+        ? [...options, combinedPresetOption]
+        : options,
+    [combinedPresetOption, options, valueKey, model?.filter]
+  )
 
   useEffect(() => {
     optionsDataRef.current = optionsData
   }, [optionsData])
 
   useEffect(() => {
-    optionsRef.current = options
-  }, [options])
-
-  useEffect(() => {
     initialSelectedValuesRef.current = initialSelectedValues
   }, [initialSelectedValues])
-
-  useEffect(() => {
-    optionKeysRef.current = { valueKey, labelKey }
-  }, [valueKey, labelKey])
 
   useEffect(() => {
     if (optionsDataRef.current) {
@@ -72,33 +83,24 @@ export const BCSelectFloatingFilter = ({
 
   useEffect(() => {
     if (!model) {
-      setSelectedValues(initialSelectedValuesRef.current)
+      setSelectedValues(
+        multiple
+          ? initialSelectedValuesRef.current
+          : (initialSelectedValuesRef.current[0] ?? '')
+      )
       return
     }
 
     const filterValues = model.filter?.split(',') || []
-    const { valueKey: currentValueKey, labelKey: currentLabelKey } =
-      optionKeysRef.current
-
-    if (filterValues.length > 1) {
-      const optionExists = optionsRef.current.some(
-        (option) =>
-          option[String(currentValueKey)]?.toString() ===
-          model.filter?.toString()
-      )
-
-      if (!optionExists) {
-        const newOptions: FilterOption[] = [
-          {
-            [String(currentValueKey)]: model.filter,
-            [String(currentLabelKey)]: model.filter
-          }
-        ]
-        setOptions((previous) => [...previous, ...newOptions])
-      }
-    }
-    setSelectedValues(filterValues)
-  }, [model])
+    // Combined options are derived at render time so an async options refresh
+    // cannot remove a preset restored before the options request completed.
+    // A single-select filter can still be initialized from a preset containing
+    // several comma-separated values. Display the combined preset as one
+    // temporary option; choosing any regular option replaces the preset.
+    setSelectedValues(
+      multiple ? filterValues : (model.filter ?? filterValues[0] ?? '')
+    )
+  }, [model, multiple])
 
   const handleChange = (event: ChangeEvent<HTMLSelectElement>) => {
     const { options } = event.target
@@ -107,7 +109,7 @@ export const BCSelectFloatingFilter = ({
       .map((option) => option.value)
 
     if (!multiple) {
-      setSelectedValues([newValues[0] || ''])
+      setSelectedValues(newValues[0] || '')
       onModelChange(
         !newValues[0] || newValues[0] === '0'
           ? null
@@ -127,7 +129,7 @@ export const BCSelectFloatingFilter = ({
 
   const handleClear = (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
-    setSelectedValues([])
+    setSelectedValues(multiple ? [] : '')
 
     setOptions(optionsData || [])
     onModelChange(null)
@@ -150,7 +152,7 @@ export const BCSelectFloatingFilter = ({
       )
     }
 
-    return options.map((option) => (
+    return renderedOptions.map((option) => (
       <option
         key={option[String(valueKey)] as string}
         value={option[String(valueKey)] as string}
@@ -158,7 +160,7 @@ export const BCSelectFloatingFilter = ({
         {option[String(labelKey)] as string}
       </option>
     ))
-  }, [isLoading, isError, options, error, valueKey, labelKey])
+  }, [isLoading, isError, renderedOptions, error, valueKey, labelKey])
 
   return (
     <div

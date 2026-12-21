@@ -1,0 +1,61 @@
+name: Mirror Postgres
+
+# Copies postgres:17 from Docker Hub to ghcr.io/bcgov/lcfs/postgres:17. The test
+# suites start one Postgres per shard (46 pulls per run), which would use up Docker
+# Hub's pull limits. pr-test.yaml, merge.yml and cypress.yml use this copy instead.
+#
+# The package must be public (Package settings > Change visibility, once).
+# If a refresh fails, the existing copy stays in place.
+
+on:
+  schedule:
+    - cron: "41 12 * * 1" # Mondays at 12:41 UTC, to pick up Postgres patch releases
+  workflow_dispatch:
+  # Test changes to this file, and create the copy before anything depends on it
+  pull_request:
+    paths:
+      - ".github/workflows/mirror-postgres.yml"
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  mirror:
+    name: Copy postgres:17 to GHCR
+    # Fork PRs can't write packages
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork }}
+    permissions:
+      packages: write
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Copy image
+        env:
+          SOURCE: docker.io/library/postgres:17
+          TARGET: ghcr.io/${{ github.repository }}/postgres:17
+        run: |
+          # Drop the shared Docker Hub login that runners come with; one anonymous
+          # pull a week is well within the limits and needs no secrets
+          docker logout
+
+          for attempt in 1 2 3; do
+            if docker buildx imagetools create --tag "${TARGET}" "${SOURCE}"; then
+              digest=$(docker buildx imagetools inspect "${TARGET}" --format '{{.Manifest.Digest}}')
+              echo "${TARGET} (${digest})" | tee -a "${GITHUB_STEP_SUMMARY}"
+              exit 0
+            fi
+            echo "Attempt ${attempt} failed"
+            sleep 30
+          done
+          echo "::error::Could not copy ${SOURCE}. The existing copy, if any, is unchanged."
+          exit 1

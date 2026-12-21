@@ -135,10 +135,11 @@ The LCFS application is deployed to BC Gov's OpenShift Container Platform, with 
 
 ## 3. CI/CD (GitHub Actions)
 
-Defined under `.github/workflows/`:
+Defined under `.github/workflows/`, based on [quickstart-openshift](https://github.com/bcgov/quickstart-openshift). Images are built once per pull request and reused by TEST and PROD:
 
-- **PR pipeline**: `pr-build.yaml` → `pr-test.yaml` → `pr-review.yaml`, with `pr-teardown.yaml` cleaning up ephemeral per-PR OpenShift resources.
-- **Environment pipelines**: `dev-ci.yml`, `test-ci.yaml`, `prod-ci.yaml` build and deploy to their respective OpenShift namespaces.
-- **Supporting workflows**: `push-images-to-artifactory-repo.yaml` (image publishing), `cleanup-images.yaml`/`cleanup-images-template.yaml` (image retention), `cron-cleanup-workflow-runs.yaml`, `release-notes.yaml`, `sync-wiki.yml` (syncs `wiki/*.md` to the GitHub Wiki repo — this page included).
+- **Pull requests** (to `main`): `pr-open.yml` builds the backend and frontend images and deploys a per-PR preview environment; `pr-test.yaml` runs the backend and frontend test suites; `analysis.yml` runs Trivy and code checks; `pr-validate.yml` checks the PR title (Conventional Commits) and lints the workflows; `pr-close.yml` removes the preview environment.
+- **TEST**: `merge.yml` runs on every merge to `main`, re-runs the test suites, and deploys the merged PR's images.
+- **PROD**: `release.yml` runs when a GitHub release is published and deploys the released PR's images after approval. `release-notes.yml` prepares the release notes PR beforehand.
+- **End-to-end**: `cypress.yml` runs the Cypress suite.
 
-See [CI-CD-Pipeline](CI-CD-Pipeline.md) for more detail.
+See [Image Tagging and Deployment](Image-Tagging.md) and [Releases and Hotfixes](Releases-and-Hotfixes.md) for more detail.
