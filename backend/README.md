@@ -52,6 +52,41 @@ You can read more about poetry here: https://python-poetry.org/
 
 ## Alembic inventory evidence
 
+### Simple workflow: three commands
+
+From the repository root, with Docker running:
+
+```bash
+scripts/migration-baseline.sh before
+# Switch to the branch containing the proposed baseline, then:
+scripts/migration-baseline.sh after
+scripts/migration-baseline.sh compare
+```
+
+`before` automatically builds the tooling, starts a disposable pinned PostgreSQL
+server, applies the current migration chain, initializes existing views without
+seeders, captures the result, and removes its server. `after` does the same on a
+separate fresh server but **does not initialize views**: the proposed baseline
+must supply them itself. Neither command touches existing databases.
+Capture containers run as the invoking UID/GID, so private evidence remains
+readable by that user on Linux as well as Docker Desktop.
+
+Use the same worktree for both branches. Evidence defaults to a worktree-specific
+directory under `${XDG_STATE_HOME:-$HOME/.local/state}/lcfs-migration-baseline`,
+outside the repository. Optionally pass the same approved evidence directory as
+the second argument to all three commands (also needed across different worktrees).
+Existing captures are refused, not overwritten; use a new directory for another run.
+Full build/migration/capture/comparison logs are retained under its `logs` directory,
+even on failure. Uncommitted checkouts are explicitly marked dirty in provenance;
+use committed source branches for reviewable reference evidence.
+
+`compare` needs no database server. It prints a match or fails with the paths to
+the complete diff/error logs. It does not reject a PR or roll back a database.
+The wrapper does not switch branches, generate/activate a baseline, or deploy.
+The baseline is supplied by #5773/#5777, not this tooling PR.
+
+### Advanced capture and comparison
+
 `python -m lcfs.db.migrations.inventory` is **read-only**. It never runs migrations,
 seeders, view initialization, or baseline DDL. Historical revisions remain active.
 Build its non-mutating Docker target from the repository root:

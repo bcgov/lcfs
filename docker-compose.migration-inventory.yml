@@ -18,7 +18,9 @@ services:
       target: migration-tools
     environment:
       LCFS_INVENTORY_TEST_HOST: inventory-db
+    volumes:
+      - ./scripts:/repo/scripts:ro
     depends_on:
       inventory-db:
         condition: service_healthy
-    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "lcfs/tests/db/test_migration_inventory.py"]
+    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "lcfs/tests/db/test_migration_inventory.py", "/repo/scripts/tests/test_migration_baseline.py"]
