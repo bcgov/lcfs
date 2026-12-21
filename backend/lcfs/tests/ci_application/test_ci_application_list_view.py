@@ -271,6 +271,37 @@ class TestFilterResolver:
         assert "facility_city" in str(supplier_conditions[0]).lower()
         assert len(government_conditions) == 2
 
+    @pytest.mark.parametrize("field", ["assignedAnalyst", "lastComment"])
+    def test_unapplied_grid_filters_add_no_condition(self, repo, field):
+        pagination = PaginationRequestSchema(
+            page=1,
+            size=10,
+            filters=[
+                FilterModel(
+                    filter_type="text", type="contains", filter="x", field=field
+                )
+            ],
+        )
+
+        assert repo._apply_filters(pagination, include_internal_fields=True) == []
+        assert repo._apply_filters(pagination, include_internal_fields=False) == []
+
+    def test_unknown_filter_field_is_ignored(self, repo):
+        pagination = PaginationRequestSchema(
+            page=1,
+            size=10,
+            filters=[
+                FilterModel(
+                    filter_type="text",
+                    type="contains",
+                    filter="x",
+                    field="createUser",
+                )
+            ],
+        )
+
+        assert repo._apply_filters(pagination, include_internal_fields=True) == []
+
     def test_supplier_sort_cannot_probe_hidden_review_values(self, repo):
         pagination = PaginationRequestSchema(
             page=1,
