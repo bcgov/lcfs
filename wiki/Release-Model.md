@@ -28,7 +28,7 @@ There are two common styles:
 3. Make a small change, with tests.
 4. Open a pull request. CI runs the build and tests, and a teammate reviews it.
 5. Merge to the trunk, then delete the branch.
-6. The trunk build deploys automatically through QA, pre-prod and production.
+6. The trunk build deploys automatically to Test. Production deploys when a release is published and approved.
 
 ## 3. Rules of thumb
 - **Branch lifetime:** hours, at most 1–2 days. The longer a branch lives, the worse the merge.
@@ -57,19 +57,7 @@ TRUNK   o----o----o----o----o----o----o---->
 - Production releases are from the tags created on trunk.
 
 
-## 6. Production hotfixes
-1. **Stop the damage first:** turn off the feature flag, or roll back to the last good build or tag.
-2. **Fix on the trunk first:** create a short branch, add a test that reproduces the bug, fix it, review it, merge it.
-3. **Ship it:**
-   - Releasing from the trunk: deploy the new trunk build ("fix forward").
-   - Using a release branch, or the trunk has moved on: `git cherry-pick -x <commit>` onto the release branch (or a branch made from the production tag), test it, deploy it, and tag it (like `v1.4.1`).
-4. **Follow up:** delete temporary branches, and review why tests missed the bug.
-
-**Hotfix tips:** keep the fix as small as possible. Don't skip CI or review. The only time you fix on the release branch alone is when the bug no longer exists on the trunk, and you should say so in the pull request.
-
-See [Hotfix process](#hotfix-process) below for the detailed steps, and [Releases and Hotfixes](Releases-and-Hotfixes.md) for how to do it with the LCFS quickstart workflows.
-
-## 7. Trunk-based development vs Gitflow
+## 6. Trunk-based development vs Gitflow
 
 | | Trunk-based | Gitflow |
 |---|---|---|
@@ -80,19 +68,19 @@ See [Hotfix process](#hotfix-process) below for the detailed steps, and [Release
 | Unfinished work | Hidden by feature flags | Kept on separate branches |
 | Best for | CI/CD, frequent releases | Scheduled releases, several supported versions |
 
-## 8. What makes it work
+## 7. What makes it work
 - **Test automation** at several levels (unit, integration, end-to-end) and a reliable CI pipeline.
 - **Code reviews** that happen fast, plus **pair programming** for real-time review.
 - **A "test early" mindset:** write tests with the code, not afterwards.
 - **Monitoring and quick rollback** in production, so problems are caught and undone quickly.
 
-## 9. Benefits
+## 8. Benefits
 - Fewer and smaller merge conflicts, and less "code drift" between branches.
 - Faster feedback and quicker, safer releases.
 - A simpler branching model that's easier for new team members to learn.
 - Everyone always works on the latest code.
 
-## 10. Challenges
+## 9. Challenges
 - It requires discipline: small commits, always keeping the trunk green.
 - It depends heavily on good automated tests. Weak tests mean bugs reach the trunk fast.
 - Feature flags add complexity and need regular cleanup.
@@ -101,6 +89,8 @@ See [Hotfix process](#hotfix-process) below for the detailed steps, and [Release
 # Production Defects
 
 ## Hotfix process
+
+These are the general steps. See [Releases and Hotfixes](Releases-and-Hotfixes.md) for how to do it with the LCFS quickstart workflows.
 
 The main rule is **fix on the trunk first, then bring the fix to production.** Don't fix it only on a branch and hope someone remembers to merge it back. That's how a bug comes back in the next release.
 
@@ -117,7 +107,7 @@ That buys you time to fix it properly instead of rushing.
 
 **3. Get the fix to production.** How depends on how you release:
 
-*If you release straight from the trunk:* deploy the new trunk build through your normal pipeline (QA → pre-prod → prod). This is called "fixing forward." One catch: the trunk may now include other changes that weren't in production yet. That's usually fine if they're behind feature flags. If it isn't fine, use the next approach instead.
+*If you release straight from the trunk:* deploy the new trunk build through your normal pipeline (Dev → Test → Prod). This is called "fixing forward." One catch: the trunk may now include other changes that weren't in production yet. That's usually fine if they're behind feature flags. If it isn't fine, use the next approach instead.
 
 *If you use release branches, or the trunk has moved on too much:*
 - Cherry-pick the fix commit from the trunk onto the release branch (`release/1.4`). If production was deployed from a tag and there's no branch, create one from that tag.

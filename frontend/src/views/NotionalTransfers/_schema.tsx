@@ -108,7 +108,9 @@ export const notionalTransferColDefs = (
           return filteredData
         },
         title: 'legalName',
-        api: params.api
+        api: params.api,
+        // The search endpoint rejects queries shorter than 3 characters
+        minWords: 3
       }),
       cellRenderer: (params: ICellRendererParams) =>
         params.value ||

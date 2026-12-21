@@ -19,6 +19,8 @@ from lcfs.web.api.base import (
     validate_pagination,
     get_field_for_filter,
     apply_filter_conditions,
+    log_unsupported_filter,
+    resolve_column,
 )
 from lcfs.web.api.charging_site.repo import ChargingSiteRepository
 from lcfs.web.api.charging_site.schema import (
@@ -84,7 +86,10 @@ def _build_charging_site_filter_condition(filter_model) -> Optional:
     elif filter_model.field == "allocating_organization":
         field = _get_allocating_organization_display_name_expression()
     else:
-        field = get_field_for_filter(ChargingSite, filter_model.field)
+        field = resolve_column(ChargingSite, filter_model.field)
+        if field is None:
+            log_unsupported_filter(filter_model.field)
+            return None
 
     return apply_filter_conditions(
         field,
