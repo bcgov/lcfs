@@ -59,6 +59,8 @@ def clear_signing_key_cache() -> None:
 
 NO_MATCHING_USER = "No User with that configuration exists."
 INACTIVE_ACCOUNT = "The account is currently inactive."
+UNKNOWN_IDENTITY_PROVIDER = "Unknown identity provider."
+MISSING_USER_CLAIMS = "preferred_username or email is required in JWT payload."
 
 BUSINESS_CHECK_OFF = "off"
 BUSINESS_CHECK_REPORT = "report"
@@ -335,6 +337,12 @@ class UserAuthentication(AuthenticationBackend):
 
         # Attempt #2: if user was not found by keycloak_user_id, look up by email + username
         if email and not user:
+            identity_provider = user_token.get("identity_provider")
+            if identity_provider not in ("idir", "bceidbusiness"):
+                await self._reject(
+                    session, user_token, UNKNOWN_IDENTITY_PROVIDER, status_code=401
+                )
+
             user_query = (
                 select(UserProfile)
                 .options(
@@ -348,13 +356,10 @@ class UserAuthentication(AuthenticationBackend):
                 )
             )
             # Check for Government or Supplier affiliation
-            if user_token["identity_provider"] == "idir":
+            if identity_provider == "idir":
                 user_query = user_query.where(UserProfile.organization_id.is_(None))
-            elif user_token["identity_provider"] == "bceidbusiness":
-                user_query = user_query.where(UserProfile.organization_id.isnot(None))
             else:
-                error_text = "Unknown identity provider."
-                raise HTTPException(status_code=401, detail=error_text)
+                user_query = user_query.where(UserProfile.organization_id.isnot(None))
 
             user_result = await session.execute(user_query)
             user = user_result.unique().scalar_one_or_none()
@@ -371,8 +376,9 @@ class UserAuthentication(AuthenticationBackend):
             )
         else:
             if not user:
-                error_text = "preferred_username or email is required in JWT payload."
-                raise HTTPException(status_code=401, detail=error_text)
+                await self._reject(
+                    session, user_token, MISSING_USER_CLAIMS, status_code=401
+                )
 
         # Map the keycloak user id to the user for future login caching
         if user and user.keycloak_user_id != user_token["preferred_username"]:
@@ -384,12 +390,16 @@ class UserAuthentication(AuthenticationBackend):
 
         return user
 
-    async def _reject(self, session, user_token, error_text, detail=None):
-        """Record a failed attempt, then reject the login with a 403."""
+    async def _reject(
+        self, session, user_token, error_text, detail=None, status_code=403
+    ):
+        """Record a failed attempt, then reject the login (403 by default)."""
         await self._create_login_history_in_session(
             session, user_token, False, error_text
         )
-        raise RecordedLoginRejection(status_code=403, detail=detail or error_text)
+        raise RecordedLoginRejection(
+            status_code=status_code, detail=detail or error_text
+        )
 
     def _business_check_mode(self) -> str:
         mode = getattr(self.settings, "bceid_business_guid_check", None)
@@ -510,7 +520,11 @@ class UserAuthentication(AuthenticationBackend):
         Create login history within an existing session (used during authentication).
         """
         email = user_token.get("email", "").lower()
-        username = parse_external_username(user_token)
+        try:
+            username = parse_external_username(user_token)
+        except HTTPException:
+            # Unknown or missing identity provider: record the attempt without it
+            username = None
         preferred_username = user_token.get("preferred_username", "").lower()
         bceid_business_guid, bceid_business_name = parse_bceid_business(user_token)
 

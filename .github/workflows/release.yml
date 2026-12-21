@@ -4,11 +4,7 @@ name: Release
 # merged PR number by pr-open.yml); nothing is rebuilt.
 #
 # Runs when a GitHub release is published, and can be re-run manually (e.g. to
-# redeploy a specific PR's images with the 'pr' input). Release runs have no
-# inputs, so the host fallbacks below must match the input defaults.
-# prod-ci.yaml must be retired before this reaches main, or PROD deploys twice.
-# At cutover: switch the host defaults/fallbacks to the real hosts, POST_LOGOUT_URL
-# to https://lowcarbonfuels.gov.bc.ca/, and SUSPEND to "false".
+# redeploy a specific PR's images with the 'pr' input).
 
 on:
   release:
@@ -20,9 +16,11 @@ on:
         required: false
         type: string
 
-# Same group as merge.yml (its workflow name), so the two never deploy at once
+# Own group: TEST (merge.yml) and PROD share no resources, and a shared group would
+# let a new merge cancel a pending release. One release deploys at a time; a newer
+# pending release replaces an older pending one.
 concurrency:
-  group: Merge
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 permissions: {}
@@ -60,6 +58,46 @@ jobs:
             echo "${image} (${digest})" | tee -a "${GITHUB_STEP_SUMMARY}"
           done
 
+      # Releases must come from main, or from a hotfix/* PR (wiki/Releases-and-Hotfixes.md).
+      # Checks where the tagged commit is, since release.target_commitish is often just a SHA.
+      - name: Check release source
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.pr }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # identical/behind: the tagged commit is in main's history
+          status=$(gh api "repos/${REPO}/compare/main...${GITHUB_SHA}" --jq .status)
+          if [ "${status}" = "identical" ] || [ "${status}" = "behind" ]; then
+            echo "Release source: main (PR #${PR})" | tee -a "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          read -r head_repo head_ref < <(gh api "repos/${REPO}/pulls/${PR}" --jq '"\(.head.repo.full_name) \(.head.ref)"')
+          if [ "${head_repo}" = "${REPO}" ] && [[ "${head_ref}" == hotfix/* ]]; then
+            echo "Release source: hotfix branch ${head_ref} (PR #${PR})" | tee -a "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          echo "::error::${TAG} points at ${GITHUB_SHA}, which is not on main (compare: ${status}) and comes from PR #${PR} on ${head_repo}:${head_ref}. Releases must be published on main, or on a hotfix/* branch for a hotfix. Delete the release and tag, and publish again with the right target."
+          exit 1
+
+      # Warn only, so a hotfix is never blocked; the entry comes from release-notes.yml
+      - name: Check release notes
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ! gh api -H "Accept: application/vnd.github.raw+json" \
+              "repos/${REPO}/contents/frontend/public/release-notes.json?ref=${GITHUB_SHA}" \
+              | jq -e --arg tag "${TAG}" 'any(.[]; .tag == $tag)' > /dev/null; then
+            echo "::warning::release-notes.json at ${GITHUB_SHA} has no entry for ${TAG}, so the Release Notes page will not show it. Run the Release Notes workflow before publishing a release."
+          fi
+
   deploys:
     name: Production Deploys
     needs: [init]
@@ -88,7 +126,7 @@ jobs:
           {
             echo "vault_secret_path=${plate}-prod"
             echo "vault_role=${plate}-prod"
-            echo "db_host=lcfs-crunchy-prod-primary.${OC_NAMESPACE}.svc"
+            echo "db_host=lcfs-crunchy-prod-pgbouncer.${OC_NAMESPACE}.svc"
             echo "redis_host=lcfs-dandyredis-prod-redis-ha-haproxy.${OC_NAMESPACE}.svc.cluster.local"
             echo "clamav_host=lcfs-clamav-prod.${OC_NAMESPACE}.svc.cluster.local"
           } >> "$GITHUB_OUTPUT"
@@ -160,7 +198,7 @@ jobs:
             -p ZONE="prod"
             -p NAME="lcfs"
             -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
-            -p SUSPEND="true"
+            -p SUSPEND="false"
             -p VAULT_SECRET_PATH="${{ steps.ns.outputs.vault_secret_path }}"
             -p VAULT_ROLE="${{ steps.ns.outputs.vault_role }}"
             -p VAULT_ENV="prod"

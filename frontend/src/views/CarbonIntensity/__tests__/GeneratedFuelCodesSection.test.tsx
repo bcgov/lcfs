@@ -123,6 +123,49 @@ describe('GeneratedFuelCodesSection', () => {
     })
   })
 
+  it('saves an edited additional attribute selection', async () => {
+    const savedRow = {
+      id: 'generated-1',
+      prefix: 'BCLCF',
+      feedstockFuelTransportMode: [],
+      finishedFuelTransportMode: [],
+      additionalAttributeIds: [1, 10],
+      additionalAttributes: [
+        { additionalAttributeId: 1, key: 'first', name: 'First attribute' },
+        { additionalAttributeId: 10, key: 'second', name: 'Second attribute' }
+      ],
+      isValid: true
+    }
+    mockUpdateGeneratedFuelCode.mockResolvedValue({
+      ...savedRow,
+      additionalAttributeIds: [10],
+      additionalAttributes: [savedRow.additionalAttributes[1]]
+    })
+    render(
+      <GeneratedFuelCodesSection
+        ciApplication={{ ciApplicationId: 10, generatedFuelCodes: [savedRow] }}
+      />
+    )
+    const gridProps =
+      mockGridEditor.mock.calls[mockGridEditor.mock.calls.length - 1][0]
+
+    await act(async () => {
+      await gridProps.onCellEditingStopped({
+        oldValue: ['First attribute', 'Second attribute'],
+        newValue: ['Second attribute'],
+        node: {
+          data: { ...gridProps.rowData[0], additionalAttributeIds: [10] },
+          updateData: vi.fn()
+        }
+      })
+    })
+
+    expect(mockUpdateGeneratedFuelCode).toHaveBeenCalledWith({
+      generatedFuelCodeId: 'generated-1',
+      payload: expect.objectContaining({ additionalAttributeIds: [10] })
+    })
+  })
+
   it('preserves unsaved generated fuel code edits when application data refreshes', () => {
     const { rerender } = render(
       <GeneratedFuelCodesSection

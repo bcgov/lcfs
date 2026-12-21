@@ -1,4 +1,5 @@
 import time
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch, MagicMock, Mock
 
 import pytest
@@ -6,6 +7,7 @@ import json
 import jwt
 import redis
 from cryptography.hazmat.primitives.asymmetric import rsa
+from sqlalchemy import delete, func, select
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from redis.asyncio import Redis, ConnectionPool
@@ -520,6 +522,153 @@ async def test_login_history_leaves_business_claims_null_for_idir(auth_backend):
     assert history.bceid_business_name is None
 
 
+class FakeSession:
+    """Async session double that keeps added rows only if its transaction commits."""
+
+    def __init__(self, committed, user=None):
+        self._committed = committed
+        self._user = user
+        self._pending = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    def begin(self):
+        session = self
+
+        class _Transaction:
+            async def __aenter__(self):
+                return session
+
+            async def __aexit__(self, exc_type, exc, tb):
+                if exc_type is None:
+                    session._committed.extend(session._pending)
+                session._pending = []
+                return False
+
+        return _Transaction()
+
+    def add(self, obj):
+        self._pending.append(obj)
+
+    async def execute(self, *args, **kwargs):
+        result = MagicMock()
+        result.unique.return_value.scalar_one_or_none.return_value = self._user
+        return result
+
+
+def _login_backend(settings, session_factory):
+    backend = UserAuthentication(AsyncMock(), session_factory, settings)
+    backend.refresh_jwk = AsyncMock()
+    return backend
+
+
+def _fake_login_backend(settings, user=None):
+    """Backend on fake sessions, plus the list of rows those sessions committed."""
+    committed = []
+    backend = _login_backend(settings, lambda: FakeSession(committed, user))
+    return backend, committed
+
+
+async def _authenticate_with_claims(backend, claims):
+    request = MagicMock(spec=Request)
+    request.headers = {"Authorization": "Bearer signed-token"}
+    backend.test_keycloak_user = claims
+    return await backend.authenticate(request)
+
+
+IDIR_CLAIMS = {
+    "preferred_username": "abc@idir",
+    "email": "a@gov.bc.ca",
+    "identity_provider": "idir",
+    "idir_username": "ABC",
+}
+UNKNOWN_IDP_CLAIMS = {
+    "preferred_username": "abc@github",
+    "email": "a@gov.bc.ca",
+    "identity_provider": "github",
+}
+MISSING_IDP_CLAIMS = {"preferred_username": "abc", "email": "a@gov.bc.ca"}
+MISSING_USER_CLAIMS = {"identity_provider": "idir", "idir_username": "ABC"}
+
+INACTIVE = "The account is currently inactive."
+NO_USER = "No User with that configuration exists."
+UNKNOWN_IDP = "Unknown identity provider."
+MISSING_CLAIMS = "preferred_username or email is required in JWT payload."
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "claims,user,status_code,message,external_username",
+    [
+        pytest.param(
+            IDIR_CLAIMS,
+            SimpleNamespace(is_active=False),
+            403,
+            INACTIVE,
+            "abc",
+            id="inactive_found_by_keycloak_user_id",
+        ),
+        pytest.param(
+            {**IDIR_CLAIMS, "preferred_username": ""},
+            SimpleNamespace(is_active=False),
+            403,
+            INACTIVE,
+            "abc",
+            id="inactive_found_by_email",
+        ),
+        pytest.param(IDIR_CLAIMS, None, 403, NO_USER, "abc", id="user_not_found"),
+        pytest.param(
+            UNKNOWN_IDP_CLAIMS, None, 401, UNKNOWN_IDP, None, id="unknown_idp"
+        ),
+        pytest.param(
+            MISSING_IDP_CLAIMS, None, 401, UNKNOWN_IDP, None, id="missing_idp"
+        ),
+        pytest.param(
+            MISSING_USER_CLAIMS, None, 401, MISSING_CLAIMS, "abc", id="missing_claims"
+        ),
+    ],
+)
+async def test_failed_login_history_survives_auth_rollback(
+    settings, claims, user, status_code, message, external_username
+):
+    backend, committed = _fake_login_backend(settings, user)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await _authenticate_with_claims(backend, claims)
+
+    assert exc_info.value.status_code == status_code
+    assert exc_info.value.detail == message
+    assert len(committed) == 1
+    history = committed[0]
+    assert isinstance(history, UserLoginHistory)
+    assert history.is_login_successful is False
+    assert history.login_error_message == message
+    assert history.keycloak_email == claims.get("email", "")
+    assert history.keycloak_user_id == claims.get("preferred_username", "")
+    assert history.external_username == external_username
+
+
+@pytest.mark.anyio
+async def test_successful_login_records_only_success_history(settings):
+    user = SimpleNamespace(is_active=True, keycloak_user_id=None, organization=None)
+    backend, committed = _fake_login_backend(settings, user)
+
+    credentials, authenticated_user = await _authenticate_with_claims(
+        backend, {**IDIR_CLAIMS, "preferred_username": ""}
+    )
+
+    assert credentials.scopes == ["authenticated"]
+    assert authenticated_user is user
+    histories = [row for row in committed if isinstance(row, UserLoginHistory)]
+    assert len(histories) == 1
+    assert histories[0].is_login_successful is True
+    assert histories[0].login_error_message is None
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     "token, expected_guid, expected_name",
@@ -547,3 +696,56 @@ async def test_authenticate_exposes_business_claims_on_request(
     assert request.state.bceid_business_name == expected_name
     # An already-bound login does not change binding or add history here.
     session.add.assert_not_called()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "claims,status_code,message",
+    [
+        pytest.param(
+            {
+                "preferred_username": "nosuchuser@idir",
+                "email": "no.such.user@example.com",
+                "identity_provider": "idir",
+                "idir_username": "NOSUCHUSER",
+            },
+            403,
+            NO_USER,
+            id="user_not_found",
+        ),
+        pytest.param(UNKNOWN_IDP_CLAIMS, 401, UNKNOWN_IDP, id="unknown_idp"),
+        pytest.param(MISSING_USER_CLAIMS, 401, MISSING_CLAIMS, id="missing_claims"),
+    ],
+)
+async def test_failed_login_history_is_committed_to_database(
+    dbsession_factory, settings, claims, status_code, message
+):
+    """Against a real database, the failure row outlives the rejected request."""
+    async with dbsession_factory() as check:
+        last_id = await check.scalar(
+            select(func.coalesce(func.max(UserLoginHistory.user_login_history_id), 0))
+        )
+    written_by_test = UserLoginHistory.user_login_history_id > last_id
+    backend = _login_backend(settings, dbsession_factory)
+
+    try:
+        with pytest.raises(HTTPException) as exc_info:
+            await _authenticate_with_claims(backend, claims)
+
+        assert exc_info.value.status_code == status_code
+        assert exc_info.value.detail == message
+        # A fresh session only sees what was actually committed.
+        async with dbsession_factory() as check:
+            rows = (
+                await check.scalars(select(UserLoginHistory).where(written_by_test))
+            ).all()
+        assert len(rows) == 1
+        assert rows[0].is_login_successful is False
+        assert rows[0].login_error_message == message
+        assert rows[0].keycloak_email == claims.get("email", "")
+        assert rows[0].keycloak_user_id == claims.get("preferred_username", "")
+    finally:
+        # These rows are committed, so remove them for the tests that count history.
+        async with dbsession_factory() as cleanup:
+            async with cleanup.begin():
+                await cleanup.execute(delete(UserLoginHistory).where(written_by_test))

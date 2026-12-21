@@ -52,8 +52,22 @@ async def test_get_active_returns_schema_when_active_exists(
     result = await login_bg_image_service.get_active()
 
     assert result is not None
-    assert result.is_active is True
     assert result.login_bg_image_id == active_image.login_bg_image_id
+    assert result.display_name == active_image.display_name
+
+
+@pytest.mark.anyio
+async def test_get_active_omits_audit_and_storage_fields(
+    login_bg_image_service, mock_login_bg_image_repo, active_image
+):
+    """LCFS-SEC-042 regression: the anonymous payload carries no usernames."""
+    active_image.create_user = "IDIRUSER"
+    active_image.update_user = "IDIRUSER"
+    mock_login_bg_image_repo.get_active = AsyncMock(return_value=active_image)
+
+    result = await login_bg_image_service.get_active()
+
+    assert set(result.model_dump()) == {"login_bg_image_id", "display_name", "caption"}
 
 
 @pytest.mark.anyio
@@ -294,8 +308,9 @@ async def test_activate_raises_404_when_not_found(
 
 @pytest.mark.anyio
 async def test_stream_image_returns_s3_response(
-    login_bg_image_service, mock_login_bg_image_repo, sample_image
+    login_bg_image_service, mock_login_bg_image_repo, active_image
 ):
+    sample_image = active_image
     mock_login_bg_image_repo.get_by_id = AsyncMock(return_value=sample_image)
     fake_s3_response = {
         "Body": BytesIO(b"image-bytes"),
@@ -324,3 +339,31 @@ async def test_stream_image_raises_404_when_not_found(
         await login_bg_image_service.stream_image(99)
 
     assert exc_info.value.status_code == 404
+
+
+@pytest.mark.anyio
+async def test_stream_image_raises_404_for_inactive_image(
+    login_bg_image_service, mock_login_bg_image_repo, sample_image
+):
+    """LCFS-SEC-042 regression: only the active image is served by default."""
+    assert sample_image.is_active is False
+    mock_login_bg_image_repo.get_by_id = AsyncMock(return_value=sample_image)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await login_bg_image_service.stream_image(sample_image.login_bg_image_id)
+
+    assert exc_info.value.status_code == 404
+    login_bg_image_service.s3_client.get_object.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_stream_image_can_include_inactive_for_admin_preview(
+    login_bg_image_service, mock_login_bg_image_repo, sample_image
+):
+    mock_login_bg_image_repo.get_by_id = AsyncMock(return_value=sample_image)
+
+    _, image = await login_bg_image_service.stream_image(
+        sample_image.login_bg_image_id, include_inactive=True
+    )
+
+    assert image == sample_image

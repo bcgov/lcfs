@@ -1,4 +1,6 @@
 import io
+
+import structlog
 from datetime import date, datetime, timezone
 
 from fastapi import Depends
@@ -30,6 +32,14 @@ FUEL_CODE_BULLETIN_FILE_PREFIXES = {
     "current": "BC-LCFS-Current-Fuel-Codes",
     "archived": "BC-LCFS-Archived-Fuel-Codes",
 }
+
+
+# Upper bound on rows in one bulletin export. Well above the number of fuel
+# codes that exist, so a real export is never cut short; it only stops the
+# query and the spreadsheet build from being unbounded.
+MAX_BULLETIN_EXPORT_ROWS = 10_000
+
+logger = structlog.get_logger(__name__)
 
 
 class FuelCodeBulletinExporter:
@@ -66,15 +76,22 @@ class FuelCodeBulletinExporter:
         conditions, sort_orders = self.repo.get_fuel_code_bulletin_pagination_params(
             pagination, include_internal=is_idir
         )
-        rows, _ = await self.repo.get_fuel_code_bulletin_rows(
+        rows, total_count = await self.repo.get_fuel_code_bulletin_rows(
             compliance_period_start=period_start,
             bulletin_type=bulletin_type,
             offset=0,
-            limit=None,
+            limit=MAX_BULLETIN_EXPORT_ROWS,
             conditions=conditions,
             sort_orders=sort_orders,
             include_internal=is_idir,
         )
+        if total_count and total_count > MAX_BULLETIN_EXPORT_ROWS:
+            logger.warning(
+                "Fuel code bulletin export truncated",
+                bulletin_type=bulletin_type,
+                total_rows=total_count,
+                exported_rows=MAX_BULLETIN_EXPORT_ROWS,
+            )
 
         if is_idir:
             columns = FUEL_CODE_EXPORT_COLUMNS

@@ -27,6 +27,8 @@ async_engine = create_async_engine(
     future=True,
     poolclass=NullPool,
     connect_args=build_connect_args(),
+    # Keep bound values (e.g. form link keys) out of DB error messages and logs.
+    hide_parameters=True,
 )
 logger = structlog.get_logger("sqlalchemy.engine")
 register_statement_timeout(async_engine.sync_engine, settings.db_statement_timeout_ms)

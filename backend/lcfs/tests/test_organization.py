@@ -521,6 +521,87 @@ async def update_organization(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("org_name", ["T", "Te"])
+async def test_search_organizations_rejects_short_query(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    org_name: str,
+) -> None:
+    """LCFS-SEC-041 regression: the partner search needs at least 3 characters."""
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+
+    url = fastapi_app.url_path_for("search_organizations")
+    response = await client.get(url, params={"org_name": org_name})
+
+    assert response.status_code == 422
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "roles",
+    [
+        [RoleEnum.SUPPLIER],
+        [RoleEnum.SUPPLIER, RoleEnum.TRANSFER],
+        [RoleEnum.SUPPLIER, RoleEnum.MANAGE_USERS],
+        [RoleEnum.SUPPLIER, RoleEnum.READ_ONLY],
+    ],
+)
+async def test_search_organizations_forbidden_without_reporting_role(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    roles,
+) -> None:
+    """LCFS-SEC-041 regression: only schedule editors and government can search."""
+    set_mock_user(fastapi_app, roles)
+
+    url = fastapi_app.url_path_for("search_organizations")
+    response = await client.get(url, params={"org_name": "Test"})
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "roles",
+    [
+        [RoleEnum.GOVERNMENT],
+        [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
+        [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
+    ],
+)
+async def test_search_organizations_allowed_roles(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    roles,
+) -> None:
+    set_mock_user(fastapi_app, roles)
+
+    url = fastapi_app.url_path_for("search_organizations")
+    response = await client.get(url, params={"org_name": "Test"})
+
+    assert response.status_code == status.HTTP_200_OK
+
+
+@pytest.mark.anyio
+async def test_allocation_agreement_search_rejects_short_query(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+) -> None:
+    """LCFS-SEC-041 regression: same minimum on the allocation agreement alias."""
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+
+    response = await client.get(
+        "/api/allocation-agreement/search", params={"transactionPartner": "Te"}
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.anyio
 async def test_search_organizations_by_name(
     client: AsyncClient,
     fastapi_app: FastAPI,

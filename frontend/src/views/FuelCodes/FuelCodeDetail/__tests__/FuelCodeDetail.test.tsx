@@ -298,6 +298,34 @@ describe('FuelCodeDetail', () => {
     ).not.toBeInTheDocument()
   })
 
+  test('shows the saved additional attributes of the fuel code', ({
+    render,
+    router
+  }) => {
+    mockUseGetFuelCodeGroup.mockReturnValue({
+      data: {
+        ...groupData,
+        latestIteration: {
+          ...latestIteration,
+          additionalAttributes: [
+            { additionalAttributeId: 1, name: 'Carbon Capture and Storage' },
+            { additionalAttributeId: 10, name: 'Winter mode' }
+          ]
+        }
+      },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+
+    render(<FuelCodeDetail />, [router])
+
+    expect(screen.getByText('Additional attributes:')).toBeInTheDocument()
+    expect(
+      screen.getByText('Carbon Capture and Storage, Winter mode')
+    ).toBeInTheDocument()
+  })
+
   test('uses the group endpoint for IDIR users', ({ render, router }) => {
     render(<FuelCodeDetail />, [router])
 

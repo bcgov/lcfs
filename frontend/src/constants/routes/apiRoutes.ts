@@ -203,6 +203,7 @@ export const apiRoutes = {
   // reports
   getCompliancePeriods: '/reports/compliance-periods',
   getComplianceReports: '/reports/list',
+  getOrganizationsMissingReports: '/reports/organizations-missing-reports',
   getComplianceReportStatuses: '/reports/statuses',
   getComplianceReport: '/reports/:reportID',
   getComplianceReportScheduleOverview: '/reports/:reportID/schedule-overview',
@@ -397,6 +398,7 @@ export const apiRoutes = {
   loginBgImage: '/login-bg-images/:imageId',
   loginBgImageActivate: '/login-bg-images/:imageId/activate',
   loginBgImageStream: '/login-bg-images/:imageId/stream',
+  loginBgImagePreview: '/login-bg-images/:imageId/preview',
 
   // release notes (System Admin overrides on top of auto-generated content)
   releaseNoteOverrides: '/release-notes/overrides',
