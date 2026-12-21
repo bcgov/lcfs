@@ -32,6 +32,13 @@ const applyEditorAccessibility = (
   root.setAttribute('aria-label', fieldLabel)
   root.setAttribute('aria-multiline', 'true')
   root.setAttribute('aria-readonly', String(readOnly))
+  // Quill's link tooltip: an unlabelled URL box, and a preview link with no
+  // text until a link is chosen (#5756).
+  const tooltip = editor.container?.querySelector('.ql-tooltip')
+  tooltip?.querySelector('input')?.setAttribute('aria-label', 'Link address')
+  tooltip
+    ?.querySelector('a.ql-preview')
+    ?.setAttribute('aria-label', 'Open link')
 
   const toolbarModule = editor.getModule('toolbar') as
     | { container?: HTMLElement }

@@ -14,8 +14,61 @@ import type {
   EOCInformationRequestsBySubmission,
   EOCRequirement,
   EOCSubmission,
-  EOCSubmissionDownload
+  EOCSubmissionDownload,
+  EOCSubmissionReviewEvent
 } from './eocTypes'
+
+/**
+ * A submission's review steps, oldest first: who moved it, from and to
+ * which status, when, and why (#5756). The API sends them to IDIR only.
+ */
+const SubmissionReviewEvents = ({
+  events
+}: {
+  events: EOCSubmissionReviewEvent[]
+}) => {
+  const { t } = useTranslation(['initiativeAgreement'])
+  if (!events.length) return null
+  return (
+    <BCBox component="section" mb={2} data-test="submission-review-events">
+      <BCTypography variant="subtitle2" component="h3" mb={0.5}>
+        {t('initiativeAgreement:submissionReview.historyTitle')}
+      </BCTypography>
+      <ol style={{ margin: 0, paddingLeft: 24 }}>
+        {events.map((event) => (
+          <li key={event.id} data-test="submission-review-event">
+            <BCTypography variant="body4" component="p">
+              <strong>
+                {t('initiativeAgreement:submissionReview.historyEntry', {
+                  fromStatus: event.fromStatus ?? '',
+                  toStatus: event.toStatus ?? ''
+                })}
+              </strong>
+              {event.recommendation === false &&
+                ` (${t('initiativeAgreement:submissionReview.notRecommended')})`}{' '}
+              {t('initiativeAgreement:submissionReview.historyBy', {
+                actor:
+                  event.actor ?? t('initiativeAgreement:submission.noValue'),
+                date: event.createdAt
+                  ? new Date(event.createdAt).toLocaleString()
+                  : t('initiativeAgreement:submission.noValue')
+              })}
+            </BCTypography>
+            {event.comment && (
+              <BCTypography
+                variant="body4"
+                component="p"
+                sx={{ whiteSpace: 'pre-wrap' }}
+              >
+                {event.comment}
+              </BCTypography>
+            )}
+          </li>
+        ))}
+      </ol>
+    </BCBox>
+  )
+}
 
 interface EOCSubmissionHistoryProps {
   submissions?: EOCSubmission[]
@@ -103,6 +156,11 @@ export const EOCSubmissionHistory = ({
           submission.requirements || [],
           requests
         )
+        const submittedLabel = t('initiativeAgreement:submission.submittedAt', {
+          date: submission.submittedAt
+            ? new Date(submission.submittedAt).toLocaleString()
+            : t('initiativeAgreement:submission.noValue')
+        })
         return (
           <Accordion
             key={submissionKey}
@@ -116,13 +174,10 @@ export const EOCSubmissionHistory = ({
             }
           >
             <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              {t('initiativeAgreement:submission.submittedAt', {
-                date: submission.submittedAt
-                  ? new Date(submission.submittedAt).toLocaleString()
-                  : t('initiativeAgreement:submission.noValue')
-              })}
+              {submittedLabel}
             </AccordionSummary>
             <AccordionDetails>
+              <SubmissionReviewEvents events={submission.reviewEvents ?? []} />
               {submission.documents?.map((document) => (
                 <Button
                   key={document.documentId}
@@ -150,6 +205,8 @@ export const EOCSubmissionHistory = ({
                     <EOCRequirementSection
                       key={id}
                       requirement={{ ...requirement, id }}
+                      idPrefix={`eoc-history-${submissionKey}`}
+                      headingContext={submittedLabel}
                       index={index}
                       response={evidenceResponses[id] || {}}
                       readOnly

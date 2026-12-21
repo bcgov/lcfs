@@ -118,6 +118,13 @@ export interface DesignatedActionProfile {
   } | null
   availableActions: string[]
   siblingActionIds?: number[]
+  // Review runs on the latest submission (#5755): its status, its internal
+  // sub-status for IDIR (#5757), and the review steps this caller may take
+  // now, from the same table the API enforces.
+  submissionId?: number | null
+  submissionStatus?: string | null
+  submissionSubStatus?: string | null
+  submissionActions?: string[]
 }
 
 export interface InitiativeAgreementRestoreTarget {
@@ -482,6 +489,56 @@ export const useDesignatedActionWorkflow = (
           'transaction-counts',
           'org-transaction-counts'
         ]) {
+          queryClient.invalidateQueries({ queryKey: [key] })
+        }
+      }
+    }
+  })
+}
+
+// The queries an approval changes, beyond the action itself: credits are
+// issued in the same transaction.
+const APPROVAL_QUERY_KEYS = [
+  'initiative-agreements',
+  'transactions-list',
+  'credit-ledger',
+  'period-credit-ledger',
+  'credit-ledger-years',
+  'organization',
+  'organization-balance',
+  'current-org-balance',
+  'transaction-counts',
+  'org-transaction-counts'
+]
+
+export const useSubmissionReview = (designatedActionId: number | string) => {
+  const client = useApiService()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: {
+      action: string
+      comment?: string
+      recommendedCredits?: number | null
+    }) =>
+      (
+        await client.put(
+          actionPath(
+            apiRoutes.designatedActionSubmissionReview,
+            designatedActionId
+          ),
+          payload
+        )
+      ).data as DesignatedActionProfile,
+    onSuccess: (_data, payload) => {
+      queryClient.invalidateQueries({ queryKey: ['designated-actions'] })
+      queryClient.invalidateQueries({
+        queryKey: ['designated-action-history', String(designatedActionId)]
+      })
+      queryClient.invalidateQueries({
+        queryKey: ['designated-action-eoc', String(designatedActionId)]
+      })
+      if (payload.action === 'approve') {
+        for (const key of APPROVAL_QUERY_KEYS) {
           queryClient.invalidateQueries({ queryKey: [key] })
         }
       }

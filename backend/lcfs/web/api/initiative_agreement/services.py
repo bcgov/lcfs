@@ -107,6 +107,7 @@ from lcfs.web.api.initiative_agreement.schema import (
     LastCommentSchema,
     OrganizationSchema,
     RecordVersionSchema,
+    SubmissionReviewSchema,
 )
 from lcfs.web.api.initiative_agreement.workflow import (
     ACTION_APPROVE,
@@ -119,15 +120,25 @@ from lcfs.web.api.initiative_agreement.workflow import (
     PACKAGE_EDITOR_ROLES,
     SET_UNDERWAY_ROLES,
     STATUS_APPROVED,
+    STATUS_CANCELLED,
+    STATUS_INFORMATION_REQUESTED,
     STATUS_NOT_STARTED,
     STATUS_RECOMMENDED_TO_DIRECTOR,
     STATUS_RECOMMENDED_TO_MANAGER,
     STATUS_RETURNED,
     STATUS_SUBMISSION_RECEIVED,
     STATUS_UNDERWAY,
+    SUBMISSION_ACTIONS,
+    SUBMISSION_STATUS_DRAFT,
+    SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+    SUBMISSION_STATUS_SUBMITTED,
+    SUBMISSION_STATUSES_WITH_SUB_STATUS,
+    SUBMISSION_TRANSITIONS,
+    REPLACED_BY_SUBMISSION_REVIEW,
     TRANSITIONS,
     WORKFLOW_ACTIONS,
     change_order_actions,
+    submission_actions_for,
     ensure_open_to_da_activity,
     ensure_package_editable,
     organization_da_status,
@@ -164,6 +175,17 @@ from lcfs.web.core.decorators import service_handler
 from lcfs.web.exception.exceptions import DataNotFoundException
 
 logger = structlog.get_logger(__name__)
+
+# Designated action statuses an organization sees in place of its
+# submission's status (#5755): the action was cancelled, the older workflow
+# asked for information (#5545), or it reached its outcome under the older
+# workflow (#4898) before review moved to the submission.
+DA_STATUSES_SHOWN_OVER_SUBMISSION = (
+    STATUS_INFORMATION_REQUESTED,
+    STATUS_CANCELLED,
+    STATUS_APPROVED,
+    "Rejected",
+)
 
 # Upper bound on grid page size; the frontend asks for 25.
 MAX_PAGE_SIZE = 200
@@ -386,17 +408,34 @@ class InitiativeAgreementServices:
         ]
 
     @staticmethod
-    def _as_seen_by(user, action: DesignatedActionSchema) -> DesignatedActionSchema:
+    def _as_seen_by(
+        user, action: DesignatedActionSchema, review_state: Optional[dict] = None
+    ) -> DesignatedActionSchema:
         """A designated action as the caller may see it (#5754).
 
-        Government reads it whole. An organization never sees an internal
-        review step: its status reads through organization_da_status, and
-        the recommendation and the analyst working on it are left out.
+        Government reads it whole, with its latest submission's status and
+        sub-status (#5755, #5757). An organization never sees an internal
+        review step: once something is submitted, review runs on the
+        submission, so its status reads through
+        organization_submission_status; before that, the action's own status
+        reads through organization_da_status. The recommendation, the
+        analyst working on it and the sub-status are left out.
         """
+        submission_status = review_state["status"] if review_state else None
         if user is None or user_has_roles(user, [RoleEnum.GOVERNMENT]):
-            return action
+            return action.model_copy(
+                update={
+                    "submission_status": submission_status,
+                    "submission_sub_status": (
+                        review_state["sub_status"] if review_state else None
+                    ),
+                }
+            )
         status = action.current_status.status
-        shown = organization_da_status(status, submitted=status != "Not started")
+        if review_state and status not in DA_STATUSES_SHOWN_OVER_SUBMISSION:
+            shown = organization_submission_status(submission_status)
+        else:
+            shown = organization_da_status(status, submitted=status != "Not started")
         return action.model_copy(
             update={
                 "current_status": (
@@ -406,6 +445,8 @@ class InitiativeAgreementServices:
                 ),
                 "recommended_credits": None,
                 "assigned_analyst": None,
+                "submission_status": organization_submission_status(submission_status),
+                "submission_sub_status": None,
             }
         )
 
@@ -430,6 +471,9 @@ class InitiativeAgreementServices:
         designated_actions = await self.repo.get_current_designated_actions(
             initiative_agreement_id, include_change_order_id=view.change_order_id
         )
+        review_states = await self.repo.get_submission_review_states(
+            [action.designated_action_id for action in designated_actions]
+        )
         profile = InitiativeAgreementProfileSchema(
             **{
                 **self._list_item_kwargs(agreement),
@@ -450,6 +494,7 @@ class InitiativeAgreementServices:
                         action,
                         DesignatedActionSchema.model_validate(action),
                     ),
+                    review_states.get(action.designated_action_id),
                 )
                 for action in designated_actions
             ],
@@ -1120,9 +1165,16 @@ class InitiativeAgreementServices:
         latest_comments = await self.repo.get_latest_comments_by_designated_action_ids(
             actions, include_internal=True
         )
+        review_states = await self.repo.get_submission_review_states(
+            [action.designated_action_id for action in actions]
+        )
         rows = []
         for action in actions:
-            row = schema.model_validate(action)
+            row = self._as_seen_by(
+                self._caller(),
+                schema.model_validate(action),
+                review_states.get(action.designated_action_id),
+            )
             entry = latest_comments.get(action.designated_action_id)
             if entry:
                 comment, full_name = entry
@@ -1155,15 +1207,28 @@ class InitiativeAgreementServices:
             action.initiative_agreement_id,
             include_change_order_id=view.change_order_id,
         )
-        base = view.apply(
-            DESIGNATED_ACTION, action, DesignatedActionSchema.model_validate(action)
+        review_state = (
+            await self.repo.get_submission_review_states([designated_action_id])
+        ).get(designated_action_id)
+        base = self._as_seen_by(
+            user,
+            view.apply(
+                DESIGNATED_ACTION,
+                action,
+                DesignatedActionSchema.model_validate(action),
+            ),
+            review_state,
         )
         return DesignatedActionProfileSchema(
             **base.model_dump(),
             initiative_agreement_id=action.initiative_agreement_id,
             ia_code=action.initiative_agreement.ia_code,
             sibling_action_ids=[s.designated_action_id for s in siblings],
-            available_actions=self._available_actions(action, user),
+            available_actions=self._available_actions(
+                action, user, review_state["status"] if review_state else None
+            ),
+            submission_id=review_state["submission_id"] if review_state else None,
+            submission_actions=self._submission_actions(action, review_state, user),
             change_order_number=(
                 view.change_order.change_order_number
                 if view.change_order is not None
@@ -1252,21 +1317,31 @@ class InitiativeAgreementServices:
     def _user_may(self, transition, user) -> bool:
         return any(user_has_roles(user, [role]) for role in transition.roles)
 
-    def _available_actions(self, action, user) -> List[str]:
+    def _available_actions(
+        self, action, user, submission_status: Optional[str] = None
+    ) -> List[str]:
         """Actions this caller may take on this action right now. An action
         a change order added has none until it is accepted, and none are
-        offered outside an Underway package (#5753)."""
+        offered outside an Underway package (#5753). Once evidence is
+        submitted, only the steps the submission review does not replace,
+        and only while it is Submitted (#5755)."""
         if (
             user is None
             or action.pending_change_order_id is not None
             or not is_open_to_da_activity(action.initiative_agreement)
         ):
             return []
+        if submission_status is not None and (
+            submission_status != SUBMISSION_STATUS_SUBMITTED
+        ):
+            return []
         current = action.current_status.status if action.current_status else None
         return [
             name
             for name, transition in TRANSITIONS.items()
-            if self._user_may(transition, user) and current in transition.from_statuses
+            if self._user_may(transition, user)
+            and current in transition.from_statuses
+            and (submission_status is None or name not in REPLACED_BY_SUBMISSION_REVIEW)
         ]
 
     async def _evidence_snapshot(self, designated_action_id: int) -> dict:
@@ -1328,6 +1403,7 @@ class InitiativeAgreementServices:
                 status_code=400,
                 detail="Recommended credits can only be changed while an action is in review.",
             )
+        await self._ensure_submission_open_to_review(designated_action_id)
         if credits is not None:
             if credits < 0:
                 raise HTTPException(
@@ -1355,13 +1431,32 @@ class InitiativeAgreementServices:
     async def perform_workflow_action(
         self, designated_action_id: int, data: DesignatedActionWorkflowSchema, user
     ) -> DesignatedActionSchema:
-        """Advance a designated action through its review workflow (#4898)."""
+        """Advance a designated action through its review workflow (#4898).
+
+        Once evidence has been submitted, review runs on the submission
+        (perform_submission_review, #5755): the recommendation and decision
+        steps here are refused, and the evidence steps that remain (accepting
+        the evidence, #5516's whole-submission revision request) only while
+        the submission is still Submitted. #5760 retires this path.
+        """
         # Hold through issuance to serialize approvals and returns.
         action = await self._get_action_or_404(
             designated_action_id, user, for_update=True
         )
         self._require_not_pending(action)
         ensure_open_to_da_activity(action.initiative_agreement)
+        submission = await self._latest_non_draft_submission(designated_action_id)
+        if submission is not None and (
+            data.action in REPLACED_BY_SUBMISSION_REVIEW
+            or submission.status != SUBMISSION_STATUS_SUBMITTED
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "This designated action has a submission. Review it "
+                    "through the submission instead."
+                ),
+            )
 
         transition = TRANSITIONS.get(data.action)
         if transition is None:
@@ -1516,6 +1611,251 @@ class InitiativeAgreementServices:
 
         refreshed = await self.repo.get_designated_action_by_id(designated_action_id)
         return DesignatedActionSchema.model_validate(refreshed)
+
+    # ------------------------------------------------------------------
+    # DA/EOC submission review (#5755) and sub-statuses (#5757)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _non_draft(rows):
+        """The latest submission that is not a Draft, from rows newest
+        first (as get_portal_evidence_submissions returns them)."""
+        return next(
+            (row for row in rows if row.status != SUBMISSION_STATUS_DRAFT), None
+        )
+
+    async def _latest_non_draft_submission(
+        self, designated_action_id: int, *, for_update: bool = False
+    ):
+        rows = await self.repo.get_portal_evidence_submissions(
+            designated_action_id, for_update=for_update
+        )
+        return self._non_draft(rows)
+
+    async def _ensure_submission_open_to_review(self, designated_action_id: int):
+        """Refuse a change to the analyst's review (an assessment or the
+        recommended amount) once the latest submission has moved past
+        Submitted: it is recommended, or Approved or Rejected and locked for
+        every role (#5755). Actions with no portal submission keep the older
+        rules."""
+        submission = await self._latest_non_draft_submission(designated_action_id)
+        if submission is not None and submission.status != SUBMISSION_STATUS_SUBMITTED:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"This submission is {submission.status}, so its review "
+                    "can no longer be changed."
+                ),
+            )
+
+    def _submission_actions(self, action, review_state, user) -> List[str]:
+        """Review actions this caller may take on the latest submission now.
+        None while a change order has the action pending, or outside an
+        Underway package (#5753)."""
+        if (
+            not review_state
+            or action.pending_change_order_id is not None
+            or not is_open_to_da_activity(action.initiative_agreement)
+        ):
+            return []
+        return submission_actions_for(review_state["status"], user)
+
+    def _record_sub_status(self, submission, sub_status, user, **details) -> None:
+        """Append a SUB_STATUS_CHANGE (#5757). The caller holds the
+        submission's row lock, so history IDs keep their serialized order."""
+        from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+            EVENT_SUB_STATUS_CHANGE,
+            DaEocSubmissionHistory,
+        )
+
+        entry = DaEocSubmissionHistory(
+            da_eoc_submission_id=submission.da_eoc_submission_id,
+            event=EVENT_SUB_STATUS_CHANGE,
+            sub_status=sub_status,
+            user_profile_id=getattr(user, "user_profile_id", None),
+            snapshot=details or None,
+        )
+        self.repo.db.add(entry)
+        # Keep the loaded history current for later reads in this request.
+        if "history" in submission.__dict__:
+            submission.history.append(entry)
+
+    @staticmethod
+    def _latest_recommendation(submission) -> Optional[dict]:
+        """The snapshot of the step that put the submission at Recommended
+        by analyst: the analyst's recommendation, or a Director's return to
+        the manager, which carries the analyst's position forward."""
+        from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+            EVENT_REVIEW_STATUS_CHANGE,
+        )
+
+        for entry in sorted(
+            submission.history,
+            key=lambda e: e.da_eoc_submission_history_id or 0,
+            reverse=True,
+        ):
+            snapshot = entry.snapshot or {}
+            if (
+                entry.event == EVENT_REVIEW_STATUS_CHANGE
+                and snapshot.get("recommendation") is not None
+            ):
+                return snapshot
+        return None
+
+    @service_handler
+    async def perform_submission_review(
+        self, designated_action_id: int, data: SubmissionReviewSchema, user
+    ) -> DesignatedActionProfileSchema:
+        """Move the latest DA/EOC submission one review step (#5755).
+
+        The transition table and role checks are SUBMISSION_TRANSITIONS: the
+        wrong role is 403, a step the submission's status does not allow is
+        409. Each step writes a REVIEW_STATUS_CHANGE history row with the
+        actor, from and to status, and comment. Approval issues the
+        recommended credits in the same transaction. The designated action's
+        own status never changes here.
+        """
+        from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+            EVENT_REVIEW_STATUS_CHANGE,
+            DaEocSubmissionHistory,
+        )
+        from lcfs.web.api.initiative_agreement.eoc_information_request import (
+            _open_request_count,
+        )
+
+        transition = SUBMISSION_TRANSITIONS.get(data.action)
+        if transition is None:
+            raise HTTPException(
+                status_code=400,
+                detail="action must be one of: " + ", ".join(SUBMISSION_ACTIONS),
+            )
+        # The action's row lock serializes review steps and credit issuance.
+        action = await self._get_action_or_404(
+            designated_action_id, user, for_update=True
+        )
+        self._require_not_pending(action)
+        ensure_open_to_da_activity(action.initiative_agreement)
+        if not has_any_role(user, transition.roles):
+            raise HTTPException(
+                status_code=403, detail="Your role may not take this action."
+            )
+        submission = await self._latest_non_draft_submission(
+            designated_action_id, for_update=True
+        )
+        if submission is None:
+            raise HTTPException(
+                status_code=409,
+                detail="This designated action has no submission to review.",
+            )
+        from_status = submission.status
+        if from_status != transition.from_status:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"A submission that is '{from_status}' cannot be "
+                    f"'{data.action}'."
+                ),
+            )
+
+        comment = unescape(sanitize_comment_text(data.comment or "")).strip()
+        if transition.requires_comment and not comment:
+            raise HTTPException(
+                status_code=400,
+                detail="This action requires a comment explaining it.",
+            )
+        if transition.recommendation is not None and await _open_request_count(
+            self.repo.db, submission.da_eoc_submission_id
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "An EOC is waiting on additional information. Recommend "
+                    "once the organization has answered."
+                ),
+            )
+        if transition.requires_all_evidence_satisfactory and not (
+            await self._all_evidence_satisfactory(designated_action_id)
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Every evidence requirement must be marked satisfactory first.",
+            )
+        if transition.requires_credits:
+            credits = (
+                data.recommended_credits
+                if data.recommended_credits is not None
+                else action.recommended_credits
+            )
+            if credits is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="A recommended credit amount is required.",
+                )
+            await self.set_recommended_credits(designated_action_id, credits, user)
+            action = await self.repo.get_designated_action_by_id(designated_action_id)
+
+        recommendation = transition.recommendation
+        if data.action == "return_to_manager":
+            # Back to the manager with the analyst's position unchanged.
+            prior = self._latest_recommendation(submission) or {}
+            recommendation = prior.get("recommendation")
+        if transition.issues_credits:
+            prior = self._latest_recommendation(submission) or {}
+            if prior.get("recommendation") is False:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        "The analyst did not recommend this action, so it can "
+                        "be rejected or returned but not approved."
+                    ),
+                )
+
+        snapshot = {
+            "action": data.action,
+            "from_status": from_status,
+            "to_status": transition.to_status,
+        }
+        if comment:
+            snapshot["comment"] = comment
+        if recommendation is not None:
+            snapshot["recommendation"] = recommendation
+        if transition.requires_credits or transition.issues_credits:
+            snapshot["recommended_credits"] = action.recommended_credits
+        if transition.recommendation is not None or transition.issues_credits:
+            snapshot.update(await self._evidence_snapshot(designated_action_id))
+
+        submission.status = transition.to_status
+        submission.update_user = getattr(user, "keycloak_username", None)
+        entry = DaEocSubmissionHistory(
+            da_eoc_submission_id=submission.da_eoc_submission_id,
+            event=EVENT_REVIEW_STATUS_CHANGE,
+            status=transition.to_status,
+            user_profile_id=getattr(user, "user_profile_id", None),
+            snapshot=snapshot,
+        )
+        self.repo.db.add(entry)
+        submission.history.append(entry)
+        # Sub-statuses exist only while Submitted (#5757).
+        if (
+            from_status in SUBMISSION_STATUSES_WITH_SUB_STATUS
+            and transition.to_status not in SUBMISSION_STATUSES_WITH_SUB_STATUS
+            and self._submission_sub_status(submission) is not None
+        ):
+            self._record_sub_status(
+                submission,
+                None,
+                user,
+                reason=f"Status changed to {transition.to_status}",
+            )
+        if transition.issues_credits:
+            # Idempotent on the action's transaction_id; a failure rolls the
+            # whole step back, so a failed approval issues nothing.
+            await self._issue_designated_action_credits(
+                action, user, self._display_name(user) or ""
+            )
+        action.update_user = getattr(user, "keycloak_username", None)
+        await self.repo.db.flush()
+        return await self.get_designated_action_profile(designated_action_id)
 
     async def _issue_designated_action_credits(
         self, action: DesignatedAction, user: UserProfile, display_name: str
@@ -1782,6 +2122,7 @@ class InitiativeAgreementServices:
             )
         if provided & review_fields:
             ensure_open_to_da_activity(action.initiative_agreement)
+            await self._ensure_submission_open_to_review(action.designated_action_id)
         if provided & definition_fields:
             # The wording is package content: read the lifecycle under the
             # agreement's row lock (#5554) before deciding. Wording sent
@@ -1993,6 +2334,43 @@ class InitiativeAgreementServices:
         analysts = await self.repo.get_active_ia_analysts()
         return [IAAnalystSchema.model_validate(a) for a in analysts]
 
+    # Sub-statuses Under Review may follow. Information requested waits on
+    # the organization; once it is answered (Information updated), the
+    # analyst's next opening resumes the review.
+    UNDER_REVIEW_FROM_SUB_STATUSES = (None, "Assigned", "Information updated")
+
+    async def _record_under_review(self, action, submission, user) -> None:
+        """Set Under Review on a Submitted submission the assigned analyst
+        opens (#5757), once per review cycle, and record it on the action's
+        history as before (#5624)."""
+        from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+            SUB_STATUS_UNDER_REVIEW,
+        )
+
+        if (
+            submission.status != SUBMISSION_STATUS_SUBMITTED
+            or self._submission_sub_status(submission)
+            not in self.UNDER_REVIEW_FROM_SUB_STATUSES
+        ):
+            return
+        self._record_sub_status(
+            submission,
+            SUB_STATUS_UNDER_REVIEW,
+            user,
+            trigger="assigned_analyst_opened",
+        )
+        await self.repo.add_designated_action_history(
+            DesignatedActionHistory(
+                designated_action_id=action.designated_action_id,
+                designated_action_group_uuid=action.group_uuid,
+                event=EVENT_UNDER_REVIEW,
+                status_id=action.current_status_id,
+                user_profile_id=getattr(user, "user_profile_id", None),
+                display_name=self._display_name(user),
+                snapshot={"submission_id": submission.da_eoc_submission_id},
+            )
+        )
+
     @service_handler
     async def mark_designated_action_under_review(
         self,
@@ -2009,6 +2387,20 @@ class InitiativeAgreementServices:
             # Fired when the page opens, so a package that is not Underway
             # (#5753) is a quiet no-op rather than an error.
             return DesignatedActionSchema.model_validate(action)
+
+        submission = await self._latest_non_draft_submission(
+            designated_action_id, for_update=True
+        )
+        if submission is not None:
+            # Review runs on the submission (#5757): Under Review is its
+            # sub-status, set from the submission's state rather than the
+            # action's, so a first submission records it too.
+            await self._record_under_review(action, submission, user)
+            await self.repo.db.flush()
+            refreshed = await self.repo.get_designated_action_by_id(
+                designated_action_id
+            )
+            return DesignatedActionSchema.model_validate(refreshed)
 
         current = action.current_status.status if action.current_status else None
         if current not in (
@@ -2065,6 +2457,47 @@ class InitiativeAgreementServices:
         refreshed = await self.repo.get_designated_action_by_id(designated_action_id)
         return DesignatedActionSchema.model_validate(refreshed)
 
+    async def _record_assignment_sub_status(
+        self, designated_action_id: int, old_analyst_id, new_analyst_id, user
+    ) -> None:
+        """Write Assigned on a Submitted submission when an analyst is
+        assigned or reassigned, with the new assignee (#5757).
+
+        An open information request keeps its sub-status: the submission is
+        waiting on the organization, whoever is assigned. Unassigning clears
+        Assigned or Under Review, since nobody is working it.
+        """
+        from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+            SUB_STATUS_ASSIGNED,
+            SUB_STATUS_INFORMATION_REQUESTED,
+            SUB_STATUS_UNDER_REVIEW,
+        )
+
+        submission = await self._latest_non_draft_submission(
+            designated_action_id, for_update=True
+        )
+        if submission is None or submission.status != SUBMISSION_STATUS_SUBMITTED:
+            return
+        current = self._submission_sub_status(submission)
+        if new_analyst_id is not None:
+            if current == SUB_STATUS_INFORMATION_REQUESTED:
+                return
+            self._record_sub_status(
+                submission,
+                SUB_STATUS_ASSIGNED,
+                user,
+                assigned_analyst_id=new_analyst_id,
+                previous_analyst_id=old_analyst_id,
+            )
+        elif current in (SUB_STATUS_ASSIGNED, SUB_STATUS_UNDER_REVIEW):
+            self._record_sub_status(
+                submission,
+                None,
+                user,
+                reason="Analyst unassigned",
+                previous_analyst_id=old_analyst_id,
+            )
+
     @service_handler
     async def assign_designated_action_analyst(
         self,
@@ -2118,6 +2551,9 @@ class InitiativeAgreementServices:
                     "to_analyst_id": new_analyst_id,
                 },
             )
+        )
+        await self._record_assignment_sub_status(
+            designated_action_id, old_analyst_id, new_analyst_id, user
         )
         refreshed = await self.repo.get_designated_action_by_id(designated_action_id)
         return DesignatedActionSchema.model_validate(refreshed)
@@ -2489,6 +2925,11 @@ class InitiativeAgreementServices:
             return False
         latest = submissions[0] if submissions else None
         prior = next((row for row in submissions if row.status != "Draft"), None)
+        if prior is not None and prior.status != SUBMISSION_STATUS_SUBMITTED:
+            # Recommended, or Approved or Rejected and locked for every role
+            # (#5755). Returns stay internal, so nothing past Submitted
+            # reopens the evidence.
+            return False
         requested = prior is not None and self._submission_reopened_by_sub_status(prior)
         action_history = getattr(action, "_eoc_action_history", ())
         info_request_id = self._latest_da_history_id(
@@ -2582,6 +3023,48 @@ class InitiativeAgreementServices:
             "message": message,
         }
 
+    @staticmethod
+    def _review_events(submission, actors) -> list:
+        """A submission's review steps, oldest first, with actor, date and
+        comment (#5756)."""
+        events = sorted(
+            (e for e in submission.history if e.event == "REVIEW_STATUS_CHANGE"),
+            key=lambda e: e.da_eoc_submission_history_id or 0,
+        )
+        return [
+            {
+                "id": event.da_eoc_submission_history_id,
+                "action": (event.snapshot or {}).get("action"),
+                "fromStatus": (event.snapshot or {}).get("from_status"),
+                "toStatus": event.status,
+                "comment": (event.snapshot or {}).get("comment"),
+                "recommendation": (event.snapshot or {}).get("recommendation"),
+                "recommendedCredits": (event.snapshot or {}).get("recommended_credits"),
+                "actor": actors.get(event.user_profile_id, {}).get("name"),
+                "createdAt": (
+                    event.create_date.isoformat() if event.create_date else None
+                ),
+            }
+            for event in events
+        ]
+
+    @staticmethod
+    def _organization_eoc_da_status(action, latest):
+        """The action's status as an organization sees it on the EOC page:
+        once something is submitted, the submission's masked status (#5755);
+        before, the action's own status through organization_da_status."""
+        status = action.current_status.status
+        if (
+            latest is not None
+            and latest.status != SUBMISSION_STATUS_DRAFT
+            and status not in DA_STATUSES_SHOWN_OVER_SUBMISSION
+        ):
+            return organization_submission_status(latest.status)
+        return organization_da_status(
+            status,
+            submitted=latest is not None and latest.status != SUBMISSION_STATUS_DRAFT,
+        )
+
     async def get_eoc(self, designated_action_id: int):
         from lcfs.web.api.initiative_agreement.schema import EOCSchema
 
@@ -2621,6 +3104,18 @@ class InitiativeAgreementServices:
             )
         ]
         requirement_snapshot = self._eoc_requirement_snapshot(requirements)
+        review_actors = (
+            await self.repo.get_history_users(
+                [
+                    entry.user_profile_id
+                    for row in rows
+                    for entry in row.history
+                    if entry.event == "REVIEW_STATUS_CHANGE"
+                ]
+            )
+            if government
+            else {}
+        )
         history = []
         for row in rows:
             if row.organization_id != agreement.to_organization_id:
@@ -2670,6 +3165,10 @@ class InitiativeAgreementServices:
                         }
                         for doc in snapshot.get("documents", [])
                     ],
+                    # Internal review steps, for government only (#5756).
+                    "reviewEvents": (
+                        self._review_events(row, review_actors) if government else []
+                    ),
                 }
             )
         latest_event = next(
@@ -2752,10 +3251,14 @@ class InitiativeAgreementServices:
             da_status=(
                 action.current_status.status
                 if government
-                else organization_da_status(
-                    action.current_status.status,
-                    submitted=latest_event is not None,
-                )
+                else self._organization_eoc_da_status(action, latest)
+            ),
+            sub_status=(
+                self._submission_sub_status(latest)
+                if government
+                and latest is not None
+                and latest.status in SUBMISSION_STATUSES_WITH_SUB_STATUS
+                else None
             ),
             status=(
                 "Draft"
@@ -2948,16 +3451,99 @@ class InitiativeAgreementServices:
                     },
                 )
             )
+            # The submission's first sub-status (#5757): Assigned when an
+            # analyst already has the action, otherwise none yet.
+            assigned_analyst_id = getattr(action, "assigned_analyst_id", None)
             self.repo.db.add(
                 DaEocSubmissionHistory(
                     da_eoc_submission_id=current.da_eoc_submission_id,
                     event="SUB_STATUS_CHANGE",
-                    sub_status=None,
+                    sub_status=("Assigned" if assigned_analyst_id else None),
                     user_profile_id=user.user_profile_id,
+                    snapshot=(
+                        {"assigned_analyst_id": assigned_analyst_id}
+                        if assigned_analyst_id
+                        else None
+                    ),
+                )
+            )
+            first_submission = not any(
+                row.status != "Draft" for row in rows if row is not current
+            )
+            await self.repo.add_designated_action_history(
+                DesignatedActionHistory(
+                    designated_action_id=action.designated_action_id,
+                    designated_action_group_uuid=action.group_uuid,
+                    event=EVENT_SUBMITTED,
+                    status_id=action.current_status_id,
+                    user_profile_id=user.user_profile_id,
+                    display_name=self._display_name(user),
+                    snapshot={
+                        "submission_id": current.da_eoc_submission_id,
+                        "first_submission": first_submission,
+                    },
                 )
             )
         await self.repo.db.flush()
+        if submit:
+            await self._notify_eoc_submitted(action, first_submission)
         return await self.get_eoc(designated_action_id)
+
+    async def _notify_eoc_submitted(self, action, first_submission: bool) -> None:
+        """Tell IDIR a DA/EOC has been submitted (#5757): the assigned
+        analyst, or every active IA analyst when none is assigned. In-app
+        and email, like the other direct workflow notifications."""
+        import json
+
+        from lcfs.web.api.base import NotificationTypeEnum
+
+        assigned_analyst_id = getattr(action, "assigned_analyst_id", None)
+        if assigned_analyst_id is not None:
+            recipients = [await self.repo.get_user_profile_by_id(assigned_analyst_id)]
+        else:
+            recipients = await self.repo.get_active_ia_analysts()
+        label = f"DA{action.action_number}-IA{action.initiative_agreement_id}"
+        link_path = (
+            f"/initiative-agreements/{action.initiative_agreement_id}"
+            f"/designated-actions/{action.designated_action_id}"
+        )
+        subject = (
+            f"Evidence of completion submitted for {label}"
+            if first_submission
+            else f"Evidence of completion resubmitted for {label}"
+        )
+        for recipient in recipients:
+            if recipient is None:
+                continue
+            await self.notfn_service.send_direct_notification(
+                NotificationTypeEnum.IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_SUBMITTED,
+                recipient.user_profile_id,
+                getattr(recipient, "email", None),
+                NotificationMessageSchema(
+                    type="EOC submitted",
+                    related_transaction_id=label,
+                    related_organization_id=action.initiative_agreement.to_organization_id,
+                    origin_user_profile_id=getattr(
+                        self.request.user, "user_profile_id", None
+                    ),
+                    message=json.dumps(
+                        {
+                            "service": "designatedAction",
+                            "id": action.designated_action_id,
+                            "initiativeAgreementId": action.initiative_agreement_id,
+                            "status": "eoc submitted",
+                            "linkPath": link_path,
+                        }
+                    ),
+                ),
+                {
+                    "subject": subject,
+                    "action_label": label,
+                    "action_name": action.name,
+                    "requirement_number": None,
+                    "link_path": link_path,
+                },
+            )
 
     async def get_eoc_submission_document(
         self, designated_action_id, submission_id, document_id

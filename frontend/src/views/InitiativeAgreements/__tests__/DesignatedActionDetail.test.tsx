@@ -71,6 +71,7 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useRequestEocInformation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDesignatedActionProfile: () => mockProfile(),
   useSetRecommendedCredits: () => ({ mutate: vi.fn() }),
+  useSubmissionReview: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useMarkDesignatedActionUnderReview: () => ({
     mutate: mockMarkUnderReview
   }),

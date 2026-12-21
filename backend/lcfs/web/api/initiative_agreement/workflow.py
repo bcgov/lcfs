@@ -489,3 +489,148 @@ TRANSITIONS = {
 }
 
 WORKFLOW_ACTIONS = tuple(TRANSITIONS)
+
+
+# --- DA/EOC submission review (#5755, #5503) ---------------------------------
+# Review runs on the submission's own status (da_eoc_submission.status), not
+# the designated action's: a submission moves Submitted -> Recommended by
+# analyst -> Recommended by manager -> Approved or Rejected, and the
+# designated action's status does not change. The IA manager and the
+# Director can each send a submission back one step. Like TRANSITIONS above,
+# the whole table is here so the rules read in one place and the tests assert
+# against the table the API enforces.
+SUBMISSION_STATUS_DRAFT = "Draft"
+SUBMISSION_STATUS_SUBMITTED = "Submitted"
+SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST = "Recommended by analyst"
+SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER = "Recommended by manager"
+SUBMISSION_STATUS_APPROVED = "Approved"
+SUBMISSION_STATUS_REJECTED = "Rejected"
+
+# Approved and Rejected are final: the submission is locked for every role.
+SUBMISSION_FINAL_STATUSES = (SUBMISSION_STATUS_APPROVED, SUBMISSION_STATUS_REJECTED)
+
+# Sub-statuses (Assigned, Under Review, Information requested, Information
+# updated) are internal workflow tracking that exists only while a
+# submission is Submitted (#5757).
+SUBMISSION_STATUSES_WITH_SUB_STATUS = (SUBMISSION_STATUS_SUBMITTED,)
+
+SUBMISSION_ACTION_RECOMMEND = "recommend"
+SUBMISSION_ACTION_NOT_RECOMMEND = "not_recommend"
+SUBMISSION_ACTION_RECOMMEND_TO_DIRECTOR = "recommend_to_director"
+SUBMISSION_ACTION_RETURN_TO_ANALYST = "return_to_analyst"
+SUBMISSION_ACTION_RETURN_TO_MANAGER = "return_to_manager"
+SUBMISSION_ACTION_APPROVE = "approve"
+SUBMISSION_ACTION_REJECT = "reject"
+
+
+class SubmissionTransition:
+    """One review action on a DA/EOC submission.
+
+    ``recommendation`` records the analyst's position for the steps after
+    it: True for a recommendation with credits, False for "not
+    recommended". Both land on Recommended by analyst (see the open PO
+    question in #5755); the flag lives on the history row.
+    """
+
+    def __init__(
+        self,
+        *,
+        roles,
+        from_status,
+        to_status,
+        requires_comment=False,
+        requires_credits=False,
+        requires_all_evidence_satisfactory=False,
+        recommendation=None,
+        issues_credits=False,
+    ):
+        self.roles = roles
+        self.from_status = from_status
+        self.to_status = to_status
+        self.requires_comment = requires_comment
+        self.requires_credits = requires_credits
+        self.requires_all_evidence_satisfactory = requires_all_evidence_satisfactory
+        self.recommendation = recommendation
+        self.issues_credits = issues_credits
+
+
+SUBMISSION_TRANSITIONS = {
+    # The analyst's recommendation, with the amount, once every EOC is
+    # satisfactory.
+    SUBMISSION_ACTION_RECOMMEND: SubmissionTransition(
+        roles=(RoleEnum.IA_ANALYST,),
+        from_status=SUBMISSION_STATUS_SUBMITTED,
+        to_status=SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+        requires_credits=True,
+        requires_all_evidence_satisfactory=True,
+        recommendation=True,
+    ),
+    # The analyst's negative recommendation (#5118): no amount, the
+    # evidence need not be satisfactory, and the reason is required.
+    SUBMISSION_ACTION_NOT_RECOMMEND: SubmissionTransition(
+        roles=(RoleEnum.IA_ANALYST,),
+        from_status=SUBMISSION_STATUS_SUBMITTED,
+        to_status=SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+        requires_comment=True,
+        recommendation=False,
+    ),
+    SUBMISSION_ACTION_RECOMMEND_TO_DIRECTOR: SubmissionTransition(
+        roles=(RoleEnum.IA_MANAGER,),
+        from_status=SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+        to_status=SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+    ),
+    # Returns go back one step and stay internal: the organization keeps
+    # seeing Submitted (#5754).
+    SUBMISSION_ACTION_RETURN_TO_ANALYST: SubmissionTransition(
+        roles=(RoleEnum.IA_MANAGER,),
+        from_status=SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+        to_status=SUBMISSION_STATUS_SUBMITTED,
+        requires_comment=True,
+    ),
+    SUBMISSION_ACTION_RETURN_TO_MANAGER: SubmissionTransition(
+        roles=(RoleEnum.DIRECTOR,),
+        from_status=SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+        to_status=SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+        requires_comment=True,
+    ),
+    # Approval issues the recommended credits in the same transaction.
+    SUBMISSION_ACTION_APPROVE: SubmissionTransition(
+        roles=(RoleEnum.DIRECTOR,),
+        from_status=SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+        to_status=SUBMISSION_STATUS_APPROVED,
+        issues_credits=True,
+    ),
+    SUBMISSION_ACTION_REJECT: SubmissionTransition(
+        roles=(RoleEnum.DIRECTOR,),
+        from_status=SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+        to_status=SUBMISSION_STATUS_REJECTED,
+        requires_comment=True,
+    ),
+}
+
+SUBMISSION_ACTIONS = tuple(SUBMISSION_TRANSITIONS)
+
+# The steps of the designated action workflow (TRANSITIONS) that the
+# submission review replaces once evidence has been submitted. The evidence
+# steps (accepting the evidence, and #5516's whole-submission revision
+# request) stay until #5760 retires that workflow.
+REPLACED_BY_SUBMISSION_REVIEW = (
+    ACTION_RECOMMEND_TO_MANAGER,
+    ACTION_NOT_RECOMMEND,
+    ACTION_RETURN,
+    ACTION_RECOMMEND_TO_DIRECTOR,
+    ACTION_APPROVE,
+    ACTION_REJECT,
+)
+
+
+def submission_actions_for(status, user) -> list:
+    """The review actions this user may take on a submission in this
+    status. Role and status both come from SUBMISSION_TRANSITIONS."""
+    if user is None or not is_government(user):
+        return []
+    return [
+        name
+        for name, transition in SUBMISSION_TRANSITIONS.items()
+        if transition.from_status == status and has_any_role(user, transition.roles)
+    ]

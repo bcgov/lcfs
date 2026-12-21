@@ -1500,6 +1500,84 @@ class InitiativeAgreementRepository:
         return list((await self.db.execute(query)).scalars().all())
 
     @repo_handler
+    async def get_submission_review_states(
+        self, designated_action_ids: Sequence[int]
+    ) -> Dict[int, dict]:
+        """Each action's latest non-Draft DA/EOC submission (#5755, #5757):
+        its id, status and current sub-status, keyed by action id. Actions
+        with nothing submitted are absent. A sub-status is reported only
+        while the submission is Submitted."""
+        from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+            EVENT_SUB_STATUS_CHANGE,
+            DaEocSubmission,
+            DaEocSubmissionHistory,
+        )
+        from lcfs.web.api.initiative_agreement.workflow import (
+            SUBMISSION_STATUS_DRAFT,
+            SUBMISSION_STATUSES_WITH_SUB_STATUS,
+        )
+
+        ids = sorted({i for i in designated_action_ids if i is not None})
+        if not ids:
+            return {}
+        latest = (
+            await self.db.execute(
+                select(
+                    DaEocSubmission.designated_action_id,
+                    DaEocSubmission.da_eoc_submission_id,
+                    DaEocSubmission.status,
+                )
+                .where(
+                    DaEocSubmission.designated_action_id.in_(ids),
+                    DaEocSubmission.status != SUBMISSION_STATUS_DRAFT,
+                )
+                .distinct(DaEocSubmission.designated_action_id)
+                .order_by(
+                    DaEocSubmission.designated_action_id,
+                    DaEocSubmission.da_eoc_submission_id.desc(),
+                )
+            )
+        ).all()
+        states = {
+            action_id: {
+                "submission_id": submission_id,
+                "status": status,
+                "sub_status": None,
+            }
+            for action_id, submission_id, status in latest
+        }
+        open_ids = [
+            state["submission_id"]
+            for state in states.values()
+            if state["status"] in SUBMISSION_STATUSES_WITH_SUB_STATUS
+        ]
+        if open_ids:
+            # The latest sub-status event wins, a NULL clear included (see
+            # current_sub_status_query).
+            sub_statuses = dict(
+                (
+                    await self.db.execute(
+                        select(
+                            DaEocSubmissionHistory.da_eoc_submission_id,
+                            DaEocSubmissionHistory.sub_status,
+                        )
+                        .where(
+                            DaEocSubmissionHistory.da_eoc_submission_id.in_(open_ids),
+                            DaEocSubmissionHistory.event == EVENT_SUB_STATUS_CHANGE,
+                        )
+                        .distinct(DaEocSubmissionHistory.da_eoc_submission_id)
+                        .order_by(
+                            DaEocSubmissionHistory.da_eoc_submission_id,
+                            DaEocSubmissionHistory.da_eoc_submission_history_id.desc(),
+                        )
+                    )
+                ).all()
+            )
+            for state in states.values():
+                state["sub_status"] = sub_statuses.get(state["submission_id"])
+        return states
+
+    @repo_handler
     async def get_eoc_document_snapshot(self, designated_action_id: int):
         from lcfs.db.models.document import DocumentFolder, DocumentFolderItem
 

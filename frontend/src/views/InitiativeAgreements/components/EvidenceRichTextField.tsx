@@ -117,7 +117,7 @@ export const EvidenceRichTextField = ({
   placeholder,
   onUploadingChange
 }: EvidenceRichTextFieldProps) => {
-  const { t } = useTranslation(['common'])
+  const { t } = useTranslation(['common', 'initiativeAgreement'])
   const editorRef = useRef<ReactQuill | null>(null)
   const { mutateAsync: uploadFiles } = useFolderUpload(
     'designatedAction',
@@ -291,6 +291,21 @@ export const EvidenceRichTextField = ({
       if (format === 'attach') button.removeAttribute('aria-pressed')
     })
   }, [label, readOnly, testId, t])
+
+  // Quill's link tooltip: an unlabelled URL box, and a preview link with no
+  // text until a link is chosen (#5756). react-quill can re-create the
+  // editor on any render, so this runs after each one.
+  useEffect(() => {
+    const tooltip = editorRef.current
+      ?.getEditor()
+      ?.container?.querySelector('.ql-tooltip')
+    tooltip
+      ?.querySelector('input')
+      ?.setAttribute('aria-label', t('initiativeAgreement:submission.linkUrl'))
+    tooltip
+      ?.querySelector('a.ql-preview')
+      ?.setAttribute('aria-label', t('initiativeAgreement:submission.openLink'))
+  })
 
   return (
     <BCBox sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
