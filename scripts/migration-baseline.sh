@@ -12,8 +12,9 @@ after    Build the current checkout's proposed baseline and capture it without v
 compare  Compare the saved before/after captures; exit nonzero on differences or errors.
 
 Each capture uses its own disposable PostgreSQL server and cleans it up automatically.
-Switch to the proposed baseline branch before running after. No branch is switched,
-baseline generated, environment seeded, or existing database modified by this script.
+Run before on main before baseline activation. After the baseline PR stack has merged
+into main, update that checkout and run after, then compare. This script does not switch
+branches, generate a baseline, seed an environment, or modify an existing database.
 Evidence defaults to a worktree-specific directory outside the repository.
 Existing captures are never overwritten. Docker Compose, Git, and Python 3 are required.
 EOF

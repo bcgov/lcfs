@@ -58,7 +58,7 @@ From the repository root, with Docker running:
 
 ```bash
 scripts/migration-baseline.sh before
-# Switch to the branch containing the proposed baseline, then:
+# After the baseline PR stack merges into main, update this checkout to latest main.
 scripts/migration-baseline.sh after
 scripts/migration-baseline.sh compare
 ```
@@ -71,14 +71,27 @@ must supply them itself. Neither command touches existing databases.
 Capture containers run as the invoking UID/GID, so private evidence remains
 readable by that user on Linux as well as Docker Desktop.
 
-Use the same worktree for both branches. Evidence defaults to a worktree-specific
-directory under `${XDG_STATE_HOME:-$HOME/.local/state}/lcfs-migration-baseline`,
+Run `before` on the agreed pre-activation `main` revision while the old migration
+chain is still present. Keep that capture while the #5330 PR stack is integrated.
+Once the baseline stack has merged into `main`, update the same checkout and run
+`after`, then `compare`. **No switch to a candidate branch is required.** If the
+reference schema changes before activation, refresh the approved `before` capture
+in a new evidence directory rather than suppressing those differences.
+
+Evidence defaults to a worktree-specific directory under
+`${XDG_STATE_HOME:-$HOME/.local/state}/lcfs-migration-baseline`,
 outside the repository. Optionally pass the same approved evidence directory as
 the second argument to all three commands (also needed across different worktrees).
 Existing captures are refused, not overwritten; use a new directory for another run.
 Full build/migration/capture/comparison logs are retained under its `logs` directory,
 even on failure. Uncommitted checkouts are explicitly marked dirty in provenance;
-use committed source branches for reviewable reference evidence.
+use committed source revisions for reviewable reference evidence.
+
+Do not commit the full `before`/`after` capture directories. Keep them in approved
+storage through comparison and cutover; updating `main` does not remove them.
+The PR stack retains old/new source in Git history, not the captured database
+states. Reviewed frozen schema and migration-owned reference assets from #5773
+are separate from unrestricted captures and production data.
 
 `compare` needs no database server. It prints a match or fails with the paths to
 the complete diff/error logs. It does not reject a PR or roll back a database.
