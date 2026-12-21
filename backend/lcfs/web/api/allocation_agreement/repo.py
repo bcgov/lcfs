@@ -28,6 +28,7 @@ from lcfs.web.api.base import (
     PaginatedQueryBuilder,
     PaginationRequestSchema,
     apply_filter_conditions,
+    drop_unsupported_filters,
     validate_pagination,
 )
 from lcfs.web.api.fuel_code.repo import FuelCodeRepository
@@ -197,6 +198,7 @@ class AllocationAgreementRepository:
     async def get_allocation_agreements_paginated(
         self, pagination: PaginationRequestSchema, compliance_report_id: int
     ) -> Tuple[List[AllocationAgreement], int]:
+        pagination = drop_unsupported_filters(pagination, set())
         conditions = [AllocationAgreement.compliance_report_id == compliance_report_id]
         offset = 0 if pagination.page < 1 else (pagination.page - 1) * pagination.size
         limit = pagination.size
@@ -387,6 +389,8 @@ class AllocationAgreementRepository:
                     == selected_org_name,
                 )
             )
+
+        pagination = drop_unsupported_filters(pagination, set(columns))
 
         def column_filter(filter_model):
             column = columns.get(filter_model.field)
