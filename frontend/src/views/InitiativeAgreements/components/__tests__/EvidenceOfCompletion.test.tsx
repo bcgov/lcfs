@@ -36,6 +36,7 @@ vi.mock('react-quill-new', async () => {
       getModule: () => null
       getSelection: () => { index: number; length: number }
       getLength: () => number
+      getSemanticHTML: () => string
       insertText: (
         index: number,
         text: string,
@@ -60,6 +61,9 @@ vi.mock('react-quill-new', async () => {
           root: {
             get innerHTML() {
               return html.current
+                .replace(/<ul>/g, '<ol>')
+                .replace(/<\/ul>/g, '</ol>')
+                .replace(/<li>/g, '<li data-list="bullet">')
             },
             setAttribute: (name, value) =>
               input.current?.setAttribute(name, value)
@@ -67,6 +71,7 @@ vi.mock('react-quill-new', async () => {
           getModule: () => null,
           getSelection: () => ({ index: 0, length: 0 }),
           getLength: () => evidencePlainText(html.current).length + 1,
+          getSemanticHTML: () => html.current,
           insertText: (
             _index: number,
             text: string,
@@ -514,6 +519,40 @@ describe('EvidenceOfCompletion', () => {
     expect(mockUpdate.mock.calls[0][0]).toMatchObject({
       analystReview: expect.stringContaining('Evaluation draft')
     })
+  })
+
+  test('preserves bullet lists when attaching a file and autosaving an answer', async ({
+    render,
+    app
+  }) => {
+    render(<EvidenceOfCompletion designatedActionId="9" />, app)
+    openEoc()
+    const field = screen.getByTestId('eoc-review-1')
+    fireEvent.focus(field)
+    fireEvent.change(field, {
+      target: { value: '<ul><li>Permits verified</li></ul>' }
+    })
+    const file = new File(['evidence'], 'permit.pdf', {
+      type: 'application/pdf'
+    })
+    fireEvent.change(screen.getByTestId('eoc-review-1-attach-input'), {
+      target: { files: [file] }
+    })
+    await waitFor(() =>
+      expect(field).toHaveValue('Permits verified\npermit.pdf')
+    )
+    await act(async () => {
+      fireEvent.blur(field)
+    })
+
+    expect(mockUpdate).toHaveBeenCalledWith(
+      {
+        evidenceRequirementId: 1,
+        analystReview:
+          '<ul><li>Permits verified</li></ul><a href="#eoc-document-42">permit.pdf</a> '
+      },
+      expect.any(Object)
+    )
   })
 
   test('rejects invalid files without uploading and reports upload failures', async ({

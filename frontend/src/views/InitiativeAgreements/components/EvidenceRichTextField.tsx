@@ -235,7 +235,7 @@ export const EvidenceRichTextField = ({
         index += file.name.length
         editor.insertText(index, ' ', { link: false }, 'api')
         index += 1
-        const html = editor.root.innerHTML
+        const html = editor.getSemanticHTML()
         updateValue(html)
       }
     } catch (err) {
