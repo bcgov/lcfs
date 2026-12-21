@@ -132,7 +132,9 @@ class CreateInitiativeAgreementHistorySchema(BaseSchema):
 
 
 class DesignatedActionStatusSchema(BaseSchema):
-    designated_action_status_id: int
+    # None when an organization reads an internal review step as Submitted
+    # (#5754): the id would name the step.
+    designated_action_status_id: Optional[int] = None
     status: str
     # Drives the workflow progress stepper on the action detail page.
     display_order: Optional[int] = None
