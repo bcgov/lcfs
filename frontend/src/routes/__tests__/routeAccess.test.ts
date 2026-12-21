@@ -314,15 +314,15 @@ describe('application route access', () => {
   })
 
   test('IDIR users may open only their own profile from the header', () => {
-    expect(canAccessApplicationRoute('/admin/users/42', users.analystSelf)).toBe(
-      true
-    )
+    expect(
+      canAccessApplicationRoute('/admin/users/42', users.analystSelf)
+    ).toBe(true)
     expect(
       canAccessApplicationRoute('/admin/users/42', users.governmentSelf)
     ).toBe(true)
-    expect(canAccessApplicationRoute('/admin/users/43', users.analystSelf)).toBe(
-      false
-    )
+    expect(
+      canAccessApplicationRoute('/admin/users/43', users.analystSelf)
+    ).toBe(false)
     expect(canAccessApplicationRoute('/admin/users', users.analystSelf)).toBe(
       false
     )
