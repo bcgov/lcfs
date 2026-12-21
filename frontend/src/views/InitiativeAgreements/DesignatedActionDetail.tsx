@@ -50,7 +50,12 @@ import { DesignatedActionHistoryPanel } from './components/DesignatedActionHisto
 import { PackageLockNotice } from './components/PackageLockNotice'
 import { ChangeOrderStateChip } from './components/ChangeOrderStateChip'
 import { SubmissionReviewActions } from './components/SubmissionReviewActions'
-import { reviewOpen, reviewStatus, visuallyHidden } from './submissionStatus'
+import {
+  reviewOpen,
+  reviewProgress,
+  reviewStatus,
+  visuallyHidden
+} from './submissionStatus'
 import { RemoveDesignatedAction } from './components/RemoveDesignatedAction'
 import { VersionHistoryButton } from './components/RecordVersions'
 import type { EvidenceRequirement } from './components/EvidenceRequirementCard'
@@ -58,8 +63,8 @@ import type { EvidenceRequirement } from './components/EvidenceRequirementCard'
 // The shared document machinery keys on this string for designated actions.
 const PARENT_TYPE = 'designatedAction'
 
-// The wireframe's workflow milestones, keyed by the status lookup's
-// display_order: a status at or past the threshold completes the step.
+// The wireframe's workflow milestones, on the scale of reviewProgress:
+// progress at or past the threshold completes the step.
 const WORKFLOW_STEPS = [
   {
     labelKey: 'initiativeAgreement:actionDetail.steps.submissionReceived',
@@ -121,7 +126,7 @@ const DesignatedActionDetailIDIR = () => {
   const canEditCredits =
     canRecommend &&
     analystReviewOpen &&
-    action?.currentStatus?.status !== 'Approved' &&
+    reviewStatus(action) !== 'Approved' &&
     action?.transactionId == null
 
   const { data: requirements = [] } =
@@ -230,7 +235,7 @@ const DesignatedActionDetailIDIR = () => {
   // caller's role may make them (#5552): analysts and managers, and the
   // Director in a Draft or a change order draft.
   const canEditPackage = packageEditable && action.canEditPackage === true
-  const displayOrder = action.currentStatus?.displayOrder ?? 0
+  const progress = reviewProgress(action)
   const actionLabel = `DA${action.actionNumber}-IA${action.initiativeAgreementId}`
   const renderRequestAction = (
     requirement: EvidenceRequirement,
@@ -316,7 +321,7 @@ const DesignatedActionDetailIDIR = () => {
         data-test="designated-action-stepper"
       >
         {WORKFLOW_STEPS.map((step) => (
-          <Step key={step.labelKey} completed={displayOrder >= step.threshold}>
+          <Step key={step.labelKey} completed={progress >= step.threshold}>
             <StepLabel>{t(step.labelKey)}</StepLabel>
           </Step>
         ))}

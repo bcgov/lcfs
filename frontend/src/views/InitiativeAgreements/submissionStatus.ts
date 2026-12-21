@@ -3,7 +3,10 @@
 // the one to show. The grids and the DA page read both through here, so
 // the two can never disagree.
 interface ReviewStatusRow {
-  currentStatus?: { status?: string | null } | null
+  currentStatus?: {
+    status?: string | null
+    displayOrder?: number | null
+  } | null
   submissionStatus?: string | null
   submissionSubStatus?: string | null
 }
@@ -26,6 +29,17 @@ export const reviewStatusLabel = (row?: ReviewStatusRow | null): string => {
 // open: no submission yet, or a submission still Submitted.
 export const reviewOpen = (row?: ReviewStatusRow | null): boolean =>
   !row?.submissionStatus || row.submissionStatus === SUBMISSION_STATUS_SUBMITTED
+
+// How far review has got, on the scale of the status lookup's
+// display_order: 20 received, 30 under way, 50 recommended, 70 approved.
+// Once something is submitted, only the submission counts.
+export const reviewProgress = (row?: ReviewStatusRow | null): number => {
+  if (!row?.submissionStatus) return row?.currentStatus?.displayOrder ?? 0
+  if (row.submissionStatus === 'Approved') return 70
+  if (row.submissionStatus !== SUBMISSION_STATUS_SUBMITTED) return 50
+  const subStatus = row.submissionSubStatus
+  return subStatus && subStatus !== 'Assigned' ? 30 : 20
+}
 
 /** Hides content visually while keeping it for screen readers. */
 export const visuallyHidden = {

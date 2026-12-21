@@ -205,20 +205,27 @@ async def test_bceid_sees_internal_review_steps_as_submitted(eoc, da_status):
     assert page["daStatus"] == "Submitted"
     assert page["status"] == "Submitted"
 
-    # Government reads the real status.
+    # Government reads the submission's status too (#5755).
     eoc.as_user(IDIR_IA_ANALYST)
-    assert (await eoc.get())["daStatus"] == da_status
+    assert (await eoc.get())["daStatus"] == "Submitted"
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     "da_status", ["Information requested", "Approved", "Rejected", "Cancelled"]
 )
-async def test_bceid_sees_outcomes_and_requests_as_they_are(eoc, da_status):
-    await eoc.submit()
+async def test_only_the_submission_status_shows_once_submitted(eoc, da_status):
+    """The action's own status shows before anything is submitted, and is
+    history after (#5755)."""
     await eoc.set_da_status(da_status)
     eoc.as_bceid()
     assert (await eoc.get())["daStatus"] == da_status
+
+    await eoc.set_da_status("Not started")
+    await eoc.submit()
+    await eoc.set_da_status(da_status)
+    eoc.as_bceid()
+    assert (await eoc.get())["daStatus"] == "Submitted"
 
 
 @pytest.mark.anyio

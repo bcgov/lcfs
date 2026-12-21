@@ -120,12 +120,9 @@ from lcfs.web.api.initiative_agreement.workflow import (
     PACKAGE_EDITOR_ROLES,
     SET_UNDERWAY_ROLES,
     STATUS_APPROVED,
-    STATUS_CANCELLED,
-    STATUS_INFORMATION_REQUESTED,
     STATUS_NOT_STARTED,
     STATUS_RECOMMENDED_TO_DIRECTOR,
     STATUS_RECOMMENDED_TO_MANAGER,
-    STATUS_REJECTED,
     STATUS_RETURNED,
     STATUS_SUBMISSION_RECEIVED,
     STATUS_UNDERWAY,
@@ -176,26 +173,6 @@ from lcfs.web.core.decorators import service_handler
 from lcfs.web.exception.exceptions import DataNotFoundException
 
 logger = structlog.get_logger(__name__)
-
-
-def _shows_over_submission(da_status: str, submission_status: str) -> bool:
-    """Whether an organization sees the designated action's status in place
-    of its submission's (#5755).
-
-    Cancelled always shows. Otherwise the action's status counts only while
-    the submission is Submitted: the older workflow asked for information
-    (#5545), or it reached its outcome under the older workflow (#4898).
-    Review does not change the action's status, so once the submission has
-    moved on, the action's is out of date.
-    """
-    if da_status == STATUS_CANCELLED:
-        return True
-    return submission_status == SUBMISSION_STATUS_SUBMITTED and da_status in (
-        STATUS_INFORMATION_REQUESTED,
-        STATUS_APPROVED,
-        STATUS_REJECTED,
-    )
-
 
 # Upper bound on grid page size; the frontend asks for 25.
 MAX_PAGE_SIZE = 200
@@ -442,7 +419,7 @@ class InitiativeAgreementServices:
                 }
             )
         status = action.current_status.status
-        if review_state and not _shows_over_submission(status, submission_status):
+        if review_state:
             shown = organization_submission_status(submission_status)
         else:
             shown = organization_da_status(status, submitted=status != "Not started")
@@ -1345,13 +1322,22 @@ class InitiativeAgreementServices:
             submission_status != SUBMISSION_STATUS_SUBMITTED
         ):
             return []
+        if submission_status is not None:
+            # The action's own status no longer counts once something is
+            # submitted; issued credits still close it.
+            if action.transaction_id is not None:
+                return []
+            return [
+                name
+                for name, transition in TRANSITIONS.items()
+                if self._user_may(transition, user)
+                and name not in REPLACED_BY_SUBMISSION_REVIEW
+            ]
         current = action.current_status.status if action.current_status else None
         return [
             name
             for name, transition in TRANSITIONS.items()
-            if self._user_may(transition, user)
-            and current in transition.from_statuses
-            and (submission_status is None or name not in REPLACED_BY_SUBMISSION_REVIEW)
+            if self._user_may(transition, user) and current in transition.from_statuses
         ]
 
     async def _evidence_snapshot(self, designated_action_id: int) -> dict:
@@ -1406,15 +1392,9 @@ class InitiativeAgreementServices:
         ensure_open_to_da_activity(action.initiative_agreement)
         current_status = action.current_status.status if action.current_status else None
         submission = await self._latest_non_draft_submission(designated_action_id)
-        # Review of a submission runs on its own status (#5755), checked just
-        # below. The action's status then only says how far the older workflow
-        # got, and closes the review only if it ended there.
-        in_review = (
-            current_status in IN_REVIEW_STATUSES
-            if submission is None
-            else current_status
-            not in (STATUS_APPROVED, STATUS_REJECTED, STATUS_CANCELLED)
-        )
+        # Once something is submitted, only the submission's status counts
+        # (#5755); it is checked just below.
+        in_review = submission is not None or current_status in IN_REVIEW_STATUSES
         if action.transaction_id is not None or not in_review:
             raise HTTPException(
                 status_code=400,
@@ -1466,6 +1446,7 @@ class InitiativeAgreementServices:
         if submission is not None and (
             data.action in REPLACED_BY_SUBMISSION_REVIEW
             or submission.status != SUBMISSION_STATUS_SUBMITTED
+            or action.transaction_id is not None
         ):
             raise HTTPException(
                 status_code=409,
@@ -1488,7 +1469,9 @@ class InitiativeAgreementServices:
             )
 
         current = action.current_status.status if action.current_status else None
-        if current not in transition.from_statuses:
+        # With a submission, its status was checked above and the action's own
+        # no longer counts (#5755).
+        if submission is None and current not in transition.from_statuses:
             raise HTTPException(
                 status_code=400,
                 detail=(
@@ -3080,17 +3063,9 @@ class InitiativeAgreementServices:
         """The action's status as an organization sees it on the EOC page:
         once something is submitted, the submission's masked status (#5755);
         before, the action's own status through organization_da_status."""
-        status = action.current_status.status
-        if (
-            latest is not None
-            and latest.status != SUBMISSION_STATUS_DRAFT
-            and not _shows_over_submission(status, latest.status)
-        ):
+        if latest is not None and latest.status != SUBMISSION_STATUS_DRAFT:
             return organization_submission_status(latest.status)
-        return organization_da_status(
-            status,
-            submitted=latest is not None and latest.status != SUBMISSION_STATUS_DRAFT,
-        )
+        return organization_da_status(action.current_status.status, submitted=False)
 
     async def get_eoc(self, designated_action_id: int):
         from lcfs.web.api.initiative_agreement.schema import EOCSchema
@@ -3276,7 +3251,7 @@ class InitiativeAgreementServices:
             ),
             sibling_action_ids=sibling_action_ids,
             da_status=(
-                action.current_status.status
+                (latest.status if latest else action.current_status.status)
                 if government
                 else self._organization_eoc_da_status(action, latest)
             ),

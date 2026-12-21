@@ -22,6 +22,7 @@ from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     DesignatedActionHistory,
 )
 from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
+    REVIEW_OUTCOME_INFORMATION_REQUESTED,
     REVIEW_OUTCOME_SATISFACTORY,
 )
 from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
@@ -541,13 +542,13 @@ async def test_bceid_sees_the_masked_status_and_no_sub_status(review, status, sh
 @pytest.mark.parametrize(
     "status,shown",
     [
-        ("Submitted", "Information requested"),
+        ("Submitted", "Submitted"),
         ("Recommended by analyst", "Submitted"),
         ("Approved", "Approved"),
         ("Rejected", "Rejected"),
     ],
 )
-async def test_bceid_does_not_see_an_old_request_once_review_moves_on(
+async def test_bceid_never_sees_the_actions_own_status_once_submitted(
     review, status, shown
 ):
     """The action's own status stays where the older workflow left it."""
@@ -807,6 +808,28 @@ async def test_backfilled_review_can_be_returned_and_recommended_again(
     assert again.status_code == 200, again.text
     assert again.json()["submissionStatus"] == "Recommended by analyst"
     assert again.json()["recommendedCredits"] == 300
+
+
+@pytest.mark.anyio
+async def test_information_can_be_requested_on_a_returned_backfilled_review(review):
+    """The action's own status still reads Recommended to manager."""
+    s = review
+    await _backfilled(s, "Recommended to manager")
+    assert (await s.review("manager", "return_to_analyst")).status_code == 200
+    s.eoc1.review_outcome = REVIEW_OUTCOME_INFORMATION_REQUESTED
+    s.eoc1.missing_information = "Add the invoice."
+    await s.db.flush()
+    s.as_role("analyst")
+    response = await s.client.put(
+        str(
+            s.app.url_path_for(
+                "perform_designated_action_workflow",
+                designated_action_id=s.action.designated_action_id,
+            )
+        ),
+        json={"action": "request_information"},
+    )
+    assert response.status_code == 200, response.text
 
 
 @pytest.mark.anyio
