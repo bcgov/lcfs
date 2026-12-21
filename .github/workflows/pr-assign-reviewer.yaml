@@ -3,7 +3,9 @@ name: Assign PR reviewer
 # Requests one reviewer from the dev rotation and assigns that same user when
 # a PR is opened or marked ready for review. Picks whoever has the fewest
 # pending review requests across open PRs, never the author; ties rotate by PR
-# number. Run manually to apply the same rule to existing open PRs.
+# number. A PR that already has an assignee keeps it: nobody is added, and an
+# assignee from the rotation is the reviewer requested. Run manually to apply
+# the same rule to existing open PRs.
 #
 # Runs on pull_request: GitHub blocks pull_request_target in public repos by
 # default. Fork and Dependabot PRs get a read-only token on pull_request, so
@@ -54,9 +56,9 @@ jobs:
             }
 
             const assignIfNeeded = async (pr, login) => {
-              const assigned = pr.assignees.some((u) => same(u.login, login));
-              if (assigned) {
-                core.info(`PR #${pr.number} is already assigned to ${login}.`);
+              if (pr.assignees.length) {
+                const current = pr.assignees.map((u) => u.login).join(', ');
+                core.info(`PR #${pr.number} is already assigned to ${current}.`);
                 return;
               }
 
@@ -105,11 +107,15 @@ jobs:
                 return;
               }
 
-              // Fewest pending requests wins; on a tie, start the scan at a
+              // Someone from the rotation who is already assigned reviews it.
+              // Otherwise fewest pending requests wins; on a tie, start the scan at a
               // PR-number offset so equal-load picks rotate through the team.
               const start = pr.number % candidates.length;
               const order = [...candidates.slice(start), ...candidates.slice(0, start)];
-              const pick = order.reduce((best, c) =>
+              const assignee = candidates.find((c) =>
+                pr.assignees.some((u) => same(u.login, c)),
+              );
+              const pick = assignee ?? order.reduce((best, c) =>
                 load[c.toLowerCase()] < load[best.toLowerCase()] ? c : best,
               );
 
