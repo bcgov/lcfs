@@ -566,7 +566,7 @@ async def test_search_organizations_forbidden_without_reporting_role(
 @pytest.mark.parametrize(
     "roles",
     [
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
         [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING],
         [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
     ],
