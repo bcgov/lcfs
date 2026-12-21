@@ -125,6 +125,7 @@ from lcfs.web.api.initiative_agreement.workflow import (
     STATUS_NOT_STARTED,
     STATUS_RECOMMENDED_TO_DIRECTOR,
     STATUS_RECOMMENDED_TO_MANAGER,
+    STATUS_REJECTED,
     STATUS_RETURNED,
     STATUS_SUBMISSION_RECEIVED,
     STATUS_UNDERWAY,
@@ -176,16 +177,25 @@ from lcfs.web.exception.exceptions import DataNotFoundException
 
 logger = structlog.get_logger(__name__)
 
-# Designated action statuses an organization sees in place of its
-# submission's status (#5755): the action was cancelled, the older workflow
-# asked for information (#5545), or it reached its outcome under the older
-# workflow (#4898) before review moved to the submission.
-DA_STATUSES_SHOWN_OVER_SUBMISSION = (
-    STATUS_INFORMATION_REQUESTED,
-    STATUS_CANCELLED,
-    STATUS_APPROVED,
-    "Rejected",
-)
+
+def _shows_over_submission(da_status: str, submission_status: str) -> bool:
+    """Whether an organization sees the designated action's status in place
+    of its submission's (#5755).
+
+    Cancelled always shows. Otherwise the action's status counts only while
+    the submission is Submitted: the older workflow asked for information
+    (#5545), or it reached its outcome under the older workflow (#4898).
+    Review does not change the action's status, so once the submission has
+    moved on, the action's is out of date.
+    """
+    if da_status == STATUS_CANCELLED:
+        return True
+    return submission_status == SUBMISSION_STATUS_SUBMITTED and da_status in (
+        STATUS_INFORMATION_REQUESTED,
+        STATUS_APPROVED,
+        STATUS_REJECTED,
+    )
+
 
 # Upper bound on grid page size; the frontend asks for 25.
 MAX_PAGE_SIZE = 200
@@ -432,7 +442,7 @@ class InitiativeAgreementServices:
                 }
             )
         status = action.current_status.status
-        if review_state and status not in DA_STATUSES_SHOWN_OVER_SUBMISSION:
+        if review_state and not _shows_over_submission(status, submission_status):
             shown = organization_submission_status(submission_status)
         else:
             shown = organization_da_status(status, submitted=status != "Not started")
@@ -1395,15 +1405,22 @@ class InitiativeAgreementServices:
         self._require_not_pending(action)
         ensure_open_to_da_activity(action.initiative_agreement)
         current_status = action.current_status.status if action.current_status else None
-        if (
-            action.transaction_id is not None
-            or current_status not in IN_REVIEW_STATUSES
-        ):
+        submission = await self._latest_non_draft_submission(designated_action_id)
+        # Review of a submission runs on its own status (#5755), checked just
+        # below. The action's status then only says how far the older workflow
+        # got, and closes the review only if it ended there.
+        in_review = (
+            current_status in IN_REVIEW_STATUSES
+            if submission is None
+            else current_status
+            not in (STATUS_APPROVED, STATUS_REJECTED, STATUS_CANCELLED)
+        )
+        if action.transaction_id is not None or not in_review:
             raise HTTPException(
                 status_code=400,
                 detail="Recommended credits can only be changed while an action is in review.",
             )
-        await self._ensure_submission_open_to_review(designated_action_id)
+        self._ensure_open_to_review(submission)
         if credits is not None:
             if credits < 0:
                 raise HTTPException(
@@ -1638,7 +1655,12 @@ class InitiativeAgreementServices:
         Submitted: it is recommended, or Approved or Rejected and locked for
         every role (#5755). Actions with no portal submission keep the older
         rules."""
-        submission = await self._latest_non_draft_submission(designated_action_id)
+        self._ensure_open_to_review(
+            await self._latest_non_draft_submission(designated_action_id)
+        )
+
+    @staticmethod
+    def _ensure_open_to_review(submission) -> None:
         if submission is not None and submission.status != SUBMISSION_STATUS_SUBMITTED:
             raise HTTPException(
                 status_code=409,
@@ -2121,6 +2143,11 @@ class InitiativeAgreementServices:
                 detail="Only an IA analyst or manager can record an assessment.",
             )
         if provided & review_fields:
+            # Under the action's lock, like the review steps, so an assessment
+            # cannot land after a recommendation it was not part of.
+            action = await self._get_action_or_404(
+                action.designated_action_id, user, for_update=True
+            )
             ensure_open_to_da_activity(action.initiative_agreement)
             await self._ensure_submission_open_to_review(action.designated_action_id)
         if provided & definition_fields:
@@ -3057,7 +3084,7 @@ class InitiativeAgreementServices:
         if (
             latest is not None
             and latest.status != SUBMISSION_STATUS_DRAFT
-            and status not in DA_STATUSES_SHOWN_OVER_SUBMISSION
+            and not _shows_over_submission(status, latest.status)
         ):
             return organization_submission_status(latest.status)
         return organization_da_status(

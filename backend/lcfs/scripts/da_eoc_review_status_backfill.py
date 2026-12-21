@@ -43,7 +43,8 @@ The script never connects to the database. It writes three SQL files:
   and the patch's history rows are deleted. Ends in ROLLBACK as well.
 
 Run per environment, through the usual patch process. Re-running the patch is
-safe: once a submission has moved, it no longer matches.
+safe: a submission with any review step on it, this backfill's or a person's,
+is skipped, so one returned to Submitted since stays there.
 """
 
 import argparse
@@ -132,6 +133,11 @@ SELECT * FROM (
     ) last_return
         ON last_return.designated_action_id = da.designated_action_id
     WHERE latest.status = 'Submitted'
+      AND NOT EXISTS (
+          SELECT 1 FROM da_eoc_submission_history r
+          WHERE r.da_eoc_submission_id = latest.da_eoc_submission_id
+            AND r.event = '{REVIEW_EVENT}'
+      )
 ) plan
 WHERE plan.to_status IS NOT NULL
 ORDER BY plan.designated_action_id
@@ -175,7 +181,13 @@ WHERE h.da_eoc_submission_id = s.da_eoc_submission_id
   AND h.event = '{REVIEW_EVENT}'
   AND h.create_user = '{AUDIT_USERNAME}'
   AND h.snapshot->>'backfill' = '{BACKFILL_TAG}'
-  AND s.status = h.snapshot->>'from_status';
+  AND s.status = h.snapshot->>'from_status'
+  AND NOT EXISTS (
+      SELECT 1 FROM da_eoc_submission_history later
+      WHERE later.da_eoc_submission_id = h.da_eoc_submission_id
+        AND later.event = '{REVIEW_EVENT}'
+        AND later.da_eoc_submission_history_id > h.da_eoc_submission_history_id
+  );
 """.strip(),
         f"""
 INSERT INTO da_eoc_submission_history

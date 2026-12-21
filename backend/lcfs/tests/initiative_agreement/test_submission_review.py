@@ -24,6 +24,9 @@ from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
 from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
     REVIEW_OUTCOME_SATISFACTORY,
 )
+from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
+    InitiativeAgreement,
+)
 from lcfs.db.models.transaction.Transaction import Transaction
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.scripts import da_eoc_review_status_backfill as backfill
@@ -39,6 +42,7 @@ from lcfs.tests.initiative_agreement.test_initiative_agreement_api import (
     IDIR_IA_ANALYST,
     _action_status_id,
 )
+from lcfs.web.api.initiative_agreement.repo import _agreement_credit_totals
 from lcfs.web.api.initiative_agreement.workflow import (
     SUBMISSION_ACTIONS,
     SUBMISSION_TRANSITIONS,
@@ -318,6 +322,25 @@ async def test_full_review_writes_audit_rows_issues_credits_once_and_leaves_da_s
     assert transaction.compliance_units == 400
     assert await s.da_status() == da_status
 
+    # The agreement's awarded credits count it.
+    totals, _, awarded_credits = _agreement_credit_totals()
+    assert (
+        await s.db.scalar(
+            select(awarded_credits)
+            .select_from(InitiativeAgreement)
+            .outerjoin(
+                totals,
+                totals.c.initiative_agreement_id
+                == InitiativeAgreement.initiative_agreement_id,
+            )
+            .where(
+                InitiativeAgreement.initiative_agreement_id
+                == s.agreement.initiative_agreement_id
+            )
+        )
+        == 400
+    )
+
     # A repeat approval is refused and issues nothing.
     transactions = await s.db.scalar(select(func.count()).select_from(Transaction))
     assert (await s.review("director", "approve", comment=None)).status_code == 409
@@ -512,6 +535,37 @@ async def test_bceid_sees_the_masked_status_and_no_sub_status(review, status, sh
     assert row["currentStatus"]["status"] == shown
     assert row["submissionStatus"] == shown
     assert row["submissionSubStatus"] is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "status,shown",
+    [
+        ("Submitted", "Information requested"),
+        ("Recommended by analyst", "Submitted"),
+        ("Approved", "Approved"),
+        ("Rejected", "Rejected"),
+    ],
+)
+async def test_bceid_does_not_see_an_old_request_once_review_moves_on(
+    review, status, shown
+):
+    """The action's own status stays where the older workflow left it."""
+    s = review
+    s.action.current_status_id = await _action_status_id(s.db, "Information requested")
+    await s.set_status(status)
+    s.as_signer()
+    assert (await s.client.get(s.eoc_url)).json()["daStatus"] == shown
+    agreement = await s.client.get(
+        str(
+            s.app.url_path_for(
+                "get_initiative_agreement_profile",
+                initiative_agreement_id=s.agreement.initiative_agreement_id,
+            )
+        )
+    )
+    [row] = agreement.json()["designatedActions"]
+    assert row["currentStatus"]["status"] == shown
 
 
 # --- Sub-statuses (#5757) ------------------------------------------------------
@@ -727,6 +781,42 @@ async def test_backfill_dry_run_apply_and_rollback(review, da_status, expected):
         + await s.history(EVENT_SUB_STATUS_CHANGE)
         if e.create_user == backfill.AUDIT_USERNAME
     ]
+
+
+async def _backfilled(s, da_status):
+    """A review that was in flight at ``da_status`` when the backfill ran."""
+    s.action.current_status_id = await _action_status_id(s.db, da_status)
+    await s.make_reviewable()
+    await _run(s.db, backfill.patch_statements())
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "da_status",
+    ["Recommended to manager", "Not recommended", "Recommended to director"],
+)
+async def test_backfilled_review_can_be_returned_and_recommended_again(
+    review, da_status
+):
+    s = review
+    await _backfilled(s, da_status)
+    if da_status == "Recommended to director":
+        assert (await s.review("director", "return_to_manager")).status_code == 200
+    assert (await s.review("manager", "return_to_analyst")).status_code == 200
+    again = await s.review("analyst", "recommend", recommendedCredits=300)
+    assert again.status_code == 200, again.text
+    assert again.json()["submissionStatus"] == "Recommended by analyst"
+    assert again.json()["recommendedCredits"] == 300
+
+
+@pytest.mark.anyio
+async def test_backfill_rerun_leaves_a_returned_submission_alone(review):
+    s = review
+    await _backfilled(s, "Recommended to manager")
+    assert (await s.review("manager", "return_to_analyst")).status_code == 200
+    await _run(s.db, backfill.patch_statements())
+    assert (await s.submission()).status == "Submitted"
+    assert len(await s.history(EVENT_REVIEW_STATUS_CHANGE)) == 2
 
 
 def test_backfill_writes_dry_run_files(tmp_path):

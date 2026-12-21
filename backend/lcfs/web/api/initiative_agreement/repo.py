@@ -76,7 +76,6 @@ from lcfs.web.api.base import PaginationRequestSchema, log_unsupported_filter
 from lcfs.web.api.initiative_agreement.schema import (
     CreateInitiativeAgreementHistorySchema,
 )
-from lcfs.web.api.initiative_agreement.workflow import STATUS_APPROVED
 from lcfs.web.api.internal_comment.schema import CommentVisibilityEnum
 from lcfs.web.core.decorators import repo_handler
 from lcfs.web.exception.exceptions import DataNotFoundException
@@ -96,8 +95,10 @@ def _agreement_credit_totals():
     Returns the aggregate and the two columns derived from it.
 
     - total_credits: the compliance units to be issued, in any status.
-    - awarded_credits: the recommended credits of Approved actions that
-      resulted in a credit transaction.
+    - awarded_credits: the recommended credits of the actions whose approval
+      issued a credit transaction. Approval is the only step that sets
+      transaction_id, whether it ran on the submission (#5755) or, before
+      that, on the action's own status.
     """
     # Built per call: aliasing a mapped class at import time forces mapper
     # configuration before every model module has loaded.
@@ -110,20 +111,12 @@ def _agreement_credit_totals():
             func.sum(
                 case(
                     (
-                        and_(
-                            DesignatedActionStatus.status == STATUS_APPROVED,
-                            action.transaction_id.isnot(None),
-                        ),
+                        action.transaction_id.isnot(None),
                         action.recommended_credits,
                     ),
                     else_=0,
                 )
             ).label("awarded_credits"),
-        )
-        .join(
-            DesignatedActionStatus,
-            action.current_status_id
-            == DesignatedActionStatus.designated_action_status_id,
         )
         .where(
             action.action_type != ActionTypeEnum.DELETE,
