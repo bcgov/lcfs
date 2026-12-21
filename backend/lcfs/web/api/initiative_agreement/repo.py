@@ -184,13 +184,92 @@ DA_LIST_FIELD_COLUMNS = {
     "ia_code": InitiativeAgreement.ia_code,
     # The floating select filter sends the analyst's user_profile_id.
     "assigned_analyst": DesignatedAction.assigned_analyst_id,
-    # Sorted by workflow progression, not alphabet: 'Not started' before
-    # 'Underway' before 'Approved' is what an analyst scanning workload
-    # means by sorted.
-    "current_status": DesignatedActionStatus.display_order,
+    # current_status is the status the grid shows, so it depends on the
+    # latest submission: see _shown_da_status.
 }
 
 DA_DATE_FIELDS = {"update_date", "specified_date"}
+
+
+def _shown_da_status():
+    """The status the designated action grids show, as (label, progress).
+
+    Once something is submitted it is the latest submission's status and
+    sub-status (#5755, #5757), as reviewStatusLabel builds it in the
+    frontend; before that, the action's own. Progress puts the submission's
+    statuses on the lookup's display_order scale, so sorting follows the
+    workflow, not the alphabet: 'Not started' before 'Underway' before
+    'Approved'."""
+    # Imported here, like the other submission queries: the models import
+    # one another.
+    from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+        EVENT_SUB_STATUS_CHANGE,
+        SUB_STATUS_ASSIGNED,
+        SUB_STATUS_INFORMATION_REQUESTED,
+        SUB_STATUS_INFORMATION_UPDATED,
+        SUB_STATUS_UNDER_REVIEW,
+        DaEocSubmission,
+        DaEocSubmissionHistory,
+    )
+    from lcfs.web.api.initiative_agreement.workflow import (
+        SUBMISSION_STATUS_APPROVED,
+        SUBMISSION_STATUS_DRAFT,
+        SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+        SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+        SUBMISSION_STATUS_REJECTED,
+        SUBMISSION_STATUSES_WITH_SUB_STATUS,
+    )
+
+    def latest(column):
+        return (
+            select(column)
+            .where(
+                DaEocSubmission.designated_action_id
+                == DesignatedAction.designated_action_id,
+                DaEocSubmission.status != SUBMISSION_STATUS_DRAFT,
+            )
+            .order_by(DaEocSubmission.da_eoc_submission_id.desc())
+            .limit(1)
+            .correlate(DesignatedAction)
+            .scalar_subquery()
+        )
+
+    status = latest(DaEocSubmission.status)
+    # The latest event wins, a NULL clear included.
+    last_sub_status = (
+        select(DaEocSubmissionHistory.sub_status)
+        .where(
+            DaEocSubmissionHistory.da_eoc_submission_id
+            == latest(DaEocSubmission.da_eoc_submission_id),
+            DaEocSubmissionHistory.event == EVENT_SUB_STATUS_CHANGE,
+        )
+        .order_by(DaEocSubmissionHistory.da_eoc_submission_history_id.desc())
+        .limit(1)
+        .correlate(DesignatedAction)
+        .scalar_subquery()
+    )
+    sub_status = case(
+        (status.in_(SUBMISSION_STATUSES_WITH_SUB_STATUS), last_sub_status)
+    )
+    label = case(
+        (status.is_(None), DesignatedActionStatus.status),
+        (sub_status.isnot(None), status + " - " + sub_status),
+        else_=status,
+    )
+    progress = case(
+        (status.is_(None), DesignatedActionStatus.display_order),
+        (status == SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST, 50),
+        (status == SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER, 60),
+        (status == SUBMISSION_STATUS_APPROVED, 70),
+        (status == SUBMISSION_STATUS_REJECTED, 90),
+        # Submitted, by what is happening to it.
+        (sub_status == SUB_STATUS_ASSIGNED, 25),
+        (sub_status == SUB_STATUS_UNDER_REVIEW, 30),
+        (sub_status == SUB_STATUS_INFORMATION_REQUESTED, 40),
+        (sub_status == SUB_STATUS_INFORMATION_UPDATED, 45),
+        else_=20,
+    )
+    return label, progress
 
 
 def _not_in_statuses(status_column, hidden_statuses):
@@ -837,6 +916,9 @@ class InitiativeAgreementRepository:
                     InitiativeAgreementLifecycleStatus.status, hidden_statuses
                 )
             )
+        shown_status, status_progress = _shown_da_status()
+        filter_columns = {**DA_LIST_FIELD_COLUMNS, "current_status": shown_status}
+        sort_columns = {**DA_LIST_FIELD_COLUMNS, "current_status": status_progress}
         for filter_model in pagination.filters:
             # The analyst floating filter's value crosses the wire as a
             # string; the column is an integer FK.
@@ -847,14 +929,14 @@ class InitiativeAgreementRepository:
             ):
                 filter_model.filter = int(filter_model.filter)
             condition = _build_list_filter(
-                filter_model, columns=DA_LIST_FIELD_COLUMNS, date_fields=DA_DATE_FIELDS
+                filter_model, columns=filter_columns, date_fields=DA_DATE_FIELDS
             )
             if condition is not None:
                 query = query.where(condition)
 
         order_by_clauses = []
         for order in pagination.sort_orders:
-            column = DA_LIST_FIELD_COLUMNS.get(order.field)
+            column = sort_columns.get(order.field)
             if column is None:
                 continue
             order_by_clauses.append(

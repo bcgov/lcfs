@@ -34,6 +34,7 @@ from lcfs.scripts import da_eoc_review_status_backfill as backfill
 from lcfs.tests.initiative_agreement.test_designated_actions_api import (
     IDIR_DIRECTOR,
     IDIR_IA_MANAGER,
+    _seed_action,
     _seed_ia_analyst,
 )
 from lcfs.tests.initiative_agreement.test_eoc_information_request_api import (
@@ -567,6 +568,79 @@ async def test_bceid_never_sees_the_actions_own_status_once_submitted(
     )
     [row] = agreement.json()["designatedActions"]
     assert row["currentStatus"]["status"] == shown
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "status,sub_status,before_underway",
+    [
+        ("Submitted", None, True),
+        ("Submitted", "Assigned", True),
+        ("Submitted", "Information requested", False),
+        ("Recommended by analyst", "Information requested", False),
+    ],
+)
+async def test_the_grid_sorts_and_filters_on_the_status_it_shows(
+    review, status, sub_status, before_underway
+):
+    """The action's own status is history once something is submitted: here it
+    says Approved, which would sort last and match a filter on Approved."""
+    s = review
+    s.action.current_status_id = await _action_status_id(s.db, "Approved")
+    other = await _seed_action(
+        s.db,
+        s.agreement,
+        90,
+        "Nothing submitted",
+        current_status_id=await _action_status_id(s.db, "Underway"),
+    )
+    await s.set_status(status)
+    if sub_status:
+        s.db.add(
+            DaEocSubmissionHistory(
+                da_eoc_submission_id=(await s.submission()).da_eoc_submission_id,
+                event=EVENT_SUB_STATUS_CHANGE,
+                sub_status=sub_status,
+            )
+        )
+    await s.db.flush()
+    s.as_role("analyst")
+    url = str(
+        s.app.url_path_for(
+            "get_designated_actions",
+            initiative_agreement_id=s.agreement.initiative_agreement_id,
+        )
+    )
+
+    async def listed(sort="asc", **filters):
+        response = await s.client.post(
+            url,
+            json={
+                "page": 1,
+                "size": 50,
+                "sortOrders": [{"field": "currentStatus", "direction": sort}],
+                "filters": (
+                    [{"field": "currentStatus", "filterType": "text", **filters}]
+                    if filters
+                    else []
+                ),
+            },
+        )
+        assert response.status_code == 200, response.text
+        ids = [r["designatedActionId"] for r in response.json()["designatedActions"]]
+        mine = (s.action.designated_action_id, other.designated_action_id)
+        return [i for i in ids if i in mine]
+
+    submitted, underway = s.action.designated_action_id, other.designated_action_id
+    expected = [submitted, underway] if before_underway else [underway, submitted]
+    assert await listed() == expected
+    assert await listed("desc") == expected[::-1]
+
+    shows_sub_status = sub_status and status == "Submitted"
+    label = f"{status} - {sub_status}" if shows_sub_status else status
+    assert await listed(type="equals", filter=label) == [submitted]
+    assert await listed(type="contains", filter="Approved") == []
+    assert await listed(type="equals", filter="Underway") == [underway]
 
 
 # --- Sub-statuses (#5757) ------------------------------------------------------
