@@ -91,7 +91,10 @@ def document_roles(parent_type: str, write: bool) -> List[RoleEnum]:
     if parent_type in {"charging_site", "charging-site"}:
         return list(COMPLIANCE_REPORT_ACCESS_ROLES)
     if parent_type in {"ci_application", "fuel_production_facility"}:
-        return list(CI_APPLICATION_ACCESS_ROLES)
+        roles = list(CI_APPLICATION_ACCESS_ROLES)
+        if not write:
+            roles.append(RoleEnum.SIGNING_AUTHORITY)
+        return roles
     if parent_type == "internal_comment":
         return (
             list(DOCUMENT_WRITE_ROLES if write else DOCUMENT_READ_ROLES)

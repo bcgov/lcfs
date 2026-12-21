@@ -11,6 +11,7 @@ import { ROUTES } from './routes'
 export type RouteAccessUser = {
   roles?: Array<{ name?: string | null }>
   organization?: { orgStatus?: { status?: string | null } | null } | null
+  userProfileId?: number | string | null
 }
 
 export type RouteAccessFeatureFlags = {
@@ -71,6 +72,14 @@ export const canAccessApplicationRoute = (
   if (pathname === ROUTES.DASHBOARD) return isBceid || isIdirGeneral
 
   if (isPathWithin(pathname, ROUTES.ADMIN.MAIN)) {
+    const selfProfile = pathname.match(/^\/admin\/users\/(\d+)$/)
+    if (
+      selfProfile &&
+      hasAnyRole(user, [roles.government]) &&
+      String(user.userProfileId ?? '') === selfProfile[1]
+    ) {
+      return true
+    }
     if (pathname === ROUTES.ADMIN.MAIN && isBceid) {
       return hasAnyRole(user, [roles.manage_users])
     }
@@ -210,6 +219,17 @@ export const canAccessApplicationRoute = (
   // Codes tab opens public bulletins instead; CI applicants get their own list.
   if (isPathWithin(pathname, ROUTES.FUEL_CODES.LIST)) return isIdirGeneral
 
+  const ciApplicationEditMatch = matchPath(
+    ROUTES.CI_APPLICATIONS.EDIT,
+    pathname
+  )
+  if (
+    ciApplicationEditMatch &&
+    /^\d+$/.test(ciApplicationEditMatch.params.ciApplicationId ?? '') &&
+    isSigningAuthority
+  ) {
+    return true
+  }
   if (isPathWithin(pathname, ROUTES.CI_APPLICATIONS.LIST)) {
     return isIdirGeneral || hasAnyRole(user, [roles.ci_applicant])
   }

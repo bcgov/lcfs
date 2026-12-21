@@ -20,7 +20,6 @@ from lcfs.web.api.ci_application.schema import (
 )
 from lcfs.web.api.base import PaginationResponseSchema
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -556,6 +555,27 @@ async def test_submit_endpoint_success(
         assert response.status_code == status.HTTP_200_OK
         body = response.json()
         assert body["ciApplicationId"] == 10
+
+
+@pytest.mark.anyio
+async def test_submit_endpoint_success_for_signing_authority_only(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_user_role,
+):
+    set_user_role(RoleEnum.SIGNING_AUTHORITY)
+    with patch(
+        "lcfs.web.api.ci_application.validation.CIApplicationValidation.validate_access",
+        new=AsyncMock(return_value=None),
+    ), patch(
+        "lcfs.web.api.ci_application.services.CIApplicationServices.submit_application"
+    ) as svc:
+        svc.return_value = _ci_full_schema(10)
+        response = await client.post(
+            "/api/ci-applications/10/submit", json=_step4_payload()
+        )
+        assert response.status_code == status.HTTP_200_OK
+        svc.assert_awaited_once()
 
 
 @pytest.mark.anyio

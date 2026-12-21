@@ -36,7 +36,10 @@ from lcfs.utils.spreadsheet_builder import SpreadsheetBuilder
 from lcfs.web.api.user.repo import UserRepository
 from fastapi_cache import FastAPICache
 from lcfs.db.models.user.Role import RoleEnum
-from lcfs.db.models.user.role_domains import allowed_roles_for_org
+from lcfs.db.models.user.role_domains import (
+    IDIR_GENERAL_ACCESS_ROLES,
+    allowed_roles_for_org,
+)
 from lcfs.web.api.notification.services import NotificationService
 from lcfs.web.api.role.services import RoleServices
 from lcfs.web.api.email.services import CHESEmailService
@@ -244,7 +247,8 @@ class UserServices:
             role in caller_roles
             for role in (RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN)
         )
-        if user_organization is None and not is_directory_admin:
+        is_self = getattr(self.request.user, "user_profile_id", None) == user_id
+        if user_organization is None and not (is_directory_admin or is_self):
             raise HTTPException(
                 status_code=403,
                 detail="You do not have permission to view this user's information.",
@@ -252,7 +256,7 @@ class UserServices:
         if (
             user_organization is not None
             and not is_directory_admin
-            and not user_has_roles(self.request.user, [RoleEnum.GOVERNMENT])
+            and not any(role in caller_roles for role in IDIR_GENERAL_ACCESS_ROLES)
             and (
                 not getattr(self.request.user, "organization", None)
                 or getattr(self.request.user.organization, "organization_id", None)

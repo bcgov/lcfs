@@ -2,7 +2,7 @@ import io
 from types import SimpleNamespace
 
 import pytest
-from fastapi import UploadFile
+from fastapi import HTTPException, UploadFile
 from starlette import status
 from lcfs.db.models.compliance.ComplianceReportStatus import ComplianceReportStatusEnum
 from lcfs.db.models.document.Document import DocumentScanStatusEnum
@@ -24,6 +24,7 @@ from lcfs.services.s3.client import DocumentService
 from lcfs.web.api.compliance_report.validation import ComplianceReportValidation
 from lcfs.web.api.initiative_agreement.validation import InitiativeAgreementValidation
 from lcfs.web.api.admin_adjustment.validation import AdminAdjustmentValidation
+from lcfs.web.api.document.access import ci_application_validator
 
 
 class DummyDocument:
@@ -400,6 +401,74 @@ async def test_stream_document_admin_adjustment(fastapi_app, client, set_mock_us
 
     body = await response.aread()
     assert body == b"streamed content"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("parent_type", ["ci_application", "fuel_production_facility"])
+async def test_signing_authority_can_read_own_ci_parent_documents(
+    fastapi_app, client, set_mock_user, parent_type
+):
+    class SameOrganizationCIValidation:
+        async def validate_access(self, parent_id):
+            if parent_id != 1:
+                raise HTTPException(status_code=403)
+
+        async def validate_facility_access(self, parent_id, write=False):
+            if parent_id != 1:
+                raise HTTPException(status_code=403)
+
+    _set_exact_document_roles(fastapi_app, set_mock_user, [RoleEnum.SIGNING_AUTHORITY])
+    fastapi_app.dependency_overrides[ci_application_validator] = (
+        lambda: SameOrganizationCIValidation()
+    )
+    listed = await client.get(
+        fastapi_app.url_path_for(
+            "get_all_documents", parent_type=parent_type, parent_id=1
+        )
+    )
+    streamed = await client.get(
+        fastapi_app.url_path_for(
+            "stream_document",
+            parent_type=parent_type,
+            parent_id=1,
+            document_id=10,
+        )
+    )
+    other_parent = await client.get(
+        fastapi_app.url_path_for(
+            "get_all_documents", parent_type=parent_type, parent_id=2
+        )
+    )
+
+    assert listed.status_code == status.HTTP_200_OK
+    assert streamed.status_code == status.HTTP_200_OK
+    assert other_parent.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("parent_type", ["ci_application", "fuel_production_facility"])
+@pytest.mark.parametrize("operation", ["upload", "rename"])
+async def test_signing_authority_cannot_write_ci_parent_documents(
+    fastapi_app, client, set_mock_user, parent_type, operation
+):
+    _set_exact_document_roles(fastapi_app, set_mock_user, [RoleEnum.SIGNING_AUTHORITY])
+    if operation == "upload":
+        url = fastapi_app.url_path_for(
+            "upload_file", parent_type=parent_type, parent_id=1
+        )
+        response = await client.post(
+            url, files={"file": ("evidence.pdf", b"test", "application/pdf")}
+        )
+    else:
+        url = fastapi_app.url_path_for(
+            "rename_file",
+            parent_type=parent_type,
+            parent_id=1,
+            document_id=10,
+        )
+        response = await client.put(url, json={"displayName": "Signed.pdf"})
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
 @pytest.mark.anyio

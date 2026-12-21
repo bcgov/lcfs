@@ -15,6 +15,7 @@ from lcfs.web.core.decorators import repo_handler
 
 from lcfs.web.api.user.repo import UserRepository
 from lcfs.db.models.user.UserProfile import UserProfile
+from lcfs.db.models.user.UserRole import UserRole
 from lcfs.db.models.document import Document
 from lcfs.db.models.comment.InternalComment import (
     InternalComment,
@@ -131,10 +132,14 @@ class InternalCommentRepository:
         """Active IDIR users among *user_profile_ids* (dedupes/validates @mention targets)."""
         if not user_profile_ids:
             return []
-        stmt = select(UserProfile).where(
-            UserProfile.user_profile_id.in_(set(user_profile_ids)),
-            UserProfile.organization_id.is_(None),
-            UserProfile.is_active.is_(True),
+        stmt = (
+            select(UserProfile)
+            .where(
+                UserProfile.user_profile_id.in_(set(user_profile_ids)),
+                UserProfile.organization_id.is_(None),
+                UserProfile.is_active.is_(True),
+            )
+            .options(selectinload(UserProfile.user_roles).selectinload(UserRole.role))
         )
         return (await self.db.execute(stmt)).scalars().all()
 

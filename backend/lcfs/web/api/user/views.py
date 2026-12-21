@@ -173,7 +173,7 @@ async def resolve_org_name(
 
 
 @router.get("/{user_id}", response_model=UserBaseSchema, status_code=status.HTTP_200_OK)
-@view_handler(list(IDIR_GENERAL_ACCESS_ROLES))
+@view_handler(list(IDIR_GENERAL_ACCESS_ROLES) + [RoleEnum.GOVERNMENT])
 async def get_user_by_id(
     request: Request,
     user_id: int,

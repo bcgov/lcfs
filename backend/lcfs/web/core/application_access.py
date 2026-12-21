@@ -258,6 +258,8 @@ def has_application_access(
     path: str,
     user_roles: list[RoleEnum],
     endpoint_roles: list[RoleEnum | str] | None = None,
+    method: str | None = None,
+    user_profile_id: int | None = None,
 ) -> bool:
     allowed_roles = allowed_application_roles(path)
     if allowed_roles is None:
@@ -277,10 +279,63 @@ def has_application_access(
     if any(role in user_roles for role in allowed_roles):
         return True
 
+    path = _path_after_api_prefix(path).rstrip("/")
+    self_user_path = re.fullmatch(r"/users/(\d+)", path)
+    if (
+        allowed_roles == IDIR_GENERAL_ACCESS_ROLES
+        and method == "GET"
+        and self_user_path is not None
+        and user_profile_id is not None
+        and int(self_user_path.group(1)) == user_profile_id
+        and RoleEnum.GOVERNMENT in user_roles
+        and endpoint_roles is not None
+        and RoleEnum.GOVERNMENT in endpoint_roles
+    ):
+        return True
+
     # Signing Authority is admitted only when a compliance endpoint explicitly
     # includes it in its own action-level role list. This preserves those
     # report workflows without granting the role to the entire reporting area.
-    path = _path_after_api_prefix(path).rstrip("/")
+    is_charging_site_status = re.fullmatch(r"/charging-sites/\d+/status", path)
+    if (
+        allowed_roles == COMPLIANCE_REPORT_ACCESS_ROLES
+        and is_charging_site_status
+        and endpoint_roles is not None
+        and "*" not in endpoint_roles
+        and RoleEnum.SIGNING_AUTHORITY in endpoint_roles
+        and RoleEnum.SIGNING_AUTHORITY in user_roles
+    ):
+        return True
+
+    is_ci_submit = re.fullmatch(r"/ci-applications/\d+/submit", path)
+    if (
+        allowed_roles == CI_APPLICATION_ACCESS_ROLES
+        and is_ci_submit
+        and endpoint_roles is not None
+        and "*" not in endpoint_roles
+        and RoleEnum.SIGNING_AUTHORITY in endpoint_roles
+        and RoleEnum.SIGNING_AUTHORITY in user_roles
+    ):
+        return True
+
+    is_ci_document_read = (
+        method == "GET"
+        and re.fullmatch(
+            r"/documents/(?:ci_application|fuel_production_facility)/\d+(?:/\d+)?",
+            path,
+        )
+        is not None
+    )
+    if (
+        allowed_roles == CI_APPLICATION_ACCESS_ROLES
+        and is_ci_document_read
+        and endpoint_roles is not None
+        and "*" not in endpoint_roles
+        and RoleEnum.SIGNING_AUTHORITY in endpoint_roles
+        and RoleEnum.SIGNING_AUTHORITY in user_roles
+    ):
+        return True
+
     is_report_endpoint = (
         path.startswith("/reports/")
         or path.startswith("/allocation-agreement/")

@@ -70,6 +70,7 @@ JANE = SimpleNamespace(
     email="jane.doe@gov.bc.ca",
     keycloak_email="jane.doe@gov.bc.ca",
     keycloak_username="janedoe",
+    role_names=[RoleEnum.GOVERNMENT, RoleEnum.ANALYST, RoleEnum.IA_ANALYST],
 )
 
 
@@ -94,6 +95,7 @@ def _mention_service(requester_id=99):
         documents=[],
     )
     mock_repo.get_active_idir_users_by_ids = AsyncMock(return_value=[JANE])
+    mock_repo.is_draft_lcjfip_application = AsyncMock(return_value=False)
     mock_repo.get_users_by_ids = AsyncMock(return_value=[JANE])
     # A thread on an agreement or designated action is open only while the
     # agreement is visible to the caller (#5553); this one is underway.
@@ -171,6 +173,38 @@ async def test_create_internal_comment_notifies_mentioned_idir_user():
     assert "/transfers/123" in kwargs["email_context"]["link_path"]
     # The email shows the mentioned name even though storage keeps only the id.
     assert kwargs["email_context"]["comment_text"] == "Heads up @Jane Doe"
+
+
+@pytest.mark.anyio
+async def test_report_mention_notification_skips_idir_users_without_report_access():
+    service, mock_repo, notification_service = _mention_service()
+    ia_only_user = SimpleNamespace(
+        user_profile_id=6,
+        first_name="Ira",
+        last_name="Analyst",
+        email="ira.analyst@gov.bc.ca",
+        keycloak_email="ira.analyst@gov.bc.ca",
+        keycloak_username="ira.analyst",
+        role_names=[RoleEnum.GOVERNMENT, RoleEnum.IA_ANALYST],
+    )
+    mock_repo.get_active_idir_users_by_ids = AsyncMock(
+        return_value=[JANE, ia_only_user]
+    )
+
+    await service._notify_mentioned_users(
+        mock_repo.create_internal_comment.return_value,
+        EntityTypeEnum.COMPLIANCE_REPORT,
+        123,
+        [5, 6],
+    )
+
+    notification_service.send_mention_notification.assert_awaited_once()
+    assert (
+        notification_service.send_mention_notification.await_args.kwargs[
+            "recipient_user_profile_id"
+        ]
+        == 5
+    )
 
 
 def test_build_entity_link_path_designated_action_uses_parent_agreement():

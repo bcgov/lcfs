@@ -149,7 +149,11 @@ def view_handler(required_roles: List[Union[RoleEnum, Literal["*"]]]):
                 raise HTTPException(status_code=401, detail="User not authenticated")
 
             if not has_application_access(
-                request.url.path, user.role_names, required_roles
+                request.url.path,
+                user.role_names,
+                required_roles,
+                request.method,
+                user.user_profile_id,
             ):
                 raise HTTPException(status_code=403, detail="Insufficient permissions")
 

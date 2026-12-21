@@ -113,7 +113,7 @@ async def test_mention_queries_run_against_the_database(dbsession):
 
     ids = [first.user_profile_id]
     assert [u.user_profile_id for u in await repo.get_users_by_ids(ids)] == ids
-    assert [
-        u.user_profile_id for u in await repo.get_active_idir_users_by_ids(ids)
-    ] == ids
+    active_users = await repo.get_active_idir_users_by_ids(ids)
+    assert [u.user_profile_id for u in active_users] == ids
+    assert isinstance(active_users[0].role_names, list)
     assert await repo.get_comment_entity(-1) is None

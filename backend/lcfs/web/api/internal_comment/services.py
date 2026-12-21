@@ -16,6 +16,7 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
     RECORD_KIND_LEGACY_AWARD,
 )
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.user.role_domains import (
     IDIR_GENERAL_ACCESS_ROLES,
     INITIATIVE_AGREEMENT_ACCESS_ROLES,
@@ -276,8 +277,9 @@ class InternalCommentService:
             return getattr(user_org, "organization_id", None)
         return getattr(current_user, "organization_id", None)
 
-    def _can_access_comment_entity(
-        self,
+    @staticmethod
+    def _can_user_access_comment_entity(
+        role_names: List[RoleEnum],
         entity_type: EntityTypeEnum,
         agreement=None,
         record_kind=None,
@@ -298,14 +300,16 @@ class InternalCommentService:
                 record_kind or getattr(agreement, "record_kind", None)
             ) == RECORD_KIND_LEGACY_AWARD:
                 required_roles = LEGACY_AWARD_READ_ACCESS_ROLES
-            return any(role in self.request.user.role_names for role in required_roles)
+            return any(role in role_names for role in required_roles)
         if entity_type == EntityTypeEnum.LCJFIP_APPLICATION:
-            return any(
-                role in self.request.user.role_names for role in LCJFIP_ACCESS_ROLES
-            )
-        if self._is_government_user(entity_type):
+            return any(role in role_names for role in LCJFIP_ACCESS_ROLES)
+        if any(role in role_names for role in IDIR_GENERAL_ACCESS_ROLES):
             return True
-        role_names = self.request.user.role_names
+        ia_staff = any(
+            role in role_names for role in (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
+        )
+        if RoleEnum.GOVERNMENT in role_names and not ia_staff:
+            return True
         roles_by_entity = {
             EntityTypeEnum.TRANSFER: TRANSACTION_ACCESS_ROLES
             + (RoleEnum.SIGNING_AUTHORITY,),
@@ -318,6 +322,67 @@ class InternalCommentService:
         }
         required_roles = roles_by_entity.get(entity_type, ())
         return any(role in role_names for role in required_roles)
+
+    def _can_access_comment_entity(
+        self,
+        entity_type: EntityTypeEnum,
+        agreement=None,
+        record_kind=None,
+        *,
+        write: bool = False,
+    ) -> bool:
+        return self._can_user_access_comment_entity(
+            self.request.user.role_names,
+            entity_type,
+            agreement,
+            record_kind,
+            write=write,
+        )
+
+    async def _filter_mention_recipients(
+        self,
+        recipients: List[UserProfile],
+        entity_type: EntityTypeEnum,
+        entity_id: int,
+    ) -> List[UserProfile]:
+        agreement = None
+        if entity_type in (
+            EntityTypeEnum.INITIATIVE_AGREEMENT,
+            EntityTypeEnum.DESIGNATED_ACTION,
+        ):
+            agreement = await self.repo.get_parent_initiative_agreement(
+                entity_type, entity_id
+            )
+            if agreement is None:
+                return []
+
+        from lcfs.web.api.initiative_agreement.workflow import (
+            is_hidden_from,
+            is_legacy_award_hidden_from_portal,
+        )
+
+        filtered_recipients = []
+        is_draft_lcjfip = (
+            entity_type == EntityTypeEnum.LCJFIP_APPLICATION
+            and await self.repo.is_draft_lcjfip_application(entity_id)
+        )
+        for recipient in recipients:
+            if not self._can_user_access_comment_entity(
+                recipient.role_names,
+                entity_type,
+                agreement,
+                getattr(agreement, "record_kind", None),
+            ):
+                continue
+            if agreement and (
+                is_hidden_from(agreement, recipient)
+                or is_legacy_award_hidden_from_portal(agreement, recipient)
+            ):
+                continue
+            if is_draft_lcjfip:
+                continue
+            filtered_recipients.append(recipient)
+        return filtered_recipients
 
     def _require_comment_entity_role(
         self,
@@ -537,6 +602,9 @@ class InternalCommentService:
 
         try:
             recipients = await self.repo.get_active_idir_users_by_ids(candidate_ids)
+            recipients = await self._filter_mention_recipients(
+                recipients, entity_type, entity_id
+            )
             if not recipients:
                 return
 

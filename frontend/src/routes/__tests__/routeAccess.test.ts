@@ -35,6 +35,11 @@ const users = {
   iaManager: user(roles.government, roles.ia_manager),
   director: user(roles.government, roles.director),
   analyst: user(roles.government, roles.analyst),
+  analystSelf: {
+    ...user(roles.government, roles.analyst),
+    userProfileId: 42
+  },
+  governmentSelf: { ...user(roles.government), userProfileId: 42 },
   analystWithoutBase: user(roles.analyst),
   admin: user(roles.administrator),
   systemAdmin: user(roles.system_admin),
@@ -130,10 +135,12 @@ const cases: AccessCase[] = [
       '/transfers/42',
       ROUTES.REPORTS.LIST,
       '/compliance-reporting/2024/123',
-      '/compliance-reporting/2024/123/supply-of-fuel'
+      '/compliance-reporting/2024/123/supply-of-fuel',
+      '/ci-applications/123'
     ],
     [
       ROUTES.CI_APPLICATIONS.LIST,
+      ROUTES.CI_APPLICATIONS.ADD,
       ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET,
       '/org-admin-adjustment/123',
       '/org-initiative-agreement/123',
@@ -304,5 +311,20 @@ describe('application route access', () => {
         ).toBe(expected)
       }
     }
+  })
+
+  test('IDIR users may open only their own profile from the header', () => {
+    expect(canAccessApplicationRoute('/admin/users/42', users.analystSelf)).toBe(
+      true
+    )
+    expect(
+      canAccessApplicationRoute('/admin/users/42', users.governmentSelf)
+    ).toBe(true)
+    expect(canAccessApplicationRoute('/admin/users/43', users.analystSelf)).toBe(
+      false
+    )
+    expect(canAccessApplicationRoute('/admin/users', users.analystSelf)).toBe(
+      false
+    )
   })
 })

@@ -108,6 +108,63 @@ async def test_general_idir_cannot_read_idir_user_details():
 
 
 @pytest.mark.anyio
+async def test_idir_user_can_read_own_profile_but_not_another_idir_profile():
+    caller = SimpleNamespace(
+        user_profile_id=42,
+        role_names=[RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
+        organization=None,
+    )
+    target = SimpleNamespace(
+        user_profile_id=42,
+        keycloak_username="idir.user",
+        keycloak_email="idir@example.com",
+        email="idir@example.com",
+        title=None,
+        phone=None,
+        first_name="IDIR",
+        last_name="User",
+        is_active=True,
+        mobile_phone=None,
+        organization=None,
+        user_roles=[],
+    )
+    fake_repo = MagicMock()
+    fake_repo.get_user_by_id = AsyncMock(return_value=target)
+    fake_repo.is_user_safe_to_remove = AsyncMock(return_value=False)
+    service = UserServices(request=SimpleNamespace(user=caller))
+    service.repo = fake_repo
+
+    result = await service.get_user_by_id(42)
+    assert result.user_profile_id == 42
+
+    with pytest.raises(HTTPException) as exc:
+        await service.get_user_by_id(43)
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_government_base_role_cannot_read_other_users_bceid_profile():
+    caller = SimpleNamespace(
+        user_profile_id=42,
+        role_names=[RoleEnum.GOVERNMENT],
+        organization=None,
+    )
+    target = SimpleNamespace(
+        user_profile_id=7,
+        keycloak_username="bceid.user",
+        organization=SimpleNamespace(organization_id=1),
+    )
+    fake_repo = MagicMock()
+    fake_repo.get_user_by_id = AsyncMock(return_value=target)
+    service = UserServices(request=SimpleNamespace(user=caller))
+    service.repo = fake_repo
+
+    with pytest.raises(HTTPException) as exc:
+        await service.get_user_by_id(7)
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.anyio
 async def test_remove_user_success():
     # Create fake user and set it as safe to remove.
     fake_user = MagicMock()

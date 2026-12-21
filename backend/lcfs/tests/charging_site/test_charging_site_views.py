@@ -1022,6 +1022,35 @@ async def test_update_charging_site_status_success_bceid(
 
 
 @pytest.mark.anyio
+async def test_update_charging_site_status_success_signing_authority(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, valid_charging_site_schema
+):
+    with patch(
+        "lcfs.web.api.charging_site.services.ChargingSiteService.update_charging_site_status_manual"
+    ) as mock_update, patch(
+        "lcfs.web.api.charging_site.validation.ChargingSiteValidation.validate_organization_access"
+    ) as mock_validate:
+        mock_validate.return_value = None
+        updated = valid_charging_site_schema.model_copy()
+        updated.status = ChargingSiteStatusSchema(
+            charging_site_status_id=3, status="Submitted"
+        )
+        mock_update.return_value = updated
+
+        set_mock_user(
+            fastapi_app,
+            [RoleEnum.SUPPLIER, RoleEnum.SIGNING_AUTHORITY],
+            {"organization_id": 3},
+        )
+        url = fastapi_app.url_path_for("update_charging_site_status", site_id=1)
+        response = await client.patch(url, json={"new_status": "Submitted"})
+
+        assert response.status_code == 200
+        mock_validate.assert_called_once_with(1)
+        mock_update.assert_called_once()
+
+
+@pytest.mark.anyio
 async def test_update_charging_site_status_unauthorized(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):

@@ -382,3 +382,89 @@ def test_application_access_matrix(actor, endpoints, allowed, denied):
             assert (
                 has_application_access(path, USERS[actor], endpoints) is expected
             ), f"{actor}: {path}, endpoint roles: {endpoints}"
+
+
+def test_signing_authority_access_is_limited_to_declared_actions():
+    charging_site_status_roles = [
+        Role.GOVERNMENT,
+        Role.ANALYST,
+        Role.COMPLIANCE_REPORTING,
+        Role.SIGNING_AUTHORITY,
+    ]
+    assert has_application_access(
+        "/api/charging-sites/12/status",
+        USERS["signer"],
+        charging_site_status_roles,
+    )
+    assert not has_application_access(
+        "/api/charging-sites/12",
+        USERS["signer"],
+        charging_site_status_roles,
+    )
+    assert not has_application_access(
+        "/api/charging-sites/12/status",
+        USERS["signer"],
+        ["*"],
+    )
+
+    assert has_application_access(
+        "/api/ci-applications/12/submit",
+        USERS["signer"],
+        [Role.SIGNING_AUTHORITY],
+    )
+    assert not has_application_access(
+        "/api/ci-applications/12/submit",
+        USERS["signer"],
+        [Role.CI_APPLICANT],
+    )
+    assert not has_application_access(
+        "/api/ci-applications/12/submit",
+        USERS["supplier"],
+        [Role.SIGNING_AUTHORITY],
+    )
+
+
+def test_signing_authority_ci_documents_are_read_only_at_application_gate():
+    assert has_application_access(
+        "/api/documents/ci_application/12",
+        USERS["signer"],
+        [Role.SIGNING_AUTHORITY],
+        method="GET",
+    )
+
+
+def test_idir_user_profile_access_is_limited_to_the_current_user():
+    endpoint_roles = [Role.GOVERNMENT]
+    assert has_application_access(
+        "/api/users/42",
+        USERS["ia_analyst"],
+        endpoint_roles,
+        method="GET",
+        user_profile_id=42,
+    )
+    assert not has_application_access(
+        "/api/users/43",
+        USERS["ia_analyst"],
+        endpoint_roles,
+        method="GET",
+        user_profile_id=42,
+    )
+    assert not has_application_access(
+        "/api/users/42",
+        USERS["ia_analyst"],
+        endpoint_roles,
+        method="POST",
+        user_profile_id=42,
+    )
+    assert has_application_access(
+        "/api/documents/fuel_production_facility/12/34",
+        USERS["signer"],
+        [Role.SIGNING_AUTHORITY],
+        method="GET",
+    )
+    assert not has_application_access(
+        "/api/documents/ci_application/12",
+        USERS["signer"],
+        [Role.SIGNING_AUTHORITY],
+        method="POST",
+    )

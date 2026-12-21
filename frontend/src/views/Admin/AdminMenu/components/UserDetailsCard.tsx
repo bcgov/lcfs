@@ -74,7 +74,7 @@ export const UserDetailsCard = ({
   const query = useUserActivities<AdminGridResponse<AdminActivityGridRow>>(
     userID,
     paginationOptions,
-    {}
+    { enabled: canEdit }
   )
   const queryData = query
 
