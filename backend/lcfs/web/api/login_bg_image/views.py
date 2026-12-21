@@ -6,7 +6,11 @@ from fastapi.params import File
 from starlette.responses import StreamingResponse
 
 from lcfs.db.models.user.Role import RoleEnum
-from lcfs.web.api.login_bg_image.schema import LoginBgImageSchema, LoginBgImageUpdateSchema
+from lcfs.web.api.login_bg_image.schema import (
+    LoginBgImagePublicSchema,
+    LoginBgImageSchema,
+    LoginBgImageUpdateSchema,
+)
 from lcfs.web.api.login_bg_image.services import LoginBgImageService
 from lcfs.web.core.decorators import view_handler, public_view_handler
 
@@ -15,9 +19,23 @@ logger = structlog.get_logger(__name__)
 router = APIRouter()
 
 
+def _image_response(s3_response, image, cache_control: str) -> StreamingResponse:
+    headers = {
+        "Content-Disposition": f'inline; filename="{image.file_name}"',
+        "content-length": str(s3_response["ContentLength"]),
+        "Cache-Control": cache_control,
+        "X-Content-Type-Options": "nosniff",
+    }
+    return StreamingResponse(
+        content=s3_response["Body"],
+        media_type=s3_response["ContentType"],
+        headers=headers,
+    )
+
+
 @router.get(
     "/active",
-    response_model=Optional[LoginBgImageSchema],
+    response_model=Optional[LoginBgImagePublicSchema],
     status_code=status.HTTP_200_OK,
 )
 @public_view_handler
@@ -39,19 +57,27 @@ async def stream_image(
     image_id: int,
     service: LoginBgImageService = Depends(),
 ):
-    """Streams the image bytes from S3. No auth required (used by login page)."""
+    """
+    Streams the active image from S3. No auth required (used by login page).
+    Any image that is not the active one returns 404.
+    """
     s3_response, image = await service.stream_image(image_id)
-    headers = {
-        "Content-Disposition": f'inline; filename="{image.file_name}"',
-        "content-length": str(s3_response["ContentLength"]),
-        "Cache-Control": "public, max-age=3600",
-        "X-Content-Type-Options": "nosniff",
-    }
-    return StreamingResponse(
-        content=s3_response["Body"],
-        media_type=s3_response["ContentType"],
-        headers=headers,
-    )
+    return _image_response(s3_response, image, "public, max-age=3600")
+
+
+@router.get(
+    "/{image_id}/preview",
+    status_code=status.HTTP_200_OK,
+)
+@view_handler([RoleEnum.SYSTEM_ADMIN])
+async def preview_image(
+    request: Request,
+    image_id: int,
+    service: LoginBgImageService = Depends(),
+):
+    """Streams any image, active or not, for the admin gallery. System Admin only."""
+    s3_response, image = await service.stream_image(image_id, include_inactive=True)
+    return _image_response(s3_response, image, "private, no-store")
 
 
 @router.get(

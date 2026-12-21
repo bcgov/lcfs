@@ -1,5 +1,5 @@
-from typing import List
-from fastapi import Depends
+from typing import List, Optional
+from fastapi import Depends, HTTPException
 from lcfs.utils.constants import LCFS_Constants
 from lcfs.web.api.common.schema import CompliancePeriodBaseSchema
 from lcfs.web.api.fuel_code.repo import FuelCodeRepository
@@ -32,6 +32,25 @@ class CalculatorService:
         self.repo = repo
         self.fs_service = fs_service
         self.fuel_repo = fuel_repo
+
+    async def _ensure_public_fuel_code(
+        self, fuel_code_id: Optional[int], compliance_period: str
+    ) -> None:
+        """
+        The calculator is public, so it may only resolve fuel codes that are
+        already public: Approved and in effect during the compliance period.
+        Anything else is reported exactly like an ID that does not exist.
+        """
+        if not fuel_code_id:
+            return
+        try:
+            compliance_year = int(compliance_period)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid compliance period")
+        if not await self.fuel_repo.is_fuel_code_public_for_year(
+            fuel_code_id, compliance_year
+        ):
+            raise HTTPException(status_code=404, detail="Fuel code not found")
 
     @service_handler
     async def get_compliance_periods(self) -> List[CompliancePeriodBaseSchema]:
@@ -107,6 +126,8 @@ class CalculatorService:
         use_custom_ci: bool = False,
         custom_ci_value: float | None = None,
     ):
+        await self._ensure_public_fuel_code(fuel_code_id, compliance_period)
+
         # Fetch standardized fuel data
         fuel_data = await self.fuel_repo.get_standardized_fuel_data(
             fuel_type_id=fuel_type_id,
@@ -164,6 +185,8 @@ class CalculatorService:
         use_custom_ci: bool = False,
         custom_ci_value: float | None = None,
     ):
+        await self._ensure_public_fuel_code(fuel_code_id, compliance_period)
+
         fuel_data = await self.fuel_repo.get_standardized_fuel_data(
             fuel_type_id=fuel_type_id,
             fuel_category_id=fuel_category_id,

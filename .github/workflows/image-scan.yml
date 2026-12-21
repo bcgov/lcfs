@@ -1,0 +1,84 @@
+name: Image Scan
+
+# Daily Trivy scan of the backend and frontend images built for the latest PR
+# merged to main. Covers what the repo scan in analysis.yml can't see: OS packages
+# in the base images and anything installed during the build.
+#
+# Report only. Results go to the Security tab, one category per image. Fixing a
+# finding needs a rebuild, and images are only built from PRs (pr-open.yml).
+
+on:
+  schedule:
+    - cron: "23 13 * * *" # Daily at 13:23 UTC (5:23 AM PST)
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  init:
+    name: Initialize
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.pr.outputs.pr }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      # Not bcgov/action-get-pr: v0.3.1 doesn't support schedule events
+      - id: pr
+        name: Find the latest merged PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Prefer a merged PR; a manual run on a branch falls back to its open PR
+          pr=$(gh api "repos/${REPO}/commits/${GITHUB_SHA}/pulls" \
+            --jq '([.[] | select(.merged_at)] + .)[0].number // empty')
+          if [ -z "${pr}" ]; then
+            echo "::error::No PR found for ${GITHUB_SHA}, so there is no image tag to scan."
+            exit 1
+          fi
+          echo "pr=${pr}" >> "${GITHUB_OUTPUT}"
+          echo "Scanning images from PR #${pr}" | tee -a "${GITHUB_STEP_SUMMARY}"
+
+  scan:
+    name: Scan (${{ matrix.package }})
+    needs: [init]
+    permissions:
+      contents: read
+      security-events: write
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      # One image failing to scan must not cancel the other
+      fail-fast: false
+      matrix:
+        package: [backend, frontend]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run Trivy on the image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: "image"
+          image-ref: ghcr.io/${{ github.repository }}/${{ matrix.package }}:${{ needs.init.outputs.pr }}
+          format: "sarif"
+          output: "trivy-results.sarif"
+          scanners: "vuln"
+          ignore-unfixed: true
+          severity: "HIGH,CRITICAL"
+          # Without this, SARIF output ignores severity and lists everything
+          limit-severities-for-sarif: true
+          timeout: "10m"
+          exit-code: "0"
+
+      - name: Upload results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: "trivy-${{ matrix.package }}-image"
+          sarif_file: "trivy-results.sarif"

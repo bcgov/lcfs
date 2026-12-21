@@ -148,7 +148,7 @@ async def test_get_users_with_sort_order(
 
 
 @pytest.mark.anyio
-async def test_get_users_with_filter(
+async def test_get_users_ignores_non_allow_listed_filter(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ) -> None:
     set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ADMINISTRATOR])
@@ -168,15 +168,10 @@ async def test_get_users_with_filter(
     }
     response = await client.post(url, json=request_data)
 
-    # Check the status code
     assert response.status_code == status.HTTP_200_OK
-    # check if pagination is working as expected.
-
     content = UsersSchema(**response.json())
-    ids = [user.user_profile_id for user in content.users]
-    # check if only one user element exists with user_profile_id 1.
-    assert len(ids) == 1
-    assert ids[0] == 1
+    # The filter is ignored, so the list is not narrowed down to user 1.
+    assert len(content.users) > 1
 
 
 @pytest.mark.anyio

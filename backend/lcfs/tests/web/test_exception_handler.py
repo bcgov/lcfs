@@ -26,6 +26,8 @@ def mock_request():
     request.url.__str__ = Mock(return_value="http://test.com/api/test")
     request.method = "POST"
     request.headers = {"Content-Type": "application/json"}
+    request.scope = {"route": Mock(path_format="/api/test")}
+    request.path_params = {}
     return request
 
 
@@ -355,13 +357,18 @@ class TestGlobalExceptionHandler:
             mock_logger = Mock()
             mock_structlog.get_logger.return_value = mock_logger
 
+            mock_request.headers = {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer secret-token",
+            }
             exc = RuntimeError("Database connection failed")
             await global_exception_handler(mock_request, exc)
 
-            call_args = mock_logger.error.call_args[1]
-            assert call_args["request_url"] == "http://test.com/api/test"
-            assert call_args["method"] == "POST"
-            assert "headers" in call_args
+            request_context = mock_logger.error.call_args[1]["request"]
+            assert request_context["path"] == "/api/test"
+            assert request_context["method"] == "POST"
+            # Only allow-listed headers are logged
+            assert request_context["headers"] == {"Content-Type": "application/json"}
 
     async def test_omits_reference_number_when_not_available(
         self, mock_request, mock_correlation_id

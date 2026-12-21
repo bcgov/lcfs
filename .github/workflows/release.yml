@@ -4,11 +4,7 @@ name: Release
 # merged PR number by pr-open.yml); nothing is rebuilt.
 #
 # Runs when a GitHub release is published, and can be re-run manually (e.g. to
-# redeploy a specific PR's images with the 'pr' input). Release runs have no
-# inputs, so the host fallbacks below must match the input defaults.
-# prod-ci.yaml must be retired before this reaches main, or PROD deploys twice.
-# At cutover: switch the host defaults/fallbacks to the real hosts, POST_LOGOUT_URL
-# to https://lowcarbonfuels.gov.bc.ca/, and SUSPEND to "false".
+# redeploy a specific PR's images with the 'pr' input).
 
 on:
   release:
@@ -20,9 +16,11 @@ on:
         required: false
         type: string
 
-# Same group as merge.yml (its workflow name), so the two never deploy at once
+# Own group: TEST (merge.yml) and PROD share no resources, and a shared group would
+# let a new merge cancel a pending release. One release deploys at a time; a newer
+# pending release replaces an older pending one.
 concurrency:
-  group: Merge
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 permissions: {}
@@ -128,7 +126,7 @@ jobs:
           {
             echo "vault_secret_path=${plate}-prod"
             echo "vault_role=${plate}-prod"
-            echo "db_host=lcfs-crunchy-prod-primary.${OC_NAMESPACE}.svc"
+            echo "db_host=lcfs-crunchy-prod-pgbouncer.${OC_NAMESPACE}.svc"
             echo "redis_host=lcfs-dandyredis-prod-redis-ha-haproxy.${OC_NAMESPACE}.svc.cluster.local"
             echo "clamav_host=lcfs-clamav-prod.${OC_NAMESPACE}.svc.cluster.local"
           } >> "$GITHUB_OUTPUT"
@@ -200,7 +198,7 @@ jobs:
             -p ZONE="prod"
             -p NAME="lcfs"
             -p IMAGE_TAG="${{ needs.init.outputs.pr }}"
-            -p SUSPEND="true"
+            -p SUSPEND="false"
             -p VAULT_SECRET_PATH="${{ steps.ns.outputs.vault_secret_path }}"
             -p VAULT_ROLE="${{ steps.ns.outputs.vault_role }}"
             -p VAULT_ENV="prod"
