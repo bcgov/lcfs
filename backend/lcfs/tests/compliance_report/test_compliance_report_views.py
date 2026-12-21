@@ -14,6 +14,7 @@ from lcfs.web.api.compliance_report.schema import (
     ComplianceReportYearNavigationItemSchema,
     ComplianceReportYearNavigationSchema,
     ChainedComplianceReportSchema,
+    MissingReportOrganizationsSchema,
 )
 from lcfs.web.api.email.repo import CHESEmailRepository
 from lcfs.web.exception.exceptions import DataNotFoundException, ServiceException
@@ -96,6 +97,31 @@ async def test_get_compliance_periods_success(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("role", "expected_status"),
+    [(RoleEnum.SUPPLIER, 403), (RoleEnum.GOVERNMENT, 200)],
+)
+async def test_get_compliance_periods_for_missing_reports(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, role, expected_status
+):
+    with patch(
+        "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_organizations_missing_report",
+        return_value=MissingReportOrganizationsSchema(
+            periods=[{"compliance_period_id": 1, "description": "2018"}]
+        ),
+    ) as get_missing_reports:
+        url = fastapi_app.url_path_for("get_compliance_periods")
+        set_mock_user(fastapi_app, [role])
+        response = await client.get(url, params={"overdue_for_missing_reports": True})
+        assert response.status_code == expected_status
+        if expected_status == 200:
+            assert [period["description"] for period in response.json()] == ["2018"]
+            get_missing_reports.assert_awaited_once_with()
+        else:
+            get_missing_reports.assert_not_awaited()
+
+
+@pytest.mark.anyio
 async def test_get_compliance_periods_not_found(
     client: AsyncClient,
     fastapi_app: FastAPI,
@@ -165,6 +191,105 @@ async def test_get_compliance_reports_forbidden(
     )
 
     assert response.status_code == 403  # Forbidden
+
+
+@pytest.mark.anyio
+async def test_get_organizations_missing_reports_success(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+):
+    result = {
+        "periods": [{"compliance_period_id": 2, "description": "2025"}],
+        "selected_period": {
+            "compliance_period_id": 2,
+            "description": "2025",
+        },
+        "pagination": {"page": 1, "size": 10, "total": 1, "total_pages": 1},
+        "organizations": [
+            {
+                "organization_id": 10,
+                "organization_code": "EX10",
+                "name": "Example Fuel Co",
+                "org_type": {
+                    "organization_type_id": 1,
+                    "org_type": "fuel_supplier",
+                    "description": "Supplier",
+                    "is_bceid_user": True,
+                },
+                "org_types": [{
+                    "organization_type_id": 1,
+                    "org_type": "fuel_supplier",
+                    "description": "Supplier",
+                    "is_bceid_user": True,
+                }],
+                "submitted_periods": [
+                    {"compliance_period_id": 1, "description": "2024"},
+                    {"compliance_period_id": 3, "description": "2026"},
+                ],
+            }
+        ],
+    }
+    with patch(
+        "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_organizations_missing_report",
+        return_value=result,
+    ) as get_missing_reports:
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        url = fastapi_app.url_path_for("list_organizations_missing_reports")
+
+        response = await client.post(
+            url, params={"selected_period_id": 2, "organization_name": "Example", "organization_id": 10},
+            json={"page": 1, "size": 10, "sortOrders": [], "filters": []},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["selectedPeriod"]["description"] == "2025"
+    assert response.json()["organizations"][0]["organizationCode"] == "EX10"
+    assert response.json()["organizations"][0]["orgTypes"][0]["orgType"] == "fuel_supplier"
+    assert [
+        p["description"]
+        for p in response.json()["organizations"][0]["submittedPeriods"]
+    ] == ["2024", "2026"]
+    args = get_missing_reports.call_args.args
+    assert args[0] == 2 and args[1].size == 10 and args[2:] == ("Example", 10)
+
+
+@pytest.mark.anyio
+async def test_missing_reports_organization_only(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user
+):
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    url = fastapi_app.url_path_for("list_organizations_missing_reports")
+    pagination = {"page": 1, "size": 10, "sortOrders": [], "filters": []}
+    with patch(
+        "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_organizations_missing_report",
+        return_value={"periods": [], "organizations": []},
+    ) as get_missing_reports:
+        response = await client.post(url, json=pagination)
+        assert response.status_code == 422
+        get_missing_reports.assert_not_awaited()
+        response = await client.post(url, params={"organization_id": 10}, json=pagination)
+        assert response.status_code == 200
+        assert get_missing_reports.call_args.args[0] is None
+        assert get_missing_reports.call_args.args[3] == 10
+
+
+@pytest.mark.anyio
+async def test_get_organizations_missing_reports_forbidden(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+):
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    url = fastapi_app.url_path_for("list_organizations_missing_reports")
+
+    response = await client.post(url, params={"selected_period_id": 2}, json={})
+
+    assert response.status_code == 403
+    response = await client.get(
+        fastapi_app.url_path_for("get_organizations_missing_reports")
+    )
+    assert response.status_code == 403
 
 
 @pytest.mark.anyio

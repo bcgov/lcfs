@@ -20,7 +20,10 @@ REAL_VALUES = {
 def clean_env(monkeypatch):
     """No LCFS_* or APP_ENVIRONMENT variables from the test runner."""
     for name in list(os.environ):
-        if name.startswith("LCFS_") or name == "APP_ENVIRONMENT":
+        if name.startswith("LCFS_") or name in (
+            "APP_ENVIRONMENT",
+            "KUBERNETES_SERVICE_HOST",
+        ):
             monkeypatch.delenv(name)
     return monkeypatch
 
@@ -66,6 +69,8 @@ def test_each_development_value_is_reported(clean_env, missing):
         ("LCFS_WELL_KNOWN_ENDPOINT", "https:///.well-known/openid-configuration"),
         ("LCFS_WELL_KNOWN_ENDPOINT", "https://:443/.well-known/x"),
         ("LCFS_WELL_KNOWN_ENDPOINT", "https://[::1/.well-known/x"),
+        ("LCFS_WELL_KNOWN_ENDPOINT", "https://idp.example.test:not-a-port/x"),
+        ("LCFS_WELL_KNOWN_ENDPOINT", "https://idp.example.test:99999/x"),
         ("LCFS_WELL_KNOWN_ENDPOINT", "idp.example.test/.well-known/x"),
     ],
 )
@@ -119,6 +124,20 @@ def test_local_environments_run_on_development_defaults(clean_env, environment):
     assert configured.log_level == LogLevel.DEBUG
 
 
+def test_deployed_preview_running_as_dev_is_checked(clean_env):
+    """PR previews run as dev on OpenShift."""
+    clean_env.setenv("KUBERNETES_SERVICE_HOST", "10.0.0.1")
+    with pytest.raises(DevelopmentConfigurationError):
+        build(environment="dev")
+
+    for name, value in REAL_VALUES.items():
+        clean_env.setenv(name, value)
+    configured = build(environment="dev")
+
+    assert configured.environment == "dev"
+    assert configured.log_level == LogLevel.INFO
+
+
 def test_validation_errors_do_not_echo_values(clean_env):
     clean_env.setenv("LCFS_DB_PASS", "db-pass-from-vault")
     clean_env.setenv("LCFS_DB_PORT", "not-a-port")
@@ -126,4 +145,8 @@ def test_validation_errors_do_not_echo_values(clean_env):
     with pytest.raises(ValidationError) as exc_info:
         build(environment="dev")
 
-    assert "db-pass-from-vault" not in str(exc_info.value)
+    message = str(exc_info.value)
+    assert "db_port" in message
+    # The rejected input itself: echoed unless hide_input_in_errors is set.
+    assert "not-a-port" not in message
+    assert "db-pass-from-vault" not in message

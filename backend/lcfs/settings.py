@@ -37,6 +37,9 @@ def _is_https_url(value: str) -> bool:
     by a port or a path, is not one."""
     try:
         parts = urlsplit(value or "")
+        # Parsed only when read: raises for a port that is not a number or is
+        # out of range.
+        parts.port
     except ValueError:
         return False
     return parts.scheme == "https" and bool(parts.hostname)
@@ -63,8 +66,8 @@ class Settings(BaseSettings):
     # with a malformed Host header are always rejected.
     allowed_hosts: str = "*"
 
-    # Current environment. Anything other than "dev" or "pytest" must supply
-    # real credentials and an identity provider endpoint (see
+    # Current environment. Anything other than a local "dev" or "pytest" must
+    # supply real credentials and an identity provider endpoint (see
     # _check_deployed_configuration).
     environment: str = "dev"
 
@@ -171,6 +174,10 @@ class Settings(BaseSettings):
     rate_limit_default_times: int = 60  # Number of requests allowed per window
     rate_limit_default_seconds: int = 60  # Window size in seconds
 
+    # Largest request body the API accepts, enforced before the body is read.
+    # Sized to fit the largest permitted upload (50 MB) plus multipart overhead.
+    max_request_body_bytes: int = 55 * 1024 * 1024
+
     def __init__(self, **kwargs):
         # Map APP_ENVIRONMENT to environment if present
         app_env = os.getenv("APP_ENVIRONMENT")
@@ -181,7 +188,14 @@ class Settings(BaseSettings):
 
     @property
     def is_development(self) -> bool:
-        return self.environment.lower() in DEVELOPMENT_ENVIRONMENTS
+        """
+        Local development or tests. PR previews also run as "dev", for its seed
+        data, but on OpenShift, where Kubernetes sets KUBERNETES_SERVICE_HOST
+        in every pod; they are deployments and are checked like the others.
+        """
+        return self.environment.lower() in DEVELOPMENT_ENVIRONMENTS and not os.getenv(
+            "KUBERNETES_SERVICE_HOST"
+        )
 
     def development_values_in_use(self) -> list[str]:
         """

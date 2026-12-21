@@ -68,6 +68,8 @@ from lcfs.web.api.base import (
     apply_number_filter_conditions,
     validate_pagination,
     PaginatedQueryBuilder,
+    drop_unsupported_filters,
+    resolve_column,
 )
 from lcfs.web.api.versioning_query_helper import VersioningQueryHelper
 
@@ -98,6 +100,15 @@ def get_short_org_type_label(org_type_key: str | None, description: str | None) 
             return ORG_TYPE_SHORT_LABELS[key]
         return org_type_key.replace("_", " ").title()
     return description or ""
+
+
+# Minimum trimmed length of a partner-organization search query.
+ORG_SEARCH_MIN_LENGTH = 3
+
+
+def _escape_like(value: str) -> str:
+    """Escape LIKE wildcards so user input is matched literally."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 class OrganizationsRepository:
@@ -668,7 +679,7 @@ class OrganizationsRepository:
                 if not values:
                     continue
 
-                column_attr = getattr(Organization, field, None)
+                column_attr = resolve_column(Organization, field)
                 if column_attr is None:
                     continue
 
@@ -786,7 +797,16 @@ class OrganizationsRepository:
         Search for organizations based on a query string.
         Return exact match first if found, followed by partial matches.
         Only returns organizations with type 'fuel_supplier'.
+
+        The query is matched literally (LIKE wildcards are escaped) and must
+        be at least ORG_SEARCH_MIN_LENGTH characters once trimmed, so the
+        partner lookup cannot be used to enumerate the organization directory.
         """
+        search_query = (search_query or "").strip()
+        if len(search_query) < ORG_SEARCH_MIN_LENGTH:
+            return []
+        pattern = f"%{_escape_like(search_query)}%"
+
         query = (
             select(Organization)
             .options(
@@ -796,8 +816,8 @@ class OrganizationsRepository:
             .filter(
                 and_(
                     or_(
-                        Organization.name.ilike(f"%{search_query}%"),
-                        Organization.operating_name.ilike(f"%{search_query}%"),
+                        Organization.name.ilike(pattern, escape="\\"),
+                        Organization.operating_name.ilike(pattern, escape="\\"),
                     ),
                     OrganizationType.org_type == "fuel_supplier",
                 )
@@ -1322,10 +1342,9 @@ class OrganizationsRepository:
                 return False
             return None
 
+        pagination = drop_unsupported_filters(pagination, filter_field_map)
         for filter_model in pagination.filters:
-            column = filter_field_map.get(filter_model.field)
-            if not column:
-                continue
+            column = filter_field_map[filter_model.field]
 
             if filter_model.field in boolean_fields:
                 if filter_model.filter_type == "set":

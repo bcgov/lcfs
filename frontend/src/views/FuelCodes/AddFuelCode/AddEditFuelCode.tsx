@@ -25,6 +25,7 @@ import {
   fuelCodeColDefs,
   normalizeTransportModeDistancesForSave
 } from './_schema'
+import { getAdditionalAttributeIds } from './additionalAttributes'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import BCAlert from '@/components/BCAlert'
@@ -135,7 +136,8 @@ const transformExistingFuelCodeData = (
       existingFuelCode.finishedFuelTransportModes?.map((mode) => ({
         transportMode: mode.finishedFuelTransportMode.transportMode,
         distance: mode.distance ?? ''
-      })) || []
+      })) || [],
+    additionalAttributeIds: getAdditionalAttributeIds(existingFuelCode)
   }
 }
 
@@ -786,6 +788,7 @@ const AddEditFuelCodeBase = () => {
 
         const newRow = {
           ...originalData,
+          additionalAttributeIds: getAdditionalAttributeIds(originalData),
           id: newRowId,
           fuelCodeId: null,
           modified: true,

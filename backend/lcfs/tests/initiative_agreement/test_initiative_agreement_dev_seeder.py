@@ -2,7 +2,7 @@
 seed_database runs it on every startup of a dev stack."""
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from lcfs.db.models.initiative_agreement import DesignatedAction
 from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
@@ -47,3 +47,33 @@ async def test_dev_seeder_inserts_agreements_and_is_idempotent(dbsession):
         )
     ).scalar_one()
     assert action_count == 3
+
+
+@pytest.mark.anyio
+async def test_dev_seeder_makes_the_agreements_organizations_ia_holders(dbsession):
+    """The seeded agreements' organizations must be IA holders."""
+    await seed_initiative_agreements(dbsession)
+    await seed_initiative_agreements(dbsession)
+
+    holders = (
+        await dbsession.execute(
+            text(
+                "SELECT DISTINCT a.organization_id "
+                "FROM organization_type_association a "
+                "JOIN organization_type t "
+                "ON t.organization_type_id = a.organization_type_id "
+                "WHERE t.org_type = 'initiative_agreement_holder'"
+            )
+        )
+    ).scalars().all()
+    seeded_orgs = (
+        await dbsession.execute(
+            select(InitiativeAgreement.to_organization_id).where(
+                InitiativeAgreement.ia_code.in_(
+                    ("IA-26DEV1", "IA-26DEV2", "IA-25DEV3")
+                )
+            )
+        )
+    ).scalars().all()
+    assert seeded_orgs
+    assert set(seeded_orgs) <= set(holders)

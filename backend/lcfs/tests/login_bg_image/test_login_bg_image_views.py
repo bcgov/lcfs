@@ -42,7 +42,9 @@ async def test_get_active_image_returns_active(
     mock_login_bg_image_service,
 ):
     mock_login_bg_image_service.get_active = AsyncMock(
-        return_value=make_schema(is_active=True)
+        return_value=make_schema(
+            is_active=True, create_user="IDIRUSER", update_user="IDIRUSER"
+        )
     )
     fastapi_app.dependency_overrides[LoginBgImageService] = (
         lambda: mock_login_bg_image_service
@@ -54,8 +56,10 @@ async def test_get_active_image_returns_active(
     assert response.status_code == 200
     data = response.json()
     assert data["loginBgImageId"] == 1
-    assert data["isActive"] is True
     assert data["displayName"] == "Mountain Sunrise"
+    # LCFS-SEC-042 regression: no usernames or storage details for anonymous callers
+    assert set(data) == {"loginBgImageId", "displayName", "caption"}
+    assert "IDIRUSER" not in response.text
 
 
 @pytest.mark.anyio
@@ -288,5 +292,107 @@ async def test_delete_image_forbidden_for_non_system_admin(
 
     url = fastapi_app.url_path_for("delete_image", image_id=1)
     response = await client.delete(url)
+
+    assert response.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# GET /login-bg-images/{id}/stream  (public) and /preview  (System Admin)
+# ---------------------------------------------------------------------------
+
+FAKE_S3_RESPONSE = {
+    "Body": BytesIO(b"image-bytes"),
+    "ContentLength": 11,
+    "ContentType": "image/jpeg",
+}
+
+
+@pytest.mark.anyio
+async def test_stream_inactive_image_returns_404(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    login_bg_image_service,
+    mock_login_bg_image_repo,
+    sample_image,
+):
+    """LCFS-SEC-042 regression: inactive images are not served anonymously."""
+    mock_login_bg_image_repo.get_by_id = AsyncMock(return_value=sample_image)
+    login_bg_image_service.s3_client.get_object.return_value = FAKE_S3_RESPONSE
+    fastapi_app.dependency_overrides[LoginBgImageService] = (
+        lambda: login_bg_image_service
+    )
+
+    url = fastapi_app.url_path_for("stream_image", image_id=1)
+    response = await client.get(url)
+
+    assert response.status_code == 404
+    login_bg_image_service.s3_client.get_object.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_stream_active_image_returns_bytes(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    login_bg_image_service,
+    mock_login_bg_image_repo,
+    active_image,
+):
+    mock_login_bg_image_repo.get_by_id = AsyncMock(return_value=active_image)
+    login_bg_image_service.s3_client.get_object.return_value = {
+        **FAKE_S3_RESPONSE,
+        "Body": BytesIO(b"image-bytes"),
+    }
+    fastapi_app.dependency_overrides[LoginBgImageService] = (
+        lambda: login_bg_image_service
+    )
+
+    url = fastapi_app.url_path_for("stream_image", image_id=2)
+    response = await client.get(url)
+
+    assert response.status_code == 200
+    assert response.content == b"image-bytes"
+
+
+@pytest.mark.anyio
+async def test_preview_inactive_image_allowed_for_system_admin(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    login_bg_image_service,
+    mock_login_bg_image_repo,
+    sample_image,
+):
+    set_mock_user(fastapi_app, [RoleEnum.SYSTEM_ADMIN])
+    mock_login_bg_image_repo.get_by_id = AsyncMock(return_value=sample_image)
+    login_bg_image_service.s3_client.get_object.return_value = {
+        **FAKE_S3_RESPONSE,
+        "Body": BytesIO(b"image-bytes"),
+    }
+    fastapi_app.dependency_overrides[LoginBgImageService] = (
+        lambda: login_bg_image_service
+    )
+
+    url = fastapi_app.url_path_for("preview_image", image_id=1)
+    response = await client.get(url)
+
+    assert response.status_code == 200
+    assert response.content == b"image-bytes"
+    assert response.headers["cache-control"] == "private, no-store"
+
+
+@pytest.mark.anyio
+async def test_preview_image_forbidden_for_non_system_admin(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_login_bg_image_service,
+):
+    set_mock_user(fastapi_app, UNAUTHORIZED_ROLES)
+    fastapi_app.dependency_overrides[LoginBgImageService] = (
+        lambda: mock_login_bg_image_service
+    )
+
+    url = fastapi_app.url_path_for("preview_image", image_id=1)
+    response = await client.get(url)
 
     assert response.status_code == 403
