@@ -363,6 +363,33 @@ describe('DesignatedActionDetail', () => {
     expect(screen.getByText('1,200')).toBeInTheDocument()
   })
 
+  test('keeps the analyst recommendation read-only for an IA manager', ({
+    render,
+    app
+  }) => {
+    mockRoles = [{ name: roles.ia_manager }]
+    mockProfile.mockReturnValue({
+      data: {
+        ...action,
+        recommendedCredits: 1200,
+        currentStatus: { status: 'Recommended to manager', displayOrder: 50 },
+        availableActions: ['return', 'recommend_to_director']
+      },
+      isLoading: false,
+      isError: false
+    })
+
+    render(<DesignatedActionDetail />, app)
+
+    expect(
+      screen.queryByTestId('recommended-credits-input')
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('1,200')).toBeInTheDocument()
+    expect(
+      screen.getByTestId('designated-action-workflow-decision')
+    ).toBeInTheDocument()
+  })
+
   test('passes the available actions and evidence state to the workflow', ({
     render,
     app
