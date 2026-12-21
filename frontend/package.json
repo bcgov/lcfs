@@ -76,7 +76,7 @@
     "mammoth": "^1.12.3",
     "material-ui-popup-state": "^5.3.3",
     "notistack": "^3.0.2",
-    "papaparse": "^5.5.2",
+    "papaparse": "^5.7.2",
     "pretty-bytes": "^6.1.1",
     "quill": "npm:quill-next@2.2.6",
     "quill-next": "2.2.6",

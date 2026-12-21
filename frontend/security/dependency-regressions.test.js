@@ -108,3 +108,13 @@ test('DOMPurify resolves to a release patched for the template bypass advisory',
     `Expected DOMPurify >= 3.5.0, received ${version}`
   )
 })
+
+test('PapaParse resolves to a release patched for quoted CSV denial of service', () => {
+  const version = lock.packages['node_modules/papaparse']?.version
+
+  assert.ok(version, 'Expected node_modules/papaparse in lockfile')
+  assert.ok(
+    isAtLeast(version, '5.7.1'),
+    `Expected PapaParse >= 5.7.1, received ${version}`
+  )
+})
