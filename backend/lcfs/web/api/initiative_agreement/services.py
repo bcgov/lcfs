@@ -128,9 +128,11 @@ from lcfs.web.api.initiative_agreement.workflow import (
     TRANSITIONS,
     WORKFLOW_ACTIONS,
     change_order_actions,
+    ensure_open_to_da_activity,
     ensure_package_editable,
     organization_da_status,
     organization_submission_status,
+    is_open_to_da_activity,
     has_any_role,
     hidden_lifecycle_statuses,
     initial_lifecycle_status,
@@ -1087,6 +1089,7 @@ class InitiativeAgreementServices:
         for row, action in zip(rows, actions):
             agreement = action.initiative_agreement
             row.ia_code = agreement.ia_code if agreement else None
+            row.da_activity_open = is_open_to_da_activity(agreement)
             # The agreement's organization, for the tab's column (#5203).
             row.organization = (
                 OrganizationSchema.model_validate(agreement.to_organization)
@@ -1167,6 +1170,7 @@ class InitiativeAgreementServices:
                 else None
             ),
             package_editable=is_package_editable(action.initiative_agreement),
+            da_activity_open=is_open_to_da_activity(action.initiative_agreement),
             agreement_lifecycle_status=(
                 action.initiative_agreement.lifecycle_status.status
                 if action.initiative_agreement.lifecycle_status
@@ -1250,8 +1254,13 @@ class InitiativeAgreementServices:
 
     def _available_actions(self, action, user) -> List[str]:
         """Actions this caller may take on this action right now. An action
-        a change order added has none until it is accepted."""
-        if user is None or action.pending_change_order_id is not None:
+        a change order added has none until it is accepted, and none are
+        offered outside an Underway package (#5753)."""
+        if (
+            user is None
+            or action.pending_change_order_id is not None
+            or not is_open_to_da_activity(action.initiative_agreement)
+        ):
             return []
         current = action.current_status.status if action.current_status else None
         return [
@@ -1309,6 +1318,7 @@ class InitiativeAgreementServices:
             designated_action_id, user, for_update=True
         )
         self._require_not_pending(action)
+        ensure_open_to_da_activity(action.initiative_agreement)
         current_status = action.current_status.status if action.current_status else None
         if (
             action.transaction_id is not None
@@ -1351,6 +1361,7 @@ class InitiativeAgreementServices:
             designated_action_id, user, for_update=True
         )
         self._require_not_pending(action)
+        ensure_open_to_da_activity(action.initiative_agreement)
 
         transition = TRANSITIONS.get(data.action)
         if transition is None:
@@ -1769,6 +1780,8 @@ class InitiativeAgreementServices:
                 status_code=403,
                 detail="Only an IA analyst or manager can record an assessment.",
             )
+        if provided & review_fields:
+            ensure_open_to_da_activity(action.initiative_agreement)
         if provided & definition_fields:
             # The wording is package content: read the lifecycle under the
             # agreement's row lock (#5554) before deciding. Wording sent
@@ -1990,7 +2003,11 @@ class InitiativeAgreementServices:
         action = await self._get_action_or_404(
             designated_action_id, user, for_update=True
         )
-        if action.assigned_analyst_id != getattr(user, "user_profile_id", None):
+        if action.assigned_analyst_id != getattr(
+            user, "user_profile_id", None
+        ) or not is_open_to_da_activity(action.initiative_agreement):
+            # Fired when the page opens, so a package that is not Underway
+            # (#5753) is a quiet no-op rather than an error.
             return DesignatedActionSchema.model_validate(action)
 
         current = action.current_status.status if action.current_status else None
@@ -2063,6 +2080,7 @@ class InitiativeAgreementServices:
         change order, so it must never append a version row (#4896).
         """
         action = await self._get_action_or_404(designated_action_id, user)
+        ensure_open_to_da_activity(action.initiative_agreement)
 
         new_analyst_id = data.assigned_analyst_id
         if new_analyst_id is not None:
@@ -2455,6 +2473,10 @@ class InitiativeAgreementServices:
         )
 
     def _eoc_is_editable(self, action, submissions):
+        agreement = getattr(action, "initiative_agreement", None)
+        if agreement is not None and not is_open_to_da_activity(agreement):
+            # Evidence is read-only outside an Underway package (#5753).
+            return False
         status = action.current_status.status
         if action.transaction_id is not None or status in (
             "Approved",
@@ -2767,6 +2789,7 @@ class InitiativeAgreementServices:
         action = await self._get_action_or_404(designated_action_id, for_update=True)
         if user_has_roles(self.request.user, [RoleEnum.GOVERNMENT]):
             return action
+        ensure_open_to_da_activity(action.initiative_agreement)
         rows = await self.repo.get_portal_evidence_submissions(
             designated_action_id, for_update=True
         )

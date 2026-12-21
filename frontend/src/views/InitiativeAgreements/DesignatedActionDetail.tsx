@@ -99,6 +99,7 @@ const DesignatedActionDetailIDIR = () => {
     if (
       !action ||
       isLoading ||
+      action.daActivityOpen !== true ||
       String(action.designatedActionId) !== String(designatedActionId) ||
       underReviewMarkedFor.current === designatedActionId
     ) {
@@ -109,8 +110,12 @@ const DesignatedActionDetailIDIR = () => {
   }, [designatedActionId, action, isLoading, markUnderReview])
   const canRecommend =
     hasRoles?.(roles.ia_analyst) || hasRoles?.(roles.ia_manager)
+  // Review, credits and assignment run only while the package is
+  // Underway (#5753).
+  const daActivityOpen = action?.daActivityOpen === true
   const canEditCredits =
     canRecommend &&
+    daActivityOpen &&
     action?.currentStatus?.status !== 'Approved' &&
     action?.transactionId == null
 
@@ -502,9 +507,9 @@ const DesignatedActionDetailIDIR = () => {
                 // The review is the analysts' and managers' (the API
                 // refuses directors); the requirements themselves follow
                 // the package (#5552, #5554).
-                canEdit={canRecommend}
+                canEdit={canRecommend && daActivityOpen}
                 canEditWording={canEditPackage}
-                missingInformationReadOnly={!canRecommend}
+                missingInformationReadOnly={!canRecommend || !daActivityOpen}
                 renderRequestAction={renderRequestAction}
                 perEocRequests={perEocRequests}
                 lockedMissingInformationIds={openRequestIds}

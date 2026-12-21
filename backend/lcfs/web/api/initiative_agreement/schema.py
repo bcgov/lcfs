@@ -312,6 +312,10 @@ class DesignatedActionProfileSchema(DesignatedActionSchema):
     can_edit_package: bool = False
     # The agreement's lifecycle status, which the read-only notice names.
     agreement_lifecycle_status: Optional[str] = None
+    # Whether review, assessments, credits and assignment are open on this
+    # action (#5753): only while the package is Underway.
+    # ensure_open_to_da_activity enforces it.
+    da_activity_open: bool = False
 
 
 class DesignatedActionsListSchema(BaseSchema):
@@ -331,6 +335,8 @@ class DesignatedActionListItemSchema(DesignatedActionSchema):
     ia_code: Optional[str] = None
     # An agreement can be saved before its organization is known (#5186).
     organization: Optional[OrganizationSchema] = None
+    # Whether the analyst can be assigned from the grid (#5753).
+    da_activity_open: bool = False
 
 
 class AllDesignatedActionsListSchema(BaseSchema):

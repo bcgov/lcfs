@@ -28,6 +28,9 @@ interface DAAssignedAnalystCellProps {
   data: {
     designatedActionId: number | string
     assignedAnalyst?: Analyst | null
+    // False outside an Underway package (#5753). Rows that don't carry it
+    // leave the decision to the API.
+    daActivityOpen?: boolean
   }
 }
 
@@ -41,9 +44,10 @@ export const DAAssignedAnalystCell = ({ data }: DAAssignedAnalystCellProps) => {
   const [isOpen, setIsOpen] = useState(false)
   const { hasRoles } = useCurrentUser()
   const canAssign =
-    hasRoles?.(roles.government, roles.ia_analyst) ||
-    hasRoles?.(roles.government, roles.ia_manager) ||
-    hasRoles?.(roles.government, roles.director)
+    data?.daActivityOpen !== false &&
+    (hasRoles?.(roles.government, roles.ia_analyst) ||
+      hasRoles?.(roles.government, roles.ia_manager) ||
+      hasRoles?.(roles.government, roles.director))
 
   const { data: analystData } = useInitiativeAgreementAnalysts({
     enabled: canAssign
