@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 from math import ceil
 from lcfs.db.models.transaction.Transaction import Transaction
 from sqlalchemy import or_, and_, cast, String
-from .repo import TransactionRepository
+from .repo import TRANSACTION_LIST_FIELDS, TransactionRepository
 from lcfs.web.core.decorators import service_handler
 from lcfs.db.models.transaction.TransactionView import (
     TransactionView,
@@ -65,6 +65,7 @@ class TransactionsService:
                 "transaction_id": self._transaction_id_filter,
                 "status": self._status_filter,
             },
+            allowed_fields=TRANSACTION_LIST_FIELDS,
         )
         conditions.extend(builder.build_conditions(pagination.filters))
 
