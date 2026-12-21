@@ -34,7 +34,10 @@ type FuelCodeFixture = Pick<
   | 'isNotesRequired'
   | 'legacyLockReason'
   | 'openCiApplicationId'
-> & { prefix?: string }
+> & {
+  prefix?: string
+  additionalAttributes?: Array<{ additionalAttributeId: number; name: string }>
+}
 
 type OptionsFixture = Pick<FuelCodeOptionsData, 'fuelCodePrefixes'> & {
   fuelTypes?: Pick<FuelType, 'fuelTypeId' | 'fuelType'>[]
@@ -167,6 +170,7 @@ type GridEditorMockProps = {
     node: { data: BCGridRow; updateData: (row: BCGridRow) => void }
   }) => void
   onAction?: BCGridEditorProps['onAction']
+  rowData?: BCGridRow[]
   handlePaste?: (
     event: {
       clipboardData: Pick<DataTransfer, 'getData'>
@@ -205,6 +209,7 @@ vi.mock('@/components/BCDataGrid/BCGridEditor', () => ({
     onCellValueChanged,
     onCellEditingStopped,
     onAction,
+    rowData,
     handlePaste,
     loading
   }: GridEditorMockProps) => {
@@ -290,6 +295,24 @@ vi.mock('@/components/BCDataGrid/BCGridEditor', () => ({
           onClick={() => onAction?.('duplicate', { data: { fuelCodeId: 123 } })}
         >
           Duplicate
+        </button>
+        <button onClick={() => onAction?.('duplicate', { data: rowData?.[0] })}>
+          Duplicate First Row
+        </button>
+        <button
+          onClick={() =>
+            onAction?.('duplicate', {
+              data: {
+                fuelCodeId: 123,
+                additionalAttributeIds: [],
+                additionalAttributes: [
+                  { additionalAttributeId: 1, name: 'Attribute A' }
+                ]
+              }
+            })
+          }
+        >
+          Duplicate Cleared Row
         </button>
         <button
           onClick={() =>
@@ -753,6 +776,58 @@ describe('AddEditFuelCode', () => {
     })
 
     fireEvent.click(screen.getByText('Duplicate'))
+  })
+
+  it('keeps saved additional attributes when duplicating a reloaded fuel code', async () => {
+    mockUseGetFuelCode.mockReturnValue({
+      data: {
+        ...mockExistingFuelCode,
+        additionalAttributes: [
+          { additionalAttributeId: 1, name: 'Attribute A' },
+          { additionalAttributeId: 3, name: 'Attribute C' }
+        ]
+      },
+      isLoading: false,
+      refetch: vi.fn()
+    })
+
+    render(
+      <TestWrapper>
+        <AddEditFuelCode />
+      </TestWrapper>
+    )
+
+    // The grid's rows are loaded from the fuel code once the grid is ready.
+    fireEvent.click(await screen.findByText('Ready'))
+    fireEvent.click(await screen.findByText('Duplicate First Row'))
+
+    await waitFor(() => {
+      expect(mockMutation.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'create',
+          data: expect.objectContaining({ additionalAttributeIds: [1, 3] })
+        })
+      )
+    })
+  })
+
+  it('keeps an explicitly cleared attribute selection when duplicating', async () => {
+    render(
+      <TestWrapper>
+        <AddEditFuelCode />
+      </TestWrapper>
+    )
+
+    fireEvent.click(await screen.findByText('Duplicate Cleared Row'))
+
+    await waitFor(() => {
+      expect(mockMutation.mutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'create',
+          data: expect.objectContaining({ additionalAttributeIds: [] })
+        })
+      )
+    })
   })
 
   it('handles delete action with modal', async () => {

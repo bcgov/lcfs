@@ -7,7 +7,10 @@ import pytest
 from starlette.responses import StreamingResponse
 
 from lcfs.web.api.base import PaginationRequestSchema
-from lcfs.web.api.fuel_code.bulletin_export import FuelCodeBulletinExporter
+from lcfs.web.api.fuel_code.bulletin_export import (
+    MAX_BULLETIN_EXPORT_ROWS,
+    FuelCodeBulletinExporter,
+)
 
 
 @pytest.mark.parametrize(
@@ -66,7 +69,7 @@ async def test_bulletin_export_success():
     call_kwargs = repo_mock.get_fuel_code_bulletin_rows.await_args.kwargs
     assert call_kwargs["bulletin_type"] == "current"
     assert call_kwargs["offset"] == 0
-    assert call_kwargs["limit"] is None
+    assert call_kwargs["limit"] == MAX_BULLETIN_EXPORT_ROWS
 
     headers = await response.body_iterator.__anext__()
     file_content = await response.body_iterator.__anext__()
@@ -126,3 +129,23 @@ async def test_bulletin_export_invalid_format():
         await exporter.export("current", "pdf")
 
     assert "Export format not supported" in str(exc_info.value)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("is_idir", [False, True])
+async def test_bulletin_export_row_count_is_capped(is_idir):
+    """LCFS-SEC-043 regression: the export query always carries a row limit."""
+    repo_mock = MagicMock()
+    repo_mock.get_fuel_code_bulletin_pagination_params.return_value = ([], [])
+    repo_mock.get_fuel_code_bulletin_rows = AsyncMock(return_value=([], 0))
+    exporter = FuelCodeBulletinExporter(repo=repo_mock)
+
+    await exporter.export(
+        "current",
+        "csv",
+        PaginationRequestSchema(page=1, size=0, filters=[], sort_orders=[]),
+        is_idir=is_idir,
+    )
+
+    limit = repo_mock.get_fuel_code_bulletin_rows.await_args.kwargs["limit"]
+    assert limit == MAX_BULLETIN_EXPORT_ROWS

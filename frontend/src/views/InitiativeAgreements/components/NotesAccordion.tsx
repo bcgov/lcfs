@@ -16,10 +16,8 @@ import BCBox from '@/components/BCBox'
 import BCButton from '@/components/BCButton'
 import BCModal from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
-import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { ChangeOrderStateChip } from './ChangeOrderStateChip'
 import { VersionHistoryButton } from './RecordVersions'
-import { packageEditorRoles } from './packageEditors'
 import {
   useCreateNote,
   useDeleteNote,
@@ -356,23 +354,19 @@ const NoteRow = ({ note, canEdit, onEdit }: NoteRowProps) => {
 
 // Notes on an initiative agreement (#5486): numbered, kept in number order,
 // one added or edited at a time. Read-only once the agreement's package is
-// (#5554); in a change order draft the Director may edit too (#5555).
+// (#5554). canEdit comes from the page: the package is open and the API says
+// the caller's role may edit it (canEditPackage), which lets the Director
+// edit a Draft (#5552) and a change order draft (#5555).
 interface NotesAccordionProps {
   initiativeAgreementId: number | string
-  readOnly?: boolean
-  inChangeOrder?: boolean
+  canEdit?: boolean
 }
 
 export const NotesAccordion = ({
   initiativeAgreementId,
-  readOnly = false,
-  inChangeOrder = false
+  canEdit = false
 }: NotesAccordionProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
-  const { hasRoles } = useCurrentUser()
-  const canEdit =
-    !readOnly &&
-    packageEditorRoles(inChangeOrder).some((role) => Boolean(hasRoles?.(role)))
   const [editing, setEditing] = useState<number | 'new' | null>(null)
 
   const {

@@ -36,6 +36,7 @@ from lcfs.db.models.ci_application import (
     CIApplicationHistory,
     CIApplicationStatus,
     Pathway,
+    PathwayAdditionalAttribute,
     PathwayApplicationType,
     PathwayFeedstockTransportMode,
     PathwayFinishedFuelTransportMode,
@@ -55,6 +56,7 @@ from lcfs.db.models.fuel.FuelCode import FuelCode
 from lcfs.db.models.fuel.FuelProductionFacility import FuelProductionFacility
 from lcfs.db.models.fuel.FuelCodeStatus import FuelCodeStatus, FuelCodeStatusEnum
 from lcfs.db.models.fuel.FuelType import FuelType
+from lcfs.db.models.fuel.AdditionalAttribute import AdditionalAttribute
 from lcfs.db.models.fuel.TransportMode import TransportMode
 from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.user.Role import Role, RoleEnum
@@ -64,6 +66,7 @@ from lcfs.web.api.base import (
     PaginationRequestSchema,
     PaginatedQueryBuilder,
     apply_filter_conditions,
+    drop_unsupported_filters,
 )
 from lcfs.web.core.decorators import repo_handler
 
@@ -82,7 +85,8 @@ PRIORITY_SCORE_EXPR = func.coalesce(
 
 # Grid-facing filter / sort resolvers. Keys use the post-validation
 # snake_case form (FilterModel.field / SortOrder.field route incoming
-# values through camel_to_snake). Unknown fields are silently dropped.
+# values through camel_to_snake). Unknown filters and sorts are ignored
+# (filters are logged).
 _DIRECT_FILTER_COLUMNS = {
     "ci_application_id": CIApplication.ci_application_id,
     "facility_city": CIApplication.facility_city,
@@ -150,6 +154,10 @@ _NESTED_FILTER_BUILDERS = {
     "organization.name": _build_organization_condition,
     "production_facility_location": _build_production_facility_location_condition,
 }
+
+# The government grid offers these filters but they are not applied server-side
+# yet; accept them quietly instead of logging them as unsupported.
+_UNAPPLIED_GRID_FILTERS = {"assigned_analyst", "last_comment"}
 
 
 class CIApplicationRepository:
@@ -228,6 +236,15 @@ class CIApplicationRepository:
     async def get_transport_modes(self) -> Sequence[TransportMode]:
         result = await self.db.execute(
             select(TransportMode).order_by(TransportMode.transport_mode)
+        )
+        return result.scalars().all()
+
+    @repo_handler
+    async def get_additional_attributes(self) -> Sequence[AdditionalAttribute]:
+        result = await self.db.execute(
+            select(AdditionalAttribute)
+            .where(AdditionalAttribute.active.is_(True))
+            .order_by(AdditionalAttribute.display_order, AdditionalAttribute.name)
         )
         return result.scalars().all()
 
@@ -329,6 +346,9 @@ class CIApplicationRepository:
                 selectinload(CIApplication.pathways)
                 .selectinload(Pathway.finished_fuel_transport_modes)
                 .selectinload(PathwayFinishedFuelTransportMode.transport_mode),
+                selectinload(CIApplication.pathways)
+                .selectinload(Pathway.additional_attributes)
+                .selectinload(PathwayAdditionalAttribute.additional_attribute),
                 selectinload(
                     CIApplication.generated_fuel_code_associations
                 ).selectinload(CIApplicationFuelCodeAssociation.pathway),
@@ -610,15 +630,14 @@ class CIApplicationRepository:
         include_internal_fields: bool = True,
     ) -> list:
         # Only the allow-listed fields below are filterable; anything else is
-        # silently dropped rather than erroring on a stale/removed field name.
+        # dropped and logged.
         known_fields = set(_DIRECT_FILTER_COLUMNS) | set(_NESTED_FILTER_BUILDERS)
-        hidden_fields = {"priority_score", "verification_level"}
-        relevant_filters = [
-            f
-            for f in pagination.filters
-            if f.field in known_fields
-            and (include_internal_fields or f.field not in hidden_fields)
-        ]
+        internal_fields = {"priority_score", "verification_level"}
+        allowed = known_fields | _UNAPPLIED_GRID_FILTERS
+        if not include_internal_fields:
+            allowed -= internal_fields | _UNAPPLIED_GRID_FILTERS
+        pagination = drop_unsupported_filters(pagination, allowed)
+        relevant_filters = [f for f in pagination.filters if f.field in known_fields]
 
         def _direct_filter(column):
             return lambda f: apply_filter_conditions(

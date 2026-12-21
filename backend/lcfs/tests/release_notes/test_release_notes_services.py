@@ -25,6 +25,19 @@ async def test_get_overrides_returns_list(
 
 
 @pytest.mark.anyio
+async def test_get_overrides_omits_update_user(
+    release_notes_service, mock_release_note_override_repo, sample_override
+):
+    """LCFS-SEC-042 regression: the public list carries no audit usernames."""
+    sample_override.update_user = "IDIRUSER"
+    mock_release_note_override_repo.get_all = AsyncMock(return_value=[sample_override])
+
+    result = await release_notes_service.get_overrides()
+
+    assert "update_user" not in result[0].model_dump()
+
+
+@pytest.mark.anyio
 async def test_get_overrides_returns_empty_when_none_exist(
     release_notes_service, mock_release_note_override_repo
 ):

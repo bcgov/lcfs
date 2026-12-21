@@ -1268,7 +1268,7 @@ export const ApplicationInformationStep = forwardRef<
                   )}
                   <InputLabel
                     htmlFor="proposedFuelCodeEffectiveDate"
-                    sx={{ pb: 1 }}
+                    sx={{ pb: 1, whiteSpace: 'normal !important' }}
                   >
                     {t('carbonIntensity:step1.proposedFuelCodeEffective')}{' '}
                     <BCTypography

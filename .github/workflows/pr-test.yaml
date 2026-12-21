@@ -9,6 +9,11 @@ on:
     # ready_for_review runs the suites once a draft is marked ready; drafts skip
     types: [opened, synchronize, reopened, ready_for_review]
 
+# A new push replaces the run for the previous commit
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   actions: write
@@ -79,7 +84,7 @@ jobs:
       setup-complete: ${{ steps.setup-complete.outputs.complete }}
     services:
       postgres:
-        image: postgres:17
+        image: ghcr.io/bcgov/lcfs/postgres:17 # copied by mirror-postgres.yml
         env:
           POSTGRES_DB: lcfs
           POSTGRES_USER: lcfs
@@ -126,7 +131,7 @@ jobs:
       - name: Wait for PostgreSQL to be ready
         run: |
           # Wait for PostgreSQL service to be fully ready using Docker
-          CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
+          CONTAINER_ID="${{ job.services.postgres.id }}"
           until docker exec "$CONTAINER_ID" pg_isready -U lcfs; do
             echo "Waiting for PostgreSQL..."
             sleep 2
@@ -148,7 +153,7 @@ jobs:
         run: |
           # Use Docker container's pg_dump to avoid version mismatch issues
           # Ubuntu runner has PostgreSQL 16 client tools, but container runs PostgreSQL 17
-          CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
+          CONTAINER_ID="${{ job.services.postgres.id }}"
 
           if [ -z "$CONTAINER_ID" ]; then
             echo "Error: PostgreSQL container not found"
@@ -195,7 +200,7 @@ jobs:
     if: needs.backend-setup.outputs.setup-complete == 'true'
     services:
       postgres:
-        image: postgres:17
+        image: ghcr.io/bcgov/lcfs/postgres:17 # copied by mirror-postgres.yml
         env:
           POSTGRES_DB: lcfs
           POSTGRES_USER: lcfs
@@ -299,7 +304,7 @@ jobs:
       - name: Wait for PostgreSQL to be ready
         run: |
           # Wait for PostgreSQL service to be fully ready using Docker
-          CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
+          CONTAINER_ID="${{ job.services.postgres.id }}"
           until docker exec "$CONTAINER_ID" pg_isready -U lcfs; do
             echo "Waiting for PostgreSQL..."
             sleep 2
@@ -329,7 +334,7 @@ jobs:
       - name: Setup shard-specific database
         run: |
           # Get the container ID of the postgres service
-          CONTAINER_ID=$(docker ps -q -f "ancestor=postgres:17")
+          CONTAINER_ID="${{ job.services.postgres.id }}"
 
           # Create shard-specific database using Docker
           docker exec "$CONTAINER_ID" createdb -U lcfs lcfs_shard_${{ matrix.shard }}
@@ -391,7 +396,7 @@ jobs:
 
   post-backend-tests:
     name: "Publish Backend Test Results"
-    if: ${{ always() && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: backend-tests
     runs-on: ubuntu-latest
     steps:
@@ -586,7 +591,7 @@ jobs:
 
   post-frontend-tests:
     name: "Publish Frontend Test Results"
-    if: ${{ always() && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: [frontend-setup, frontend-tests]
     runs-on: ubuntu-latest
     steps:
@@ -681,7 +686,7 @@ jobs:
     needs:
       [post-backend-tests, post-frontend-tests]
     runs-on: ubuntu-latest
-    if: ${{ always() && !github.event.pull_request.draft }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     steps:
       - name: Determine Test Status
         id: test_status

@@ -9,14 +9,12 @@ import BCButton from '@/components/BCButton'
 import BCModal from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
 import ModalField from './ModalField'
-import { Role } from '@/components/Role'
-import { packageEditorRoles } from './packageEditors'
 import { useCreateDesignatedAction } from '@/hooks/useInitiativeAgreements'
 
 interface AddDesignatedActionProps {
   initiativeAgreementId: number | string
   canAdd: boolean
-  inChangeOrder?: boolean
+  canEditPackage?: boolean
 }
 
 interface ErrorWithDisplayMessage {
@@ -30,13 +28,15 @@ const getErrorDetail = (error: unknown): ReactNode | undefined => {
 }
 
 // Adding a designated action while the agreement's package is open to
-// edits (packageEditable, #5554): a Draft, or a change order draft where
-// the Director may add one too (#5555). The API enforces that too — this
-// only disables a control that would be refused.
+// edits (canAdd, from packageEditable, #5554): a Draft or a change order
+// draft (#5555). Offered to whoever the API says may edit the package
+// (canEditPackage, #5552), which includes the Director in a Draft or a
+// change order draft. The API enforces both — this only disables a control
+// that would be refused.
 export const AddDesignatedAction = ({
   initiativeAgreementId,
   canAdd,
-  inChangeOrder = false
+  canEditPackage = false
 }: AddDesignatedActionProps) => {
   const { t } = useTranslation(['common', 'initiativeAgreement'])
   const [open, setOpen] = useState(false)
@@ -85,8 +85,10 @@ export const AddDesignatedAction = ({
     )
   }
 
+  if (!canEditPackage) return null
+
   return (
-    <Role roles={packageEditorRoles(inChangeOrder)}>
+    <>
       {/* Shown even when it cannot be used: a control that simply
           vanishes leaves someone hunting for a button that was never
           there. Disabled, it says why. */}
@@ -171,7 +173,7 @@ export const AddDesignatedAction = ({
           )
         }}
       />
-    </Role>
+    </>
   )
 }
 

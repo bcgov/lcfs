@@ -871,11 +871,14 @@ async def test_an_action_without_an_amount_starts_at_nought(
 
 
 @pytest.mark.anyio
-async def test_a_director_cannot_add_an_action(
+async def test_a_director_cannot_add_an_action_once_underway(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
-    """Drafting the schedule is the analyst's job, not the approver's."""
-    agreement = await _open_agreement(dbsession, "IA-26NEW7")
+    """The Director may prepare a Draft's schedule (#5552), but not add to
+    the package once it is Underway, which the role refuses before the
+    lock does."""
+    org_id, _ = await _two_org_ids(dbsession)
+    agreement = await _seed_agreement(dbsession, org_id, "IA-26NEW7")
     set_mock_user(fastapi_app, IDIR_DIRECTOR)
 
     response = await client.post(
