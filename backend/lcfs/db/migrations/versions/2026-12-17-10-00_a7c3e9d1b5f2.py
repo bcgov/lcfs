@@ -12,7 +12,7 @@ comment read "based on design data instead of operational data"), and every
 such row already carries the operating data dates that Operational requires.
 
 Revision ID: a7c3e9d1b5f2
-Revises: e24a1f8ab61c
+Revises: 54225e1186e5
 Create Date: 2026-12-17 10:00:00.000000
 """
 
@@ -21,7 +21,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision = "a7c3e9d1b5f2"
-down_revision = "e24a1f8ab61c"
+down_revision = "54225e1186e5"
 branch_labels = None
 depends_on = None
 
