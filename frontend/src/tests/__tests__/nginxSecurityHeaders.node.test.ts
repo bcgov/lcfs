@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vite-plus/test'
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -18,6 +18,23 @@ const extractDirective = (name: string): string => {
   return match![1]
 }
 
+const cspSources = (directive: string): string[] => {
+  const policy = extractDirective('Content-Security-Policy')
+    .split(';')
+    .map((part) => part.trim().split(/\s+/))
+    .find(([name]) => name === directive)
+  expect(policy, `expected the CSP to set ${directive}`).toBeDefined()
+  return policy!.slice(1)
+}
+
+const isAllowed = (directive: string, origin: string): boolean =>
+  cspSources(directive).some((source) =>
+    source.startsWith('https://*.')
+      ? origin.startsWith('https://') &&
+        origin.endsWith(source.slice('https://*'.length))
+      : origin === source
+  )
+
 describe('nginx security headers (LCFS-SEC-024)', () => {
   it('sets a Content-Security-Policy without unsafe-inline/unsafe-eval scripts', () => {
     const csp = extractDirective('Content-Security-Policy')
@@ -34,6 +51,40 @@ describe('nginx security headers (LCFS-SEC-024)', () => {
     expect(csp).toMatch(/frame-src[^;]*\sblob:/)
     // object-src stays limited to blob: so no other plugin content can load.
     expect(csp).toContain('object-src blob:;')
+  })
+
+  it('allows every external image the app loads', () => {
+    const srcDir = path.resolve(__dirname, '../..')
+    const origins = new Set(
+      globSync('**/*.{ts,tsx}', { cwd: srcDir })
+        .filter((file) => !/__tests__|\.test\.|^tests\//.test(file))
+        .flatMap(
+          (file) =>
+            readFileSync(path.join(srcDir, file), 'utf-8').match(
+              /https:\/\/[^\s'"`]+\.(?:png|svg|jpe?g|gif|webp)\b/g
+            ) ?? []
+        )
+        // Leaflet's {s} stands for a tile server subdomain.
+        .map((url) => url.replace('{s}', 'a').split('/').slice(0, 3).join('/'))
+    )
+
+    // Guards against the scan silently matching nothing.
+    expect(origins).toContain('https://a.tile.openstreetmap.org')
+    expect(
+      [...origins].filter((origin) => !isAllowed('img-src', origin))
+    ).toEqual([])
+  })
+
+  it('allows API calls and API-hosted background images in every environment', () => {
+    for (const origin of [
+      'https://lcfs-backend-pr-1.apps.silver.devops.gov.bc.ca',
+      'https://lcfs-backend-dev.apps.silver.devops.gov.bc.ca',
+      'https://lcfs-backend-test.apps.silver.devops.gov.bc.ca',
+      'https://lcfs-backend-prod.apps.silver.devops.gov.bc.ca'
+    ]) {
+      expect(isAllowed('connect-src', origin), origin).toBe(true)
+      expect(isAllowed('img-src', origin), origin).toBe(true)
+    }
   })
 
   it('sets Strict-Transport-Security with a long max-age and includeSubDomains', () => {

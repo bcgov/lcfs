@@ -314,9 +314,7 @@ def get_app() -> FastAPI:
     )
 
     # Apply middlewares. Starlette treats the most recently added middleware as
-    # the outermost layer, so SecurityHeadersMiddleware wraps everything except
-    # the host check, and sees (and can annotate) every response, including
-    # error responses produced by the other middlewares and exception handlers.
+    # the outermost layer.
     app.add_middleware(AuthenticationMiddleware, backend=LazyAuthenticationBackend(app))
     app.add_middleware(MiddlewareExceptionWrapper)
     app.add_middleware(CorrelationIdMiddleware)
@@ -324,13 +322,17 @@ def get_app() -> FastAPI:
     # Oversized bodies are refused before any other middleware or the
     # multipart parser touches them; only the host check runs earlier.
     app.add_middleware(RequestBodyLimitMiddleware)
-    app.add_middleware(SecurityHeadersMiddleware)
-    # Added last so it runs first, before authentication or any other work.
+    # Runs before authentication or any other work on the request.
     app.add_middleware(
         HostHeaderMiddleware,
         allowed_hosts=parse_allowed_hosts(settings.allowed_hosts),
         exempt_paths=HOST_CHECK_EXEMPT_PATHS,
     )
+    # Only annotates responses, so it sits outside the host check and the body
+    # limit to cover the 400 and 413 they send themselves. Uncaught exceptions
+    # are answered outside all of these; global_exception_handler sets the
+    # header on that 500.
+    app.add_middleware(SecurityHeadersMiddleware)
 
     # Register exception handlers
     app.add_exception_handler(HTTPException, http_exception_handler)
