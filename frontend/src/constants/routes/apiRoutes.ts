@@ -112,6 +112,19 @@ export const apiRoutes = {
     '/initiative-agreements/designated-actions/:designatedActionId/recommended-credits',
   designatedActionHistory:
     '/initiative-agreements/designated-actions/:designatedActionId/history',
+  // Requests for additional information on one EOC (#5545)
+  designatedActionEoc:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc',
+  eocInformationRequests:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc/requirements/:evidenceRequirementId/information-requests',
+  eocInformationRequest:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc/information-requests/:requestId',
+  eocInformationRequestSubmit:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc/information-requests/:requestId/submit',
+  eocInformationRequestDocuments:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc/information-requests/:requestId/documents',
+  eocInformationRequestDocument:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc/information-requests/:requestId/documents/:documentId',
   designatedActionUnderReview:
     '/initiative-agreements/designated-actions/:designatedActionId/under-review',
   // Change orders on an underway agreement (#5555).
@@ -398,6 +411,7 @@ export const apiRoutes = {
   loginBgImage: '/login-bg-images/:imageId',
   loginBgImageActivate: '/login-bg-images/:imageId/activate',
   loginBgImageStream: '/login-bg-images/:imageId/stream',
+  loginBgImagePreview: '/login-bg-images/:imageId/preview',
 
   // release notes (System Admin overrides on top of auto-generated content)
   releaseNoteOverrides: '/release-notes/overrides',

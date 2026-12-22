@@ -1,7 +1,7 @@
 import structlog
 from fastapi import APIRouter, Body, status, Request, Depends, HTTPException
 from starlette.responses import StreamingResponse
-from typing import List, Literal
+from typing import List, Literal, Union
 
 from lcfs.db.dependencies import extended_statement_timeout
 from lcfs.db.models.user.Role import RoleEnum
@@ -466,8 +466,20 @@ async def delete_compliance_report(
     await service.delete_compliance_report(report_id, request.user)
 
 
+# Every changelog data type, declared once: the route's response model stays
+# fixed instead of being swapped per request.
+ChangelogResponseDTO = Union[
+    ChangelogFuelSuppliesDTO,
+    ChangelogFuelExportsDTO,
+    ChangelogNotionalTransfersDTO,
+    ChangelogOtherUsesDTO,
+    ChangelogAllocationAgreementsDTO,
+]
+
+
 @router.get(
     "/{compliance_report_group_uuid}/changelog/{data_type}",
+    response_model=List[ChangelogResponseDTO],
     status_code=status.HTTP_200_OK,
 )
 @view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT])
@@ -488,17 +500,8 @@ async def get_changelog(
         compliance_report_group_uuid
     )
 
-    response_model_map = {
-        "fuel_supplies": ChangelogFuelSuppliesDTO,
-        "fuel_exports": ChangelogFuelExportsDTO,
-        "notional_transfers": ChangelogNotionalTransfersDTO,
-        "other_uses": ChangelogOtherUsesDTO,
-        "allocation_agreements": ChangelogAllocationAgreementsDTO,
-    }
-
     # Convert kebab-case to snake_case for database mapping
     data_type_snake = data_type.replace("-", "_")
-    router.routes[-1].response_model = List[response_model_map[data_type_snake]]
 
     return await service.get_changelog_data(
         compliance_report_group_uuid, data_type_snake, request.user

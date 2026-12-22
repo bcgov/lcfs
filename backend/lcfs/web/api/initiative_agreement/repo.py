@@ -72,7 +72,7 @@ from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.user.Role import Role, RoleEnum
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.user.UserRole import UserRole
-from lcfs.web.api.base import PaginationRequestSchema
+from lcfs.web.api.base import PaginationRequestSchema, log_unsupported_filter
 from lcfs.web.api.initiative_agreement.schema import (
     CreateInitiativeAgreementHistorySchema,
 )
@@ -249,6 +249,7 @@ def _build_list_filter(filter_model, columns=None, date_fields=None):
     date_fields = _DATE_FIELDS if date_fields is None else date_fields
     column = columns.get(filter_model.field)
     if column is None:
+        log_unsupported_filter(filter_model.field)
         return None
 
     if filter_model.filter_type == "date" or filter_model.field in date_fields:

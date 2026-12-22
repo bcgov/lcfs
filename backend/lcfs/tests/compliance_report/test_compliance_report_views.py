@@ -1717,3 +1717,170 @@ async def test_delete_compliance_report_rejects_general_government_user(
     response = await client.delete(url)
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+def _changelog_reports():
+    """One changelog DTO per data type, each with one item."""
+    from lcfs.db.models.compliance.NotionalTransfer import ReceivedOrTransferredEnum
+    from lcfs.web.api.compliance_report.dtos import (
+        AllocationAgreementDTO,
+        ChangelogAllocationAgreementsDTO,
+        ChangelogFuelExportsDTO,
+        ChangelogFuelSuppliesDTO,
+        ChangelogNotionalTransfersDTO,
+        ChangelogOtherUsesDTO,
+        FuelExportDTO,
+        FuelSupplyDTO,
+        FuelTypeDTO,
+        NotionalTransferDTO,
+        OtherUseDTO,
+    )
+
+    item = {
+        "compliance_report_id": 1,
+        "create_user": "mockuser",
+        "update_user": None,
+        "group_uuid": "group-1",
+        "version": 1,
+        "action_type": "UPDATE",
+        "updated": True,
+        "diff": ["quantity"],
+    }
+    report = {"compliance_report_id": 1, "version": 1, "nickname": "Current State"}
+    return {
+        "fuel-supplies": ChangelogFuelSuppliesDTO(
+            **report,
+            fuel_supplies=[
+                FuelSupplyDTO(
+                    **item,
+                    fuel_supply_id=1,
+                    quantity=100,
+                    units="Litres",
+                    fuel_type=FuelTypeDTO(fuel_type="Biodiesel"),
+                )
+            ],
+        ),
+        "fuel-exports": ChangelogFuelExportsDTO(
+            **report,
+            fuel_exports=[
+                FuelExportDTO(**item, fuel_export_id=1, quantity=100, units="Litres")
+            ],
+        ),
+        "notional-transfers": ChangelogNotionalTransfersDTO(
+            **report,
+            notional_transfers=[
+                NotionalTransferDTO(
+                    **item,
+                    notional_transfer_id=1,
+                    legal_name="Trading Partner",
+                    address_for_service="1 Main St",
+                    received_or_transferred=ReceivedOrTransferredEnum.Received,
+                    quantity=100,
+                )
+            ],
+        ),
+        "other-uses": ChangelogOtherUsesDTO(
+            **report,
+            other_uses=[
+                OtherUseDTO(
+                    **item,
+                    other_uses_id=1,
+                    quantity_supplied=100,
+                    units="Litres",
+                    ci_of_fuel=12.5,
+                )
+            ],
+        ),
+        "allocation-agreements": ChangelogAllocationAgreementsDTO(
+            **report,
+            allocation_agreements=[
+                AllocationAgreementDTO(
+                    **item,
+                    allocation_agreement_id=1,
+                    transaction_partner="Trading Partner",
+                    postal_address="1 Main St",
+                    units="Litres",
+                )
+            ],
+        ),
+    }
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "data_type",
+    [
+        "fuel-supplies",
+        "fuel-exports",
+        "notional-transfers",
+        "other-uses",
+        "allocation-agreements",
+    ],
+)
+async def test_get_changelog_returns_each_data_type_in_full(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, data_type
+):
+    report = _changelog_reports()[data_type]
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+
+    with patch(
+        "lcfs.web.api.compliance_report.validation.ComplianceReportValidation.validate_organization_access_by_group_uuid",
+        AsyncMock(),
+    ), patch(
+        "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_changelog_data",
+        AsyncMock(return_value=[report]),
+    ) as mock_get_changelog_data:
+        url = fastapi_app.url_path_for(
+            "get_changelog",
+            compliance_report_group_uuid="group-1",
+            data_type=data_type,
+        )
+        response = await client.get(url)
+
+    assert response.status_code == 200
+    assert response.json() == [report.model_dump(mode="json", by_alias=True)]
+    assert mock_get_changelog_data.await_args.args[1] == data_type.replace("-", "_")
+
+
+@pytest.mark.anyio
+async def test_get_changelog_leaves_the_route_table_unchanged(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user
+):
+    from lcfs.web.api.compliance_report.views import router
+
+    def snapshot():
+        return [
+            (
+                route.path,
+                tuple(sorted(getattr(route, "methods", None) or ())),
+                getattr(route, "response_model", None),
+            )
+            for route in router.routes
+        ]
+
+    reports = _changelog_reports()
+    before = snapshot()
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+
+    with patch(
+        "lcfs.web.api.compliance_report.validation.ComplianceReportValidation.validate_organization_access_by_group_uuid",
+        AsyncMock(),
+    ), patch(
+        "lcfs.web.api.compliance_report.services.ComplianceReportServices.get_changelog_data",
+        AsyncMock(
+            side_effect=lambda _uuid, data_type, _user: [
+                reports[data_type.replace("_", "-")]
+            ]
+        ),
+    ):
+        for data_type in reports:
+            url = fastapi_app.url_path_for(
+                "get_changelog",
+                compliance_report_group_uuid="group-1",
+                data_type=data_type,
+            )
+            response = await client.get(url)
+            assert response.status_code == 200
+            # Checked after every request: a per-request swap shows up even
+            # when an earlier test left the route table in the same state.
+            assert snapshot() == before, data_type
