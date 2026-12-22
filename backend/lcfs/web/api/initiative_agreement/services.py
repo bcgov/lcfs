@@ -416,6 +416,9 @@ class InitiativeAgreementServices:
                     "submission_sub_status": (
                         review_state["sub_status"] if review_state else None
                     ),
+                    "submission_recommended": (
+                        review_state["recommended"] if review_state else None
+                    ),
                 }
             )
         status = action.current_status.status
@@ -434,6 +437,7 @@ class InitiativeAgreementServices:
                 "assigned_analyst": None,
                 "submission_status": organization_submission_status(submission_status),
                 "submission_sub_status": None,
+                "submission_recommended": None,
             }
         )
 

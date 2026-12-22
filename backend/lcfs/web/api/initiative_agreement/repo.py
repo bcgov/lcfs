@@ -72,7 +72,11 @@ from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.user.Role import Role, RoleEnum
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.user.UserRole import UserRole
-from lcfs.web.api.base import PaginationRequestSchema, log_unsupported_filter
+from lcfs.web.api.base import (
+    FilterModel,
+    PaginationRequestSchema,
+    log_unsupported_filter,
+)
 from lcfs.web.api.initiative_agreement.schema import (
     CreateInitiativeAgreementHistorySchema,
 )
@@ -973,6 +977,33 @@ class InitiativeAgreementRepository:
         return result.scalars().all(), total_count
 
     @repo_handler
+    async def count_designated_actions_awaiting_director(self) -> int:
+        """Designated actions forwarded for the Director's decision (#5017).
+
+        Counted by the module-wide list's own query, so the dashboard count
+        always equals the filtered list its link opens."""
+        from lcfs.web.api.initiative_agreement.workflow import (
+            SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+        )
+
+        _, total = await self.get_designated_actions_paginated(
+            None,
+            PaginationRequestSchema(
+                page=1,
+                size=1,
+                filters=[
+                    FilterModel(
+                        field="current_status",
+                        filter_type="text",
+                        type="equals",
+                        filter=SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+                    )
+                ],
+            ),
+        )
+        return total
+
+    @repo_handler
     async def get_designated_action_by_id(
         self, designated_action_id: int, *, for_update: bool = False
     ) -> Optional[DesignatedAction]:
@@ -1579,16 +1610,21 @@ class InitiativeAgreementRepository:
         self, designated_action_ids: Sequence[int]
     ) -> Dict[int, dict]:
         """Each action's latest non-Draft DA/EOC submission (#5755, #5757):
-        its id, status and current sub-status, keyed by action id. Actions
-        with nothing submitted are absent. A sub-status is reported only
-        while the submission is Submitted."""
+        its id, status, current sub-status and whether the analyst
+        recommended it, keyed by action id. Actions with nothing submitted
+        are absent. A sub-status is reported only while the submission is
+        Submitted, and the recommendation only while one awaits a decision
+        (#5017)."""
         from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+            EVENT_REVIEW_STATUS_CHANGE,
             EVENT_SUB_STATUS_CHANGE,
             DaEocSubmission,
             DaEocSubmissionHistory,
         )
         from lcfs.web.api.initiative_agreement.workflow import (
             SUBMISSION_STATUS_DRAFT,
+            SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+            SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
             SUBMISSION_STATUSES_WITH_SUB_STATUS,
         )
 
@@ -1618,6 +1654,7 @@ class InitiativeAgreementRepository:
                 "submission_id": submission_id,
                 "status": status,
                 "sub_status": None,
+                "recommended": None,
             }
             for action_id, submission_id, status in latest
         }
@@ -1650,6 +1687,43 @@ class InitiativeAgreementRepository:
             )
             for state in states.values():
                 state["sub_status"] = sub_statuses.get(state["submission_id"])
+        recommended_ids = [
+            state["submission_id"]
+            for state in states.values()
+            if state["status"]
+            in (
+                SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+                SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+            )
+        ]
+        if recommended_ids:
+            # The latest step that took a position wins, as in the approval
+            # guard (_latest_recommendation).
+            recommendation = DaEocSubmissionHistory.snapshot["recommendation"]
+            recommendations = dict(
+                (
+                    await self.db.execute(
+                        select(
+                            DaEocSubmissionHistory.da_eoc_submission_id,
+                            recommendation.as_boolean(),
+                        )
+                        .where(
+                            DaEocSubmissionHistory.da_eoc_submission_id.in_(
+                                recommended_ids
+                            ),
+                            DaEocSubmissionHistory.event == EVENT_REVIEW_STATUS_CHANGE,
+                            recommendation.as_boolean().isnot(None),
+                        )
+                        .distinct(DaEocSubmissionHistory.da_eoc_submission_id)
+                        .order_by(
+                            DaEocSubmissionHistory.da_eoc_submission_id,
+                            DaEocSubmissionHistory.da_eoc_submission_history_id.desc(),
+                        )
+                    )
+                ).all()
+            )
+            for state in states.values():
+                state["recommended"] = recommendations.get(state["submission_id"])
         return states
 
     @repo_handler

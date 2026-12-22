@@ -560,6 +560,8 @@ const DesignatedActionDetailIDIR = () => {
               <SubmissionReviewActions
                 designatedActionId={designatedActionId}
                 submissionActions={action.submissionActions}
+                recommended={action.submissionRecommended}
+                organizationName={eoc?.organizationName}
                 recommendedCredits={action.recommendedCredits}
                 allEvidenceSatisfactory={allEvidenceSatisfactory}
                 hasOpenInformationRequest={openRequestIds.length > 0}

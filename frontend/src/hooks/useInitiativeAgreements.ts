@@ -26,6 +26,13 @@ const QUERY_KEYS = {
 export interface DesignatedActionGridRow extends Record<string, unknown> {
   designatedActionId: number
   initiativeAgreementId?: number
+  actionNumber?: number
+  name?: string
+  creditAllocation?: number | null
+  recommendedCredits?: number | null
+  // Null unless a decision on the analyst's position is pending (#5017).
+  submissionRecommended?: boolean | null
+  assignedAnalyst?: { fullName?: string | null } | null
 }
 
 export interface DesignatedActionsQueryResponse extends Record<
@@ -124,6 +131,8 @@ export interface DesignatedActionProfile {
   submissionId?: number | null
   submissionStatus?: string | null
   submissionSubStatus?: string | null
+  // False when the analyst did not recommend it: it can't be approved.
+  submissionRecommended?: boolean | null
   submissionActions?: string[]
 }
 

@@ -35,6 +35,10 @@ const REQUIRES_COMMENT = new Set([
   SUBMISSION_REJECT
 ])
 
+// Approval issues credits, so it is confirmed first, as recording a credit
+// transfer is (#5017).
+const REQUIRES_DIALOG = new Set([...REQUIRES_COMMENT, SUBMISSION_APPROVE])
+
 const BUTTONS: Array<{
   action: string
   variant: 'contained' | 'outlined'
@@ -75,6 +79,10 @@ interface SubmissionReviewActionsProps {
   designatedActionId: number | string
   submissionActions?: string[]
   recommendedCredits?: number | null
+  // False when the analyst did not recommend the submission.
+  recommended?: boolean | null
+  // Who receives the credits, named before the Director approves.
+  organizationName?: string | null
   allEvidenceSatisfactory?: boolean
   hasOpenInformationRequest?: boolean
   onChanged?: () => void
@@ -84,6 +92,8 @@ export const SubmissionReviewActions = ({
   designatedActionId,
   submissionActions = [],
   recommendedCredits,
+  recommended,
+  organizationName,
   allEvidenceSatisfactory = false,
   hasOpenInformationRequest = false,
   onChanged
@@ -98,6 +108,7 @@ export const SubmissionReviewActions = ({
   const id = useId()
   const titleId = `${id}-title`
   const errorId = `${id}-error`
+  const approveTextId = `${id}-approve`
   const { mutate: review, isPending } = useSubmissionReview(designatedActionId)
 
   const visible = BUTTONS.filter((button) =>
@@ -111,6 +122,9 @@ export const SubmissionReviewActions = ({
       hasOpenInformationRequest
     ) {
       return t('initiativeAgreement:submissionReview.blockedByOpenRequest')
+    }
+    if (action === SUBMISSION_APPROVE && recommended === false) {
+      return t('initiativeAgreement:submissionReview.blockedByNotRecommended')
     }
     if (action === SUBMISSION_RECOMMEND) {
       if (!allEvidenceSatisfactory) {
@@ -158,7 +172,7 @@ export const SubmissionReviewActions = ({
 
   const start = (action: string) => {
     setError('')
-    if (REQUIRES_COMMENT.has(action)) {
+    if (REQUIRES_DIALOG.has(action)) {
       setPendingAction(action)
       return
     }
@@ -172,6 +186,10 @@ export const SubmissionReviewActions = ({
 
   const confirm = () => {
     if (!pendingAction) return
+    if (!REQUIRES_COMMENT.has(pendingAction)) {
+      run(pendingAction)
+      return
+    }
     if (!comment.trim()) {
       setCommentError(true)
       commentRef.current?.focus()
@@ -245,6 +263,9 @@ export const SubmissionReviewActions = ({
         open={Boolean(pendingAction)}
         onClose={close}
         aria-labelledby={titleId}
+        aria-describedby={
+          pendingAction === SUBMISSION_APPROVE ? approveTextId : undefined
+        }
         data-test="submission-review-dialog"
       >
         <DialogTitle id={titleId}>
@@ -253,31 +274,50 @@ export const SubmissionReviewActions = ({
             : ''}
         </DialogTitle>
         <DialogContent sx={{ minWidth: { xs: 'auto', sm: 420 } }}>
-          <TextField
-            multiline
-            minRows={4}
-            fullWidth
-            autoFocus
-            required
-            margin="dense"
-            label={t('initiativeAgreement:submissionReview.commentLabel')}
-            value={comment}
-            error={commentError}
-            helperText={
-              commentError
-                ? t('initiativeAgreement:submissionReview.commentRequired')
-                : t('initiativeAgreement:submissionReview.commentHelp')
-            }
-            inputRef={commentRef}
-            inputProps={{ 'data-test': 'submission-review-comment' }}
-            FormHelperTextProps={{
-              role: commentError ? 'alert' : undefined
-            }}
-            onChange={(event) => {
-              setComment(event.target.value)
-              if (event.target.value.trim()) setCommentError(false)
-            }}
-          />
+          {pendingAction === SUBMISSION_APPROVE ? (
+            <BCTypography
+              id={approveTextId}
+              variant="body4"
+              component="p"
+              data-test="submission-review-approve-text"
+              sx={{ mt: 2 }}
+            >
+              {t('initiativeAgreement:submissionReview.approveText', {
+                credits: (recommendedCredits ?? 0).toLocaleString(),
+                organization:
+                  organizationName ||
+                  t(
+                    'initiativeAgreement:submissionReview.approveUnnamedOrganization'
+                  )
+              })}
+            </BCTypography>
+          ) : (
+            <TextField
+              multiline
+              minRows={4}
+              fullWidth
+              autoFocus
+              required
+              margin="dense"
+              label={t('initiativeAgreement:submissionReview.commentLabel')}
+              value={comment}
+              error={commentError}
+              helperText={
+                commentError
+                  ? t('initiativeAgreement:submissionReview.commentRequired')
+                  : t('initiativeAgreement:submissionReview.commentHelp')
+              }
+              inputRef={commentRef}
+              inputProps={{ 'data-test': 'submission-review-comment' }}
+              FormHelperTextProps={{
+                role: commentError ? 'alert' : undefined
+              }}
+              onChange={(event) => {
+                setComment(event.target.value)
+                if (event.target.value.trim()) setCommentError(false)
+              }}
+            />
+          )}
           {error && (
             <BCTypography
               id={errorId}

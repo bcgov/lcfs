@@ -286,7 +286,7 @@ describe('DirectorReviewCard Component', () => {
     render(<DirectorReviewCard />, [query, theme, i18n])
 
     // All counts should show 0
-    expect(screen.getAllByText('0').length).toBe(5)
+    expect(screen.getAllByText('0').length).toBe(6)
   })
 
   test('navigates to initiative agreements page on link click with correct filter', ({
@@ -381,7 +381,7 @@ describe('DirectorReviewCard Component', () => {
     render(<DirectorReviewCard />, [query, theme, i18n])
 
     // Should default to 0 for missing counts
-    expect(screen.getAllByText('0').length).toBe(5)
+    expect(screen.getAllByText('0').length).toBe(6)
   })
 
   test('handles undefined data gracefully', ({
@@ -398,7 +398,7 @@ describe('DirectorReviewCard Component', () => {
     render(<DirectorReviewCard />, [query, theme, i18n])
 
     // Should default to 0 for undefined data
-    expect(screen.getAllByText('0').length).toBe(5)
+    expect(screen.getAllByText('0').length).toBe(6)
   })
 
   test('renders correct component structure and styling', ({
@@ -522,5 +522,45 @@ describe('DirectorReviewCard Component', () => {
 
     // Component should still render correctly
     expect(screen.getByText('Director review')).toBeInTheDocument()
+  })
+
+  test('opens the designated actions awaiting the Director (#5017)', ({
+    render,
+    query,
+    theme,
+    i18n
+  }) => {
+    const key = 'all-designated-actions-grid'
+    // A filter left over from an earlier visit must not win.
+    localStorage.setItem(
+      `${key}-pagination`,
+      JSON.stringify({ page: 4, size: 25, sortOrders: [], filters: [] })
+    )
+    dashboardMocks.useDirectorReviewCounts.mockReturnValue({
+      data: { designatedActions: 7 },
+      isLoading: false
+    })
+    render(<DirectorReviewCard />, [query, theme, i18n])
+    expect(screen.getByText('7')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Designated action(s) for your review'))
+
+    const filter = {
+      filterType: 'text',
+      type: 'equals',
+      filter: 'Recommended by manager'
+    }
+    expect(JSON.parse(localStorage.getItem(`${key}-filter`)!)).toEqual({
+      currentStatus: filter
+    })
+    expect(JSON.parse(localStorage.getItem(`${key}-pagination`)!)).toEqual({
+      page: 1,
+      size: 25,
+      sortOrders: [],
+      filters: [{ field: 'currentStatus', ...filter }]
+    })
+    expect(mockNavigate).toHaveBeenCalledWith(
+      ROUTES.INITIATIVE_AGREEMENTS.ACTIONS_LIST
+    )
+    localStorage.clear()
   })
 })

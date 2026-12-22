@@ -125,3 +125,59 @@ test('shows the API refusal in the dialog', async ({ render, app }) => {
     ).toHaveTextContent('Refused by the server')
   )
 })
+
+test('approval is confirmed with the amount and who receives it', async ({
+  render,
+  app
+}) => {
+  render(
+    <SubmissionReviewActions
+      designatedActionId={3}
+      submissionActions={['approve', 'reject', 'return_to_manager']}
+      recommendedCredits={1400}
+      recommended
+      organizationName="Example company"
+    />,
+    app
+  )
+  fireEvent.click(screen.getByTestId('submission-review-approve'))
+  const dialog = await screen.findByRole('dialog')
+  expect(mutate).not.toHaveBeenCalled()
+  expect(dialog).toHaveAccessibleName('Approve and issue credits')
+  expect(dialog).toHaveAccessibleDescription(
+    /issues 1,400 compliance units to Example company/
+  )
+  expect(screen.queryByTestId('submission-review-comment')).toBeNull()
+
+  fireEvent.click(screen.getByTestId('submission-review-cancel'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(mutate).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByTestId('submission-review-approve'))
+  await screen.findByRole('dialog')
+  fireEvent.click(screen.getByTestId('submission-review-confirm'))
+  expect(mutate).toHaveBeenCalledExactlyOnceWith(
+    { action: 'approve' },
+    expect.any(Object)
+  )
+})
+
+test('a submission that was not recommended cannot be approved', async ({
+  render,
+  app
+}) => {
+  render(
+    <SubmissionReviewActions
+      designatedActionId={3}
+      submissionActions={['approve', 'reject', 'return_to_manager']}
+      recommendedCredits={400}
+      recommended={false}
+    />,
+    app
+  )
+  expect(screen.getByTestId('submission-review-approve')).toBeDisabled()
+  expect(screen.getByTestId('submission-review-reject')).toBeEnabled()
+  expect(
+    screen.getByTestId('submission-review-return_to_manager')
+  ).toBeEnabled()
+})

@@ -31,6 +31,7 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreementLifecycleStatus impo
 from lcfs.db.models.ci_application.CIApplicationStatus import CIApplicationStatus
 from lcfs.web.api.ci_application.repo import CIApplicationRepository
 from lcfs.web.api.compliance_report.repo import ComplianceReportRepository
+from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
 
 logger = structlog.get_logger(__name__)
 
@@ -43,10 +44,14 @@ class DashboardRepository:
         compliance_report_repo: ComplianceReportRepository = Depends(
             ComplianceReportRepository
         ),
+        initiative_agreement_repo: InitiativeAgreementRepository = Depends(
+            InitiativeAgreementRepository
+        ),
     ):
         self.db = db
         self.ci_application_repo = ci_application_repo
         self.compliance_report_repo = compliance_report_repo
+        self.initiative_agreement_repo = initiative_agreement_repo
 
     @repo_handler
     async def get_director_review_counts(self):
@@ -68,6 +73,9 @@ class DashboardRepository:
         fuel_code_result = await self.db.execute(fuel_code_query)
         fuel_code_count = fuel_code_result.scalar_one()
         counts["fuel_codes"] = fuel_code_count
+        counts["designated_actions"] = (
+            await self.initiative_agreement_repo.count_designated_actions_awaiting_director()
+        )
 
         return counts
 

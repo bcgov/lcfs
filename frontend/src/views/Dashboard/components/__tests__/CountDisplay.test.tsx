@@ -101,7 +101,7 @@ describe('dashboard cards keep their links in one column', () => {
 
     const { container } = render(<DirectorReviewCard />, [theme, router])
 
-    expect(counterWidths(container)).toEqual(Array(5).fill('3ch'))
+    expect(counterWidths(container)).toEqual(Array(6).fill('3ch'))
     for (const value of ['1', '10', '99', '100', '999']) {
       expect(screen.getByText(value)).toHaveStyle({ textAlign: 'right' })
     }
@@ -125,7 +125,7 @@ describe('dashboard cards keep their links in one column', () => {
 
     const { container } = render(<DirectorReviewCard />, [theme, router])
 
-    expect(counterWidths(container)).toEqual(Array(5).fill('4ch'))
+    expect(counterWidths(container)).toEqual(Array(6).fill('4ch'))
   })
 
   test('a link without a count keeps an empty counter of the same width', ({

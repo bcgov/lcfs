@@ -234,7 +234,9 @@ export const designatedActionColDefs = (
     field: 'currentStatus',
     headerName: t('initiativeAgreement:actions.columns.status'),
     minWidth: 170,
-    filter: false,
+    // The list endpoint filters on this same label.
+    filter: 'agTextColumnFilter',
+    filterParams: TEXT_FILTER_PARAMS,
     // Once evidence is submitted, the submission's status and, for IDIR,
     // its sub-status (#5755, #5757).
     valueGetter: ({ data }) => reviewStatusLabel(data)

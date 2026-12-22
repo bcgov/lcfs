@@ -195,6 +195,10 @@ class DesignatedActionSchema(BaseSchema):
     # sub-status. None before anything is submitted.
     submission_status: Optional[str] = None
     submission_sub_status: Optional[str] = None
+    # Whether the analyst recommended the submission, while a decision on it
+    # is pending (#5017). A submission that was not recommended can be
+    # returned or rejected but not approved. Never sent to an organization.
+    submission_recommended: Optional[bool] = None
 
     class Config:
         from_attributes = True

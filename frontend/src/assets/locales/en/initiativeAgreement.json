@@ -576,13 +576,17 @@
       "not_recommend": "Not recommended",
       "return_to_analyst": "Return to analyst",
       "return_to_manager": "Return to manager",
-      "reject": "Reject this submission"
+      "reject": "Reject this submission",
+      "approve": "Approve and issue credits"
     },
+    "approveText": "Approving issues {{credits}} compliance units to {{organization}} and records the credit transaction. This can't be undone.",
+    "approveUnnamedOrganization": "the agreement's organization",
     "commentLabel": "Reason (required)",
     "commentHelp": "This is kept with the submission's history. The organization does not see it.",
     "commentRequired": "Enter a reason before you continue.",
     "blockedByEvidence": "Every evidence requirement must be marked satisfactory first.",
     "blockedByCredits": "Enter the recommended credits first.",
+    "blockedByNotRecommended": "The analyst did not recommend this submission, so it can be returned or rejected but not approved.",
     "blockedByOpenRequest": "An EOC is waiting on additional information from the organization.",
     "actionFailed": "That step could not be completed.",
     "done": "Submission is now {{status}}.",
@@ -590,5 +594,14 @@
     "historyEntry": "{{fromStatus}} to {{toStatus}}",
     "historyBy": "by {{actor}} on {{date}}",
     "notRecommended": "Not recommended"
+  },
+  "directorReview": {
+    "title": "For your review",
+    "intro": "Designated actions recommended to you. Open one to see its evidence, documents, comments and history, and to make your decision.",
+    "action": "Designated action",
+    "recommendedCredits": "Recommended credits",
+    "maximumCredits": "Maximum credits",
+    "analyst": "Assigned analyst",
+    "loadFailed": "The designated actions for your review could not be loaded."
   }
 }
