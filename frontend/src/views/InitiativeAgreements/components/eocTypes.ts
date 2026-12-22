@@ -1,3 +1,4 @@
+import type { EocInformationRequest } from '@/hooks/useInitiativeAgreements'
 import type { Address } from '@/utils/constructAddress'
 
 export interface EOCResponse {
@@ -86,7 +87,16 @@ export interface EOCData extends EOCSubmission {
     eventType: string
     message: string
   } | null
+  informationRequestAvailable?: boolean
+  informationRequests?: EocInformationRequest[]
+  submissionInformationRequests?: EOCInformationRequestsBySubmission
 }
+
+/** Requests for additional information (#5545), keyed by submission ID. */
+export type EOCInformationRequestsBySubmission = Record<
+  string,
+  EocInformationRequest[]
+>
 
 export type EOCResponseChange = (field: EOCResponseField, value: string) => void
 export type EOCSubmissionDownload = (
