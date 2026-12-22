@@ -6,7 +6,7 @@
                                approved or authorized amount for each
 
 Revision ID: 7c4e1a9d2b6f
-Revises: e24a1f8ab61c
+Revises: 54225e1186e5
 Create Date: 2026-12-17 10:00:00.000000
 """
 
@@ -15,7 +15,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "7c4e1a9d2b6f"
-down_revision = "e24a1f8ab61c"
+down_revision = "54225e1186e5"
 branch_labels = None
 depends_on = None
 
