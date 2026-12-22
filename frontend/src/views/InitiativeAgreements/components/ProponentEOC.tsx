@@ -10,6 +10,7 @@ import { apiRoutes } from '@/constants/routes'
 import { roles } from '@/constants/roles'
 import Loading from '@/components/Loading'
 import EOCSubmissionPage from './EOCSubmissionPage'
+import type { RequestDraftChange, RequestDraftSave } from './EOCSubmissionPage'
 import type {
   EOCData,
   EOCRequirement,
@@ -104,12 +105,24 @@ export const ProponentEOC = ({
   const [saving, setSaving] = useState(false)
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dirty = useRef(false)
+  // Unsaved answers to requests for additional information (#5545), keyed by
+  // request id. Each value saves that EOC's answer.
+  const requestDrafts = useRef(new Map<number, RequestDraftSave>())
   const latest = useRef<EOCResponseMap>({})
   const queue = useRef(Promise.resolve())
   const initializedAccordionForAction = useRef<string | null>(null)
   const locked =
     readOnly || data?.canEdit === false || data?.status === 'Submitted'
-  const blocker = useBlocker(() => !readOnly && dirty.current)
+  const blocker = useBlocker(
+    () => !readOnly && (dirty.current || requestDrafts.current.size > 0)
+  )
+  const trackRequestDraft = useCallback<RequestDraftChange>(
+    (requestId, saveDraft) => {
+      if (saveDraft) requestDrafts.current.set(requestId, saveDraft)
+      else requestDrafts.current.delete(requestId)
+    },
+    []
+  )
   const sections = useMemo(() => {
     if (data?.requirements?.length) {
       return data.requirements.map((requirement) => ({
@@ -137,7 +150,12 @@ export const ProponentEOC = ({
     if (initializedAccordionForAction.current === String(designatedActionId))
       return
     initializedAccordionForAction.current = String(designatedActionId)
-    setExpanded([sections[0].id])
+    // An EOC government asked more about opens with the first one (#5545).
+    const requested = (data.informationRequests || [])
+      .filter((request) => request.status === 'Requested' && request.canEdit)
+      .map((request) => String(request.evidenceRequirementId))
+      .filter((id) => sections.some((section) => section.id === id))
+    setExpanded([...new Set([sections[0].id, ...requested])])
   }, [data, designatedActionId, sections])
   const downloadSubmissionDocument: EOCSubmissionDownload = async (
     submissionId,
@@ -294,6 +312,11 @@ export const ProponentEOC = ({
       }}
       blocker={blocker}
       dirty={dirty}
+      requestDrafts={requestDrafts}
+      onRequestDraftChange={trackRequestDraft}
+      informationRequests={readOnly ? [] : serverData?.informationRequests}
+      submissionInformationRequests={serverData?.submissionInformationRequests}
+      onAnnounce={setMessage}
     />
   )
 }
