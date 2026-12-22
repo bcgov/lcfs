@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% set role_descriptions = role_descriptions if role_descriptions is mapping else {} %}
 <h2>Your LCFS account has changed</h2>
 <p>Hello {{ user_name }},</p>
 <p>An important change was made to your Low Carbon Fuel Standard (LCFS) account.</p>
