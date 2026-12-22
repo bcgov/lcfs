@@ -2438,6 +2438,22 @@ class InitiativeAgreementServices:
             else None
         )
 
+    @staticmethod
+    def _submission_reopened_by_sub_status(submission):
+        """Whether #5516's whole-submission "Information requested" is the
+        current sub-status. Per-EOC request events (#5545) carry
+        ``scope: eoc`` and never reopen the whole submission."""
+        events = [
+            event for event in submission.history if event.event == "SUB_STATUS_CHANGE"
+        ]
+        if not events:
+            return False
+        latest = max(events, key=lambda event: event.da_eoc_submission_history_id or 0)
+        return (
+            latest.sub_status == "Information requested"
+            and (latest.snapshot or {}).get("scope") != "eoc"
+        )
+
     def _eoc_is_editable(self, action, submissions):
         status = action.current_status.status
         if action.transaction_id is not None or status in (
@@ -2451,10 +2467,7 @@ class InitiativeAgreementServices:
             return False
         latest = submissions[0] if submissions else None
         prior = next((row for row in submissions if row.status != "Draft"), None)
-        requested = (
-            prior is not None
-            and self._submission_sub_status(prior) == "Information requested"
-        )
+        requested = prior is not None and self._submission_reopened_by_sub_status(prior)
         action_history = getattr(action, "_eoc_action_history", ())
         info_request_id = self._latest_da_history_id(
             action_history, event=EVENT_INFORMATION_REQUESTED
@@ -2673,6 +2686,13 @@ class InitiativeAgreementServices:
             )
             or None
         )
+        from lcfs.web.api.initiative_agreement.eoc_information_request import (
+            EocInformationRequestService,
+        )
+
+        information_requests = await EocInformationRequestService(
+            request=self.request, ia_service=self
+        ).information_request_view(action, rows)
         current_responses = self._eoc_response_map(latest, requirements)
         legacy_content = (
             {key: getattr(latest, key) or "" for key in self.EOC_FIELDS}
@@ -2740,6 +2760,7 @@ class InitiativeAgreementServices:
                 if editable
                 else None
             ),
+            **information_requests,
         )
 
     async def validate_eoc_write(self, designated_action_id: int):
@@ -2865,6 +2886,20 @@ class InitiativeAgreementServices:
                             },
                         )
                     )
+            # A whole resubmission answers everything, so per-EOC requests
+            # still open on older submissions are closed, not left dangling.
+            from lcfs.web.api.initiative_agreement.eoc_information_request import (
+                supersede_open_requests,
+            )
+
+            await supersede_open_requests(
+                self.repo.db,
+                [
+                    prior.da_eoc_submission_id
+                    for prior in rows
+                    if prior.status != "Draft"
+                ],
+            )
             current.status = "Submitted"
             latest_info_request_id = self._latest_da_history_id(
                 action_history, event=EVENT_INFORMATION_REQUESTED
