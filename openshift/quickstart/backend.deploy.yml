@@ -77,9 +77,10 @@ parameters:
     value: "false"
   - name: APP_ENVIRONMENT
     description: >-
-      Seed set and environment label. prod seeds nothing; dev loads the full
-      dev/test seed data (organizations, users, reports, transfers). PR zones
-      use dev; test and prod keep prod.
+      Seed set and environment label (dev, test or prod). test and prod seed
+      nothing; dev loads the full dev seed data (organizations, users,
+      reports, transfers). PR zones use dev, TEST uses test (so email links
+      point at Test), PROD uses prod.
     value: prod
   - name: BACKEND_HOST
     description: Route host, e.g. lcfs-backend-test.apps.silver.devops.gov.bc.ca
