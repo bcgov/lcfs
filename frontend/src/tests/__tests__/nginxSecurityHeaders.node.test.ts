@@ -87,6 +87,26 @@ describe('nginx security headers (LCFS-SEC-024)', () => {
     }
   })
 
+  it('allows the Keycloak host of every environment to be called and framed', () => {
+    for (const origin of [
+      'https://loginproxy.gov.bc.ca',
+      'https://test.loginproxy.gov.bc.ca',
+      'https://dev.loginproxy.gov.bc.ca'
+    ]) {
+      expect(isAllowed('connect-src', origin), origin).toBe(true)
+      expect(isAllowed('frame-src', origin), origin).toBe(true)
+    }
+  })
+
+  it('does not allow unrelated government sites', () => {
+    for (const directive of ['connect-src', 'frame-src', 'img-src']) {
+      expect(isAllowed(directive, 'https://www2.gov.bc.ca'), directive).toBe(
+        false
+      )
+    }
+    expect(cspSources('form-action')).toEqual(["'self'"])
+  })
+
   it('sets Strict-Transport-Security with a long max-age and includeSubDomains', () => {
     const hsts = extractDirective('Strict-Transport-Security')
 
