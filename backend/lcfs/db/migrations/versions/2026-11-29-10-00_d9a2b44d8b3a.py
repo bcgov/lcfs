@@ -11,7 +11,7 @@ superseded, and at most one version per parent and type is current. Triggers
 refuse changes to issued content and to stored files. Both tables get the audit trigger.
 
 Revision ID: d9a2b44d8b3a
-Revises: e24a1f8ab61c
+Revises: 54225e1186e5
 Create Date: 2026-11-29 10:00:00.000000
 """
 
@@ -20,7 +20,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "d9a2b44d8b3a"
-down_revision = "e24a1f8ab61c"
+down_revision = "54225e1186e5"
 branch_labels = None
 depends_on = None
 
