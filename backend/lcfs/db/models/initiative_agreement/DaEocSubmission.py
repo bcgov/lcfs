@@ -27,9 +27,7 @@ da_eoc_submission_document_association = Table(
     Column(
         "document_id", Integer, ForeignKey("document.document_id"), primary_key=True
     ),
-    Index(
-        "ix_da_eoc_submission_document_association_document_id", "document_id"
-    ),
+    Index("ix_da_eoc_submission_document_association_document_id", "document_id"),
 )
 
 
@@ -82,6 +80,11 @@ EVENT_SUB_STATUS_CHANGE = "SUB_STATUS_CHANGE"
 SUB_STATUS_ASSIGNED = "Assigned"
 SUB_STATUS_UNDER_REVIEW = "Under Review"
 SUB_STATUS_INFORMATION_REQUESTED = "Information requested"
+SUB_STATUS_INFORMATION_UPDATED = "Information updated"
+# Snapshot scope of sub-status events written by per-EOC information
+# requests (#5545). Without it, "Information requested" is #5516's
+# whole-submission reopen.
+SUB_STATUS_SCOPE_EOC = "eoc"
 
 
 class DaEocSubmissionHistory(BaseModel, Auditable):
@@ -95,7 +98,8 @@ class DaEocSubmissionHistory(BaseModel, Auditable):
     __table_args__ = (
         CheckConstraint(
             "sub_status IS NULL OR (event = 'SUB_STATUS_CHANGE' AND "
-            "sub_status IN ('Assigned', 'Under Review', 'Information requested'))",
+            "sub_status IN ('Assigned', 'Under Review', 'Information requested', "
+            "'Information updated'))",
             name="sub_status",
         ),
         Index("ix_da_eoc_submission_history_submission_id", "da_eoc_submission_id"),
