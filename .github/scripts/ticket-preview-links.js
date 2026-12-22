@@ -14,15 +14,19 @@ const MAX_TICKETS = 10
 const marker = (pr) => `<!-- pr-preview:${pr} -->`
 
 // Ticket numbers from the PR description. It is free text, so only digits
-// ever leave this function.
+// ever leave this function. HTML comments and code blocks are matched first,
+// which consumes them, so a line inside one is never read as a reference.
 const ticketsInBody = (body) => {
-  const text = (body || '')
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/^ {0,3}(```|~~~)[\s\S]*?^ {0,3}\1/gm, '')
-  const line =
-    /^[ \t]*(?:[-*][ \t]+)?(?:refs?|part of):?[ \t]+(#\d+(?:(?:[ \t]*,[ \t]*(?:and[ \t]+)?|[ \t]+and[ \t]+)#\d+)*)/gim
-  return [...text.matchAll(line)].flatMap((match) =>
-    [...match[1].matchAll(/#(\d+)/g)].map((number) => Number(number[1]))
+  const comment = /<!--[\s\S]*?(?:-->|$(?![\s\S]))/
+  const codeBlock = /^ {0,3}(```|~~~)[\s\S]*?^ {0,3}\1/
+  const reference =
+    /^[ \t]*(?:[-*][ \t]+)?(?:refs?|part of):?[ \t]+(#\d+(?:(?:[ \t]*,[ \t]*(?:and[ \t]+)?|[ \t]+and[ \t]+)#\d+)*)/
+  const tokens = new RegExp(
+    [comment, codeBlock, reference].map((token) => token.source).join('|'),
+    'gim'
+  )
+  return [...(body || '').matchAll(tokens)].flatMap((match) =>
+    [...(match[2] || '').matchAll(/#(\d+)/g)].map((number) => Number(number[1]))
   )
 }
 

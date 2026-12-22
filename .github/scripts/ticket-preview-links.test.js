@@ -61,6 +61,8 @@ test('reads Refs and Part of lines, and nothing else', () => {
     ['Builds on #5618, and see refs #9.', []],
     ['#5643 and #5670 add settings', []],
     ['<!-- Refs #1 -->', []],
+    ['<!--\nRefs #1\n-->\nRefs #2', [2]],
+    ['Refs #2\n<!-- never closed\nRefs #1', [2]],
     ['```\nRefs #1\n```\nRefs #2', [2]],
     ['Refs bcgov/other#5', []],
     ['Refs #1; rm -rf / ${{ secrets.X }}', [1]],
