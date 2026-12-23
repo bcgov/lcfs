@@ -62,6 +62,37 @@ AS $$
     );
 $$;
 
+CREATE OR REPLACE FUNCTION pg_temp.mask_audit_username(
+    original_username text,
+    salt_phrase text
+)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+AS $$
+    SELECT CASE
+        WHEN original_username IS NULL THEN NULL
+        WHEN upper(original_username) = 'ANONYMIZER'
+          OR upper(original_username) LIKE 'ETL%'
+          OR upper(original_username) LIKE 'SYSTEM%'
+          OR upper(original_username) LIKE 'MIGRATION%'
+          OR upper(original_username) LIKE 'SCHEDULER%'
+          OR upper(original_username) LIKE 'AUTOMATION%'
+          OR upper(original_username) LIKE 'BACKFILL%'
+          OR upper(original_username) LIKE 'BATCH%'
+          OR upper(original_username) LIKE 'SCRIPT%'
+          OR upper(original_username) LIKE 'DATA_PATCH_%'
+          OR upper(original_username) LIKE '%_ETL'
+          OR lower(original_username) LIKE 'bceid-guid-%'
+        THEN original_username
+        ELSE 'MASKED_USER_' || substr(
+            md5(lower(trim(original_username)) || ':' || coalesce(salt_phrase, '')),
+            1,
+            12
+        )
+    END;
+$$;
+
 INSERT INTO anonymizer_original_values (table_name, record_id, column_name, original_value)
 SELECT 'organization', o.organization_id, v.col_name, v.col_value
 FROM organization o
@@ -119,6 +150,59 @@ CROSS JOIN LATERAL (VALUES
 ) AS v(col_name, col_value)
 ON CONFLICT (table_name, record_id, column_name) DO NOTHING;
 
+INSERT INTO anonymizer_original_values (table_name, record_id, column_name, original_value)
+SELECT 'organization', o.organization_id, v.col_name, v.col_value
+FROM organization o
+CROSS JOIN LATERAL (VALUES
+    ('contact_name', o.contact_name),
+    ('bceid_business_name', o.bceid_business_name),
+    ('bceid_business_guid', o.bceid_business_guid),
+    ('representative_organization_name', o.representative_organization_name)
+) AS v(col_name, col_value)
+ON CONFLICT (table_name, record_id, column_name) DO NOTHING;
+
+INSERT INTO anonymizer_original_values (table_name, record_id, column_name, original_value)
+SELECT 'allocation_agreement', aa.allocation_agreement_id, 'transaction_partner', aa.transaction_partner
+FROM allocation_agreement aa
+ON CONFLICT (table_name, record_id, column_name) DO NOTHING;
+
+INSERT INTO anonymizer_original_values (table_name, record_id, column_name, original_value)
+SELECT 'notional_transfer', nt.notional_transfer_id, 'legal_name', nt.legal_name
+FROM notional_transfer nt
+ON CONFLICT (table_name, record_id, column_name) DO NOTHING;
+
+INSERT INTO anonymizer_original_values (table_name, record_id, column_name, original_value)
+SELECT 'charging_site', cs.charging_site_id, v.col_name, v.col_value
+FROM charging_site cs
+CROSS JOIN LATERAL (VALUES
+    ('allocating_organization_name', cs.allocating_organization_name),
+    ('site_name', cs.site_name),
+    ('street_address', cs.street_address),
+    ('city', cs.city),
+    ('postal_code', cs.postal_code),
+    ('latitude', cs.latitude::text),
+    ('longitude', cs.longitude::text)
+) AS v(col_name, col_value)
+ON CONFLICT (table_name, record_id, column_name) DO NOTHING;
+
+INSERT INTO anonymizer_original_values (table_name, record_id, column_name, original_value)
+SELECT 'final_supply_equipment', fse.final_supply_equipment_id, v.col_name, v.col_value
+FROM final_supply_equipment fse
+CROSS JOIN LATERAL (VALUES
+    ('organization_name', fse.organization_name),
+    ('street_address', fse.street_address),
+    ('city', fse.city),
+    ('postal_code', fse.postal_code),
+    ('latitude', fse.latitude::text),
+    ('longitude', fse.longitude::text)
+) AS v(col_name, col_value)
+ON CONFLICT (table_name, record_id, column_name) DO NOTHING;
+
+INSERT INTO anonymizer_original_values (table_name, record_id, column_name, original_value)
+SELECT 'document', d.document_id, 'file_name', d.file_name
+FROM document d
+ON CONFLICT (table_name, record_id, column_name) DO NOTHING;
+
 CREATE TEMP TABLE _dict_first_names AS
 SELECT row_number() OVER ()::integer AS idx, value AS name
 FROM jsonb_array_elements_text((:'first_names_json')::jsonb) AS t(value);
@@ -160,6 +244,10 @@ UNION ALL SELECT 'org_suffixes', COUNT(*)::integer FROM _dict_org_suffixes
 UNION ALL SELECT 'street_names', COUNT(*)::integer FROM _dict_street_names
 UNION ALL SELECT 'street_types', COUNT(*)::integer FROM _dict_street_types
 UNION ALL SELECT 'cities', COUNT(*)::integer FROM _dict_cities;
+
+CREATE TEMP TABLE _original_org_names AS
+SELECT organization_id, name AS original_name
+FROM organization;
 
 -- Organizations and organization-level contact information.
 WITH org_dict AS (
@@ -224,6 +312,19 @@ SET
     credit_market_contact_phone = CASE
         WHEN o.credit_market_contact_phone IS NULL THEN NULL
         ELSE pg_temp.mask_phone(o.organization_id + 10000, '236')
+    END,
+    contact_name = CASE
+        WHEN o.contact_name IS NULL THEN NULL
+        ELSE d.contact_name
+    END,
+    bceid_business_name = CASE
+        WHEN o.bceid_business_name IS NULL THEN NULL
+        ELSE d.org_name || ' #' || pg_temp.org_name_hash(d.original_name, :'salt_phrase', o.organization_id)
+    END,
+    bceid_business_guid = NULL,
+    representative_organization_name = CASE
+        WHEN o.representative_organization_name IS NULL THEN NULL
+        ELSE d.org_name || ' #' || pg_temp.org_name_hash(d.original_name, :'salt_phrase', o.organization_id)
     END,
     update_user = 'ANONYMIZER',
     update_date = now()
@@ -377,6 +478,353 @@ SET
     update_date = now()
 FROM up_dict d
 WHERE d.user_profile_id = up.user_profile_id;
+
+-- Mask free text that can identify suppliers, staff, government staff or locations.
+UPDATE internal_comment
+SET comment = CASE WHEN comment IS NULL THEN NULL ELSE 'Comment removed for non-production use.' END,
+    comment_search_text = CASE WHEN comment_search_text IS NULL THEN NULL ELSE 'Comment removed for non-production use.' END,
+    comment_search_vector = CASE
+        WHEN comment_search_vector IS NULL THEN NULL
+        ELSE to_tsvector('english', 'Comment removed for non-production use.')
+    END;
+
+UPDATE transfer_comment
+SET comment = CASE WHEN comment IS NULL THEN NULL ELSE 'Comment removed for non-production use.' END;
+
+UPDATE admin_adjustment
+SET gov_comment = CASE WHEN gov_comment IS NULL THEN NULL ELSE 'Comment removed for non-production use.' END;
+
+UPDATE aggregator_issuance
+SET gov_comment = CASE WHEN gov_comment IS NULL THEN NULL ELSE 'Comment removed for non-production use.' END;
+
+UPDATE fuel_code
+SET notes = CASE WHEN notes IS NULL THEN NULL ELSE 'Notes removed for non-production use.' END;
+
+UPDATE final_supply_equipment
+SET notes = CASE WHEN notes IS NULL THEN NULL ELSE 'Notes removed for non-production use.' END,
+    organization_name = CASE
+        WHEN organization_name IS NULL THEN NULL
+        ELSE coalesce(
+            (SELECT o.name FROM organization o
+             JOIN _original_org_names orig ON orig.organization_id = o.organization_id
+             WHERE lower(trim(orig.original_name)) = lower(trim(final_supply_equipment.organization_name))
+             LIMIT 1),
+            'Example Organization'
+        )
+    END,
+    street_address = CASE WHEN street_address IS NULL THEN NULL ELSE '100 Example Street' END,
+    city = CASE WHEN city IS NULL THEN NULL ELSE 'Victoria' END,
+    postal_code = CASE WHEN postal_code IS NULL THEN NULL ELSE 'V8V 1A1' END,
+    latitude = CASE WHEN latitude IS NULL THEN NULL ELSE 48.4284 END,
+    longitude = CASE WHEN longitude IS NULL THEN NULL ELSE -123.3656 END;
+
+UPDATE charging_site
+SET notes = CASE WHEN notes IS NULL THEN NULL ELSE 'Notes removed for non-production use.' END,
+    allocating_organization_name = CASE
+        WHEN allocating_organization_name IS NULL THEN NULL
+        ELSE coalesce(
+            (SELECT o.name FROM organization o
+             JOIN _original_org_names orig ON orig.organization_id = o.organization_id
+             WHERE lower(trim(orig.original_name)) = lower(trim(charging_site.allocating_organization_name))
+             LIMIT 1),
+            'Example Organization'
+        )
+    END,
+    site_name = CASE
+        WHEN site_name IS NULL THEN NULL
+        ELSE 'Example Charging Site ' || lpad(charging_site_id::text, 4, '0')
+    END,
+    street_address = CASE WHEN street_address IS NULL THEN NULL ELSE
+        (100 + (charging_site_id % 900))::text || ' Example Street' END,
+    city = CASE WHEN city IS NULL THEN NULL ELSE
+        (ARRAY['Victoria','Vancouver','Kelowna','Nanaimo','Prince George'])[
+            ((charging_site_id - 1) % 5) + 1
+        ] END,
+    postal_code = CASE WHEN postal_code IS NULL THEN NULL ELSE 'V0V 0V0' END,
+    latitude = CASE WHEN latitude IS NULL THEN NULL ELSE
+        48.0 + ((charging_site_id % 500)::numeric / 10000)::double precision END,
+    longitude = CASE WHEN longitude IS NULL THEN NULL ELSE
+        -123.0 - ((charging_site_id % 500)::numeric / 10000)::double precision END;
+
+UPDATE charging_equipment
+SET notes = CASE WHEN notes IS NULL THEN NULL ELSE 'Notes removed for non-production use.' END;
+
+UPDATE compliance_report_charging_equipment
+SET compliance_notes = CASE WHEN compliance_notes IS NULL THEN NULL ELSE 'Notes removed for non-production use.' END;
+
+UPDATE penalty_log
+SET notes = CASE WHEN notes IS NULL THEN NULL ELSE 'Notes removed for non-production use.' END;
+
+UPDATE allocation_agreement aa
+SET transaction_partner = coalesce(
+        (SELECT o.name FROM organization o
+         JOIN _original_org_names orig ON orig.organization_id = o.organization_id
+         WHERE lower(trim(orig.original_name)) = lower(trim(aa.transaction_partner))
+         LIMIT 1),
+        'Example Partner'
+    ),
+    transaction_partner_email = CASE
+        WHEN transaction_partner_email IS NULL THEN NULL
+        ELSE 'partner.' || allocation_agreement_id || '@example.com'
+    END,
+    transaction_partner_phone = CASE
+        WHEN transaction_partner_phone IS NULL THEN NULL
+        ELSE pg_temp.mask_phone(allocation_agreement_id)
+    END,
+    postal_address = CASE
+        WHEN postal_address IS NULL THEN NULL
+        ELSE 'Example Partner Address'
+    END;
+
+UPDATE notional_transfer nt
+SET legal_name = coalesce(
+        (SELECT o.name FROM organization o
+         JOIN _original_org_names orig ON orig.organization_id = o.organization_id
+         WHERE lower(trim(orig.original_name)) = lower(trim(nt.legal_name))
+         LIMIT 1),
+        'Example Organization'
+    );
+
+UPDATE document
+SET file_name = 'document-' || document_id ||
+    coalesce((regexp_match(file_name, '\.[^.]+$'))[1], '');
+
+-- Replace every human audit username while retaining explicit system markers.
+CREATE TEMP TABLE _audit_original_usernames (
+    username text PRIMARY KEY
+);
+
+DO $mask_audit_usernames$
+DECLARE
+    t record;
+    r record;
+BEGIN
+    FOR t IN
+        SELECT c.table_schema, c.table_name, c.column_name
+        FROM information_schema.columns c
+        JOIN information_schema.tables tb
+          ON tb.table_schema = c.table_schema
+         AND tb.table_name = c.table_name
+         AND tb.table_type = 'BASE TABLE'
+        WHERE c.table_schema = 'public'
+          AND c.column_name IN ('create_user', 'update_user')
+    LOOP
+        FOR r IN EXECUTE format(
+            'SELECT %I::text AS username FROM public.%I WHERE %I IS NOT NULL',
+            t.column_name, t.table_name, t.column_name
+        )
+        LOOP
+            BEGIN
+                INSERT INTO _audit_original_usernames(username)
+                VALUES (r.username)
+                ON CONFLICT DO NOTHING;
+            EXCEPTION WHEN null_value_not_allowed THEN
+                NULL;
+            END;
+        END LOOP;
+    END LOOP;
+
+    FOR t IN
+        SELECT c.table_schema, c.table_name
+        FROM information_schema.columns c
+        JOIN information_schema.tables tb
+          ON tb.table_schema = c.table_schema
+         AND tb.table_name = c.table_name
+         AND tb.table_type = 'BASE TABLE'
+        WHERE c.table_schema = 'public'
+          AND c.column_name IN ('create_user', 'update_user')
+        GROUP BY c.table_schema, c.table_name
+    LOOP
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns c
+            WHERE c.table_schema = t.table_schema
+              AND c.table_name = t.table_name
+              AND c.column_name = 'create_user'
+        ) THEN
+            EXECUTE format(
+                'UPDATE public.%I SET create_user = pg_temp.mask_audit_username(create_user, %L)',
+                t.table_name, :'salt_phrase'
+            );
+        END IF;
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns c
+            WHERE c.table_schema = t.table_schema
+              AND c.table_name = t.table_name
+              AND c.column_name = 'update_user'
+        ) THEN
+            EXECUTE format(
+                'UPDATE public.%I SET update_user = pg_temp.mask_audit_username(update_user, %L)',
+                t.table_name, :'salt_phrase'
+            );
+        END IF;
+    END LOOP;
+END
+$mask_audit_usernames$;
+
+-- Fail the protected import if a covered field is not actually masked.
+DO $verify_masks$
+DECLARE
+    t record;
+    u record;
+    found boolean;
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM internal_comment
+        WHERE comment IS NOT NULL
+          AND comment <> 'Comment removed for non-production use.'
+    ) OR EXISTS (
+        SELECT 1 FROM transfer_comment
+        WHERE comment IS NOT NULL
+          AND comment <> 'Comment removed for non-production use.'
+    ) OR EXISTS (
+        SELECT 1 FROM admin_adjustment
+        WHERE gov_comment IS NOT NULL
+          AND gov_comment <> 'Comment removed for non-production use.'
+    ) OR EXISTS (
+        SELECT 1 FROM aggregator_issuance
+        WHERE gov_comment IS NOT NULL
+          AND gov_comment <> 'Comment removed for non-production use.'
+    ) OR EXISTS (
+        SELECT 1 FROM fuel_code
+        WHERE notes IS NOT NULL
+          AND notes <> 'Notes removed for non-production use.'
+    ) OR EXISTS (
+        SELECT 1 FROM final_supply_equipment
+        WHERE notes IS NOT NULL
+          AND notes <> 'Notes removed for non-production use.'
+    ) OR EXISTS (
+        SELECT 1 FROM charging_site
+        WHERE notes IS NOT NULL
+          AND notes <> 'Notes removed for non-production use.'
+    ) OR EXISTS (
+        SELECT 1 FROM charging_equipment
+        WHERE notes IS NOT NULL
+          AND notes <> 'Notes removed for non-production use.'
+    ) OR EXISTS (
+        SELECT 1 FROM compliance_report_charging_equipment
+        WHERE compliance_notes IS NOT NULL
+          AND compliance_notes <> 'Notes removed for non-production use.'
+    ) OR EXISTS (
+        SELECT 1 FROM penalty_log
+        WHERE notes IS NOT NULL
+          AND notes <> 'Notes removed for non-production use.'
+    ) THEN
+        RAISE EXCEPTION 'Protected import masking verification failed: free text remains.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM internal_comment
+        WHERE comment_search_text IS NOT NULL
+          AND comment_search_text <> 'Comment removed for non-production use.'
+    ) THEN
+        RAISE EXCEPTION 'Protected import masking verification failed: comment search columns remain.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM organization
+        WHERE bceid_business_guid IS NOT NULL
+    ) THEN
+        RAISE EXCEPTION 'Protected import masking verification failed: organization BCeID fields remain.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM organization o
+        JOIN _original_org_names orig ON orig.organization_id = o.organization_id
+        WHERE (o.contact_name IS NOT NULL AND o.contact_name = orig.original_name)
+           OR (o.representative_organization_name IS NOT NULL
+               AND o.representative_organization_name = orig.original_name)
+    ) THEN
+        RAISE EXCEPTION 'Protected import masking verification failed: organization identity fields remain.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM allocation_agreement
+        WHERE transaction_partner IS NOT NULL
+          AND transaction_partner NOT LIKE 'Example %'
+          AND transaction_partner IN (SELECT original_name FROM _original_org_names)
+    ) OR EXISTS (
+        SELECT 1 FROM notional_transfer
+        WHERE legal_name IS NOT NULL
+          AND legal_name NOT LIKE 'Example %'
+          AND legal_name IN (SELECT original_name FROM _original_org_names)
+    ) OR EXISTS (
+        SELECT 1 FROM charging_site
+        WHERE allocating_organization_name IS NOT NULL
+          AND allocating_organization_name IN (SELECT original_name FROM _original_org_names)
+    ) OR EXISTS (
+        SELECT 1 FROM final_supply_equipment
+        WHERE organization_name IS NOT NULL
+          AND organization_name IN (SELECT original_name FROM _original_org_names)
+    ) THEN
+        RAISE EXCEPTION 'Protected import masking verification failed: partner or site organization names remain.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM charging_site
+        WHERE site_name NOT LIKE 'Example Charging Site %'
+           OR street_address NOT LIKE '%Example Street'
+           OR city NOT IN ('Victoria','Vancouver','Kelowna','Nanaimo','Prince George')
+           OR postal_code <> 'V0V 0V0'
+    ) OR EXISTS (
+        SELECT 1 FROM final_supply_equipment
+        WHERE street_address <> '100 Example Street'
+           OR city <> 'Victoria'
+           OR postal_code <> 'V8V 1A1'
+           OR latitude <> 48.4284
+           OR longitude <> -123.3656
+    ) THEN
+        RAISE EXCEPTION 'Protected import masking verification failed: site locations remain.';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM document
+        WHERE file_name IS NOT NULL
+          AND file_name NOT LIKE 'document-%'
+    ) THEN
+        RAISE EXCEPTION 'Protected import masking verification failed: document names remain.';
+    END IF;
+
+    FOR u IN SELECT username FROM _audit_original_usernames LOOP
+        IF upper(u.username) = 'ANONYMIZER'
+           OR upper(u.username) LIKE 'ETL%'
+           OR upper(u.username) LIKE 'SYSTEM%'
+           OR upper(u.username) LIKE 'MIGRATION%'
+           OR upper(u.username) LIKE 'SCHEDULER%'
+           OR upper(u.username) LIKE 'AUTOMATION%'
+           OR upper(u.username) LIKE 'BACKFILL%'
+           OR upper(u.username) LIKE 'BATCH%'
+           OR upper(u.username) LIKE 'SCRIPT%'
+           OR upper(u.username) LIKE 'DATA_PATCH_%'
+           OR upper(u.username) LIKE '%_ETL'
+           OR lower(u.username) LIKE 'bceid-guid-%'
+        THEN
+            CONTINUE;
+        END IF;
+
+        found := false;
+        FOR t IN
+            SELECT c.table_name, c.column_name
+            FROM information_schema.columns c
+            JOIN information_schema.tables tb
+              ON tb.table_schema = c.table_schema
+             AND tb.table_name = c.table_name
+             AND tb.table_type = 'BASE TABLE'
+            WHERE c.table_schema = 'public'
+              AND c.column_name IN ('create_user', 'update_user')
+        LOOP
+            EXECUTE format(
+                'SELECT EXISTS (SELECT 1 FROM public.%I WHERE %I = %L)',
+                t.table_name, t.column_name, u.username
+            ) INTO found;
+            IF found THEN
+                RAISE EXCEPTION
+                    'Protected import masking verification failed: audit username remains: %',
+                    u.username;
+            END IF;
+        END LOOP;
+    END LOOP;
+END
+$verify_masks$;
 
 -- Execution summary for logs.
 SELECT

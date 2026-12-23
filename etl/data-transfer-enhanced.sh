@@ -333,7 +333,7 @@ if [[ "$direction" == "import" ]]; then
         print_status "Audit-log data excluded (table schemas retained). Use --include-audit-logs to include it."
     fi
     if [[ "$should_anonymize_prod" == "true" ]]; then
-        file_suffix="${file_suffix}_sanitized_v4"
+        file_suffix="${file_suffix}_sanitized_v5"
         print_status "Excluding application records, login history and audit data; masking contacts after restore."
     fi
 fi
@@ -517,7 +517,7 @@ sql, joins = re.subn(
     r"    LEFT JOIN anonymizer_original_values a\n.*?AND a.record_id = src.organization_id\n",
     "", sql, flags=re.S,
 )
-if (creates, backups, joins) != (1, 4, 1):
+if creates != 1 or backups < 4 or joins != 1:
     raise SystemExit("Unexpected anonymizer backup structure; refusing to copy originals.")
 sql = sql.replace("a.original_value AS original_name", "src.name AS original_name")
 sql = sql.replace("(SELECT COUNT(*) FROM anonymizer_original_values) AS backup_values_stored",
