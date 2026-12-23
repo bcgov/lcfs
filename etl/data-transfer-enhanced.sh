@@ -755,7 +755,7 @@ dump_with_retry() {
                               \$\$initiative_agreement\$\$, \$\$initiative_agreement_change_order\$\$,
                               \$\$designated_action\$\$, \$\$evidence_requirement\$\$,
                               \$\$evidence_submission\$\$, \$\$da_eoc_submission\$\$,
-                              \$\$lcjfip_application\$\$
+                              \$\$lcjfip_application\$\$, \$\$generated_document\$\$
                           ]) OR c.relname LIKE ANY(ARRAY[
                               \$\$audit_log%\$\$, \$\$credit_market_audit_log%\$\$
                           ]) OR c.relkind = \$\$m\$\$)

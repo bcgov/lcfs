@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<meta name="author" content="Government of British Columbia">
+<meta name="description" content="{{ title }}{% if reference %}, document {{ reference }}{% endif %}">
+<meta name="dcterms.created" content="{{ issued_at.isoformat() }}">
+<style>
+{{ styles }}
+</style>
+</head>
+<body>
+<header class="letterhead">
+  <p class="letterhead-government">Government of British Columbia</p>
+  <p class="letterhead-program">Low Carbon Fuel Standard</p>
+</header>
+<h1 class="document-title">{{ title }}</h1>
+<p class="document-meta">
+  <span class="document-stamp">
+  {%- if reference -%}
+    Document <span class="document-reference">{{ reference }}</span> · Issued {{ issued_at|datetime }}
+  {%- else -%}
+    Generated {{ issued_at|datetime }} from current portal data
+  {%- endif -%}
+  </span>
+</p>
+<main>
+{{ body }}
+</main>
+</body>
+</html>

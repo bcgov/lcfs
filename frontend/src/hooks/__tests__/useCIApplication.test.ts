@@ -5,9 +5,12 @@ import { test } from '@/tests/utils/fixtures'
 import {
   useAssignCIApplicationAnalyst,
   useCIApplicationOptions,
+  useCIApprovalSummary,
+  useCIApprovalSummaryPreview,
   useCIFacilityLocationSearch,
   useCreateCIApplication,
   useDeleteCIApplication,
+  useDownloadCIApprovalSummaryPdf,
   useGetCIApplication,
   useGetCIApplications,
   useRecordCIDecision,
@@ -368,6 +371,96 @@ describe('useCIApplication hooks', () => {
       expect(mockInvalidateQueries).toHaveBeenCalledWith({
         queryKey: ['ci-applications']
       })
+      // The Director's approval issues the approval summary (#4810).
+      expect(mockInvalidateQueries).toHaveBeenCalledWith({
+        queryKey: ['ci-application-approval-summary', '12']
+      })
+    })
+  })
+
+  describe('approval summary', () => {
+    test('useCIApprovalSummary GETs the issued summary', async ({
+      renderHook,
+      query
+    }) => {
+      const summary = { reference: 'GD-000007', contentHtml: '<p>x</p>' }
+      mockGet.mockResolvedValue({ data: summary })
+
+      const { result } = renderHook(() => useCIApprovalSummary(12), [query])
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect(mockGet).toHaveBeenCalledWith(
+        '/ci-applications/12/approval-summary'
+      )
+      expect(result.current.data).toEqual(summary)
+    })
+
+    test('useCIApprovalSummary resolves to null when none was issued', async ({
+      renderHook,
+      query
+    }) => {
+      mockGet.mockRejectedValue({ response: { status: 404 } })
+
+      const { result } = renderHook(() => useCIApprovalSummary(12), [query])
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect(result.current.data).toBeNull()
+    })
+
+    test('useCIApprovalSummary surfaces other errors', async ({
+      renderHook,
+      query
+    }) => {
+      mockGet.mockRejectedValue({ response: { status: 500 } })
+
+      const { result } = renderHook(
+        () => useCIApprovalSummary(12, { retry: false }),
+        [query]
+      )
+
+      await waitFor(() => expect(result.current.isError).toBe(true))
+    })
+
+    test('useDownloadCIApprovalSummaryPdf downloads the PDF', async ({
+      renderHook,
+      query
+    }) => {
+      const mockDownload = vi.fn().mockResolvedValue(undefined)
+      vi.mocked(useApiService, { partial: true }).mockReturnValue({
+        download: mockDownload
+      })
+
+      const { result } = renderHook(
+        () => useDownloadCIApprovalSummaryPdf(12),
+        [query]
+      )
+      await result.current.mutateAsync()
+
+      expect(mockDownload).toHaveBeenCalledWith({
+        url: '/ci-applications/12/approval-summary/pdf'
+      })
+    })
+
+    test('useCIApprovalSummaryPreview only fetches when enabled', async ({
+      renderHook,
+      query
+    }) => {
+      mockGet.mockResolvedValue({ data: { contentHtml: '<p>preview</p>' } })
+
+      const { result, rerender } = renderHook(
+        ({ enabled }) => useCIApprovalSummaryPreview(12, { enabled }),
+        [query],
+        { initialProps: { enabled: false } }
+      )
+      expect(mockGet).not.toHaveBeenCalled()
+
+      rerender({ enabled: true })
+
+      await waitFor(() => expect(result.current.isSuccess).toBe(true))
+      expect(mockGet).toHaveBeenCalledWith(
+        '/ci-applications/12/approval-summary/preview'
+      )
+      expect(result.current.data).toEqual({ contentHtml: '<p>preview</p>' })
     })
   })
 
