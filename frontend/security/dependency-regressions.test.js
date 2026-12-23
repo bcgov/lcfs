@@ -83,6 +83,16 @@ test('axios follow redirects resolve to the patched advisory release', () => {
   )
 })
 
+test('Axios resolves to a release patched for fetch signal cleanup', () => {
+  const version = lock.packages['node_modules/axios']?.version
+
+  assert.ok(version, 'Expected node_modules/axios in lockfile')
+  assert.ok(
+    isAtLeast(version, '1.21.0'),
+    `Expected Axios >= 1.21.0, received ${version}`
+  )
+})
+
 test('the root minimatch override and resolution are patched', () => {
   const override = packageJson.overrides?.minimatch
   const minimatch = lock.packages['node_modules/minimatch']
