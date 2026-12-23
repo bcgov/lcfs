@@ -1,4 +1,13 @@
-from sqlalchemy import Boolean, Column, Integer, String, Date, ForeignKey, Numeric
+from sqlalchemy import (
+    CheckConstraint,
+    Column,
+    Integer,
+    String,
+    Date,
+    ForeignKey,
+    Numeric,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable, Versioning
@@ -6,7 +15,14 @@ from lcfs.db.base import BaseModel, Auditable, Versioning
 
 class Pathway(BaseModel, Auditable, Versioning):
     __tablename__ = "pathway"
-    __table_args__ = {"comment": ("CI pathway details for a CI application")}
+    __table_args__ = (
+        CheckConstraint(
+            "cardinality(data_types) >= 1 AND "
+            "data_types <@ ARRAY['Operational', 'Design', 'Trial']::varchar(20)[]",
+            name="data_types_valid",
+        ),
+        {"comment": ("CI pathway details for a CI application")},
+    )
 
     pathway_id = Column(
         Integer,
@@ -46,12 +62,13 @@ class Pathway(BaseModel, Auditable, Versioning):
         nullable=False,
         comment="Duration type of the proposed fuel code (1-year provisional or 3-year)",
     )
-    design_data = Column(
-        Boolean,
+    data_types = Column(
+        ARRAY(String(20)),
         nullable=False,
-        default=False,
-        server_default="false",
-        comment="Whether the pathway is based on design data instead of operational data",
+        comment=(
+            "Types of data the pathway is based on: one or more of "
+            "Operational, Design, Trial"
+        ),
     )
 
     # ---------- Operating data collection window ----------

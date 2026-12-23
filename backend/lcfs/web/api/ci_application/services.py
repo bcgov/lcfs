@@ -82,9 +82,12 @@ from lcfs.web.api.ci_application.schema import (
     OrganizationInfoSchema,
     PathwayApplicationTypeSchema,
     PathwayChangeLogSchema,
+    PathwayDataTypeEnum,
     PathwayFuelCodeTypeSchema,
     PathwayInputSchema,
     PathwaySchema,
+    normalize_pathway_data_types,
+    operating_dates_cover_full_year,
 )
 from lcfs.web.api.fuel_code.repo import FuelCodeRepository
 from lcfs.web.api.fuel_code.schema import CoProcessedEnumSchema
@@ -115,7 +118,7 @@ CI_STEP3_REQUIRE_DOCUMENTS = False
 PATHWAY_LOG_FIELDS = [
     "application_type_id",
     "fuel_code_type_id",
-    "design_data",
+    "data_types",
     "operating_data_from",
     "operating_data_to",
     "fuel_code_id",
@@ -252,7 +255,7 @@ def _to_pathway_schema(pathway: Pathway) -> PathwaySchema:
             if pathway.fuel_code_type
             else None
         ),
-        design_data=pathway.design_data,
+        data_types=normalize_pathway_data_types(pathway.data_types),
         operating_data_from=pathway.operating_data_from,
         operating_data_to=pathway.operating_data_to,
         fuel_code_id=pathway.fuel_code_id,
@@ -684,12 +687,21 @@ def _add_years(value: date, years: int) -> date:
         return value.replace(month=2, day=28, year=value.year + years)
 
 
-def _pathway_fuel_code_duration_years(pathway: Pathway) -> int:
-    fuel_code_type = getattr(getattr(pathway, "fuel_code_type", None), "type", "")
+def _fuel_code_type_duration_years(fuel_code_type: Optional[str]) -> int:
     match = re.search(r"(\d+)\s*-\s*year", fuel_code_type or "", re.IGNORECASE)
     if match:
         return int(match.group(1))
     return 1
+
+
+def _pathway_fuel_code_duration_years(pathway: Pathway) -> int:
+    return _fuel_code_type_duration_years(
+        getattr(getattr(pathway, "fuel_code_type", None), "type", "")
+    )
+
+
+# Operational data for a fuel code of this many years must cover a full year.
+FULL_YEAR_OPERATIONAL_DATA_DURATION_YEARS = 3
 
 
 def _generated_fuel_code_expiration_date(
@@ -2608,6 +2620,24 @@ class CIApplicationServices:
                     detail=f"Row {index}: invalid fuel type.",
                 )
 
+            if (
+                PathwayDataTypeEnum.Operational.value in row.data_types
+                and _fuel_code_type_duration_years(
+                    fuel_code_types[row.fuel_code_type_id].type
+                )
+                == FULL_YEAR_OPERATIONAL_DATA_DURATION_YEARS
+                and not operating_dates_cover_full_year(
+                    row.operating_data_from, row.operating_data_to
+                )
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        f"Row {index}: Operational data for a 3-year fuel code "
+                        "must cover a full year of data collection."
+                    ),
+                )
+
             type_name = application_types[row.application_type_id].type
             if type_name == PATHWAY_APPLICATION_TYPE_RENEWAL:
                 if row.fuel_code_id is None:
@@ -2712,7 +2742,7 @@ class CIApplicationServices:
             pathway = Pathway(
                 application_type_id=row.application_type_id,
                 fuel_code_type_id=row.fuel_code_type_id,
-                design_data=row.design_data,
+                data_types=list(row.data_types),
                 operating_data_from=row.operating_data_from,
                 operating_data_to=row.operating_data_to,
                 fuel_code_id=row.fuel_code_id,
@@ -2776,7 +2806,7 @@ class CIApplicationServices:
                 pathway = Pathway(
                     application_type_id=previous.application_type_id,
                     fuel_code_type_id=previous.fuel_code_type_id,
-                    design_data=previous.design_data,
+                    data_types=list(previous.data_types or []),
                     operating_data_from=previous.operating_data_from,
                     operating_data_to=previous.operating_data_to,
                     fuel_code_id=previous.fuel_code_id,
