@@ -57,7 +57,7 @@ vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
   default: ({ open, close }: ComponentProps<typeof DocumentUploadDialog>) =>
     open ? <button onClick={close}>Finish upload</button> : null
 }))
-vi.mock('react-quill', () => ({
+vi.mock('react-quill-new', () => ({
   default: ({
     value,
     onChange,
@@ -122,7 +122,7 @@ test('proponents save and autosave but cannot sign or submit', async ({
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Expand all' }))
   fireEvent.change(screen.getAllByLabelText('Evidence response')[0], {
-    target: { value: 'Updated evidence' }
+    target: { value: '<p>Updated&nbsp;evidence</p>' }
   })
   await waitFor(
     () =>
@@ -131,7 +131,7 @@ test('proponents save and autosave but cannot sign or submit', async ({
         {
           evidenceResponses: {
             summary_of_work_completed: {
-              summaryOfWorkCompleted: 'Updated evidence',
+              summaryOfWorkCompleted: '<p>Updated evidence</p>',
               howEvidenceMeetsAgreementRequirements: '',
               exceptionsLimitationsAndContext: ''
             }
