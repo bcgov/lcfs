@@ -1,0 +1,23 @@
+{% from "lcjfip/_macros.html" import v %}
+<table aria-label="Authorized disbursements">
+  <thead>
+    <tr>
+      <th scope="col">Application #</th>
+      <th scope="col">Airline</th>
+      <th scope="col">LCFS Portal Org Name (if applicable)</th>
+      <th scope="col">Incentive Award Letter Date</th>
+      <th scope="col">{{ amount_header }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {%- for row in data.rows %}
+    <tr>
+      <td>{{ row.application_number }}</td>
+      <td>{{ v(row.airline, "Airline") }}</td>
+      <td>{% if row.portal_org_applicable %}{{ v(row.portal_org_name, "LCFS Portal Org Name") }}{% else %}N/A{% endif %}</td>
+      <td>{{ v(row.award_letter_date, "YYYY-MM-DD") }}</td>
+      <td class="amount">{{ v(row.authorized_disbursement, amount_placeholder) }}</td>
+    </tr>
+    {%- endfor %}
+  </tbody>
+</table>

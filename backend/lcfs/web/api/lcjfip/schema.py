@@ -222,8 +222,9 @@ class LCJFIPApplicationListItemSchema(BaseSchema):
     # Cash or Credit, from the preferred incentive option; it sets the unit
     # of the authorized disbursement.
     incentive_type: Optional[str] = None
-    # The award letter (#5284) and disbursement (#5285, #5286) stories add
-    # these. Until then they are always empty, never placeholder values.
+    # From issued letters: the date of the latest award letter (#5284), and
+    # the total authorized in disbursement letters (#5285, #5286). Empty until
+    # such a letter is issued, never placeholder values.
     incentive_award_date: Optional[date] = None
     authorized_disbursement: Optional[float] = None
     update_date: Optional[datetime] = None
