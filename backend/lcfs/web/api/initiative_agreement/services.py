@@ -1391,6 +1391,26 @@ class InitiativeAgreementServices:
                     ),
                 )
 
+        if data.action == ACTION_RECOMMEND_TO_DIRECTOR:
+            if action.recommended_credits is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="A recommended credit amount is required.",
+                )
+            if action.recommended_credits < 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Recommended credits cannot be negative.",
+                )
+            if action.recommended_credits > action.credit_allocation:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Recommended credits cannot exceed the "
+                        f"{action.credit_allocation} allocated to this action."
+                    ),
+                )
+
         if transition.requires_credits:
             credits = (
                 data.recommended_credits
@@ -1420,6 +1440,10 @@ class InitiativeAgreementServices:
                 for requirement in requested
             ]
         if transition.requires_credits:
+            snapshot["recommended_credits"] = action.recommended_credits
+        elif data.action == ACTION_RECOMMEND_TO_DIRECTOR:
+            # The manager's recommendation package retains the saved credit
+            # amount even though this transition does not author it.
             snapshot["recommended_credits"] = action.recommended_credits
 
         status_id = action.current_status_id

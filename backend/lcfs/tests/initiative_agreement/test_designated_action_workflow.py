@@ -376,6 +376,8 @@ async def test_the_manager_returns_or_advances_to_the_director(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
     action = await _seed_da(dbsession, "IA-26WF8", status_name="Recommended to manager")
+    action.recommended_credits = 1200
+    await dbsession.flush()
     set_mock_user(fastapi_app, IDIR_IA_MANAGER)
 
     returned = await client.put(
@@ -395,6 +397,27 @@ async def test_the_manager_returns_or_advances_to_the_director(
     )
     assert advanced.status_code == status.HTTP_200_OK
     assert await _status_of(dbsession, action) == "Recommended to director"
+    entries = await _history(dbsession, action)
+    assert entries[-1].snapshot["recommended_credits"] == 1200
+
+
+@pytest.mark.anyio
+async def test_the_manager_cannot_advance_without_a_recommendation(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
+):
+    action = await _seed_da(
+        dbsession, "IA-26WFNOAMOUNT", status_name="Recommended to manager"
+    )
+    action.recommended_credits = None
+    await dbsession.flush()
+    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
+
+    response = await client.put(
+        _workflow_url(fastapi_app, action),
+        json={"action": "recommend_to_director"},
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
 
 
 @pytest.mark.anyio
