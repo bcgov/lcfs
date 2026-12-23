@@ -35,7 +35,7 @@ vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
 vi.mock('@/hooks/useDocuments', () => ({
   useDownloadDocument: () => vi.fn()
 }))
-vi.mock('react-quill', () => ({
+vi.mock('react-quill-new', () => ({
   default: ({
     value,
     onChange,
