@@ -886,6 +886,10 @@ class InitiativeAgreementRepository:
                 selectinload(DesignatedAction.initiative_agreement).selectinload(
                     InitiativeAgreement.to_organization
                 ),
+                # Whether the row's actions are open to DA activity (#5753).
+                selectinload(DesignatedAction.initiative_agreement).selectinload(
+                    InitiativeAgreement.lifecycle_status
+                ),
             )
             .order_by(*order_by_clauses)
             .offset(offset)
