@@ -988,3 +988,340 @@ export const useRemoveDesignatedAction = (
       )
     )
   )
+
+/**
+ * The DA/EOC submission page's data, shared by the BCeID page, the IDIR
+ * read-only view and the IDIR EOC cards (#5516, #5545).
+ */
+export const eocKey = (designatedActionId: number | string) => [
+  'designated-action-eoc',
+  String(designatedActionId)
+]
+
+export interface EocInformationRequestDocument {
+  documentId: number
+  fileName: string
+  displayName?: string | null
+  fileSize?: number | null
+  mimeType?: string | null
+  canChange: boolean
+}
+
+/** One request for additional information on one EOC (#5545). */
+export interface EocInformationRequest {
+  id: number
+  submissionId: number
+  evidenceRequirementId: number
+  requirementNumber?: number | null
+  requirementTitle?: string | null
+  status: string
+  missingInformation: string
+  requestedAt?: string | null
+  requestedBy?: string | null
+  response?: EocResponse | null
+  submittedAt?: string | null
+  submittedBy?: string | null
+  documents: EocInformationRequestDocument[]
+  canEdit: boolean
+  canSubmit: boolean
+}
+
+export interface DesignatedActionEoc {
+  designatedActionId: number
+  initiativeAgreementId: number
+  iaCode?: string | null
+  actionNumber: number
+  name: string
+  status: string
+  daStatus: string
+  canEdit: boolean
+  submissions: Array<Record<string, unknown>>
+  revisionRequest?: {
+    eventType: string
+    requestedAt?: string | null
+    message: string
+  } | null
+  applicant?: {
+    name?: string | null
+    title?: string | null
+    email?: string | null
+    phone?: string | null
+  } | null
+  organizationDetails?: {
+    address?: Address | null
+    email?: string | null
+    phone?: string | null
+  } | null
+  organizationName?: string | null
+  siblingActionIds: number[]
+  content: Record<string, string>
+  submittedAt?: string | null
+  submittedByUserId?: number | null
+  requirements: Array<{
+    id: number | string
+    requirementNumber?: number | null
+    title?: string | null
+    description?: string | null
+  }>
+  evidenceResponses: Record<string, EocResponse>
+  // Per-EOC requests for additional information (#5545): every cycle on
+  // the latest submission, and the cycles of each submission by its ID.
+  informationRequestAvailable: boolean
+  informationRequests: EocInformationRequest[]
+  submissionInformationRequests: Record<string, EocInformationRequest[]>
+}
+
+export const useDesignatedActionEoc = (
+  designatedActionId: number | string,
+  options: QueryOptions<DesignatedActionEoc> = {}
+) => {
+  const client = useApiService()
+  return useQuery<DesignatedActionEoc>({
+    enabled: !!designatedActionId,
+    queryKey: eocKey(designatedActionId),
+    queryFn: async () =>
+      (
+        await client.get(
+          actionPath(apiRoutes.designatedActionEoc, designatedActionId)
+        )
+      ).data,
+    ...options
+  })
+}
+
+const requestPath = (
+  template: string,
+  designatedActionId: number | string,
+  ids: Record<string, number | string>
+) =>
+  Object.entries(ids).reduce(
+    (path, [key, value]) => path.replace(`:${key}`, String(value)),
+    actionPath(template, designatedActionId)
+  )
+
+/**
+ * Requests for additional information on one EOC (#5545). Each mutation that
+ * returns the EOC page's data puts it straight into the shared cache; the
+ * evidence cards and the document tree refetch.
+ */
+const useEocInformationMutation = <TVariables>(
+  designatedActionId: number | string,
+  mutationFn: (
+    client: ApiServiceInstance
+  ) => (variables: TVariables) => Promise<unknown>
+) => {
+  const client = useApiService()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: mutationFn(client),
+    onSuccess: (data: unknown) => {
+      if (
+        data &&
+        typeof data === 'object' &&
+        'designatedActionId' in (data as Record<string, unknown>)
+      ) {
+        queryClient.setQueryData(eocKey(designatedActionId), data)
+      } else {
+        queryClient.invalidateQueries({ queryKey: eocKey(designatedActionId) })
+      }
+      queryClient.invalidateQueries({
+        queryKey: evidenceKey(designatedActionId)
+      })
+      queryClient.invalidateQueries({
+        queryKey: [
+          'document-tree',
+          'designatedAction',
+          String(designatedActionId)
+        ]
+      })
+    }
+  })
+}
+
+export const useRequestEocInformation = (designatedActionId: number | string) =>
+  useEocInformationMutation(
+    designatedActionId,
+    (client) =>
+      async ({
+        evidenceRequirementId,
+        missingInformation
+      }: {
+        evidenceRequirementId: number
+        missingInformation?: string
+      }) =>
+        (
+          await client.post(
+            requestPath(apiRoutes.eocInformationRequests, designatedActionId, {
+              evidenceRequirementId
+            }),
+            missingInformation === undefined ? {} : { missingInformation }
+          )
+        ).data
+  )
+
+type EocResponse = {
+  summaryOfWorkCompleted: string
+  howEvidenceMeetsAgreementRequirements: string
+  exceptionsLimitationsAndContext: string
+}
+
+export const useSaveEocInformationResponse = (
+  designatedActionId: number | string
+) =>
+  useEocInformationMutation(
+    designatedActionId,
+    (client) =>
+      async ({
+        requestId,
+        response
+      }: {
+        requestId: number
+        response: EocResponse
+      }) =>
+        (
+          await client.put(
+            requestPath(apiRoutes.eocInformationRequest, designatedActionId, {
+              requestId
+            }),
+            response
+          )
+        ).data
+  )
+
+export const useSubmitEocInformationResponse = (
+  designatedActionId: number | string
+) =>
+  useEocInformationMutation(
+    designatedActionId,
+    (client) =>
+      async ({
+        requestId,
+        response
+      }: {
+        requestId: number
+        response: EocResponse
+      }) =>
+        (
+          await client.post(
+            requestPath(
+              apiRoutes.eocInformationRequestSubmit,
+              designatedActionId,
+              {
+                requestId
+              }
+            ),
+            response
+          )
+        ).data
+  )
+
+export const useUploadEocInformationDocument = (
+  designatedActionId: number | string
+) =>
+  useEocInformationMutation(
+    designatedActionId,
+    (client) =>
+      async ({ requestId, file }: { requestId: number; file: File }) => {
+        const formData = new FormData()
+        formData.append('file', file)
+        return (
+          await client.post(
+            requestPath(
+              apiRoutes.eocInformationRequestDocuments,
+              designatedActionId,
+              { requestId }
+            ),
+            formData,
+            { headers: { 'Content-Type': 'multipart/form-data' } }
+          )
+        ).data
+      }
+  )
+
+export const useRenameEocInformationDocument = (
+  designatedActionId: number | string
+) =>
+  useEocInformationMutation(
+    designatedActionId,
+    (client) =>
+      async ({
+        requestId,
+        documentId,
+        displayName
+      }: {
+        requestId: number
+        documentId: number
+        displayName: string
+      }) =>
+        (
+          await client.put(
+            requestPath(
+              apiRoutes.eocInformationRequestDocument,
+              designatedActionId,
+              { requestId, documentId }
+            ),
+            { displayName }
+          )
+        ).data
+  )
+
+export const useDeleteEocInformationDocument = (
+  designatedActionId: number | string
+) =>
+  useEocInformationMutation(
+    designatedActionId,
+    (client) =>
+      async ({
+        requestId,
+        documentId
+      }: {
+        requestId: number
+        documentId: number
+      }) =>
+        (
+          await client.delete(
+            requestPath(
+              apiRoutes.eocInformationRequestDocument,
+              designatedActionId,
+              { requestId, documentId }
+            )
+          )
+        ).data
+  )
+
+/**
+ * Download a file a request lists. A submitted request keeps its files even
+ * if a later revision bins them, so this uses the request's own route: the
+ * DA's document route skips binned files.
+ */
+export const useDownloadEocInformationDocument = (
+  designatedActionId: number | string
+) => {
+  const client = useApiService()
+  return async ({
+    requestId,
+    documentId,
+    fileName
+  }: {
+    requestId: number
+    documentId: number
+    fileName: string
+  }) => {
+    const response = await client.get<Blob>(
+      requestPath(apiRoutes.eocInformationRequestDocument, designatedActionId, {
+        requestId,
+        documentId
+      }),
+      { responseType: 'blob' }
+    )
+    const href = URL.createObjectURL(response.data)
+    const link = window.document.createElement('a')
+    link.href = href
+    link.download = fileName
+    window.document.body.appendChild(link)
+    link.click()
+    window.document.body.removeChild(link)
+    setTimeout(() => URL.revokeObjectURL(href), 100)
+    return response.data
+  }
+}

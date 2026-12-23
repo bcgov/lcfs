@@ -75,7 +75,9 @@ from lcfs.web.api.base import (
     PaginationRequestSchema,
     get_field_for_filter,
     apply_filter_conditions,
+    log_unsupported_filter,
     PaginatedQueryBuilder,
+    resolve_column,
 )
 from lcfs.web.api.fuel_code.schema import (
     FuelCodeCloneSchema,
@@ -184,11 +186,13 @@ class FuelCodeRepository:
                 raise HTTPException(
                     status_code=400, detail="Unsupported public bulletin filter"
                 )
-            field = (
-                filter_field_map[filter.field]
-                if filter.field in filter_field_map
-                else get_field_for_filter(FuelCodeListView, filter.field)
-            )
+            if filter.field in filter_field_map:
+                field = filter_field_map[filter.field]
+            else:
+                field = resolve_column(FuelCodeListView, filter.field)
+                if field is None:
+                    log_unsupported_filter(filter.field)
+                    continue
             conditions.append(
                 apply_filter_conditions(field, filter_value, filter_option, filter_type)
             )
