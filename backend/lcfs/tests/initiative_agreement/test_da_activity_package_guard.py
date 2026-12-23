@@ -2,7 +2,7 @@
 
 Each action is tried against each package lifecycle status. A change order
 draft keeps the package Underway for the organization, so the review carries
-on beside it. Draft, Completed and Terminated (to be renamed Canceled) refuse
+on beside it. Draft, Completed and Canceled refuse
 every action with 409, or, for BCeID on a Draft, read as missing.
 """
 
@@ -37,7 +37,7 @@ from lcfs.tests.initiative_agreement.test_initiative_agreement_comments import (
 )
 
 OPEN = ["Underway", "Change order draft"]
-CLOSED = ["Draft", "Completed", "Terminated"]
+CLOSED = ["Draft", "Completed", "Canceled"]
 LIFECYCLES = OPEN + CLOSED
 
 EOC = {

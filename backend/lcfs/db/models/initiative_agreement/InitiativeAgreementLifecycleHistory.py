@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, Integer, String
+from sqlalchemy import Column, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import Auditable, BaseModel
@@ -54,6 +54,11 @@ class InitiativeAgreementLifecycleHistory(BaseModel, Auditable):
         String(255),
         nullable=True,
         comment="Name of that user when the status was set",
+    )
+    reason = Column(
+        Text,
+        nullable=True,
+        comment="Why the status was set; required when an agreement is canceled",
     )
 
     initiative_agreement = relationship(

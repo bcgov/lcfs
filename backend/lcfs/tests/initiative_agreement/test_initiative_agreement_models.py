@@ -127,7 +127,7 @@ async def test_agreement_lifecycle_statuses_seeded(dbsession):
         "Underway",
         "Change order draft",
         "Completed",
-        "Terminated",
+        "Canceled",
     }
     assert all(row.display_order is not None for row in rows)
 
@@ -159,7 +159,7 @@ async def test_lifecycle_statuses_absent_from_transaction_status_view(dbsession)
         "transaction_status_view exposes values TransactionStatusEnum cannot "
         f"validate: {sorted(view_statuses - LEGACY_TRANSACTION_STATUSES)}"
     )
-    for lifecycle_only in ("Underway", "Completed", "Terminated"):
+    for lifecycle_only in ("Underway", "Completed", "Canceled"):
         assert lifecycle_only not in view_statuses
 
 
@@ -185,6 +185,7 @@ async def test_designated_action_statuses_seeded(dbsession):
         "Issued (legacy)",
         "Returned",
         "Rejected",
+        "Completed",
         "Cancelled",
     }
 

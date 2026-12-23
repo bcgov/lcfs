@@ -225,7 +225,7 @@ async def test_the_director_may_accept_or_discard_and_a_manager_may_discard(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("lifecycle", ["Completed", "Terminated", "Draft"])
+@pytest.mark.parametrize("lifecycle", ["Completed", "Canceled", "Draft"])
 async def test_a_change_order_starts_only_on_an_underway_agreement(
     dbsession, lifecycle
 ):

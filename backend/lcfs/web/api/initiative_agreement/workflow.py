@@ -27,6 +27,10 @@ LIFECYCLE_STATUS_UNDERWAY = "Underway"
 # An underway agreement whose changes are being prepared (#5555). The
 # organization keeps seeing the accepted package until the Director accepts.
 LIFECYCLE_STATUS_CHANGE_ORDER_DRAFT = "Change order draft"
+# The two ways a package ends (#5758). Both are final. The package's status is
+# spelled Canceled, as epic #5498 has it; the designated action's is Cancelled.
+LIFECYCLE_STATUS_COMPLETED = "Completed"
+LIFECYCLE_STATUS_CANCELED = "Canceled"
 
 # Where a new agreement starts, by who starts it; the first rule the creator
 # matches wins. Government prepares an agreement as a Draft, and a Director
@@ -47,6 +51,16 @@ LIFECYCLE_STATUSES_HIDDEN_FROM_ORGANIZATIONS = (LIFECYCLE_STATUS_DRAFT,)
 SET_UNDERWAY_ROLES = (RoleEnum.DIRECTOR,)
 LIFECYCLE_STATUSES_SETTABLE_UNDERWAY = (LIFECYCLE_STATUS_DRAFT,)
 
+# Completing or canceling a package closes it (#5758). A change order draft is
+# not Underway, so an open change order has to be accepted or discarded first.
+# Pending PO confirmation: that this is the Director's step, that it is taken
+# only from Underway, and that a closed package cannot be reopened.
+CLOSE_PACKAGE_ROLES = (RoleEnum.DIRECTOR,)
+LIFECYCLE_STATUSES_CLOSABLE = (LIFECYCLE_STATUS_UNDERWAY,)
+LIFECYCLE_STATUSES_CLOSED = (LIFECYCLE_STATUS_COMPLETED, LIFECYCLE_STATUS_CANCELED)
+PACKAGE_ACTION_COMPLETE = "complete"
+PACKAGE_ACTION_CANCEL = "cancel"
+
 # The IA package (#5554) is the agreement's information, its notes, its
 # designated actions, their evidence of completion list, and the files on the
 # agreement and its actions. It can be edited only in these lifecycle
@@ -54,7 +68,7 @@ LIFECYCLE_STATUSES_SETTABLE_UNDERWAY = (LIFECYCLE_STATUS_DRAFT,)
 # then on it is read-only and changes only through a change order. In a
 # change order draft (#5555) edits are open again, but each one is kept as a
 # new version that the organization sees only once the Director accepts.
-# The tuple lists what is open, so Underway, Completed, Terminated and any
+# The tuple lists what is open, so Underway, Completed, Canceled and any
 # status added later stay read-only unless someone opens them here.
 LIFECYCLE_STATUSES_EDITABLE = (
     LIFECYCLE_STATUS_DRAFT,
@@ -65,7 +79,8 @@ LIFECYCLE_STATUSES_EDITABLE = (
 # is Underway, because Underway is when they happen:
 # - the analyst review: the TRANSITIONS below, the EOC assessment, the
 #   recommended amount and analyst assignment;
-# - internal comments on the agreement and its actions;
+# - comments on the agreement and its actions, until it is closed
+#   (ensure_package_open_to_comments);
 # - the BCeID evidence of completion submission, which Underway opens. The
 #   files a proponent or signer puts on their designated action are that
 #   submission's evidence, not package attachments, so the submission's own
@@ -174,6 +189,17 @@ def change_order_actions(lifecycle_status, user) -> list:
     return []
 
 
+def package_actions(lifecycle_status, user) -> list:
+    """How this user can close a package in this lifecycle status (#5758).
+    Complete is offered even while a submission is undecided: the API says
+    which designated actions are holding it up."""
+    if lifecycle_status in LIFECYCLE_STATUSES_CLOSABLE and has_any_role(
+        user, CLOSE_PACKAGE_ROLES
+    ):
+        return [PACKAGE_ACTION_COMPLETE, PACKAGE_ACTION_CANCEL]
+    return []
+
+
 def initial_lifecycle_status(user):
     """The lifecycle status an agreement this user creates starts in, or
     None when no rule covers them."""
@@ -273,6 +299,26 @@ def ensure_open_to_da_activity(agreement) -> None:
         )
 
 
+def is_package_closed(agreement) -> bool:
+    """Whether this agreement is Completed or Canceled. Its lifecycle_status
+    must already be loaded."""
+    return _lifecycle(agreement) in LIFECYCLE_STATUSES_CLOSED
+
+
+def ensure_package_open_to_comments(agreement) -> None:
+    """Refuse a new or changed comment on a closed package (#5758). Comments
+    are open while a package is prepared and while it is Underway, so only
+    Completed and Canceled close them."""
+    if is_package_closed(agreement):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This initiative agreement is {_lifecycle(agreement)}, so its comments "
+                "are read-only."
+            ),
+        )
+
+
 def is_eoc_evidence_write(
     parent_type: str, user, *, new_file: bool = False, file_owner=None
 ) -> bool:
@@ -303,9 +349,9 @@ def ensure_package_document_writable(
     ensure_package_editable(agreement)
 
 
-# Status names as seeded in designated_action_status. "Approved" is the
-# terminal reviewed state — the ticket calls it "Completed"; there is one
-# status and these are two names for it.
+# Status names as seeded in designated_action_status. A designated action's
+# status follows its package (#5758): Underway, then Completed or Cancelled.
+# "Approved" is the older review workflow's outcome, not Completed.
 STATUS_NOT_STARTED = "Not started"
 STATUS_SUBMISSION_RECEIVED = "Submission received"
 STATUS_UNDERWAY = "Underway"
@@ -316,7 +362,17 @@ STATUS_RECOMMENDED_TO_DIRECTOR = "Recommended to director"
 STATUS_APPROVED = "Approved"
 STATUS_RETURNED = "Returned"
 STATUS_REJECTED = "Rejected"
+STATUS_COMPLETED = "Completed"
 STATUS_CANCELLED = "Cancelled"
+
+# The status a package's designated actions take when it enters each lifecycle
+# status, in the same transaction (#5758). Notes and evidence requirements have
+# no status of their own; they read the agreement's.
+DA_STATUS_BY_LIFECYCLE = {
+    LIFECYCLE_STATUS_UNDERWAY: STATUS_UNDERWAY,
+    LIFECYCLE_STATUS_COMPLETED: STATUS_COMPLETED,
+    LIFECYCLE_STATUS_CANCELED: STATUS_CANCELLED,
+}
 
 # Where an action can sit while an analyst is still working it.
 IN_REVIEW_STATUSES = (
@@ -336,6 +392,9 @@ IN_REVIEW_STATUSES = (
 ORGANIZATION_SUBMITTED = "Submitted"
 DA_STATUSES_SHOWN_TO_ORGANIZATIONS = (
     STATUS_NOT_STARTED,
+    # The package's own status, which the organization already sees (#5758).
+    STATUS_UNDERWAY,
+    STATUS_COMPLETED,
     STATUS_INFORMATION_REQUESTED,
     STATUS_APPROVED,
     STATUS_REJECTED,

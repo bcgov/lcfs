@@ -73,14 +73,14 @@ async def seed_initiative_agreements(session):
                     "action_number": 2,
                     "name": "Commission second fueling station",
                     "credit_allocation": 1075,
-                    "status": "Not started",
+                    "status": "Underway",
                     "specified_date": date(2027, 1, 31),
                 },
                 {
                     "action_number": 3,
                     "name": "Commission electrolysis production facility",
                     "credit_allocation": 27309,
-                    "status": "Not started",
+                    "status": "Underway",
                     "specified_date": date(2027, 4, 30),
                 },
             ],
@@ -123,7 +123,7 @@ async def seed_initiative_agreements(session):
                     "action_number": 1,
                     "name": "Energize all corridor sites",
                     "credit_allocation": 5400,
-                    "status": "Approved",
+                    "status": "Completed",
                     "specified_date": date(2026, 1, 31),
                     "completed_date": date(2026, 1, 20),
                     "determination": "Compliant",
@@ -136,8 +136,7 @@ async def seed_initiative_agreements(session):
     try:
         # Agreements require an IA holder, so give the seeded orgs that type.
         await session.execute(
-            text(
-                """
+            text("""
                 INSERT INTO organization_type_association
                     (organization_id, organization_type_id)
                 SELECT o.organization_id, t.organization_type_id
@@ -146,8 +145,7 @@ async def seed_initiative_agreements(session):
                 WHERE t.org_type = 'initiative_agreement_holder'
                   AND o.organization_id = ANY(:organization_ids)
                 ON CONFLICT DO NOTHING
-                """
-            ),
+                """),
             {
                 "organization_ids": sorted(
                     {a["to_organization_id"] for a in agreements_to_seed}

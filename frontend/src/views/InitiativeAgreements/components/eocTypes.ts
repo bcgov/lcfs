@@ -87,6 +87,8 @@ export interface EOCData extends EOCSubmission {
   name: string
   iaCode?: string | null
   canEdit?: boolean
+  // False once the package is Completed or Canceled (#5758).
+  commentsOpen?: boolean
   siblingActionIds?: number[]
   submissions?: EOCSubmission[]
   actionLabel?: string

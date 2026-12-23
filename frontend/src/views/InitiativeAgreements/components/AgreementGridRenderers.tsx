@@ -13,7 +13,7 @@ export const InitiativeAgreementStatusRenderer = createStatusRenderer(
     Draft: 'info',
     Underway: 'success',
     Completed: 'primary',
-    Terminated: 'warning'
+    Canceled: 'warning'
   },
   { statusField: 'lifecycleStatus.status' }
 )

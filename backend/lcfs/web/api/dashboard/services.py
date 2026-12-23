@@ -14,7 +14,10 @@ from lcfs.web.api.dashboard.schema import (
     CIApplicationCountsSchema,
     InitiativeAgreementCountsSchema,
 )
-from lcfs.web.api.initiative_agreement.workflow import LIFECYCLE_STATUSES_IN_EFFECT
+from lcfs.web.api.initiative_agreement.workflow import (
+    LIFECYCLE_STATUS_COMPLETED,
+    LIFECYCLE_STATUSES_IN_EFFECT,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -109,7 +112,7 @@ class DashboardServices:
 
         return OrgInitiativeAgreementCountsSchema(
             underway=_in_effect(counts),
-            completed=counts.get("Completed", 0),
+            completed=counts.get(LIFECYCLE_STATUS_COMPLETED, 0),
         )
 
     @service_handler

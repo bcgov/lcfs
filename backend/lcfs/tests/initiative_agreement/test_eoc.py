@@ -266,9 +266,9 @@ async def test_revision_creates_new_row_preserves_history_and_relocks(service, r
     "status",
     [
         "Submission received",
-        "Underway",
         "Approved",
         "Rejected",
+        "Completed",
         "Cancelled",
         "Recommended to manager",
     ],
@@ -289,7 +289,9 @@ async def test_first_portal_submission_cannot_interrupt_review(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("status", ["Not started", "Information requested", "Returned"])
+@pytest.mark.parametrize(
+    "status", ["Not started", "Underway", "Information requested", "Returned"]
+)
 async def test_initial_legacy_response_states(service, status):
     service.repo.get_designated_action_by_id.return_value.current_status.status = status
     result = await service.save_eoc(

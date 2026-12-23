@@ -332,6 +332,26 @@
     "success": "Agreement {{code}} is now Underway.",
     "failed": "The agreement could not be set to Underway."
   },
+  "closePackage": {
+    "groupLabel": "Complete or cancel this agreement",
+    "failed": "The agreement could not be updated.",
+    "goBack": "Go back",
+    "complete": {
+      "button": "Complete agreement",
+      "title": "Complete this initiative agreement?",
+      "message": "The agreement and all of its designated actions become Completed and can no longer be changed by anyone. Every submission must already be approved or rejected.",
+      "success": "Agreement {{code}} is now Completed."
+    },
+    "cancel": {
+      "button": "Cancel agreement",
+      "title": "Cancel this initiative agreement?",
+      "message": "The agreement becomes Canceled, along with all of its designated actions, including any still under review. It can no longer be changed by anyone. Credits already issued are not affected.",
+      "reasonLabel": "Reason for canceling",
+      "reasonHelp": "Kept in the agreement's status history.",
+      "reasonRequired": "Enter a reason.",
+      "success": "Agreement {{code}} is now Canceled."
+    }
+  },
   "create": {
     "button": "New initiative agreement",
     "pageTitle": "New initiative agreement",

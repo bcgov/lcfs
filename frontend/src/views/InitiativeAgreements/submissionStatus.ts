@@ -1,3 +1,5 @@
+import { INITIATIVE_AGREEMENT_LIFECYCLE_STATUSES } from '@/constants/statuses'
+
 // Review runs on the DA/EOC submission's status once evidence has been
 // submitted (#5755); before that, the designated action's own status is
 // the one to show. The grids and the DA page read both through here, so
@@ -32,14 +34,27 @@ export const reviewOpen = (row?: ReviewStatusRow | null): boolean =>
 
 // How far review has got, on the scale of the status lookup's
 // display_order: 20 received, 30 under way, 50 recommended, 70 approved.
-// Once something is submitted, only the submission counts.
+// Once something is submitted, only the submission counts. Before that, a
+// status the action takes from its package (#5758) is no review progress.
+const PACKAGE_STATUSES = ['Underway', 'Completed', 'Cancelled']
+
 export const reviewProgress = (row?: ReviewStatusRow | null): number => {
-  if (!row?.submissionStatus) return row?.currentStatus?.displayOrder ?? 0
+  if (!row?.submissionStatus) {
+    return PACKAGE_STATUSES.includes(row?.currentStatus?.status ?? '')
+      ? 0
+      : (row?.currentStatus?.displayOrder ?? 0)
+  }
   if (row.submissionStatus === 'Approved') return 70
   if (row.submissionStatus !== SUBMISSION_STATUS_SUBMITTED) return 50
   const subStatus = row.submissionSubStatus
   return subStatus && subStatus !== 'Assigned' ? 30 : 20
 }
+
+// Whether the agreement is Completed or Canceled, and so read-only for every
+// role, comments included (#5758).
+export const isPackageClosed = (lifecycleStatus?: string | null): boolean =>
+  lifecycleStatus === INITIATIVE_AGREEMENT_LIFECYCLE_STATUSES.COMPLETED ||
+  lifecycleStatus === INITIATIVE_AGREEMENT_LIFECYCLE_STATUSES.CANCELED
 
 /** Hides content visually while keeping it for screen readers. */
 export const visuallyHidden = {
