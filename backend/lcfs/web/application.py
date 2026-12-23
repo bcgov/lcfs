@@ -253,6 +253,16 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
         return response
 
 
+# Middleware to add security-related response headers (LCFS-SEC-024).
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        # Prevents browsers from MIME-sniffing a response away from its
+        # declared Content-Type (e.g. treating a downloaded file as HTML/JS).
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
 # Middleware to set context variables
 class ContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
@@ -303,7 +313,8 @@ def get_app() -> FastAPI:
         ],  # Expose so frontend can read ref on error responses
     )
 
-    # Apply middlewares
+    # Apply middlewares. Starlette treats the most recently added middleware as
+    # the outermost layer.
     app.add_middleware(AuthenticationMiddleware, backend=LazyAuthenticationBackend(app))
     app.add_middleware(MiddlewareExceptionWrapper)
     app.add_middleware(CorrelationIdMiddleware)
@@ -311,12 +322,17 @@ def get_app() -> FastAPI:
     # Oversized bodies are refused before any other middleware or the
     # multipart parser touches them; only the host check runs earlier.
     app.add_middleware(RequestBodyLimitMiddleware)
-    # Added last so it runs first, before authentication or any other work.
+    # Runs before authentication or any other work on the request.
     app.add_middleware(
         HostHeaderMiddleware,
         allowed_hosts=parse_allowed_hosts(settings.allowed_hosts),
         exempt_paths=HOST_CHECK_EXEMPT_PATHS,
     )
+    # Only annotates responses, so it sits outside the host check and the body
+    # limit to cover the 400 and 413 they send themselves. Uncaught exceptions
+    # are answered outside all of these; global_exception_handler sets the
+    # header on that 500.
+    app.add_middleware(SecurityHeadersMiddleware)
 
     # Register exception handlers
     app.add_exception_handler(HTTPException, http_exception_handler)

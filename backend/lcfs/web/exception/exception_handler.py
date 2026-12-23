@@ -99,4 +99,10 @@ async def global_exception_handler(request: Request, exc: Exception):
     content = {"detail": "Internal Server Error"}
     if ref:
         content["reference_number"] = ref
-    return JSONResponse(status_code=500, content=content)
+    # This response is sent outside the application's middleware, so
+    # SecurityHeadersMiddleware never sees it.
+    return JSONResponse(
+        status_code=500,
+        content=content,
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
