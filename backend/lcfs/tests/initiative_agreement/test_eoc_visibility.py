@@ -212,7 +212,7 @@ async def test_bceid_sees_internal_review_steps_as_submitted(eoc, da_status):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    "da_status", ["Information requested", "Approved", "Rejected", "Cancelled"]
+    "da_status", ["Approved", "Rejected", "Completed", "Cancelled"]
 )
 async def test_only_the_submission_status_shows_once_submitted(eoc, da_status):
     """The action's own status shows before anything is submitted, and is
@@ -221,7 +221,7 @@ async def test_only_the_submission_status_shows_once_submitted(eoc, da_status):
     eoc.as_bceid()
     assert (await eoc.get())["daStatus"] == da_status
 
-    await eoc.set_da_status("Not started")
+    await eoc.set_da_status("Underway")
     await eoc.submit()
     await eoc.set_da_status(da_status)
     eoc.as_bceid()
@@ -230,7 +230,7 @@ async def test_only_the_submission_status_shows_once_submitted(eoc, da_status):
 
 @pytest.mark.anyio
 async def test_bceid_sees_no_review_step_before_anything_is_submitted(eoc):
-    await eoc.set_da_status("Submission received")
+    await eoc.set_da_status("Information requested")
     eoc.as_bceid()
     assert (await eoc.get())["daStatus"] == "Not started"
 
@@ -246,10 +246,8 @@ async def test_bceid_sees_the_package_status_before_anything_is_submitted(eoc):
 
 @pytest.mark.anyio
 async def test_a_reopened_submission_shows_no_internal_status(eoc):
-    """A return reopens the evidence; the organization sees its own draft
-    and Submitted, never Returned."""
+    """The organization sees its own draft and Submitted."""
     await eoc.submit()
-    await eoc.set_da_status("Returned")
     await eoc.reopen()
     eoc.as_bceid()
     page = await eoc.get()
@@ -292,7 +290,7 @@ async def test_agreement_profile_hides_internal_steps_from_bceid(eoc, da_status)
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("da_status", ["Not started", "Information requested"])
+@pytest.mark.parametrize("da_status", ["Not started", "Underway"])
 async def test_agreement_profile_shows_organization_statuses(eoc, da_status):
     await eoc.set_da_status(da_status)
     eoc.as_bceid()
@@ -340,7 +338,7 @@ def test_organization_submission_status(status, shown):
         ("Completed", False, "Completed"),
         ("Recommended to director", True, "Submitted"),
         ("Returned", True, "Submitted"),
-        ("Information requested", True, "Information requested"),
+        ("Information requested", True, "Submitted"),
         ("Approved", True, "Approved"),
         ("Cancelled", True, "Cancelled"),
     ],

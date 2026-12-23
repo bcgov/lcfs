@@ -9,8 +9,6 @@ from lcfs.db.models.initiative_agreement import (
     DesignatedActionHistory,
     DesignatedActionStatus,
     EvidenceRequirement,
-    EvidenceSubmission,
-    EvidenceSubmissionStatus,
     InitiativeAgreement,
     InitiativeAgreementLifecycleStatus,
     InitiativeAgreementStatus,
@@ -49,8 +47,6 @@ NEW_TABLES = (
     "designated_action_status",
     "designated_action_history",
     "evidence_requirement",
-    "evidence_submission",
-    "evidence_submission_status",
     "designated_action_internal_comment",
     "initiative_agreement_note",
     "initiative_agreement_note_designated_action",
@@ -74,15 +70,6 @@ async def _action_status_id(dbsession, status):
         select(DesignatedActionStatus).where(DesignatedActionStatus.status == status)
     )
     return result.scalars().first().designated_action_status_id
-
-
-async def _submission_status_id(dbsession, status):
-    result = await dbsession.execute(
-        select(EvidenceSubmissionStatus).where(
-            EvidenceSubmissionStatus.status == status
-        )
-    )
-    return result.scalars().first().evidence_submission_status_id
 
 
 async def _create_agreement(dbsession, **overrides):
@@ -188,13 +175,6 @@ async def test_designated_action_statuses_seeded(dbsession):
         "Completed",
         "Cancelled",
     }
-
-
-@pytest.mark.anyio
-async def test_evidence_submission_statuses_seeded(dbsession):
-    result = await dbsession.execute(select(EvidenceSubmissionStatus))
-    statuses = {row.status for row in result.scalars().all()}
-    assert statuses == {"Submitted", "Under review", "Accepted", "Rejected"}
 
 
 @pytest.mark.anyio
@@ -414,34 +394,6 @@ async def test_evidence_requirement_soft_delete_default(dbsession):
     assert not hasattr(action, "missing_information")
     # Requirements are amended by is_active, not versioned.
     assert not hasattr(requirement, "group_uuid")
-
-
-@pytest.mark.anyio
-async def test_evidence_submissions_append_only_history(dbsession):
-    agreement = await _create_agreement(dbsession)
-    action = await _create_designated_action(dbsession, agreement)
-    submitted_id = await _submission_status_id(dbsession, "Submitted")
-    accepted_id = await _submission_status_id(dbsession, "Accepted")
-
-    for status_id in (submitted_id, accepted_id):
-        dbsession.add(
-            EvidenceSubmission(
-                designated_action_id=action.designated_action_id,
-                current_status_id=status_id,
-                submitted_by="Legacy Submitter",
-            )
-        )
-    await dbsession.flush()
-
-    result = await dbsession.execute(
-        select(EvidenceSubmission).where(
-            EvidenceSubmission.designated_action_id == action.designated_action_id
-        )
-    )
-    submissions = result.scalars().all()
-    assert len(submissions) == 2
-    await dbsession.refresh(submissions[0])
-    assert submissions[0].cover_letter_received is False
 
 
 @pytest.mark.anyio

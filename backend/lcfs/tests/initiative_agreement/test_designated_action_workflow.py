@@ -1,22 +1,22 @@
-"""Designated action workflow: statuses, recommendations, audit (#4898).
+"""Whole-action information requests and the designated action audit trail.
 
-The transition table is the feature, so most of these assert against it
-directly: who may act, from where, what lands, and what the audit trail
-keeps. Director approval also issues the recommended credits.
+The designated action review workflow of #4898 is retired (#5760): review runs
+on the submission (test_submission_review.py). What stays is the request for
+the whole action's evidence to be revised (#5516), pending the business area's
+decision on per-EOC requests, and the history it writes.
 """
 
 import pytest
-from fastapi import FastAPI, status
+from fastapi import FastAPI, HTTPException, status
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from lcfs.db.models.initiative_agreement import InitiativeAgreement
+from lcfs.db.models.initiative_agreement.DaEocSubmission import DaEocSubmission
 from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
-    EVENT_APPROVED,
-    EVENT_CREDITS_ISSUED,
-    EVENT_CREDITS_RECOMMENDED,
-    EVENT_EVIDENCE_REVIEWED,
+    EVENT_ANALYST_ASSIGNED,
     EVENT_INFORMATION_REQUESTED,
-    EVENT_RETURNED_TO_MANAGER,
+    EVENT_RETURNED_TO_ANALYST,
     EVENT_STATUS_CHANGE,
     DesignatedActionHistory,
 )
@@ -30,12 +30,15 @@ from lcfs.tests.initiative_agreement.test_designated_actions_api import (
     IDIR_IA_MANAGER,
     _action_status_id,
     _seed_action,
+    _seed_ia_analyst,
 )
 from lcfs.tests.initiative_agreement.test_initiative_agreement_api import (
     IDIR_IA_ANALYST,
     _seed_agreement,
     _two_org_ids,
 )
+from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
+from lcfs.web.api.initiative_agreement.services import InitiativeAgreementServices
 
 IDIR_DIRECTOR = [RoleEnum.DIRECTOR, RoleEnum.GOVERNMENT]
 
@@ -62,11 +65,42 @@ async def _seed_requirement(dbsession, action, outcome=REVIEW_OUTCOME_SATISFACTO
     return requirement
 
 
-def _workflow_url(fastapi_app, action):
+async def _seed_submission(dbsession, action, status_name="Submitted"):
+    """The action's DA/EOC submission, at a review status."""
+    agreement = await dbsession.get(InitiativeAgreement, action.initiative_agreement_id)
+    submission = DaEocSubmission(
+        designated_action_id=action.designated_action_id,
+        organization_id=agreement.to_organization_id,
+        status=status_name,
+    )
+    dbsession.add(submission)
+    await dbsession.flush()
+    return submission
+
+
+def _request_url(fastapi_app, action):
     return fastapi_app.url_path_for(
-        "perform_designated_action_workflow",
+        "request_designated_action_information",
         designated_action_id=action.designated_action_id,
     )
+
+
+def _review_url(fastapi_app, action):
+    return fastapi_app.url_path_for(
+        "perform_submission_review",
+        designated_action_id=action.designated_action_id,
+    )
+
+
+async def _profile(client, fastapi_app, action):
+    response = await client.get(
+        fastapi_app.url_path_for(
+            "get_designated_action_profile",
+            designated_action_id=action.designated_action_id,
+        )
+    )
+    assert response.status_code == status.HTTP_200_OK, response.text
+    return response.json()
 
 
 async def _status_of(dbsession, action):
@@ -114,15 +148,13 @@ async def test_requesting_information_keeps_the_round_in_the_audit_trail(
     set_mock_user(fastapi_app, IDIR_IA_ANALYST)
 
     response = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={
-            "action": "request_information",
-            "comment": "The client-supplied text is not used for EOC requests.",
-        },
+        _request_url(fastapi_app, action),
+        json={"comment": "The client-supplied text is not used."},
     )
 
     assert response.status_code == status.HTTP_200_OK
-    assert await _status_of(dbsession, action) == "Information requested"
+    # Only the package changes the action's status (#5758).
+    assert await _status_of(dbsession, action) == "Underway"
 
     entries = await _history(dbsession, action)
     assert [e.event for e in entries] == [EVENT_INFORMATION_REQUESTED]
@@ -168,9 +200,7 @@ async def test_requesting_information_combines_all_requested_eocs(
     await dbsession.flush()
     set_mock_user(fastapi_app, IDIR_IA_ANALYST)
 
-    response = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "request_information"}
-    )
+    response = await client.put(_request_url(fastapi_app, action))
 
     assert response.status_code == status.HTTP_200_OK
     entries = await _history(dbsession, action)
@@ -204,8 +234,8 @@ async def test_requesting_information_requires_text_for_each_selected_eoc(
     set_mock_user(fastapi_app, IDIR_IA_ANALYST)
 
     response = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "request_information", "comment": "Only one EOC has text."},
+        _request_url(fastapi_app, action),
+        json={"comment": "Only one EOC has text."},
     )
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
@@ -233,11 +263,8 @@ async def test_requesting_information_rejects_visually_empty_rich_text(
     set_mock_user(fastapi_app, IDIR_IA_ANALYST)
 
     response = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={
-            "action": "request_information",
-            "comment": "A client-supplied comment cannot replace visible text.",
-        },
+        _request_url(fastapi_app, action),
+        json={"comment": "A client-supplied comment cannot replace visible text."},
     )
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
@@ -251,324 +278,9 @@ async def test_requesting_information_requires_saying_what_is_needed(
     action = await _seed_da(dbsession, "IA-26WF2")
     set_mock_user(fastapi_app, IDIR_IA_ANALYST)
 
-    response = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "request_information"}
-    )
+    response = await client.put(_request_url(fastapi_app, action))
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-
-@pytest.mark.anyio
-async def test_accepting_evidence_requires_every_requirement_satisfactory(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(dbsession, "IA-26WF3")
-    requirement = await _seed_requirement(
-        dbsession, action, REVIEW_OUTCOME_INFORMATION_REQUESTED
-    )
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
-
-    blocked = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "accept_evidence"}
-    )
-    assert blocked.status_code == status.HTTP_400_BAD_REQUEST
-    assert not await _history(dbsession, action)
-
-    requirement.review_outcome = REVIEW_OUTCOME_SATISFACTORY
-    await dbsession.flush()
-
-    accepted = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "accept_evidence"}
-    )
-    assert accepted.status_code == status.HTTP_200_OK
-    entries = await _history(dbsession, action)
-    assert [e.event for e in entries] == [EVENT_EVIDENCE_REVIEWED]
-    # Accepting records what was accepted; it is not a status hand-off.
-    assert entries[0].snapshot["evidence_requirements"][0]["review_outcome"] == (
-        REVIEW_OUTCOME_SATISFACTORY
-    )
-
-
-@pytest.mark.anyio
-async def test_the_analyst_accepts_and_recommends_with_an_amount(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(dbsession, "IA-26WF4", credits=1850)
-    await _seed_requirement(dbsession, action)
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
-
-    response = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "recommend_to_manager", "recommendedCredits": 1200},
-    )
-
-    assert response.status_code == status.HTTP_200_OK
-    assert response.json()["recommendedCredits"] == 1200
-    assert await _status_of(dbsession, action) == "Recommended to manager"
-
-    entries = await _history(dbsession, action)
-    assert len(entries) == 1
-    assert entries[-1].event == EVENT_CREDITS_RECOMMENDED
-    assert entries[-1].snapshot["recommended_credits"] == 1200
-    evidence = entries[-1].snapshot["evidence_requirements"]
-    assert len(evidence) == 1
-    assert evidence[0]["review_outcome"] == REVIEW_OUTCOME_SATISFACTORY
-    assert evidence[0]["analyst_review"] == "Permits verified."
-
-
-@pytest.mark.anyio
-async def test_recommending_needs_an_amount_and_satisfactory_evidence(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(dbsession, "IA-26WF5")
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
-
-    # No requirements reviewed yet.
-    no_evidence = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "recommend_to_manager", "recommendedCredits": 10},
-    )
-    assert no_evidence.status_code == status.HTTP_400_BAD_REQUEST
-
-    await _seed_requirement(dbsession, action)
-    no_amount = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "recommend_to_manager"}
-    )
-    assert no_amount.status_code == status.HTTP_400_BAD_REQUEST
-
-
-@pytest.mark.anyio
-async def test_a_recommendation_cannot_exceed_the_allocation(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(dbsession, "IA-26WF6", credits=1000)
-    await _seed_requirement(dbsession, action)
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
-
-    response = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "recommend_to_manager", "recommendedCredits": 1001},
-    )
-
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-
-@pytest.mark.anyio
-async def test_zero_is_a_real_recommendation(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    """Nought credits is a decision, not a missing value."""
-    action = await _seed_da(dbsession, "IA-26WF7", credits=1000)
-    await _seed_requirement(dbsession, action)
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
-
-    response = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "recommend_to_manager", "recommendedCredits": 0},
-    )
-
-    assert response.status_code == status.HTTP_200_OK
-    assert response.json()["recommendedCredits"] == 0
-
-
-@pytest.mark.anyio
-async def test_the_manager_returns_or_advances_to_the_director(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(dbsession, "IA-26WF8", status_name="Recommended to manager")
-    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
-
-    returned = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "return", "comment": "Please revisit requirement two."},
-    )
-    assert returned.status_code == status.HTTP_200_OK
-    assert await _status_of(dbsession, action) == "Returned"
-
-    action.current_status_id = await _action_status_id(
-        dbsession, "Recommended to manager"
-    )
-    await dbsession.flush()
-
-    advanced = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "recommend_to_director"}
-    )
-    assert advanced.status_code == status.HTTP_200_OK
-    assert await _status_of(dbsession, action) == "Recommended to director"
-
-
-@pytest.mark.anyio
-async def test_director_returns_recommendation_to_manager(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(
-        dbsession, "IA-26WFRETURN", status_name="Recommended to director"
-    )
-    set_mock_user(fastapi_app, IDIR_DIRECTOR)
-    response = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "return", "comment": "Please review again."},
-    )
-    assert response.status_code == status.HTTP_200_OK
-    assert await _status_of(dbsession, action) == "Recommended to manager"
-    entries = await _history(dbsession, action)
-    assert entries[-1].event == EVENT_RETURNED_TO_MANAGER
-    assert entries[-1].status_id == await _action_status_id(
-        dbsession, "Recommended to manager"
-    )
-    fastapi_app.middleware_stack = None
-    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
-    advanced = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "recommend_to_director"}
-    )
-    assert advanced.status_code == status.HTTP_200_OK
-    assert await _status_of(dbsession, action) == "Recommended to director"
-
-
-@pytest.mark.anyio
-async def test_the_director_approves(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(
-        dbsession, "IA-26WF9", status_name="Recommended to director"
-    )
-    action.recommended_credits = 1200
-    await _seed_requirement(dbsession, action)
-    set_mock_user(fastapi_app, IDIR_DIRECTOR)
-
-    response = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "approve"}
-    )
-
-    assert response.status_code == status.HTTP_200_OK
-    assert await _status_of(dbsession, action) == "Approved"
-    assert response.json()["transactionId"] is not None
-
-    entries = await _history(dbsession, action)
-    assert [entry.event for entry in entries] == [
-        EVENT_APPROVED,
-        EVENT_CREDITS_ISSUED,
-    ]
-    assert "evidence_requirements" in entries[0].snapshot
-    assert entries[1].snapshot["recommended_credits"] == 1200
-
-
-@pytest.mark.anyio
-async def test_the_director_rejects_with_a_reason(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(
-        dbsession, "IA-26WFA", status_name="Recommended to director"
-    )
-    set_mock_user(fastapi_app, IDIR_DIRECTOR)
-
-    no_reason = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "reject"}
-    )
-    assert no_reason.status_code == status.HTTP_400_BAD_REQUEST
-
-    rejected = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "reject", "comment": "Evidence does not support the claim."},
-    )
-    assert rejected.status_code == status.HTTP_200_OK
-    assert await _status_of(dbsession, action) == "Rejected"
-
-
-@pytest.mark.anyio
-async def test_an_analyst_cannot_approve(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(
-        dbsession, "IA-26WFB", status_name="Recommended to director"
-    )
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
-
-    response = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "approve"}
-    )
-
-    assert response.status_code == status.HTTP_403_FORBIDDEN
-
-
-@pytest.mark.anyio
-async def test_a_manager_cannot_approve_their_own_recommendation(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    """Approval is the director's alone; a manager may only advance it."""
-    action = await _seed_da(
-        dbsession, "IA-26WFC", status_name="Recommended to director"
-    )
-    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
-
-    response = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "approve"}
-    )
-
-    assert response.status_code == status.HTTP_403_FORBIDDEN
-
-
-@pytest.mark.anyio
-async def test_an_action_cannot_skip_the_chain(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(dbsession, "IA-26WFD", status_name="Underway")
-    set_mock_user(fastapi_app, IDIR_DIRECTOR)
-
-    response = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "approve"}
-    )
-
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-
-@pytest.mark.anyio
-async def test_an_unknown_action_is_refused(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(dbsession, "IA-26WFE")
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
-
-    response = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "issue_the_credits"}
-    )
-
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-
-@pytest.mark.anyio
-async def test_proponents_are_refused_the_workflow(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(dbsession, "IA-26WFF")
-    set_mock_user(fastapi_app, [RoleEnum.IA_PROPONENT])
-
-    response = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "request_information", "comment": "hello"},
-    )
-
-    assert response.status_code == status.HTTP_403_FORBIDDEN
-
-
-@pytest.mark.anyio
-async def test_the_profile_offers_only_the_actions_this_caller_can_take(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(
-        dbsession, "IA-26WFG", status_name="Recommended to director"
-    )
-    set_mock_user(fastapi_app, IDIR_DIRECTOR)
-
-    profile = await client.get(
-        fastapi_app.url_path_for(
-            "get_designated_action_profile",
-            designated_action_id=action.designated_action_id,
-        )
-    )
-
-    available = profile.json()["availableActions"]
-    assert set(available) == {"approve", "reject", "return"}
 
 
 @pytest.mark.anyio
@@ -576,16 +288,22 @@ async def test_the_history_endpoint_returns_the_trail_newest_first(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
     action = await _seed_da(dbsession, "IA-26WFH")
-    await _seed_requirement(dbsession, action)
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
+    analyst = await _seed_ia_analyst(dbsession, "trail", "Tess", "Rail")
+    requirement = await _seed_requirement(
+        dbsession, action, REVIEW_OUTCOME_INFORMATION_REQUESTED
+    )
+    requirement.missing_information = "Send the permit."
+    await dbsession.flush()
+    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
 
     await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "accept_evidence"}
+        fastapi_app.url_path_for(
+            "assign_designated_action_analyst",
+            designated_action_id=action.designated_action_id,
+        ),
+        json={"assignedAnalystId": analyst.user_profile_id},
     )
-    await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "recommend_to_manager", "recommendedCredits": 5},
-    )
+    await client.put(_request_url(fastapi_app, action))
 
     response = await client.get(
         fastapi_app.url_path_for(
@@ -596,7 +314,7 @@ async def test_the_history_endpoint_returns_the_trail_newest_first(
 
     assert response.status_code == status.HTTP_200_OK
     events = [entry["event"] for entry in response.json()]
-    assert events == [EVENT_CREDITS_RECOMMENDED, EVENT_EVIDENCE_REVIEWED]
+    assert events == [EVENT_INFORMATION_REQUESTED, EVENT_ANALYST_ASSIGNED]
 
 
 @pytest.mark.anyio
@@ -604,10 +322,6 @@ async def test_the_history_names_the_analyst_rather_than_an_id(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
     """Assignment events store ids; a reader needs names."""
-    from lcfs.tests.initiative_agreement.test_designated_actions_api import (
-        _seed_ia_analyst,
-    )
-
     action = await _seed_da(dbsession, "IA-26WFI")
     first = await _seed_ia_analyst(dbsession, "hfong", "Harriet", "Fong")
     second = await _seed_ia_analyst(dbsession, "jwills", "Jo", "Willems")
@@ -639,10 +353,6 @@ async def test_the_history_names_the_analyst_rather_than_an_id(
 async def test_an_unassignment_names_only_who_was_removed(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
-    from lcfs.tests.initiative_agreement.test_designated_actions_api import (
-        _seed_ia_analyst,
-    )
-
     action = await _seed_da(dbsession, "IA-26WFJ")
     analyst = await _seed_ia_analyst(dbsession, "kpatel", "Kiran", "Patel")
     set_mock_user(fastapi_app, IDIR_IA_MANAGER)
@@ -667,96 +377,203 @@ async def test_an_unassignment_names_only_who_was_removed(
 
 
 @pytest.mark.anyio
-async def test_the_analyst_does_not_recommend_with_a_reason(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    """Not recommended goes to the manager without an amount, and without
-    the evidence being satisfactory — evidence falling short is the usual
-    reason for it (#5118)."""
-    action = await _seed_da(dbsession, "IA-26NR1")
-    await _seed_requirement(dbsession, action, REVIEW_OUTCOME_INFORMATION_REQUESTED)
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
-
-    no_reason = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "not_recommend"}
-    )
-    assert no_reason.status_code == status.HTTP_400_BAD_REQUEST
-    assert not await _history(dbsession, action)
-
-    response = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "not_recommend", "comment": "The permit was never issued."},
-    )
-
-    assert response.status_code == status.HTTP_200_OK
-    assert await _status_of(dbsession, action) == "Not recommended"
-    assert response.json()["recommendedCredits"] is None
-
-    entries = await _history(dbsession, action)
-    assert [e.event for e in entries] == [EVENT_STATUS_CHANGE]
-    snapshot = entries[0].snapshot
-    assert snapshot["comment"] == "The permit was never issued."
-    # The review that led to it is kept, as for a request for information.
-    assert snapshot["evidence_requirements"][0]["review_outcome"] == (
-        REVIEW_OUTCOME_INFORMATION_REQUESTED
-    )
-
-
-@pytest.mark.anyio
-async def test_the_manager_can_return_a_not_recommended_action(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(dbsession, "IA-26NR2", status_name="Not recommended")
-    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
-
-    profile = await client.get(
-        fastapi_app.url_path_for(
-            "get_designated_action_profile",
-            designated_action_id=action.designated_action_id,
-        )
-    )
-    # Only a positive recommendation can go on to the director.
-    assert profile.json()["availableActions"] == ["return"]
-
-    returned = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "return", "comment": "Look at the second permit again."},
-    )
-    assert returned.status_code == status.HTTP_200_OK
-    assert await _status_of(dbsession, action) == "Returned"
-
-
-@pytest.mark.anyio
-async def test_not_recommending_is_refused_outside_the_review(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    action = await _seed_da(
-        dbsession, "IA-26NR3", status_name="Recommended to director"
-    )
-    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
-    wrong_status = await client.put(
-        _workflow_url(fastapi_app, action),
-        json={"action": "not_recommend", "comment": "Too late for this."},
-    )
-    assert wrong_status.status_code == status.HTTP_400_BAD_REQUEST
-
-
-@pytest.mark.anyio
-async def test_a_director_cannot_not_recommend(
-    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
-):
-    underway = await _seed_da(dbsession, "IA-26NR4")
-    set_mock_user(fastapi_app, IDIR_DIRECTOR)
-    wrong_role = await client.put(
-        _workflow_url(fastapi_app, underway),
-        json={"action": "not_recommend", "comment": "Not the director's call."},
-    )
-    assert wrong_role.status_code == status.HTTP_403_FORBIDDEN
-
-
-@pytest.mark.anyio
 async def test_designated_action_missing_information_endpoint_is_removed(fastapi_app):
     assert not any(
         route.name == "set_designated_action_missing_information"
         for route in fastapi_app.routes
     )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "roles, allowed",
+    [
+        (IDIR_IA_ANALYST, True),
+        (IDIR_IA_MANAGER, True),
+        (IDIR_DIRECTOR, False),
+        ([RoleEnum.IA_PROPONENT], False),
+    ],
+    ids=["analyst", "manager", "director", "proponent"],
+)
+async def test_who_may_request_information(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession, roles, allowed
+):
+    action = await _seed_da(dbsession, "IA-26IR1")
+    requirement = await _seed_requirement(
+        dbsession, action, REVIEW_OUTCOME_INFORMATION_REQUESTED
+    )
+    requirement.missing_information = "Send the permit."
+    await dbsession.flush()
+    set_mock_user(fastapi_app, roles)
+
+    if RoleEnum.GOVERNMENT in roles:
+        profile = await _profile(client, fastapi_app, action)
+        assert profile["canRequestInformation"] is allowed
+    response = await client.put(_request_url(fastapi_app, action))
+
+    assert response.status_code == (200 if allowed else 403), response.text
+    assert len(await _history(dbsession, action)) == (1 if allowed else 0)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "submission_status, allowed",
+    [
+        (None, True),
+        ("Submitted", True),
+        ("Recommended by analyst", False),
+        ("Recommended by manager", False),
+        ("Approved", False),
+        ("Rejected", False),
+    ],
+)
+async def test_when_information_may_be_requested(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    dbsession,
+    submission_status,
+    allowed,
+):
+    action = await _seed_da(dbsession, "IA-26IR2")
+    if submission_status:
+        await _seed_submission(dbsession, action, submission_status)
+    requirement = await _seed_requirement(
+        dbsession, action, REVIEW_OUTCOME_INFORMATION_REQUESTED
+    )
+    requirement.missing_information = "Send the permit."
+    await dbsession.flush()
+    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
+
+    profile = await _profile(client, fastapi_app, action)
+    assert profile["canRequestInformation"] is allowed
+    response = await client.put(_request_url(fastapi_app, action))
+    assert response.status_code == (200 if allowed else 409), response.text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("decided", ["Approved", "Rejected"])
+async def test_an_action_decided_before_submissions_takes_no_request(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession, decided
+):
+    action = await _seed_da(dbsession, "IA-26IR3", decided)
+    set_mock_user(fastapi_app, IDIR_IA_ANALYST)
+
+    response = await client.put(_request_url(fastapi_app, action))
+
+    assert response.status_code == status.HTTP_409_CONFLICT, response.text
+
+
+# --- The retired review workflow (#5760) --------------------------------------
+
+
+@pytest.mark.anyio
+async def test_the_old_workflow_endpoint_is_gone(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
+):
+    action = await _seed_da(dbsession, "IA-26RT1")
+    set_mock_user(fastapi_app, IDIR_DIRECTOR)
+    path = str(_request_url(fastapi_app, action)).replace(
+        "/information-request", "/workflow"
+    )
+
+    response = await client.put(path, json={"action": "approve"})
+
+    assert response.status_code in (404, 405)
+    assert not any(route.path.endswith("/workflow") for route in fastapi_app.routes)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "roles, step",
+    [
+        (IDIR_IA_ANALYST, {"action": "recommend", "recommendedCredits": 100}),
+        (IDIR_IA_ANALYST, {"action": "not_recommend", "comment": "No."}),
+        (IDIR_IA_MANAGER, {"action": "recommend_to_director"}),
+        (IDIR_IA_MANAGER, {"action": "return_to_analyst", "comment": "Again."}),
+        (IDIR_DIRECTOR, {"action": "return_to_manager", "comment": "Again."}),
+        (IDIR_DIRECTOR, {"action": "approve"}),
+        (IDIR_DIRECTOR, {"action": "reject", "comment": "No."}),
+    ],
+    ids=lambda value: value["action"] if isinstance(value, dict) else "",
+)
+async def test_no_review_step_or_credits_without_a_submission(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession, roles, step
+):
+    action = await _seed_da(dbsession, "IA-26RT2")
+    action.recommended_credits = 100
+    await _seed_requirement(dbsession, action)
+    set_mock_user(fastapi_app, roles)
+
+    response = await client.put(_review_url(fastapi_app, action), json=step)
+
+    assert response.status_code == status.HTTP_409_CONFLICT, response.text
+    assert await _status_of(dbsession, action) == "Underway"
+    assert action.transaction_id is None
+    assert not await _history(dbsession, action)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("submission_status", [None, "Submitted", "Rejected"])
+async def test_issuing_credits_needs_an_approved_submission(
+    dbsession, submission_status
+):
+    """The issuance step itself refuses, whatever calls it."""
+    action = await _seed_da(dbsession, "IA-26RT3")
+    action.recommended_credits = 100
+    submission = (
+        await _seed_submission(dbsession, action, submission_status)
+        if submission_status
+        else None
+    )
+    service = InitiativeAgreementServices(repo=InitiativeAgreementRepository(dbsession))
+
+    with pytest.raises(HTTPException) as refused:
+        await service._issue_designated_action_credits(action, submission, None, "")
+
+    assert refused.value.status_code == 409
+    assert action.transaction_id is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("event", [EVENT_STATUS_CHANGE, EVENT_RETURNED_TO_ANALYST])
+@pytest.mark.parametrize("da_status", ["Returned", "Rejected"])
+async def test_a_past_return_does_not_reopen_an_action_with_no_submission(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    dbsession,
+    event,
+    da_status,
+):
+    action = await _seed_da(dbsession, "IA-26RT4", da_status)
+    dbsession.add(
+        DesignatedActionHistory(
+            designated_action_id=action.designated_action_id,
+            designated_action_group_uuid=action.group_uuid,
+            event=event,
+            status_id=await _action_status_id(dbsession, "Returned"),
+            snapshot={"comment": "Internal reason"},
+        )
+    )
+    await dbsession.flush()
+    agreement = await dbsession.get(InitiativeAgreement, action.initiative_agreement_id)
+    set_mock_user(
+        fastapi_app,
+        [RoleEnum.IA_SIGNER],
+        {"organization_id": agreement.to_organization_id},
+    )
+    url = str(
+        fastapi_app.url_path_for(
+            "get_eoc", designated_action_id=action.designated_action_id
+        )
+    )
+
+    page = await client.get(url)
+    assert page.json()["canEdit"] is False
+    assert page.json()["revisionRequest"] is None
+    submitted = await client.post(
+        f"{url}/submit",
+        json={"summaryOfWorkCompleted": "Work", "declarationAccepted": True},
+    )
+    assert submitted.status_code == status.HTTP_409_CONFLICT, submitted.text

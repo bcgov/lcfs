@@ -60,7 +60,6 @@ from lcfs.web.api.initiative_agreement.schema import (
     AgreementUpdateSchema,
     DesignatedActionCreateSchema,
     DesignatedActionUpdateSchema,
-    DesignatedActionWorkflowSchema,
     EvidenceRequirementCreateSchema,
     EvidenceRequirementUpdateSchema,
     InitiativeAgreementNoteCreateSchema,
@@ -971,10 +970,8 @@ async def test_an_added_action_cannot_be_worked_until_accepted(dbsession):
     )
 
     with pytest.raises(HTTPException) as error:
-        await analyst.perform_workflow_action(
-            added.designated_action_id,
-            DesignatedActionWorkflowSchema(action="request_information", comment="x"),
-            ANALYST,
+        await analyst.request_designated_action_information(
+            added.designated_action_id, ANALYST
         )
 
     assert error.value.status_code == 400

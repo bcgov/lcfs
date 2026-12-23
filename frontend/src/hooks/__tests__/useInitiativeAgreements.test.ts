@@ -8,7 +8,8 @@ import {
   useGetInitiativeAgreements,
   useInitiativeAgreementStatuses,
   useUpdateAgreement,
-  useDesignatedActionWorkflow,
+  useRequestDesignatedActionInformation,
+  useSubmissionReview,
   useAcceptChangeOrder,
   useRecordVersions,
   useStartChangeOrder
@@ -153,13 +154,38 @@ describe('useInitiativeAgreements hooks', () => {
     ]
     for (const key of keys) query.client.setQueryData(key, { previous: true })
     mockPut.mockResolvedValue({ data: { transactionId: 42 } })
-    const { result } = renderHook(() => useDesignatedActionWorkflow(8), [query])
+    const { result } = renderHook(() => useSubmissionReview(8), [query])
 
     await result.current.mutateAsync({ action: 'approve' })
 
     expect(mockPut).toHaveBeenCalledWith(
-      '/initiative-agreements/designated-actions/8/workflow',
+      '/initiative-agreements/designated-actions/8/submission/review',
       { action: 'approve' }
+    )
+    for (const key of keys) {
+      expect(query.client.getQueryState(key)?.isInvalidated).toBe(true)
+    }
+  })
+
+  test('requesting information PUTs without a payload and refreshes the action', async ({
+    renderHook,
+    query
+  }) => {
+    const keys = [
+      ['designated-actions', '5', {}],
+      ['designated-action-history', '8']
+    ]
+    for (const key of keys) query.client.setQueryData(key, { previous: true })
+    mockPut.mockResolvedValue({ data: {} })
+    const { result } = renderHook(
+      () => useRequestDesignatedActionInformation(8),
+      [query]
+    )
+
+    await result.current.mutateAsync()
+
+    expect(mockPut).toHaveBeenCalledWith(
+      '/initiative-agreements/designated-actions/8/information-request'
     )
     for (const key of keys) {
       expect(query.client.getQueryState(key)?.isInvalidated).toBe(true)

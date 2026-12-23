@@ -15,6 +15,7 @@ from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     DesignatedActionHistory,
 )
 from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
+    REVIEW_OUTCOME_INFORMATION_REQUESTED,
     REVIEW_OUTCOME_SATISFACTORY,
     EvidenceRequirement,
 )
@@ -124,20 +125,16 @@ def _expect(response, lifecycle):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("lifecycle", LIFECYCLES)
-async def test_review_transition(package, lifecycle):
+async def test_information_request(package, lifecycle):
     p = await package(lifecycle)
-    p.requirement.analyst_review = "Verified."
-    p.requirement.review_outcome = REVIEW_OUTCOME_SATISFACTORY
+    p.requirement.review_outcome = REVIEW_OUTCOME_INFORMATION_REQUESTED
+    p.requirement.missing_information = "Send the permit."
     await p.db.flush()
     before = await p.status_id()
     p.as_user(IDIR_IA_ANALYST, user_profile_id=p.analyst.user_profile_id)
-    response = await p.client.put(
-        p.url("perform_designated_action_workflow"),
-        json={"action": "recommend_to_manager", "recommendedCredits": 100},
-    )
+    response = await p.client.put(p.url("request_designated_action_information"))
     _expect(response, lifecycle)
-    if lifecycle in CLOSED:
-        assert await p.status_id() == before
+    assert await p.status_id() == before
 
 
 @pytest.mark.anyio
@@ -199,8 +196,15 @@ async def test_analyst_assignment(package, lifecycle):
 async def test_opening_is_a_quiet_no_op_outside_underway(package, lifecycle):
     """Marking under review fires when the page opens, so outside an
     Underway package it changes nothing and raises nothing."""
-    p = await package(lifecycle, status="Submission received")
+    p = await package(lifecycle)
     p.action.assigned_analyst_id = p.analyst.user_profile_id
+    p.db.add(
+        DaEocSubmission(
+            designated_action_id=p.action.designated_action_id,
+            organization_id=p.org,
+            status="Submitted",
+        )
+    )
     await p.db.flush()
     p.as_user(
         IDIR_IA_ANALYST,
@@ -228,7 +232,7 @@ async def test_opening_is_a_quiet_no_op_outside_underway(package, lifecycle):
 @pytest.mark.anyio
 @pytest.mark.parametrize("lifecycle", LIFECYCLES)
 async def test_bceid_eoc_save_and_submit(package, lifecycle):
-    p = await package(lifecycle, status="Not started")
+    p = await package(lifecycle)
     responses = {str(p.requirement.evidence_requirement_id): EOC}
     url = p.url("get_eoc")
 
@@ -266,7 +270,7 @@ async def test_profile_offers_actions_only_while_underway(package, lifecycle):
     p.as_user(IDIR_IA_ANALYST)
     profile = (await p.client.get(p.url("get_designated_action_profile"))).json()
     assert profile["daActivityOpen"] is (lifecycle in OPEN)
-    assert bool(profile["availableActions"]) is (lifecycle in OPEN)
+    assert profile["canRequestInformation"] is (lifecycle in OPEN)
 
 
 @pytest.mark.anyio

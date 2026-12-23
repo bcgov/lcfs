@@ -1,8 +1,8 @@
 import { INITIATIVE_AGREEMENT_LIFECYCLE_STATUSES } from '@/constants/statuses'
 
 // Review runs on the DA/EOC submission's status once evidence has been
-// submitted (#5755); before that, the designated action's own status is
-// the one to show. The grids and the DA page read both through here, so
+// submitted (#5755); before that, the designated action's own status, which
+// follows its package (#5758), is the one to show. The grids and the DA page read both through here, so
 // the two can never disagree.
 interface ReviewStatusRow {
   currentStatus?: {
@@ -32,17 +32,12 @@ export const reviewStatusLabel = (row?: ReviewStatusRow | null): string => {
 export const reviewOpen = (row?: ReviewStatusRow | null): boolean =>
   !row?.submissionStatus || row.submissionStatus === SUBMISSION_STATUS_SUBMITTED
 
-// How far review has got, on the scale of the status lookup's
-// display_order: 20 received, 30 under way, 50 recommended, 70 approved.
-// Once something is submitted, only the submission counts. Before that, a
-// status the action takes from its package (#5758) is no review progress.
-const PACKAGE_STATUSES = ['Underway', 'Completed', 'Cancelled']
-
+// How far review has got: 20 received, 30 under way, 50 decided on,
+// 70 approved. Only a submission makes progress. The exception is an action
+// approved before review moved to submissions, which keeps that outcome.
 export const reviewProgress = (row?: ReviewStatusRow | null): number => {
   if (!row?.submissionStatus) {
-    return PACKAGE_STATUSES.includes(row?.currentStatus?.status ?? '')
-      ? 0
-      : (row?.currentStatus?.displayOrder ?? 0)
+    return row?.currentStatus?.status === 'Approved' ? 70 : 0
   }
   if (row.submissionStatus === 'Approved') return 70
   if (row.submissionStatus !== SUBMISSION_STATUS_SUBMITTED) return 50

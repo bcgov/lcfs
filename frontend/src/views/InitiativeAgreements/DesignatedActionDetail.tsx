@@ -36,12 +36,7 @@ import { useInitiativeAgreementPageStore } from '@/stores/useInitiativeAgreement
 import { DocumentTree } from './components/DocumentTree'
 import { EvidenceOfCompletion } from './components/EvidenceOfCompletion'
 import { OUTCOME_INFORMATION_REQUESTED } from './components/evidenceConstants'
-import {
-  DesignatedActionWorkflow,
-  ACTION_REQUEST_INFORMATION,
-  PLACEMENT_DECISION,
-  PLACEMENT_EVIDENCE
-} from './components/DesignatedActionWorkflow'
+import { RequestInformationAction } from './components/RequestInformationAction'
 import { EditDesignatedAction } from './components/EditDesignatedAction'
 import { EOCInformationRequestAction } from './components/EOCInformationRequestAction'
 import { ProponentEOC } from './components/ProponentEOC'
@@ -248,7 +243,8 @@ const DesignatedActionDetailIDIR = () => {
     }
     // While the DA/EOC submission is Submitted, information is requested
     // for this EOC alone and the submission stays Submitted (#5545). The
-    // whole-action request remains for actions without a portal submission.
+    // whole-action request remains for actions without a portal submission,
+    // until the business area decides whether to keep it (#5760).
     if (perEocRequests) {
       // An EOC an open change order adds is not the proponent's yet, and
       // one it removes (or whose action it removes) is going away (#5555):
@@ -270,16 +266,13 @@ const DesignatedActionDetailIDIR = () => {
         />
       )
     }
+    if (!action.canRequestInformation) return null
     return (
-      <DesignatedActionWorkflow
+      <RequestInformationAction
         key={`request-information-${requirement.evidenceRequirementId}`}
         designatedActionId={designatedActionId}
-        availableActions={action.availableActions}
-        onlyAction={ACTION_REQUEST_INFORMATION}
-        canRequestInformation={allRequestsComplete}
-        missingInformation={requirement.missingInformation ?? ''}
-        beforeAction={beforeRequest}
-        placement={PLACEMENT_EVIDENCE}
+        complete={allRequestsComplete}
+        beforeRequest={beforeRequest}
         onChanged={refreshAction}
       />
     )
@@ -548,15 +541,6 @@ const DesignatedActionDetailIDIR = () => {
                 renderRequestAction={renderRequestAction}
                 perEocRequests={perEocRequests}
                 lockedMissingInformationIds={openRequestIds}
-              />
-              <DesignatedActionWorkflow
-                designatedActionId={designatedActionId}
-                availableActions={action.availableActions}
-                recommendedCredits={action.recommendedCredits}
-                allEvidenceSatisfactory={allEvidenceSatisfactory}
-                hasRequirements={requirements.length > 0}
-                placement={PLACEMENT_DECISION}
-                onChanged={refreshAction}
               />
               <SubmissionReviewActions
                 designatedActionId={designatedActionId}

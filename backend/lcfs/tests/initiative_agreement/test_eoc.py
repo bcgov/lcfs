@@ -1,6 +1,6 @@
 """Portal permissions, drafts and immutable submissions use #5499's records."""
 
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, MagicMock
 import pytest
@@ -32,7 +32,7 @@ def service():
         name="Equipment",
         transaction_id=None,
         update_date=datetime.now(timezone.utc),
-        current_status=NS(status="Not started"),
+        current_status=NS(status="Underway"),
         # In the accepted package (#5555): no unaccepted change order added
         # it, and none removed it.
         pending_change_order_id=None,
@@ -119,7 +119,7 @@ async def test_autosave_reuses_draft_and_submission_owns_lifecycle(service):
     assert result.can_edit is False
     assert (
         service.repo.get_designated_action_by_id.return_value.current_status.status
-        == "Not started"
+        == "Underway"
     )
     event = service._submission_event(rows[0])
     assert event.snapshot["declaration_accepted"] is True
@@ -200,37 +200,35 @@ async def test_requirement_responses_are_saved_and_snapshotted(service):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("reason", ["Information requested", "Returned"])
-async def test_revision_creates_new_row_preserves_history_and_relocks(service, reason):
+@pytest.mark.parametrize("source", ["sub-status", "whole-action request"])
+async def test_revision_creates_new_row_preserves_history_and_relocks(service, source):
     await service.save_eoc(
         3,
         EOCSaveSchema(summary_of_work_completed="Original", declaration_accepted=True),
         submit=True,
     )
     original = (await service.repo.get_portal_evidence_submissions(3))[0]
-    if reason == "Information requested":
-        service.repo.get_designated_action_by_id.return_value.current_status.status = (
-            "Underway"
+
+    def request_again(history_id):
+        service.repo.action_history.insert(
+            0,
+            NS(
+                designated_action_history_id=history_id,
+                event="INFORMATION_REQUESTED",
+                snapshot={"comment": "Send more."},
+            ),
         )
+
+    if source == "sub-status":
         service.repo.db.add(
             DaEocSubmissionHistory(
                 da_eoc_submission_id=original.da_eoc_submission_id,
                 event="SUB_STATUS_CHANGE",
-                sub_status=reason,
+                sub_status="Information requested",
             )
         )
     else:
-        action = service.repo.get_designated_action_by_id.return_value
-        action.current_status.status = "Returned"
-        action.update_date += timedelta(seconds=1)
-        service.repo.action_history.insert(
-            0,
-            NS(
-                designated_action_history_id=1,
-                event="STATUS_CHANGE",
-                status=NS(status="Returned"),
-            ),
-        )
+        request_again(1)
     assert (await service.get_eoc(3)).can_edit
     await service.save_eoc(3, EOCSaveSchema(summary_of_work_completed="Revision"))
     rows = await service.repo.get_portal_evidence_submissions(3)
@@ -246,37 +244,45 @@ async def test_revision_creates_new_row_preserves_history_and_relocks(service, r
     assert original.status == "Submitted"
     assert service._submission_sub_status(original) is None
     assert result.submissions[1]["content"]["summary_of_work_completed"] == "Original"
-    if reason == "Returned":
-        action = service.repo.get_designated_action_by_id.return_value
-        action.update_date += timedelta(seconds=1)
+    if source == "whole-action request":
+        # Answered once; only a newer request reopens it.
         assert not (await service.get_eoc(3)).can_edit
-        service.repo.action_history.insert(
-            0,
-            NS(
-                designated_action_history_id=2,
-                event="STATUS_CHANGE",
-                status=NS(status="Returned"),
-            ),
-        )
+        request_again(2)
         assert (await service.get_eoc(3)).can_edit
+
+
+@pytest.mark.anyio
+async def test_a_return_does_not_reopen_the_evidence(service):
+    """Returns are internal steps (#5760)."""
+    await service.save_eoc(3, EOCSaveSchema(declaration_accepted=True), submit=True)
+    service.repo.action_history.insert(
+        0,
+        NS(
+            designated_action_history_id=1,
+            event="STATUS_CHANGE",
+            status=NS(status="Returned"),
+            snapshot={"comment": "Internal reason"},
+        ),
+    )
+    page = await service.get_eoc(3)
+    assert not page.can_edit and page.revision_request is None
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     "status",
     [
-        "Submission received",
+        "Not started",
+        "Information requested",
+        "Returned",
         "Approved",
         "Rejected",
         "Completed",
         "Cancelled",
-        "Recommended to manager",
     ],
 )
 @pytest.mark.parametrize("draft_exists", [False, True])
-async def test_first_portal_submission_cannot_interrupt_review(
-    service, status, draft_exists
-):
+async def test_first_submission_needs_an_underway_action(service, status, draft_exists):
     service.repo.get_designated_action_by_id.return_value.current_status.status = status
     if draft_exists:
         service.repo.db.add(
@@ -289,10 +295,8 @@ async def test_first_portal_submission_cannot_interrupt_review(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize(
-    "status", ["Not started", "Underway", "Information requested", "Returned"]
-)
-async def test_initial_legacy_response_states(service, status):
+async def test_a_first_submission_leaves_the_action_status_alone(service):
+    status = "Underway"
     service.repo.get_designated_action_by_id.return_value.current_status.status = status
     result = await service.save_eoc(
         3, EOCSaveSchema(declaration_accepted=True), submit=True

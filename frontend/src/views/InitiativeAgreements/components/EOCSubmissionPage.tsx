@@ -256,11 +256,8 @@ export const EOCSubmissionPage = ({
   const formattedDate = summaryDate
     ? dateFormatter({ value: summaryDate })
     : noValue
-  const summaryStep = useMemo(() => {
-    if (data.status === 'Draft') return 0
-    if (['Not started', 'Submission received'].includes(data.daStatus)) return 1
-    return 2
-  }, [data.daStatus, data.status])
+  // Once submitted, what is left is government's decision.
+  const summaryStep = data.status === 'Draft' ? 0 : 2
 
   // The EOCs government asked more about, open to this user (#5545).
   const openRequests = useMemo<Record<string, EocInformationRequest>>(

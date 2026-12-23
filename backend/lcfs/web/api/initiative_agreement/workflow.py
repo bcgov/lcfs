@@ -12,12 +12,6 @@ existing initiative agreement credit transaction flow.
 
 from fastapi import HTTPException
 
-from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
-    EVENT_CREDITS_RECOMMENDED,
-    EVENT_EVIDENCE_REVIEWED,
-    EVENT_INFORMATION_REQUESTED,
-    EVENT_STATUS_CHANGE,
-)
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.role.schema import user_has_roles
 
@@ -77,8 +71,8 @@ LIFECYCLE_STATUSES_EDITABLE = (
 
 # Not every write to an agreement edits its package. These stay open while it
 # is Underway, because Underway is when they happen:
-# - the analyst review: the TRANSITIONS below, the EOC assessment, the
-#   recommended amount and analyst assignment;
+# - the analyst review: the submission review below, information requests,
+#   the EOC assessment, the recommended amount and analyst assignment;
 # - comments on the agreement and its actions, until it is closed
 #   (ensure_package_open_to_comments);
 # - the BCeID evidence of completion submission, which Underway opens. The
@@ -350,20 +344,15 @@ def ensure_package_document_writable(
 
 
 # Status names as seeded in designated_action_status. A designated action's
-# status follows its package (#5758): Underway, then Completed or Cancelled.
-# "Approved" is the older review workflow's outcome, not Completed.
+# status follows its package and nothing else changes it (#5758, #5760):
+# Underway, then Completed or Cancelled. Review runs on the submission.
 STATUS_NOT_STARTED = "Not started"
-STATUS_SUBMISSION_RECEIVED = "Submission received"
 STATUS_UNDERWAY = "Underway"
-STATUS_INFORMATION_REQUESTED = "Information requested"
-STATUS_RECOMMENDED_TO_MANAGER = "Recommended to manager"
-STATUS_NOT_RECOMMENDED = "Not recommended"
-STATUS_RECOMMENDED_TO_DIRECTOR = "Recommended to director"
-STATUS_APPROVED = "Approved"
-STATUS_RETURNED = "Returned"
-STATUS_REJECTED = "Rejected"
 STATUS_COMPLETED = "Completed"
 STATUS_CANCELLED = "Cancelled"
+# Decisions made before review moved to the submission (#5755). No code sets
+# them; an action decided without a portal submission still carries one.
+DA_STATUSES_DECIDED_BEFORE_SUBMISSIONS = ("Approved", "Rejected")
 
 # The status a package's designated actions take when it enters each lifecycle
 # status, in the same transaction (#5758). Notes and evidence requirements have
@@ -374,19 +363,10 @@ DA_STATUS_BY_LIFECYCLE = {
     LIFECYCLE_STATUS_CANCELED: STATUS_CANCELLED,
 }
 
-# Where an action can sit while an analyst is still working it.
-IN_REVIEW_STATUSES = (
-    STATUS_NOT_STARTED,
-    STATUS_SUBMISSION_RECEIVED,
-    STATUS_UNDERWAY,
-    STATUS_INFORMATION_REQUESTED,
-    STATUS_RETURNED,
-)
-
 # What an organization (BCeID) sees of the DA/EOC review (#5754, #5503).
-# Internal review steps read as Submitted: the designated action's review
-# statuses, the submission statuses Recommended by analyst and Recommended by
-# manager, and every sub-status. Only these pass through unchanged. Every
+# Internal review steps read as Submitted: the submission statuses
+# Recommended by analyst and Recommended by manager, and every sub-status.
+# Only these pass through unchanged. Every
 # API response that carries a DA or submission status to an organization
 # goes through organization_da_status or organization_submission_status.
 ORGANIZATION_SUBMITTED = "Submitted"
@@ -395,10 +375,8 @@ DA_STATUSES_SHOWN_TO_ORGANIZATIONS = (
     # The package's own status, which the organization already sees (#5758).
     STATUS_UNDERWAY,
     STATUS_COMPLETED,
-    STATUS_INFORMATION_REQUESTED,
-    STATUS_APPROVED,
-    STATUS_REJECTED,
     STATUS_CANCELLED,
+    *DA_STATUSES_DECIDED_BEFORE_SUBMISSIONS,
 )
 SUBMISSION_STATUSES_SHOWN_TO_ORGANIZATIONS = (
     "Draft",
@@ -418,136 +396,23 @@ def organization_submission_status(status):
 def organization_da_status(status, *, submitted: bool = True):
     """A designated action's status as an organization sees it.
 
-    Every internal review step reads as Submitted once evidence has been
-    submitted, and as Not started before. Information requested passes
-    through: it is the organization's cue to respond (#5545).
+    Any status not listed for organizations reads as Submitted once evidence
+    has been submitted, and as Not started before.
     """
     if status in DA_STATUSES_SHOWN_TO_ORGANIZATIONS:
         return status
     return ORGANIZATION_SUBMITTED if submitted else STATUS_NOT_STARTED
 
 
-ACTION_ACCEPT_EVIDENCE = "accept_evidence"
-ACTION_REQUEST_INFORMATION = "request_information"
-ACTION_RECOMMEND_TO_MANAGER = "recommend_to_manager"
-ACTION_NOT_RECOMMEND = "not_recommend"
-ACTION_RETURN = "return"
-ACTION_RECOMMEND_TO_DIRECTOR = "recommend_to_director"
-ACTION_APPROVE = "approve"
-ACTION_REJECT = "reject"
-
-
-class Transition:
-    """One workflow action.
-
-    ``to_status`` of None means the action records a decision without
-    moving the designated action — accepting the evidence is a review
-    milestone, not a change of hands.
-    """
-
-    def __init__(
-        self,
-        *,
-        roles,
-        from_statuses,
-        to_status,
-        event,
-        requires_comment=False,
-        requires_credits=False,
-        requires_all_evidence_satisfactory=False,
-        captures_evidence=False,
-        uses_missing_information=False,
-    ):
-        self.roles = roles
-        self.from_statuses = from_statuses
-        self.to_status = to_status
-        self.event = event
-        self.requires_comment = requires_comment
-        self.requires_credits = requires_credits
-        self.requires_all_evidence_satisfactory = requires_all_evidence_satisfactory
-        self.captures_evidence = captures_evidence
-        self.uses_missing_information = uses_missing_information
-
-
-TRANSITIONS = {
-    # The analyst concludes the evidence review. Every active requirement
-    # must be satisfactory, which is what the wireframe's greyed-out
-    # Accept button means.
-    ACTION_ACCEPT_EVIDENCE: Transition(
-        roles=(RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER),
-        from_statuses=IN_REVIEW_STATUSES,
-        to_status=STATUS_UNDERWAY,
-        event=EVENT_EVIDENCE_REVIEWED,
-        requires_all_evidence_satisfactory=True,
-        captures_evidence=True,
-    ),
-    # Sends the action back to the proponent for more evidence. The
-    # snapshot carries the full review, so this round's findings survive
-    # the next one.
-    ACTION_REQUEST_INFORMATION: Transition(
-        roles=(RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER),
-        from_statuses=IN_REVIEW_STATUSES,
-        to_status=STATUS_INFORMATION_REQUESTED,
-        event=EVENT_INFORMATION_REQUESTED,
-        requires_comment=True,
-        captures_evidence=True,
-        uses_missing_information=True,
-    ),
-    ACTION_RECOMMEND_TO_MANAGER: Transition(
-        roles=(RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER),
-        from_statuses=IN_REVIEW_STATUSES,
-        to_status=STATUS_RECOMMENDED_TO_MANAGER,
-        event=EVENT_CREDITS_RECOMMENDED,
-        requires_credits=True,
-        requires_all_evidence_satisfactory=True,
-        captures_evidence=True,
-    ),
-    # The analyst's negative recommendation (#5118). It goes to the
-    # manager like a positive one, but carries no amount and does not
-    # need the evidence to be satisfactory: evidence falling short is the
-    # usual reason for it. The reason is required, and the review is kept.
-    ACTION_NOT_RECOMMEND: Transition(
-        roles=(RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER),
-        from_statuses=IN_REVIEW_STATUSES,
-        to_status=STATUS_NOT_RECOMMENDED,
-        event=EVENT_STATUS_CHANGE,
-        requires_comment=True,
-        captures_evidence=True,
-    ),
-    ACTION_RETURN: Transition(
-        roles=(RoleEnum.IA_MANAGER, RoleEnum.DIRECTOR),
-        from_statuses=(
-            STATUS_RECOMMENDED_TO_MANAGER,
-            STATUS_NOT_RECOMMENDED,
-            STATUS_RECOMMENDED_TO_DIRECTOR,
-        ),
-        to_status=STATUS_RETURNED,
-        event=EVENT_STATUS_CHANGE,
-        requires_comment=True,
-    ),
-    ACTION_RECOMMEND_TO_DIRECTOR: Transition(
-        roles=(RoleEnum.IA_MANAGER,),
-        from_statuses=(STATUS_RECOMMENDED_TO_MANAGER,),
-        to_status=STATUS_RECOMMENDED_TO_DIRECTOR,
-        event=EVENT_STATUS_CHANGE,
-    ),
-    ACTION_APPROVE: Transition(
-        roles=(RoleEnum.DIRECTOR,),
-        from_statuses=(STATUS_RECOMMENDED_TO_DIRECTOR,),
-        to_status=STATUS_APPROVED,
-        event=EVENT_STATUS_CHANGE,
-        captures_evidence=True,
-    ),
-    ACTION_REJECT: Transition(
-        roles=(RoleEnum.DIRECTOR,),
-        from_statuses=(STATUS_RECOMMENDED_TO_DIRECTOR,),
-        to_status=STATUS_REJECTED,
-        event=EVENT_STATUS_CHANGE,
-        requires_comment=True,
-    ),
-}
-
-WORKFLOW_ACTIONS = tuple(TRANSITIONS)
+# --- Whole-action information request (#4898, #5516) -------------------------
+# An analyst or manager can ask the organization to revise a designated
+# action's evidence as a whole. It is recorded in the action's history, which
+# reopens the evidence until the organization submits again; no status
+# changes. Per-EOC requests (#5545, eoc_information_request.py) ask about one
+# requirement and leave the rest read-only.
+# Kept alongside per-EOC requests pending the business area's decision on
+# whether those replace it (#5760).
+INFORMATION_REQUEST_ROLES = (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
 
 
 # --- DA/EOC submission review (#5755, #5503) ---------------------------------
@@ -555,9 +420,9 @@ WORKFLOW_ACTIONS = tuple(TRANSITIONS)
 # the designated action's: a submission moves Submitted -> Recommended by
 # analyst -> Recommended by manager -> Approved or Rejected, and the
 # designated action's status does not change. The IA manager and the
-# Director can each send a submission back one step. Like TRANSITIONS above,
-# the whole table is here so the rules read in one place and the tests assert
-# against the table the API enforces.
+# Director can each send a submission back one step. The whole table is here
+# so the rules read in one place and the tests assert against the table the
+# API enforces.
 SUBMISSION_STATUS_DRAFT = "Draft"
 SUBMISSION_STATUS_SUBMITTED = "Submitted"
 SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST = "Recommended by analyst"
@@ -668,19 +533,6 @@ SUBMISSION_TRANSITIONS = {
 }
 
 SUBMISSION_ACTIONS = tuple(SUBMISSION_TRANSITIONS)
-
-# The steps of the designated action workflow (TRANSITIONS) that the
-# submission review replaces once evidence has been submitted. The evidence
-# steps (accepting the evidence, and #5516's whole-submission revision
-# request) stay until #5760 retires that workflow.
-REPLACED_BY_SUBMISSION_REVIEW = (
-    ACTION_RECOMMEND_TO_MANAGER,
-    ACTION_NOT_RECOMMEND,
-    ACTION_RETURN,
-    ACTION_RECOMMEND_TO_DIRECTOR,
-    ACTION_APPROVE,
-    ACTION_REJECT,
-)
 
 
 def submission_actions_for(status, user) -> list:
