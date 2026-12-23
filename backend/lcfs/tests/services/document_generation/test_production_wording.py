@@ -1,5 +1,6 @@
 """Release guard: production can't issue documents with placeholder wording."""
 
+import os
 import re
 from pathlib import Path
 
@@ -33,6 +34,10 @@ def test_ci_applications_stay_off_in_production_until_the_wording_is_approved():
     placeholder before ciApplications is turned on in production (#4810).
     """
     if not RELEASE_WORKFLOW.exists():
+        assert not os.getenv("GITHUB_ACTIONS"), (
+            "release.yml is missing from the CI checkout, so this guard can't run. "
+            "Add .github/workflows to the job's sparse-checkout."
+        )
         pytest.skip("Runs from a full checkout; the backend image has no workflows.")
 
     assert CI_APPLICATION_TEMPLATES.is_dir()
