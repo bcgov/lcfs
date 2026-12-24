@@ -277,6 +277,8 @@ class CHESEmailService:
             logger.warn("Email sending skipped: failed to retrieve a valid CHES token.")
             return False
 
+        # Unset until CHES answers: a timeout or refused connection has none.
+        response = None
         try:
             response = requests.post(
                 settings.ches_email_url,
@@ -291,8 +293,9 @@ class CHESEmailService:
             logger.info("Email sent successfully.")
             return True
         except Exception as e:
+            response_text = "none" if response is None else response.text
             logger.error(
-                f"Email sending failed: {e}. Response: {response.text} Payload: {payload}"
+                f"Email sending failed: {e}. Response: {response_text} Payload: {payload}"
             )
             return False
 

@@ -1,5 +1,6 @@
 from lcfs.web.api.base import AudienceType, NotificationTypeEnum
 import pytest
+import requests
 from unittest.mock import AsyncMock, MagicMock, patch
 from lcfs.web.api.email.repo import CHESEmailRepository
 from lcfs.web.api.email.services import CHESEmailService
@@ -468,3 +469,42 @@ async def test_send_direct_notification_email_needs_an_address_and_ches(
         is False
     )
     service.send_email.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "error", [requests.exceptions.Timeout("timed out"), requests.ConnectionError()]
+)
+async def test_send_email_reports_failure_when_ches_never_answers(
+    mock_email_repo, mock_environment_vars, error
+):
+    """There is no response to log on a timeout. The send must still return
+    False: raising would undo the change the email reports."""
+    service = CHESEmailService(repo=mock_email_repo)
+    service._get_ches_token = AsyncMock(return_value="token")
+
+    with (
+        patch("lcfs.web.api.email.services.requests.post", side_effect=error),
+        patch("lcfs.web.api.email.services.logger") as logger,
+    ):
+        assert await service.send_email({"subject": "Test"}) is False
+
+    assert "Response: none" in logger.error.call_args.args[0]
+
+
+@pytest.mark.anyio
+async def test_send_email_logs_the_response_when_ches_refuses(
+    mock_email_repo, mock_environment_vars
+):
+    service = CHESEmailService(repo=mock_email_repo)
+    service._get_ches_token = AsyncMock(return_value="token")
+    response = MagicMock(text="mailbox unavailable")
+    response.raise_for_status.side_effect = requests.HTTPError("422")
+
+    with (
+        patch("lcfs.web.api.email.services.requests.post", return_value=response),
+        patch("lcfs.web.api.email.services.logger") as logger,
+    ):
+        assert await service.send_email({"subject": "Test"}) is False
+
+    assert "mailbox unavailable" in logger.error.call_args.args[0]
