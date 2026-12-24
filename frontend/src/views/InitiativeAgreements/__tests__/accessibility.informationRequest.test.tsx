@@ -43,7 +43,7 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useDeleteEocInformationDocument: () => mutation()
 }))
 
-vi.mock('react-quill', () => ({
+vi.mock('react-quill-new', () => ({
   default: ({ value, readOnly }: { value: string; readOnly?: boolean }) => (
     <textarea
       aria-label="Evidence response"
