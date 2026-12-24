@@ -14,6 +14,7 @@ import * as userHooks from '@/hooks/useUser'
 import * as organizationUserHooks from '@/hooks/useOrganization'
 import '@/routes/routes'
 import { roles } from '@/constants/roles'
+import { AxiosError, type AxiosResponse } from 'axios'
 import { useWatch } from 'react-hook-form'
 import '@hookform/resolvers/yup'
 import '../_schema'
@@ -506,6 +507,39 @@ describe('AddEditUser', () => {
       screen.getByText('An error occurred during submission.')
     ).toBeInTheDocument()
   })
+
+  for (const [editedUserId, message] of [
+    ['42', 'admin:ownRoleChangeBlocked'],
+    ['7', 'An error occurred during submission.']
+  ] as const) {
+    test(`shows "${message}" for a 403 when editing user ${editedUserId} as user 42`, ({
+      render,
+      theme
+    }) => {
+      mockUseParams.mockReturnValue({ userID: editedUserId })
+      currentUserHook.mockReturnValue({
+        data: {
+          userProfileId: 42,
+          organization: { organizationId: 1, name: 'Test Org' },
+          roles: []
+        },
+        hasRoles: vi.fn((role: string) => role === roles.government),
+        isLoading: false
+      })
+      updateUserHook.mockReturnValue({
+        mutate: mockUpdateUser,
+        isPending: false,
+        isError: true,
+        error: new AxiosError('Forbidden', '403', undefined, null, {
+          status: 403
+        } as AxiosResponse)
+      })
+
+      render(<AddEditUser handleCancelEdit={mockHandleCancelEdit} />, [theme])
+
+      expect(screen.getByText(message)).toBeInTheDocument()
+    })
+  }
 
   test('renders error alert when create fails', ({ render, theme }) => {
     createUserHook.mockReturnValue({

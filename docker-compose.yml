@@ -111,6 +111,9 @@ services:
       LCFS_S3_ENDPOINT: http://rustfs:9000
       LCFS_FRONTEND_PUBLISHED_PORT: "${LCFS_FRONTEND_PUBLISHED_PORT:-3000}"
       LCFS_RELOAD: true
+      # Local only: lets you change your own roles (System Admin included) and
+      # active status.
+      LCFS_ALLOW_ANY_SELF_ROLE_CHANGE: true
       APP_ENVIRONMENT: dev
     ports:
       - "${LCFS_BACKEND_PUBLISHED_PORT:-8000}:8000" # Application port
