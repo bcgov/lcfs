@@ -50,6 +50,162 @@ You can find swagger documentation at `/api/docs`.
 
 You can read more about poetry here: https://python-poetry.org/
 
+## Alembic inventory evidence
+
+### Simple workflow: three commands
+
+From the repository root, with Docker running:
+
+```bash
+scripts/migration-baseline.sh before
+# After the baseline PR stack merges into main, update this checkout to latest main.
+scripts/migration-baseline.sh after
+scripts/migration-baseline.sh compare
+```
+
+`before` automatically builds the tooling, starts a disposable pinned PostgreSQL
+server, applies the current migration chain, initializes existing views without
+seeders, captures the result, and removes its server. `after` does the same on a
+separate fresh server but **does not initialize views**: the proposed baseline
+must supply them itself. Neither command touches existing databases.
+Capture containers run as the invoking UID/GID, so private evidence remains
+readable by that user on Linux as well as Docker Desktop.
+
+Run `before` on the agreed pre-activation `main` revision while the old migration
+chain is still present. Keep that capture while the #5330 PR stack is integrated.
+Once the baseline stack has merged into `main`, update the same checkout and run
+`after`, then `compare`. **No switch to a candidate branch is required.** If the
+reference schema changes before activation, refresh the approved `before` capture
+in a new evidence directory rather than suppressing those differences.
+
+Evidence defaults to a worktree-specific directory under
+`${XDG_STATE_HOME:-$HOME/.local/state}/lcfs-migration-baseline`,
+outside the repository. Optionally pass the same approved evidence directory as
+the second argument to all three commands (also needed across different worktrees).
+Existing captures are refused, not overwritten; use a new directory for another run.
+Full build/migration/capture/comparison logs are retained under its `logs` directory,
+even on failure. Uncommitted checkouts are explicitly marked dirty in provenance;
+use committed source revisions for reviewable reference evidence.
+
+Do not commit the full `before`/`after` capture directories. Keep them in approved
+storage through comparison and cutover; updating `main` does not remove them.
+The PR stack retains old/new source in Git history, not the captured database
+states. Reviewed frozen schema and migration-owned reference assets from #5773
+are separate from unrestricted captures and production data.
+
+`compare` needs no database server. It prints a match or fails with the paths to
+the complete diff/error logs. It does not reject a PR or roll back a database.
+The wrapper does not switch branches, generate/activate a baseline, or deploy.
+The baseline is supplied by #5773/#5777, not this tooling PR.
+
+### Advanced capture and comparison
+
+`python -m lcfs.db.migrations.inventory` is **read-only**. It never runs migrations,
+seeders, view initialization, or baseline DDL. Historical revisions remain active.
+Build its non-mutating Docker target from the repository root:
+
+```bash
+docker build --target migration-tools -t lcfs-migration-tools backend
+docker run --rm lcfs-migration-tools  # CLI help, not application startup
+```
+
+The dump executable and verification server both come from
+`postgres:17.12-trixie@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a`.
+Use that exact image for reference and candidate servers. Server/client version
+headers are retained and compared, not normalized; changing the toolchain requires
+regenerating and reviewing evidence. Application runtime images are unchanged.
+
+Configure `LCFS_DB_HOST`, `LCFS_DB_PORT`, `LCFS_DB_USER`, `LCFS_DB_PASS`, and
+`LCFS_DB_BASE` for the intended isolated database. Supply secrets through approved
+environment/secret storage, not command history. Mount approved evidence storage
+at `/evidence` and join the isolated database's Docker network. Example commands
+inside the tooling container:
+
+```bash
+python -m lcfs.db.migrations.inventory capture \
+  --phase migrations --source-commit <exact-source-commit> \
+  --table public.reference_table --output /evidence/migrations
+python -m lcfs.db.migrations.inventory capture \
+  --phase initialized --source-commit <exact-source-commit> \
+  --table public.reference_table --output /evidence/initialized
+python -m lcfs.db.migrations.inventory compare \
+  /evidence/initialized /evidence/candidate > /evidence/equivalence.diff
+python -m lcfs.db.migrations.inventory capture \
+  --phase production-copy --source-commit <exact-source-commit> \
+  --output /evidence/production-schema
+python -m lcfs.db.migrations.inventory compare --schema-only \
+  /evidence/initialized /evidence/production-schema > /evidence/production-drift.diff
+```
+
+Repeat `--table` for verified migration-owned tables, using catalog-qualified
+identifiers (including SQL identifier quotes when needed). Populated materialized
+view contents are always included in non-production capture; unpopulated MVs are
+identified in the inventory and never queried. `--all-tables` is an alternative
+**only for an isolated, unseeded old-chain database**: its rows are migration-owned
+by construction. Capture does not determine row provenance or sanitize a seeded
+database. Unknown tables, ambiguous selection, and any attempted evidence overwrite
+fail explicitly.
+
+Construct two disposable reference databases separately: one from the pinned old
+chain alone, one from that chain plus the existing `manage_views.py` initialization,
+**without environment seeders**. Do not use application startup as a reconstruction
+shortcut: it seeds data and recreates views. The approved #5330 reference had
+18 ordinary views before initialization, 48 afterward, and 8 MVs at commit
+`e6c59de44cc3abd9a6a00c332e499cea47c77dd9`, head `aab3c45095c8`.
+Refresh the exact commit/head, object counts, PostgreSQL/extension versions, and
+role setup when the chain advances; these historical counts are not assertions
+about today's checkout. Capture both states and report their differences rather
+than concealing the initialization delta.
+
+For this tooling change, the refreshed reference is commit
+`c9d2d13d18e36f84ffad46199098362bca984878`, head `5454e0c00002`.
+Its unseeded initialized state still has 48 ordinary views and 8 MVs.
+
+Capture uses a read-only repeatable-read transaction and passes its exported
+snapshot to `pg_dump`. **Quiesce writers, DDL, MV refreshes, and sequence consumers**
+throughout capture. Sequence values are not MVCC snapshot-consistent; exported
+snapshots cannot freeze `nextval`, `setval`, or sequence caches. There is no promise
+of consistent live sequence capture. Production-copy mode reads neither application
+rows/MV contents nor live sequence values, and rejects row selection.
+
+The schema dump retains ownership, grants, and comments. Catalog evidence includes
+roles/memberships and database/role-database settings (but no password hashes),
+database/schema/relation/column grants,
+default privileges, views/MVs and indexes, functions, trigger enabled states, enum
+label order, sequence definitions/ownership, extensions, and dependency edges.
+Use an approved account with catalog access, schema usage, and sufficient table
+privileges for `pg_dump`'s locks; non-production capture additionally needs SELECT
+on selected tables, populated MVs, and sequences. RLS-filtered exports fail rather
+than silently omit rows. `pg_dump` does not export cluster role creation SQL;
+role inventory must be reviewed separately before reconstruction.
+
+Evidence directories/files are created with modes 0700/0600. Keep row evidence in
+approved storage; never commit application data or production copies. JSON rows
+are stored as PostgreSQL JSON text to retain numeric precision; row multisets are
+sorted without deduplication. Catalog identities are sorted, but semantic arrays
+(enum labels, ACLs, role settings) and dump ordering remain intact. The only dump
+normalization removes the random outer `psql` restriction keys. Comparison prints
+all differences and exits nonzero on drift or missing evidence; retain both stdout
+and stderr. Provenance metadata is retained for review, not treated as schema.
+Production evidence requires `--schema-only`; it cannot pass a full equivalence check.
+
+Run focused tests against a separate pinned, ephemeral PostgreSQL service with a
+unique project name (not the shared/default Compose project):
+
+```bash
+scripts/local-keycloak-stack.sh start issue-5776
+docker compose -p lcfs-inventory-<worktree-id>-5776 \
+  -f docker-compose.migration-inventory.yml build inventory-tests
+docker compose -p lcfs-inventory-<worktree-id>-5776 \
+  -f docker-compose.migration-inventory.yml run --rm inventory-tests
+docker compose -p lcfs-inventory-<worktree-id>-5776 \
+  -f docker-compose.migration-inventory.yml down
+scripts/local-keycloak-stack.sh stop issue-5776
+```
+
+Integration fixtures create/drop only their unique disposable databases and roles.
+They skip outside this explicit test host; the Compose verifier runs them all.
+
 ## Project structure
 
 ```bash
