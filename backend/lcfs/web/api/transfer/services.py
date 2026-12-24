@@ -1,9 +1,11 @@
 import json
-import structlog
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
-from fastapi import Depends, HTTPException
+from decimal import Decimal
 from typing import List, Optional
+from zoneinfo import ZoneInfo
+
+import structlog
+from fastapi import Depends, HTTPException, status
 
 from lcfs.db.models import UserProfile
 from lcfs.db.models.transaction.Transaction import TransactionActionEnum
@@ -26,8 +28,8 @@ from lcfs.web.api.transfer.repo import TransferRepository
 from lcfs.web.api.transfer.schema import (
     CreateTransferHistorySchema,
     TransferCommentSchema,
-    TransferSchema,
     TransferCreateSchema,
+    TransferSchema,
 )
 from lcfs.web.api.transfer.validation import TransferValidation
 from lcfs.web.api.transfer.workflow import (
@@ -302,6 +304,38 @@ class TransferServices:
             field="fromOrganizationId",
         )
         is_transfer_user = user_has_roles(user, [RoleEnum.TRANSFER])
+        if (
+            current_status == TransferStatusEnum.Draft
+            and transfer_data.current_status == TransferStatusEnum.Sent
+            and not is_transfer_user
+        ):
+            stored_agreement_date = (
+                transfer.agreement_date.date()
+                if isinstance(transfer.agreement_date, datetime)
+                else transfer.agreement_date
+            )
+            stored_price = (
+                Decimal(str(transfer.price_per_unit))
+                if transfer.price_per_unit is not None
+                else None
+            )
+            reviewed_price = (
+                Decimal(str(transfer_data.price_per_unit))
+                if transfer_data.price_per_unit is not None
+                else None
+            )
+            if (
+                transfer_data.agreement_date,
+                transfer_data.quantity,
+                reviewed_price,
+            ) != (stored_agreement_date, transfer.quantity, stored_price):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "The transfer draft changed after review. Reload it and "
+                        "confirm the current terms before sending."
+                    ),
+                )
         if (
             transfer.current_status.status == TransferStatusEnum.Draft
             and not is_transfer_user

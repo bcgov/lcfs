@@ -52,6 +52,11 @@ class SearchService:
             RoleEnum.IA_MANAGER,
         )
         government_user = any(role in user.role_names for role in idir_roles)
+        has_other_fuel_code_role = any(
+            role in user.role_names
+            for role in FUEL_CODE_ACCESS_ROLES
+            if role != RoleEnum.CI_APPLICANT
+        )
         context = SearchContext(
             query=query,
             organization_id=(
@@ -64,7 +69,9 @@ class SearchService:
                 for role in (RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN)
             ),
             is_ci_applicant=(
-                not government_user and RoleEnum.CI_APPLICANT in user.role_names
+                not government_user
+                and RoleEnum.CI_APPLICANT in user.role_names
+                and not has_other_fuel_code_role
             ),
         )
         groups = await self._search_entities(context, user.role_names)

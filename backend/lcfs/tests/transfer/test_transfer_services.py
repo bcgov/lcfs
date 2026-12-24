@@ -1,19 +1,18 @@
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 from fastapi import HTTPException
-from unittest.mock import AsyncMock, MagicMock, patch
-from datetime import date, datetime, timedelta
-from types import SimpleNamespace
 
 from lcfs.db.models import UserProfile
-from lcfs.db.models.user.Role import RoleEnum
-from lcfs.web.api.transfer.schema import (
-    TransferSchema,
-    TransferCreateSchema,
-)
-from lcfs.db.models.transfer.Transfer import Transfer, TransferRecommendationEnum
-from lcfs.db.models.transfer.TransferStatus import TransferStatus, TransferStatusEnum
-from lcfs.db.models.transfer.TransferComment import TransferCommentSourceEnum
 from lcfs.db.models.organization.Organization import Organization
+from lcfs.db.models.transfer.Transfer import Transfer, TransferRecommendationEnum
+from lcfs.db.models.transfer.TransferComment import TransferCommentSourceEnum
+from lcfs.db.models.transfer.TransferStatus import TransferStatus, TransferStatusEnum
+from lcfs.db.models.user.Role import RoleEnum
+from lcfs.web.api.transfer.schema import TransferCreateSchema, TransferSchema
 
 
 def _make_mock_transfer(transfer_id=1, from_org_id=1, to_org_id=2):
@@ -379,9 +378,9 @@ async def test_signing_authority_rechecks_registration_when_sending_saved_draft(
         transfer_id=1,
         from_organization_id=1,
         to_organization_id=2,
-        agreement_date=date.today(),
+        agreement_date=datetime(2026, 10, 1),
         quantity=10,
-        price_per_unit=5.75,
+        price_per_unit=Decimal("5.75"),
         current_status=draft_status,
     )
     transfer.transfer_history = []
@@ -395,7 +394,7 @@ async def test_signing_authority_rechecks_registration_when_sending_saved_draft(
         transfer_id=1,
         from_organization_id=1,
         to_organization_id=2,
-        agreement_date=date.today(),
+        agreement_date=date(2026, 10, 1),
         quantity=10,
         price_per_unit=5.75,
         current_status="Sent",
@@ -407,6 +406,68 @@ async def test_signing_authority_rechecks_registration_when_sending_saved_draft(
     assert exc_info.value.status_code == 403
     assert mock_orgs_repo.is_registered_for_transfer.await_args_list[0].args == (1,)
     assert mock_orgs_repo.is_registered_for_transfer.await_args_list[1].args == (2,)
+    transfer_service.sign_and_send_from_supplier.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "changed_field, changed_value",
+    [
+        ("agreement_date", datetime(2026, 10, 2)),
+        ("quantity", 11),
+        ("price_per_unit", Decimal("6.25")),
+    ],
+)
+async def test_signing_authority_cannot_send_stale_draft_terms(
+    transfer_service,
+    mock_transfer_repo,
+    mock_orgs_repo,
+    changed_field,
+    changed_value,
+):
+    signer = _make_signer(org_id=1)
+    draft_status = TransferStatus(transfer_status_id=1, status=TransferStatusEnum.Draft)
+    sent_status = TransferStatus(transfer_status_id=2, status=TransferStatusEnum.Sent)
+    reviewed_terms = {
+        "agreement_date": date(2026, 10, 1),
+        "quantity": 10,
+        "price_per_unit": 5.75,
+    }
+    stored_terms = {
+        **reviewed_terms,
+        "agreement_date": datetime(2026, 10, 1),
+        "price_per_unit": Decimal("5.75"),
+        changed_field: changed_value,
+    }
+    transfer = Transfer(
+        transfer_id=1,
+        from_organization_id=1,
+        to_organization_id=2,
+        current_status=draft_status,
+        **stored_terms,
+    )
+    transfer.transfer_history = []
+    transfer.transfer_comments = []
+    mock_transfer_repo.get_transfer_by_id.return_value = transfer
+    mock_transfer_repo.get_transfer_status_by_name.return_value = sent_status
+    transfer_service.sign_and_send_from_supplier = AsyncMock()
+
+    update_data = TransferCreateSchema(
+        transfer_id=1,
+        from_organization_id=1,
+        to_organization_id=2,
+        current_status=TransferStatusEnum.Sent,
+        **reviewed_terms,
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await transfer_service.update_transfer(update_data, signer)
+
+    assert exc_info.value.status_code == 409
+    assert "changed after review" in exc_info.value.detail
+    mock_transfer_repo.update_transfer.assert_not_awaited()
+    mock_transfer_repo.add_transfer_history.assert_not_awaited()
+    mock_orgs_repo.is_registered_for_transfer.assert_not_called()
     transfer_service.sign_and_send_from_supplier.assert_not_awaited()
 
 

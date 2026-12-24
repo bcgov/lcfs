@@ -152,6 +152,27 @@ async def test_ci_applicant_search_is_scoped_and_hides_internal_fields():
 
 
 @pytest.mark.anyio
+async def test_mixed_role_ci_applicant_keeps_bceid_scope_and_searchable_fields():
+    db = _db_returning()
+    context = SearchContext(
+        query=parse_query("BCLCF"),
+        organization_id=17,
+        is_government=False,
+    )
+
+    await search_fuel_codes(db, context)
+
+    where_clause = _executed_sql(db).split("WHERE", maxsplit=1)[1]
+    assert "fuel_code.organization_id = 17" in where_clause
+    assert (
+        "WHERE fuel_code.organization_id = 17) OR "
+        "CAST(vw_fuel_code_base.status AS VARCHAR) = 'Approved'"
+    ) in where_clause
+    for field in ("contact_name", "contact_email", "notes", "edrms"):
+        assert f"vw_fuel_code_base.{field}" in where_clause
+
+
+@pytest.mark.anyio
 async def test_ci_applicant_without_organization_cannot_search_fuel_codes():
     db = _db_returning()
     context = SearchContext(
@@ -218,14 +239,8 @@ async def test_fuel_code_search_orders_suffix_ties_numerically():
     await search_fuel_codes(db, _context("BCLCF"))
 
     sql = _executed_sql(db)
-    assert (
-        "CAST(split_part(vw_fuel_code_base.fuel_suffix, '.', 1) AS BIGINT)"
-        in sql
-    )
-    assert (
-        "CAST(split_part(vw_fuel_code_base.fuel_suffix, '.', 2) AS INTEGER)"
-        in sql
-    )
+    assert "CAST(split_part(vw_fuel_code_base.fuel_suffix, '.', 1) AS BIGINT)" in sql
+    assert "CAST(split_part(vw_fuel_code_base.fuel_suffix, '.', 2) AS INTEGER)" in sql
 
 
 @pytest.mark.anyio

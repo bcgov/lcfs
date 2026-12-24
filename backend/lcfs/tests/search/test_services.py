@@ -199,6 +199,41 @@ async def test_compliance_reporter_can_search_fuel_codes(monkeypatch):
 
 
 @pytest.mark.anyio
+async def test_ci_applicant_with_other_fuel_code_role_gets_broader_search_context(
+    monkeypatch,
+):
+    contexts: list[SearchContext] = []
+
+    async def capture_context(
+        _db: AsyncSession, context: SearchContext
+    ) -> list[SearchResultItem]:
+        contexts.append(context)
+        return []
+
+    monkeypatch.setattr(
+        "lcfs.web.api.search.services.SEARCH_ENTITIES",
+        (EntitySearch("fuel_code", "Fuel codes", capture_context),),
+    )
+    service = SearchService(AsyncMock(spec=AsyncSession))
+
+    await service.search(
+        "BCLCF",
+        _user(
+            17,
+            [
+                RoleEnum.SUPPLIER,
+                RoleEnum.CI_APPLICANT,
+                RoleEnum.COMPLIANCE_REPORTING,
+            ],
+        ),
+    )
+
+    assert len(contexts) == 1
+    assert contexts[0].organization_id == 17
+    assert not contexts[0].is_ci_applicant
+
+
+@pytest.mark.anyio
 async def test_supplier_search_skips_feature_results_the_user_cannot_open(monkeypatch):
     report_handler = AsyncMock(return_value=[_result("report", 4)])
     user_handler = AsyncMock(return_value=[_result("user", 7)])
