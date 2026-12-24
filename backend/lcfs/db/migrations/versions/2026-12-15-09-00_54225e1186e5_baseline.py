@@ -58,9 +58,8 @@ BEGIN
        ) THEN
         RAISE EXCEPTION 'Baseline requires CREATEROLE or a preprovisioned basic_lcfs_reporting_role';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'lcfs')
-       OR NOT pg_catalog.pg_has_role(current_user, 'lcfs', 'SET') THEN
-        RAISE EXCEPTION 'Baseline requires SET ROLE privilege for the captured lcfs owner';
+    IF current_user <> 'lcfs' THEN
+        RAISE EXCEPTION 'Baseline must run as the captured lcfs owner';
     END IF;
 END
 $$;

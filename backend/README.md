@@ -353,9 +353,10 @@ migration-bearing PR onto the new baseline, and compare a production-copy
 schema with the approved old-chain evidence. The parent #5330 empty-autogenerate
 gate remains blocked on #5775 ORM/schema alignment; do not suppress that drift
 or interpret this cutover as production approval. A fresh baseline restore
-requires the captured `lcfs` owner role and a migration account able to
-`SET ROLE lcfs` for the frozen ownership transfers, with `SET` privilege
-on `session_replication_role`, plus `CREATEROLE` unless
+requires the migration to execute as the captured `lcfs` owner, so Alembic's
+version table and extensions retain the same owner as the frozen schema.
+That effective role needs `SET` privilege on `session_replication_role`, plus
+`CREATEROLE` unless
 `basic_lcfs_reporting_role` is already preprovisioned. Both frozen SQL assets
 must run inside Alembic's transaction; preflight rejects missing privileges and
 a nonempty application schema before baseline DDL.

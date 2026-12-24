@@ -104,7 +104,7 @@ async def test_migration_role_privileges_checked_before_baseline_ddl(databases):
         for can_create_role, can_set_replication, expected in (
             (True, False, "SET privilege on session_replication_role"),
             (False, True, "CREATEROLE or a preprovisioned"),
-            (True, True, "SET ROLE privilege for the captured lcfs owner"),
+            (True, True, "must run as the captured lcfs owner"),
         ):
             role = "baseline_role_" + uuid.uuid4().hex
             try:
@@ -114,6 +114,10 @@ async def test_migration_role_privileges_checked_before_baseline_ddl(databases):
                     f"PASSWORD '{password}'"
                 )
                 await admin.execute(f'GRANT USAGE, CREATE ON SCHEMA public TO "{role}"')
+                if can_create_role and can_set_replication:
+                    await maintenance.execute(
+                        f'GRANT lcfs TO "{role}" WITH INHERIT TRUE, SET TRUE'
+                    )
                 if can_set_replication:
                     await maintenance.execute(
                         f'GRANT SET ON PARAMETER session_replication_role TO "{role}"'
@@ -142,6 +146,8 @@ async def test_migration_role_privileges_checked_before_baseline_ddl(databases):
                     await maintenance.execute(
                         f'REVOKE SET ON PARAMETER session_replication_role FROM "{role}"'
                     )
+                if can_create_role and can_set_replication:
+                    await maintenance.execute(f'REVOKE lcfs FROM "{role}"')
                 await maintenance.execute(f'DROP ROLE IF EXISTS "{role}"')
     finally:
         await admin.close()
@@ -171,6 +177,20 @@ async def test_baseline_equivalence_noop_and_unsupported_downgrade(
             "54225e1186e5"
         )
         assert await connection.fetchval("SHOW search_path") == "public, pg_catalog"
+        for relation in ("public.alembic_version", "public.fuel_type"):
+            assert (
+                await connection.fetchval(
+                    "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = $1::regclass",
+                    relation,
+                )
+                == "lcfs"
+            )
+        assert (
+            await connection.fetchval(
+                "SELECT pg_get_userbyid(extowner) FROM pg_extension WHERE extname = 'uuid-ossp'"
+            )
+            == "lcfs"
+        )
     finally:
         await connection.close()
 
@@ -210,40 +230,6 @@ async def test_baseline_equivalence_noop_and_unsupported_downgrade(
         await connection.close()
     await capture(monkeypatch, restored, tmp_path / "restored")
     assert inventory.compare_snapshots(tmp_path / "before", tmp_path / "restored")
-
-
-async def test_granted_migration_role_can_upgrade(databases):
-    database = await databases()
-    role = "baseline_role_" + uuid.uuid4().hex
-    password = uuid.uuid4().hex
-    maintenance = await connect("postgres")
-    target = await connect(database)
-    try:
-        await maintenance.execute(
-            f"CREATE ROLE \"{role}\" LOGIN CREATEROLE PASSWORD '{password}'"
-        )
-        await maintenance.execute(f'GRANT lcfs TO "{role}" WITH INHERIT TRUE, SET TRUE')
-        await maintenance.execute(
-            f'GRANT SET ON PARAMETER session_replication_role TO "{role}"'
-        )
-        await target.execute(f'GRANT USAGE, CREATE ON SCHEMA public TO "{role}"')
-        await target.execute(f'GRANT CREATE ON DATABASE "{database}" TO "{role}"')
-        alembic(database, "upgrade", "head", user=role, password=password)
-        assert (
-            await target.fetchval("SELECT version_num FROM public.alembic_version")
-            == "54225e1186e5"
-        )
-    finally:
-        await target.execute(f'REASSIGN OWNED BY "{role}" TO lcfs')
-        await target.execute(f'REVOKE USAGE, CREATE ON SCHEMA public FROM "{role}"')
-        await target.execute(f'REVOKE CREATE ON DATABASE "{database}" FROM "{role}"')
-        await target.close()
-        await maintenance.execute(
-            f'REVOKE SET ON PARAMETER session_replication_role FROM "{role}"'
-        )
-        await maintenance.execute(f'REVOKE lcfs FROM "{role}"')
-        await maintenance.execute(f'DROP ROLE "{role}"')
-        await maintenance.close()
 
 
 async def test_nonempty_application_schema_rejects_baseline(databases):
