@@ -101,7 +101,9 @@ The baseline is supplied by #5773/#5777, not this tooling PR.
 ### Advanced capture and comparison
 
 `python -m lcfs.db.migrations.inventory` is **read-only**. It never runs migrations,
-seeders, view initialization, or baseline DDL. Historical revisions remain active.
+seeders, view initialization, or baseline DDL. Historical revisions were active
+when the #5776 reference tooling was introduced; only the baseline remains active
+after #5777.
 Build its non-mutating Docker target from the repository root:
 
 ```bash
@@ -330,11 +332,47 @@ allowed through and a warning is logged, rather than failing closed.
 
 ## Migrations
 
+### Frozen baseline cutover (#5777)
+
+The sole active revision is `54225e1186e5` (`down_revision = None`), reusing
+the locally reviewed #5773 rehearsal head from main commit `607307423` and
+its frozen PostgreSQL 17.12 schema and migration-owned data from
+`lcfs/db/migrations/baseline_assets/`. It creates 48 ordinary views and eight
+materialized views. Old revisions remain available in Git history, not in
+`versions/`. Baseline upgrade rejects a nonempty application schema; downgrade
+is deliberately unsupported and raises without dropping anything. For local
+development, use the explicitly named disposable database reset below instead.
+
+An existing environment **verified to be at `54225e1186e5` must not be
+stamped or have baseline DDL rerun**: `alembic upgrade head` is a no-op there.
+This candidate is not a team freeze or authorization to deploy. Before any rollout,
+coordinate the migration freeze and confirm the same head and schema across
+`main`, `release`, `develop`, and each target database. If the agreed migration
+head advances, recapture and review #5773 assets before activation. Rebase every open
+migration-bearing PR onto the new baseline, and compare a production-copy
+schema with the approved old-chain evidence. The parent #5330 empty-autogenerate
+gate remains blocked on #5775 ORM/schema alignment; do not suppress that drift
+or interpret this cutover as production approval. A fresh baseline restore
+requires the captured `lcfs` owner role and a migration account able to
+`SET ROLE lcfs` for the frozen ownership transfers, with `SET` privilege
+on `session_replication_role`, plus `CREATEROLE` unless
+`basic_lcfs_reporting_role` is already preprovisioned. Both frozen SQL assets
+must run inside Alembic's transaction; preflight rejects missing privileges and
+a nonempty application schema before baseline DDL.
+
+Run `bash scripts/verify-activated-baseline.sh` from the repository root for
+the pinned, isolated Docker verification of exact frozen-asset equivalence,
+repeated no-op upgrades, nonempty-schema rejection, offline SQL execution,
+unsupported downgrade, reset, and the development seed/view startup path used
+by Cypress. The reviewed #5773 evidence is committed in Git and its reference
+capture is mounted read-only for CI; additional private/raw captures stay
+outside the repository and Docker images.
+
 ## Documentation for `migrate.sh`
 
 ### Purpose
 
-The `migrate.sh` script is a versatile tool for managing database migrations in this fastapi project. It automates various tasks related to Alembic, including generating new migrations, upgrading and downgrading the database, and managing the virtual environment and dependencies.
+The `migrate.sh` script generates migrations, upgrades the database, and recreates a disposable local development database. The single baseline revision does not support downgrades.
 
 ### Features
 
@@ -342,7 +380,7 @@ The `migrate.sh` script is a versatile tool for managing database migrations in 
 - **Dependency Management**: Installs project dependencies using Poetry.
 - **Migration Generation**: Generates Alembic migration files based on SQLAlchemy model changes.
 - **Database Upgrade**: Upgrades the database schema to a specified revision or the latest version.
-- **Database Downgrade**: Reverts the database schema to a specified revision or to the base state.
+- **Local Reset**: Drops and recreates an explicitly named, matching disposable local development database, then upgrades and seeds it. All data in that database is lost.
 
 ### Usage
 
@@ -368,14 +406,14 @@ chmod +x migrate.sh
 
 Omit `[revision]` to upgrade to the latest version (head).
 
-4. **Downgrading Database**
-   Downgrade the database to a specific revision or to the base state:
+4. **Resetting a disposable local development database**
+   Ensure `APP_ENVIRONMENT=dev`, `LCFS_DB_HOST` is `localhost`, `127.0.0.1`, `::1`, or the isolated Compose service `db`/`inventory-db`, and `LCFS_DB_BASE` names a dedicated disposable database (`lcfs_dev_*`, never the default `lcfs`). Pass that same name explicitly:
 
 ```bash
-./migrate.sh -d [revision]
+LCFS_DB_BASE=lcfs_dev_my_work ./migrate.sh -s lcfs_dev_my_work
 ```
 
-Omit `[revision]` to revert to the base state.
+`-s` requires the database name and refuses mismatches, other environment/host values, and other database names. It connects to the `postgres` maintenance database to drop and create the target without `FORCE` or terminating connections. Active connections cause the drop to fail; close them and retry only when it is safe. An upgrade or seed error stops the reset, leaving the database available for diagnosis. This is **not** a rollback or production recovery procedure. `-d` is unsupported because the baseline cannot be downgraded.
 
 5. **Help Manual**
    Display the help manual for script usage:
@@ -389,7 +427,7 @@ Omit `[revision]` to revert to the base state.
 - Use the Python version specified in `.python-version` and install Poetry.
 - The script assumes that it is located in the same directory as `alembic.ini`.
 - Always test migrations in a development environment before applying them to production.
-- The script automatically activates and deactivates the virtual environment as needed.
+- The script installs dependencies with Poetry before running migrations or reset.
 
 ## Running Tests
 

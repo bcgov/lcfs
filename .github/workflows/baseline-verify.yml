@@ -1,0 +1,25 @@
+name: Verify activated Alembic baseline
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/baseline-verify.yml"
+      - "backend/lcfs/db/migrations/**"
+      - "backend/lcfs/tests/db/test_activated_baseline.py"
+      - "backend/lcfs/tests/db/test_migrate_reset.py"
+      - "backend/migrate.sh"
+      - "backend/lcfs/prestart.sh"
+      - "docker-compose.migration-inventory.yml"
+      - "scripts/verify-activated-baseline.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify frozen SQL, upgrades, offline restore and development seed
+        run: bash scripts/verify-activated-baseline.sh
