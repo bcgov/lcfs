@@ -96,6 +96,7 @@ PUBLIC_ROUTES: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (_READ_METHODS, re.compile(r"/api/login-bg-images/active")),
     (_READ_METHODS, re.compile(r"/api/login-bg-images/\d+/stream")),
     (_READ_METHODS, re.compile(r"/api/release-notes/overrides")),
+    (_READ_METHODS, re.compile(r"/api/feature-flags/overrides")),
     (_POST, re.compile(r"/api/fuel-codes/bulletins(?:/export)?")),
     # Anonymous form access through a link key
     (_READ_METHODS, re.compile(_LINK_KEY_FORM)),
