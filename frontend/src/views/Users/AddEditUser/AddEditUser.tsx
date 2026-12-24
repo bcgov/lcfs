@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useSnackbar } from 'notistack'
+import { isAxiosError } from 'axios'
 import { useTranslation } from 'react-i18next'
 import { useForm, FormProvider } from 'react-hook-form'
 import type { Resolver, SubmitErrorHandler } from 'react-hook-form'
@@ -164,7 +165,8 @@ export const AddEditUser = ({
   const {
     mutate: updateUser,
     isPending: isUpdating,
-    isError: isUpdateError
+    isError: isUpdateError,
+    error: updateError
   } = useUpdateUser({
     onSuccess: (result, variables) => {
       if (
@@ -439,6 +441,16 @@ export const AddEditUser = ({
 
   const isPending = isUpdating || isCreating
   const isError = isUpdateError || isCreateError
+  // The API rejects a change to your own roles or active status with a 403
+  // and hides the reason, so explain it here.
+  const isOwnProfile =
+    !!userID && String(currentUser?.userProfileId) === String(userID)
+  const saveErrorMessage =
+    isOwnProfile &&
+    isAxiosError(updateError) &&
+    updateError.response?.status === 403
+      ? t('admin:ownRoleChangeBlocked')
+      : t('common:submitError')
 
   if (isUserLoading || isCurrentUserLoading) {
     return <Loading message="Loading..." />
@@ -452,7 +464,7 @@ export const AddEditUser = ({
     <div>
       {isError && (
         <BCAlert severity="error" dismissible={true}>
-          {t('common:submitError')}
+          {saveErrorMessage}
         </BCAlert>
       )}
       <form onSubmit={handleSubmit(onSubmit, onErrors)} id={'user-form'}>

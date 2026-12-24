@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.base import NotificationTypeEnum
 from lcfs.web.api.user.services import UserServices
+from lcfs.settings import settings
 
 
 def _caller_request(is_government: bool):
@@ -983,6 +984,195 @@ async def test_own_edit_without_government_managed_role_is_not_a_role_change():
         await service.update_user(_guard_payload(stored), _TARGET_ID)
 
     fake_repo.update_user.assert_awaited_once()
+
+
+_IDIR_ADMIN_ANALYST_ROLES = [*_IDIR_ADMIN_ROLES, RoleEnum.ANALYST]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("environment", ["dev", "staging"])
+async def test_own_idir_work_role_switch_allowed_outside_production(
+    monkeypatch, environment
+):
+    """The Role switcher on PR zones (dev) and TEST (staging) swaps the role."""
+    monkeypatch.setattr(settings, "environment", environment)
+    target = _target_user(_IDIR_ADMIN_ANALYST_ROLES, government=True)
+    service, fake_repo = _make_guard_service(target, government_caller=True, own=True)
+    payload = _guard_payload([*_IDIR_ADMIN_ROLES, RoleEnum.DIRECTOR])
+
+    with patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        await service.update_user(payload, _TARGET_ID)
+
+    fake_repo.update_user.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_own_switch_to_director_may_drop_ia_role_outside_production(
+    monkeypatch,
+):
+    """The user form drops IA Analyst or IA Manager when Director is chosen."""
+    monkeypatch.setattr(settings, "environment", "staging")
+    target = _target_user(
+        [*_IDIR_ADMIN_ANALYST_ROLES, RoleEnum.IA_ANALYST], government=True
+    )
+    service, fake_repo = _make_guard_service(target, government_caller=True, own=True)
+    payload = _guard_payload([*_IDIR_ADMIN_ROLES, RoleEnum.DIRECTOR])
+
+    with patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        await service.update_user(payload, _TARGET_ID)
+
+    fake_repo.update_user.assert_awaited_once()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("environment", ["prod", "pytest"])
+async def test_own_idir_work_role_switch_forbidden_in_production(
+    monkeypatch, environment
+):
+    monkeypatch.setattr(settings, "environment", environment)
+    target = _target_user(_IDIR_ADMIN_ANALYST_ROLES, government=True)
+    service, fake_repo = _make_guard_service(target, government_caller=True, own=True)
+    payload = _guard_payload([*_IDIR_ADMIN_ROLES, RoleEnum.DIRECTOR])
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.update_user(payload, _TARGET_ID)
+
+    assert exc_info.value.status_code == 403
+    fake_repo.update_user.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "stored_roles, submitted_roles, is_active",
+    [
+        # Removing your own Administrator role
+        (
+            _IDIR_ADMIN_ANALYST_ROLES,
+            [RoleEnum.GOVERNMENT, RoleEnum.DIRECTOR],
+            True,
+        ),
+        # Granting yourself Administrator alongside a work role switch
+        (
+            [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
+            [*_IDIR_ADMIN_ROLES, RoleEnum.DIRECTOR],
+            True,
+        ),
+        # Removing your own System Admin role
+        (
+            [*_IDIR_SYSTEM_ADMIN_ROLES, RoleEnum.ANALYST],
+            [*_IDIR_ADMIN_ROLES, RoleEnum.ANALYST],
+            True,
+        ),
+        # Deactivating yourself during a work role switch
+        (
+            _IDIR_ADMIN_ANALYST_ROLES,
+            [*_IDIR_ADMIN_ROLES, RoleEnum.DIRECTOR],
+            False,
+        ),
+        # Granting yourself an IA role; IA roles may only be dropped
+        (
+            _IDIR_ADMIN_ANALYST_ROLES,
+            [*_IDIR_ADMIN_ANALYST_ROLES, RoleEnum.IA_MANAGER],
+            True,
+        ),
+    ],
+)
+async def test_other_own_changes_stay_forbidden_outside_production(
+    monkeypatch, stored_roles, submitted_roles, is_active
+):
+    monkeypatch.setattr(settings, "environment", "staging")
+    target = _target_user(stored_roles, government=True)
+    service, fake_repo = _make_guard_service(
+        target,
+        government_caller=True,
+        caller_roles=stored_roles,
+        own=True,
+    )
+    payload = _guard_payload(submitted_roles, is_active=is_active)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.update_user(payload, _TARGET_ID)
+
+    assert exc_info.value.status_code == 403
+    fake_repo.update_user.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "stored_roles, submitted_roles, is_active",
+    [
+        # Removing your own Administrator role
+        (_IDIR_ADMIN_ANALYST_ROLES, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST], True),
+        # Deactivating yourself
+        (_IDIR_ADMIN_ANALYST_ROLES, _IDIR_ADMIN_ANALYST_ROLES, False),
+        # A BCeID user granting themselves Signing Authority
+        (
+            _BCEID_MANAGER_ROLES,
+            [*_BCEID_MANAGER_ROLES, RoleEnum.SIGNING_AUTHORITY],
+            True,
+        ),
+        # An Administrator granting themselves System Admin
+        (_IDIR_ADMIN_ROLES, _IDIR_SYSTEM_ADMIN_ROLES, True),
+        # A System Admin removing their own System Admin role
+        (_IDIR_SYSTEM_ADMIN_ROLES, _IDIR_ADMIN_ROLES, True),
+    ],
+)
+async def test_any_own_change_allowed_with_local_setting(
+    monkeypatch, stored_roles, submitted_roles, is_active
+):
+    """docker-compose.yml turns allow_any_self_role_change on for local work."""
+    monkeypatch.setattr(settings, "environment", "prod")
+    monkeypatch.setattr(settings, "allow_any_self_role_change", True)
+    government = RoleEnum.GOVERNMENT in stored_roles
+    target = _target_user(stored_roles, government=government)
+    service, fake_repo = _make_guard_service(
+        target,
+        government_caller=government,
+        caller_roles=stored_roles,
+        own=True,
+    )
+    payload = _guard_payload(submitted_roles, is_active=is_active)
+
+    with patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        await service.update_user(payload, _TARGET_ID)
+
+    fake_repo.update_user.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_local_setting_does_not_let_administrator_grant_others_system_admin(
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "allow_any_self_role_change", True)
+    target = _target_user([RoleEnum.GOVERNMENT, RoleEnum.ANALYST], government=True)
+    service, fake_repo = _make_guard_service(
+        target, government_caller=True, caller_roles=_IDIR_ADMIN_ROLES
+    )
+    payload = _guard_payload(
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST, RoleEnum.SYSTEM_ADMIN]
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.update_user(payload, _TARGET_ID)
+
+    assert exc_info.value.status_code == 403
+    fake_repo.update_user.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_bceid_own_role_change_stays_forbidden_outside_production(
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "environment", "staging")
+    target = _target_user(_BCEID_MANAGER_ROLES)
+    service, fake_repo = _make_guard_service(target, government_caller=False, own=True)
+    payload = _guard_payload([*_BCEID_MANAGER_ROLES, RoleEnum.SIGNING_AUTHORITY])
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.update_user(payload, _TARGET_ID)
+
+    assert exc_info.value.status_code == 403
+    fake_repo.update_user.assert_not_awaited()
 
 
 @pytest.mark.anyio

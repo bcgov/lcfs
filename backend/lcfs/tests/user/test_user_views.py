@@ -30,6 +30,7 @@ from lcfs.db.models.compliance.ComplianceReportStatus import (
 )
 from lcfs.db.models.user.Role import Role, RoleEnum
 from lcfs.db.models.user.UserRole import UserRole
+from lcfs.settings import settings
 from lcfs.web.api.email.services import CHESEmailService
 from lcfs.web.api.user.schema import (
     UserActivitiesResponseSchema,
@@ -781,6 +782,37 @@ async def test_update_own_roles_forbidden(
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
     assert await _stored_roles(dbsession, user.user_profile_id) == set(_ADMIN_ROLES)
+
+
+@pytest.mark.anyio
+async def test_update_own_idir_work_role_allowed_on_test(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+    dbsession,
+    no_commit,
+    monkeypatch,
+):
+    """The Role switcher on TEST (environment staging) saves an own role switch."""
+    monkeypatch.setattr(settings, "environment", "staging")
+    stored = [*_ADMIN_ROLES, RoleEnum.ANALYST]
+    user = await _profile_with_roles(dbsession, add_models, "self.switch", stored)
+    set_mock_user(
+        fastapi_app,
+        stored,
+        {"user_profile_id": user.user_profile_id},
+    )
+
+    url = fastapi_app.url_path_for("update_user", user_id=user.user_profile_id)
+    payload = _user_payload(user, [*_ADMIN_ROLES, RoleEnum.DIRECTOR])
+    response = await client.put(url, json=payload)
+
+    assert response.status_code == status.HTTP_200_OK
+    assert await _stored_roles(dbsession, user.user_profile_id) == {
+        *_ADMIN_ROLES,
+        RoleEnum.DIRECTOR,
+    }
 
 
 @pytest.mark.anyio

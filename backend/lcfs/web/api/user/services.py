@@ -76,6 +76,21 @@ GOV_NOTIFICATION_BY_ROLE = {
 }
 BCEID_GOV_NOTIFICATION = NotificationTypeEnum.BCEID__GOVERNMENT_NOTIFICATION
 
+# Outside production (PR zones and TEST, where the Role switcher is on), a
+# government user may switch their own IDIR work role. Every other own role or
+# status change stays blocked.
+SELF_ADDABLE_IDIR_ROLES = {
+    RoleEnum.ANALYST,
+    RoleEnum.COMPLIANCE_MANAGER,
+    RoleEnum.DIRECTOR,
+}
+# IA roles may only be removed: the user form drops them when Director is chosen.
+SELF_REMOVABLE_IDIR_ROLES = {
+    *SELF_ADDABLE_IDIR_ROLES,
+    RoleEnum.IA_ANALYST,
+    RoleEnum.IA_MANAGER,
+}
+
 # Login links a profile to the signed-in account by these fields, so only
 # government administrators may change them on an existing profile.
 IDENTITY_FIELDS = ("keycloak_username", "keycloak_email")
@@ -106,8 +121,9 @@ class UserServices:
 
     @staticmethod
     def _is_nonprod_env() -> bool:
+        # TEST runs with APP_ENVIRONMENT=staging; PR zones and local use dev.
         env = settings.environment.lower()
-        return env in {"local", "dev", "development", "test"}
+        return env in {"local", "dev", "development", "test", "staging"}
 
     @service_handler
     async def export_users(self, export_format) -> StreamingResponse:
@@ -267,6 +283,32 @@ class UserServices:
         """
         requested = {role.lower() for role in roles or []}
         return {e for e in RoleEnum if e.value.lower() in requested}
+
+    def _is_allowed_own_change(
+        self,
+        user: UserProfile,
+        requested_roles: set[RoleEnum],
+        existing_roles: set[RoleEnum],
+        requested_is_active: bool,
+    ) -> bool:
+        """Whether a change to the caller's own roles or status is allowed.
+
+        Locally, settings.allow_any_self_role_change allows any change,
+        System Admin included.
+        Otherwise only outside production, only for government users, only
+        with the active status unchanged, and only when every added and
+        removed role is an IDIR work role.
+        """
+        if settings.allow_any_self_role_change:
+            return True
+        return (
+            self._is_nonprod_env()
+            and not user.organization
+            and RoleEnum.GOVERNMENT in existing_roles
+            and requested_is_active == user.is_active
+            and requested_roles - existing_roles <= SELF_ADDABLE_IDIR_ROLES
+            and existing_roles - requested_roles <= SELF_REMOVABLE_IDIR_ROLES
+        )
 
     def _check_system_admin_change(
         self, requested_roles: set[RoleEnum], existing_roles: set[RoleEnum]
@@ -433,15 +475,26 @@ class UserServices:
 
         # Users cannot change their own roles or active status. Other fields on
         # their own profile stay editable.
-        if user.user_profile_id == self.request.user.user_profile_id and (
-            requested_roles != existing_roles or user_create.is_active != user.is_active
+        is_own_profile = user.user_profile_id == self.request.user.user_profile_id
+        if (
+            is_own_profile
+            and (
+                requested_roles != existing_roles
+                or user_create.is_active != user.is_active
+            )
+            and not self._is_allowed_own_change(
+                user, requested_roles, existing_roles, user_create.is_active
+            )
         ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You cannot change your own roles or active status.",
             )
 
-        self._check_system_admin_change(requested_roles, existing_roles)
+        # Locally, allow_any_self_role_change also lets you grant or remove
+        # System Admin on your own profile.
+        if not (is_own_profile and settings.allow_any_self_role_change):
+            self._check_system_admin_change(requested_roles, existing_roles)
 
         # Enforce the organization's available-role set (#4565). Runs after the
         # government-managed role guard so a preserved assignment is validated too.

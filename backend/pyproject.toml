@@ -109,6 +109,8 @@ filterwarnings = [
 env = [
     "APP_ENVIRONMENT=pytest",
     "LCFS_DB_BASE=lcfs_test",
+    # docker-compose.yml turns this on for local work; tests need the real rule.
+    "LCFS_ALLOW_ANY_SELF_ROLE_CHANGE=false",
 ]
 # Test discovery patterns
 testpaths = ["lcfs/tests"]

@@ -81,6 +81,11 @@ class Settings(BaseSettings):
     fse_reporting_mv_refresh_enabled: bool = True
     fse_reporting_mv_refresh_interval_seconds: int = 30
 
+    # Local development only (set in docker-compose.yml): lets users change
+    # their own roles, System Admin included, and active status. Never enable
+    # in a deployed environment.
+    allow_any_self_role_change: bool = False
+
     credit_market_report_enabled: bool = False
     credit_market_report_day: int = 1
     credit_market_report_hour: int = 10
