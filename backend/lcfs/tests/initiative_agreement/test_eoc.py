@@ -20,7 +20,7 @@ from lcfs.web.api.initiative_agreement.services import InitiativeAgreementServic
 def service():
     agreement = NS(
         to_organization_id=4,
-        lifecycle_status=None,
+        lifecycle_status=NS(status="Underway"),
         ia_code="IA-1",
         to_organization=NS(name="Example"),
     )
@@ -37,6 +37,10 @@ def service():
         # it, and none removed it.
         pending_change_order_id=None,
         action_type=ActionTypeEnum.CREATE,
+        # No analyst yet: the first submit notifies every IA analyst (#5757).
+        assigned_analyst_id=None,
+        group_uuid="da-group",
+        current_status_id=1,
     )
     user = NS(
         role_names=[RoleEnum.IA_SIGNER],
@@ -67,6 +71,9 @@ def service():
     )
     repo.get_evidence_requirements = AsyncMock(return_value=[])
     repo.get_eoc_document_snapshot = AsyncMock(return_value=[])
+    repo.add_designated_action_history = AsyncMock()
+    repo.get_active_ia_analysts = AsyncMock(return_value=[])
+    repo.get_history_users = AsyncMock(return_value={})
     repo.db.flush = AsyncMock()
     # A sync result: get_eoc also reads the EOC information requests (#5545).
     repo.db.execute = AsyncMock(return_value=MagicMock())

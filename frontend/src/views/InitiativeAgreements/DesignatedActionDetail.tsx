@@ -49,6 +49,13 @@ import DesignatedActionNavigation from './components/DesignatedActionNavigation'
 import { DesignatedActionHistoryPanel } from './components/DesignatedActionHistoryPanel'
 import { PackageLockNotice } from './components/PackageLockNotice'
 import { ChangeOrderStateChip } from './components/ChangeOrderStateChip'
+import { SubmissionReviewActions } from './components/SubmissionReviewActions'
+import {
+  reviewOpen,
+  reviewProgress,
+  reviewStatus,
+  visuallyHidden
+} from './submissionStatus'
 import { RemoveDesignatedAction } from './components/RemoveDesignatedAction'
 import { VersionHistoryButton } from './components/RecordVersions'
 import type { EvidenceRequirement } from './components/EvidenceRequirementCard'
@@ -56,8 +63,8 @@ import type { EvidenceRequirement } from './components/EvidenceRequirementCard'
 // The shared document machinery keys on this string for designated actions.
 const PARENT_TYPE = 'designatedAction'
 
-// The wireframe's workflow milestones, keyed by the status lookup's
-// display_order: a status at or past the threshold completes the step.
+// The wireframe's workflow milestones, on the scale of reviewProgress:
+// progress at or past the threshold completes the step.
 const WORKFLOW_STEPS = [
   {
     labelKey: 'initiativeAgreement:actionDetail.steps.submissionReceived',
@@ -99,6 +106,7 @@ const DesignatedActionDetailIDIR = () => {
     if (
       !action ||
       isLoading ||
+      action.daActivityOpen !== true ||
       String(action.designatedActionId) !== String(designatedActionId) ||
       underReviewMarkedFor.current === designatedActionId
     ) {
@@ -109,9 +117,16 @@ const DesignatedActionDetailIDIR = () => {
   }, [designatedActionId, action, isLoading, markUnderReview])
   const canRecommend =
     hasRoles?.(roles.ia_analyst) || hasRoles?.(roles.ia_manager)
+  // Review, credits and assignment run only while the package is
+  // Underway (#5753).
+  const daActivityOpen = action?.daActivityOpen === true
+  // Once the submission is recommended, or Approved or Rejected, the
+  // analyst's review is closed for every role (#5755).
+  const analystReviewOpen = daActivityOpen && reviewOpen(action)
   const canEditCredits =
     canRecommend &&
-    action?.currentStatus?.status !== 'Approved' &&
+    analystReviewOpen &&
+    reviewStatus(action) !== 'Approved' &&
     action?.transactionId == null
 
   const { data: requirements = [] } =
@@ -220,7 +235,7 @@ const DesignatedActionDetailIDIR = () => {
   // caller's role may make them (#5552): analysts and managers, and the
   // Director in a Draft or a change order draft.
   const canEditPackage = packageEditable && action.canEditPackage === true
-  const displayOrder = action.currentStatus?.displayOrder ?? 0
+  const progress = reviewProgress(action)
   const actionLabel = `DA${action.actionNumber}-IA${action.initiativeAgreementId}`
   const renderRequestAction = (
     requirement: EvidenceRequirement,
@@ -306,7 +321,7 @@ const DesignatedActionDetailIDIR = () => {
         data-test="designated-action-stepper"
       >
         {WORKFLOW_STEPS.map((step) => (
-          <Step key={step.labelKey} completed={displayOrder >= step.threshold}>
+          <Step key={step.labelKey} completed={progress >= step.threshold}>
             <StepLabel>{t(step.labelKey)}</StepLabel>
           </Step>
         ))}
@@ -343,7 +358,7 @@ const DesignatedActionDetailIDIR = () => {
                 <BCTypography variant="h6" color="primary">
                   {action.actionNumber}. {action.name}
                 </BCTypography>
-                {action.currentStatus?.status && (
+                {reviewStatus(action) && (
                   <BCBox
                     component="span"
                     data-test="action-status-chip"
@@ -359,7 +374,31 @@ const DesignatedActionDetailIDIR = () => {
                       fontSize: '0.8rem'
                     }}
                   >
-                    {action.currentStatus.status}
+                    <BCBox component="span" sx={visuallyHidden}>
+                      {t(
+                        'initiativeAgreement:submissionReview.statusLabel'
+                      )}{' '}
+                    </BCBox>
+                    {reviewStatus(action)}
+                  </BCBox>
+                )}
+                {action.submissionSubStatus && (
+                  <BCBox
+                    component="span"
+                    data-test="action-sub-status-chip"
+                    sx={{
+                      px: 1.5,
+                      py: 0.25,
+                      borderRadius: 4,
+                      border: 1,
+                      borderColor: 'primary.main',
+                      color: 'primary.main',
+                      fontSize: '0.8rem'
+                    }}
+                  >
+                    {t('initiativeAgreement:submissionReview.subStatus', {
+                      subStatus: action.submissionSubStatus
+                    })}
                   </BCBox>
                 )}
                 <ChangeOrderStateChip state={action.changeOrderState} />
@@ -502,9 +541,9 @@ const DesignatedActionDetailIDIR = () => {
                 // The review is the analysts' and managers' (the API
                 // refuses directors); the requirements themselves follow
                 // the package (#5552, #5554).
-                canEdit={canRecommend}
+                canEdit={canRecommend && analystReviewOpen}
                 canEditWording={canEditPackage}
-                missingInformationReadOnly={!canRecommend}
+                missingInformationReadOnly={!canRecommend || !analystReviewOpen}
                 renderRequestAction={renderRequestAction}
                 perEocRequests={perEocRequests}
                 lockedMissingInformationIds={openRequestIds}
@@ -516,6 +555,16 @@ const DesignatedActionDetailIDIR = () => {
                 allEvidenceSatisfactory={allEvidenceSatisfactory}
                 hasRequirements={requirements.length > 0}
                 placement={PLACEMENT_DECISION}
+                onChanged={refreshAction}
+              />
+              <SubmissionReviewActions
+                designatedActionId={designatedActionId}
+                submissionActions={action.submissionActions}
+                recommended={action.submissionRecommended}
+                organizationName={eoc?.organizationName}
+                recommendedCredits={action.recommendedCredits}
+                allEvidenceSatisfactory={allEvidenceSatisfactory}
+                hasOpenInformationRequest={openRequestIds.length > 0}
                 onChanged={refreshAction}
               />
             </Role>

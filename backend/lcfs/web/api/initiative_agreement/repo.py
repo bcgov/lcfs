@@ -72,11 +72,14 @@ from lcfs.db.models.organization.Organization import Organization
 from lcfs.db.models.user.Role import Role, RoleEnum
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.db.models.user.UserRole import UserRole
-from lcfs.web.api.base import PaginationRequestSchema, log_unsupported_filter
+from lcfs.web.api.base import (
+    FilterModel,
+    PaginationRequestSchema,
+    log_unsupported_filter,
+)
 from lcfs.web.api.initiative_agreement.schema import (
     CreateInitiativeAgreementHistorySchema,
 )
-from lcfs.web.api.initiative_agreement.workflow import STATUS_APPROVED
 from lcfs.web.api.internal_comment.schema import CommentVisibilityEnum
 from lcfs.web.core.decorators import repo_handler
 from lcfs.web.exception.exceptions import DataNotFoundException
@@ -96,8 +99,10 @@ def _agreement_credit_totals():
     Returns the aggregate and the two columns derived from it.
 
     - total_credits: the compliance units to be issued, in any status.
-    - awarded_credits: the recommended credits of Approved actions that
-      resulted in a credit transaction.
+    - awarded_credits: the recommended credits of the actions whose approval
+      issued a credit transaction. Approval is the only step that sets
+      transaction_id, whether it ran on the submission (#5755) or, before
+      that, on the action's own status.
     """
     # Built per call: aliasing a mapped class at import time forces mapper
     # configuration before every model module has loaded.
@@ -110,20 +115,12 @@ def _agreement_credit_totals():
             func.sum(
                 case(
                     (
-                        and_(
-                            DesignatedActionStatus.status == STATUS_APPROVED,
-                            action.transaction_id.isnot(None),
-                        ),
+                        action.transaction_id.isnot(None),
                         action.recommended_credits,
                     ),
                     else_=0,
                 )
             ).label("awarded_credits"),
-        )
-        .join(
-            DesignatedActionStatus,
-            action.current_status_id
-            == DesignatedActionStatus.designated_action_status_id,
         )
         .where(
             action.action_type != ActionTypeEnum.DELETE,
@@ -191,13 +188,92 @@ DA_LIST_FIELD_COLUMNS = {
     "ia_code": InitiativeAgreement.ia_code,
     # The floating select filter sends the analyst's user_profile_id.
     "assigned_analyst": DesignatedAction.assigned_analyst_id,
-    # Sorted by workflow progression, not alphabet: 'Not started' before
-    # 'Underway' before 'Approved' is what an analyst scanning workload
-    # means by sorted.
-    "current_status": DesignatedActionStatus.display_order,
+    # current_status is the status the grid shows, so it depends on the
+    # latest submission: see _shown_da_status.
 }
 
 DA_DATE_FIELDS = {"update_date", "specified_date"}
+
+
+def _shown_da_status():
+    """The status the designated action grids show, as (label, progress).
+
+    Once something is submitted it is the latest submission's status and
+    sub-status (#5755, #5757), as reviewStatusLabel builds it in the
+    frontend; before that, the action's own. Progress puts the submission's
+    statuses on the lookup's display_order scale, so sorting follows the
+    workflow, not the alphabet: 'Not started' before 'Underway' before
+    'Approved'."""
+    # Imported here, like the other submission queries: the models import
+    # one another.
+    from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+        EVENT_SUB_STATUS_CHANGE,
+        SUB_STATUS_ASSIGNED,
+        SUB_STATUS_INFORMATION_REQUESTED,
+        SUB_STATUS_INFORMATION_UPDATED,
+        SUB_STATUS_UNDER_REVIEW,
+        DaEocSubmission,
+        DaEocSubmissionHistory,
+    )
+    from lcfs.web.api.initiative_agreement.workflow import (
+        SUBMISSION_STATUS_APPROVED,
+        SUBMISSION_STATUS_DRAFT,
+        SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+        SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+        SUBMISSION_STATUS_REJECTED,
+        SUBMISSION_STATUSES_WITH_SUB_STATUS,
+    )
+
+    def latest(column):
+        return (
+            select(column)
+            .where(
+                DaEocSubmission.designated_action_id
+                == DesignatedAction.designated_action_id,
+                DaEocSubmission.status != SUBMISSION_STATUS_DRAFT,
+            )
+            .order_by(DaEocSubmission.da_eoc_submission_id.desc())
+            .limit(1)
+            .correlate(DesignatedAction)
+            .scalar_subquery()
+        )
+
+    status = latest(DaEocSubmission.status)
+    # The latest event wins, a NULL clear included.
+    last_sub_status = (
+        select(DaEocSubmissionHistory.sub_status)
+        .where(
+            DaEocSubmissionHistory.da_eoc_submission_id
+            == latest(DaEocSubmission.da_eoc_submission_id),
+            DaEocSubmissionHistory.event == EVENT_SUB_STATUS_CHANGE,
+        )
+        .order_by(DaEocSubmissionHistory.da_eoc_submission_history_id.desc())
+        .limit(1)
+        .correlate(DesignatedAction)
+        .scalar_subquery()
+    )
+    sub_status = case(
+        (status.in_(SUBMISSION_STATUSES_WITH_SUB_STATUS), last_sub_status)
+    )
+    label = case(
+        (status.is_(None), DesignatedActionStatus.status),
+        (sub_status.isnot(None), status + " - " + sub_status),
+        else_=status,
+    )
+    progress = case(
+        (status.is_(None), DesignatedActionStatus.display_order),
+        (status == SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST, 50),
+        (status == SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER, 60),
+        (status == SUBMISSION_STATUS_APPROVED, 70),
+        (status == SUBMISSION_STATUS_REJECTED, 90),
+        # Submitted, by what is happening to it.
+        (sub_status == SUB_STATUS_ASSIGNED, 25),
+        (sub_status == SUB_STATUS_UNDER_REVIEW, 30),
+        (sub_status == SUB_STATUS_INFORMATION_REQUESTED, 40),
+        (sub_status == SUB_STATUS_INFORMATION_UPDATED, 45),
+        else_=20,
+    )
+    return label, progress
 
 
 def _not_in_statuses(status_column, hidden_statuses):
@@ -844,6 +920,9 @@ class InitiativeAgreementRepository:
                     InitiativeAgreementLifecycleStatus.status, hidden_statuses
                 )
             )
+        shown_status, status_progress = _shown_da_status()
+        filter_columns = {**DA_LIST_FIELD_COLUMNS, "current_status": shown_status}
+        sort_columns = {**DA_LIST_FIELD_COLUMNS, "current_status": status_progress}
         for filter_model in pagination.filters:
             # The analyst floating filter's value crosses the wire as a
             # string; the column is an integer FK.
@@ -854,14 +933,14 @@ class InitiativeAgreementRepository:
             ):
                 filter_model.filter = int(filter_model.filter)
             condition = _build_list_filter(
-                filter_model, columns=DA_LIST_FIELD_COLUMNS, date_fields=DA_DATE_FIELDS
+                filter_model, columns=filter_columns, date_fields=DA_DATE_FIELDS
             )
             if condition is not None:
                 query = query.where(condition)
 
         order_by_clauses = []
         for order in pagination.sort_orders:
-            column = DA_LIST_FIELD_COLUMNS.get(order.field)
+            column = sort_columns.get(order.field)
             if column is None:
                 continue
             order_by_clauses.append(
@@ -886,12 +965,43 @@ class InitiativeAgreementRepository:
                 selectinload(DesignatedAction.initiative_agreement).selectinload(
                     InitiativeAgreement.to_organization
                 ),
+                # Whether the row's actions are open to DA activity (#5753).
+                selectinload(DesignatedAction.initiative_agreement).selectinload(
+                    InitiativeAgreement.lifecycle_status
+                ),
             )
             .order_by(*order_by_clauses)
             .offset(offset)
             .limit(pagination.size)
         )
         return result.scalars().all(), total_count
+
+    @repo_handler
+    async def count_designated_actions_awaiting_director(self) -> int:
+        """Designated actions forwarded for the Director's decision (#5017).
+
+        Counted by the module-wide list's own query, so the dashboard count
+        always equals the filtered list its link opens."""
+        from lcfs.web.api.initiative_agreement.workflow import (
+            SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+        )
+
+        _, total = await self.get_designated_actions_paginated(
+            None,
+            PaginationRequestSchema(
+                page=1,
+                size=1,
+                filters=[
+                    FilterModel(
+                        field="current_status",
+                        filter_type="text",
+                        type="equals",
+                        filter=SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+                    )
+                ],
+            ),
+        )
+        return total
 
     @repo_handler
     async def get_designated_action_by_id(
@@ -1494,6 +1604,127 @@ class InitiativeAgreementRepository:
         if for_update:
             query = query.with_for_update(of=DaEocSubmission)
         return list((await self.db.execute(query)).scalars().all())
+
+    @repo_handler
+    async def get_submission_review_states(
+        self, designated_action_ids: Sequence[int]
+    ) -> Dict[int, dict]:
+        """Each action's latest non-Draft DA/EOC submission (#5755, #5757):
+        its id, status, current sub-status and whether the analyst
+        recommended it, keyed by action id. Actions with nothing submitted
+        are absent. A sub-status is reported only while the submission is
+        Submitted, and the recommendation only while one awaits a decision
+        (#5017)."""
+        from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+            EVENT_REVIEW_STATUS_CHANGE,
+            EVENT_SUB_STATUS_CHANGE,
+            DaEocSubmission,
+            DaEocSubmissionHistory,
+        )
+        from lcfs.web.api.initiative_agreement.workflow import (
+            SUBMISSION_STATUS_DRAFT,
+            SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+            SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+            SUBMISSION_STATUSES_WITH_SUB_STATUS,
+        )
+
+        ids = sorted({i for i in designated_action_ids if i is not None})
+        if not ids:
+            return {}
+        latest = (
+            await self.db.execute(
+                select(
+                    DaEocSubmission.designated_action_id,
+                    DaEocSubmission.da_eoc_submission_id,
+                    DaEocSubmission.status,
+                )
+                .where(
+                    DaEocSubmission.designated_action_id.in_(ids),
+                    DaEocSubmission.status != SUBMISSION_STATUS_DRAFT,
+                )
+                .distinct(DaEocSubmission.designated_action_id)
+                .order_by(
+                    DaEocSubmission.designated_action_id,
+                    DaEocSubmission.da_eoc_submission_id.desc(),
+                )
+            )
+        ).all()
+        states = {
+            action_id: {
+                "submission_id": submission_id,
+                "status": status,
+                "sub_status": None,
+                "recommended": None,
+            }
+            for action_id, submission_id, status in latest
+        }
+        open_ids = [
+            state["submission_id"]
+            for state in states.values()
+            if state["status"] in SUBMISSION_STATUSES_WITH_SUB_STATUS
+        ]
+        if open_ids:
+            # The latest sub-status event wins, a NULL clear included (see
+            # current_sub_status_query).
+            sub_statuses = dict(
+                (
+                    await self.db.execute(
+                        select(
+                            DaEocSubmissionHistory.da_eoc_submission_id,
+                            DaEocSubmissionHistory.sub_status,
+                        )
+                        .where(
+                            DaEocSubmissionHistory.da_eoc_submission_id.in_(open_ids),
+                            DaEocSubmissionHistory.event == EVENT_SUB_STATUS_CHANGE,
+                        )
+                        .distinct(DaEocSubmissionHistory.da_eoc_submission_id)
+                        .order_by(
+                            DaEocSubmissionHistory.da_eoc_submission_id,
+                            DaEocSubmissionHistory.da_eoc_submission_history_id.desc(),
+                        )
+                    )
+                ).all()
+            )
+            for state in states.values():
+                state["sub_status"] = sub_statuses.get(state["submission_id"])
+        recommended_ids = [
+            state["submission_id"]
+            for state in states.values()
+            if state["status"]
+            in (
+                SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
+                SUBMISSION_STATUS_RECOMMENDED_BY_MANAGER,
+            )
+        ]
+        if recommended_ids:
+            # The latest step that took a position wins, as in the approval
+            # guard (_latest_recommendation).
+            recommendation = DaEocSubmissionHistory.snapshot["recommendation"]
+            recommendations = dict(
+                (
+                    await self.db.execute(
+                        select(
+                            DaEocSubmissionHistory.da_eoc_submission_id,
+                            recommendation.as_boolean(),
+                        )
+                        .where(
+                            DaEocSubmissionHistory.da_eoc_submission_id.in_(
+                                recommended_ids
+                            ),
+                            DaEocSubmissionHistory.event == EVENT_REVIEW_STATUS_CHANGE,
+                            recommendation.as_boolean().isnot(None),
+                        )
+                        .distinct(DaEocSubmissionHistory.da_eoc_submission_id)
+                        .order_by(
+                            DaEocSubmissionHistory.da_eoc_submission_id,
+                            DaEocSubmissionHistory.da_eoc_submission_history_id.desc(),
+                        )
+                    )
+                ).all()
+            )
+            for state in states.values():
+                state["recommended"] = recommendations.get(state["submission_id"])
+        return states
 
     @repo_handler
     async def get_eoc_document_snapshot(self, designated_action_id: int):

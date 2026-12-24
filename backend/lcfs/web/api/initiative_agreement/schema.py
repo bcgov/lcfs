@@ -132,7 +132,9 @@ class CreateInitiativeAgreementHistorySchema(BaseSchema):
 
 
 class DesignatedActionStatusSchema(BaseSchema):
-    designated_action_status_id: int
+    # None when an organization reads an internal review step as Submitted
+    # (#5754): the id would name the step.
+    designated_action_status_id: Optional[int] = None
     status: str
     # Drives the workflow progress stepper on the action detail page.
     display_order: Optional[int] = None
@@ -187,6 +189,16 @@ class DesignatedActionSchema(BaseSchema):
     # How the record stands in an open change order (added, edited or
     # removed), for IDIR readers; None outside a change order (#5555).
     change_order_state: Optional[str] = None
+    # The latest non-Draft DA/EOC submission's status, where review now runs
+    # (#5755), and its internal sub-status (#5757). An organization reads
+    # the status through organization_submission_status and never gets a
+    # sub-status. None before anything is submitted.
+    submission_status: Optional[str] = None
+    submission_sub_status: Optional[str] = None
+    # Whether the analyst recommended the submission, while a decision on it
+    # is pending (#5017). A submission that was not recommended can be
+    # returned or rejected but not approved. Never sent to an organization.
+    submission_recommended: Optional[bool] = None
 
     class Config:
         from_attributes = True
@@ -243,6 +255,14 @@ class EvidenceRequirementUpdateSchema(BaseSchema):
 
 
 class DesignatedActionWorkflowSchema(BaseSchema):
+    action: str
+    comment: Optional[str] = None
+    recommended_credits: Optional[int] = None
+
+
+class SubmissionReviewSchema(BaseSchema):
+    """A review step on the latest DA/EOC submission (#5755)."""
+
     action: str
     comment: Optional[str] = None
     recommended_credits: Optional[int] = None
@@ -310,6 +330,15 @@ class DesignatedActionProfileSchema(DesignatedActionSchema):
     can_edit_package: bool = False
     # The agreement's lifecycle status, which the read-only notice names.
     agreement_lifecycle_status: Optional[str] = None
+    # Whether review, assessments, credits and assignment are open on this
+    # action (#5753): only while the package is Underway.
+    # ensure_open_to_da_activity enforces it.
+    da_activity_open: bool = False
+    # The latest non-Draft submission and the review actions this caller may
+    # take on it now (#5755). Derived from SUBMISSION_TRANSITIONS, so the
+    # page and the API cannot disagree.
+    submission_id: Optional[int] = None
+    submission_actions: List[str] = []
 
 
 class DesignatedActionsListSchema(BaseSchema):
@@ -329,6 +358,8 @@ class DesignatedActionListItemSchema(DesignatedActionSchema):
     ia_code: Optional[str] = None
     # An agreement can be saved before its organization is known (#5186).
     organization: Optional[OrganizationSchema] = None
+    # Whether the analyst can be assigned from the grid (#5753).
+    da_activity_open: bool = False
 
 
 class AllDesignatedActionsListSchema(BaseSchema):
@@ -580,6 +611,9 @@ class EOCSchema(BaseSchema):
     submission_information_requests: dict[str, List[EOCInformationRequestSchema]] = (
         Field(default_factory=dict)
     )
+    # The latest submission's internal sub-status, for government only
+    # (#5757).
+    sub_status: Optional[str] = None
 
 
 # Quill markup is verbose; this still leaves room well beyond the seven or

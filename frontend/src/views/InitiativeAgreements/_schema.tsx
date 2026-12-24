@@ -10,6 +10,7 @@ import {
 } from '@/hooks/useInitiativeAgreements'
 import { DAAssignedAnalystCell } from './components/DAAssignedAnalystCell'
 import { dateFormatter, numberFormatter } from '@/utils/formatters'
+import { reviewStatusLabel } from './submissionStatus'
 import {
   InitiativeAgreementStatusRenderer,
   LastCommentRenderer
@@ -21,6 +22,8 @@ type InitiativeAgreementGridRow = {
   actionNumber?: number | string
   initiativeAgreementId?: number | string
   currentStatus?: { status?: string }
+  submissionStatus?: string | null
+  submissionSubStatus?: string | null
   assignedAnalyst?: { userProfileId?: number | string }
   lastComment?: { fullName?: string; comment?: string }
   creditAllocation?: number | null
@@ -231,8 +234,12 @@ export const designatedActionColDefs = (
     field: 'currentStatus',
     headerName: t('initiativeAgreement:actions.columns.status'),
     minWidth: 170,
-    filter: false,
-    valueGetter: ({ data }) => data?.currentStatus?.status || ''
+    // The list endpoint filters on this same label.
+    filter: 'agTextColumnFilter',
+    filterParams: TEXT_FILTER_PARAMS,
+    // Once evidence is submitted, the submission's status and, for IDIR,
+    // its sub-status (#5755, #5757).
+    valueGetter: ({ data }) => reviewStatusLabel(data)
   },
   {
     colId: 'assignedAnalyst',

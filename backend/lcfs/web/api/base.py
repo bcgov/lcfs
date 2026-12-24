@@ -514,8 +514,7 @@ class PaginatedQueryBuilder:
 
             filter_value = (
                 filter_model.values
-                if filter_model.filter_type == "set"
-                and filter_model.values is not None
+                if filter_model.filter_type == "set" and filter_model.values is not None
                 else filter_model.filter
             )
             if filter_model.filter_type == "date":
@@ -748,6 +747,9 @@ class NotificationTypeEnum(Enum):
     )
     IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_INFORMATION_SUBMITTED = (
         "IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_INFORMATION_SUBMITTED"
+    )
+    IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_SUBMITTED = (
+        "IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_SUBMITTED"
     )
 
     def __str__(self):

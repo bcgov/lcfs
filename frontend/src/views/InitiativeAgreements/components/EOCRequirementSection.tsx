@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import BCButton from '@/components/BCButton'
 import BCBox from '@/components/BCBox'
 import { evidencePlainText } from './evidenceRichText'
+import { visuallyHidden } from '../submissionStatus'
 import { EOCRequirementResponses } from './EOCRequirementResponses'
 import type {
   EOCResponse,
@@ -29,6 +30,12 @@ interface EOCRequirementSectionProps {
   statusLabel?: ReactNode
   intro?: ReactNode
   children?: ReactNode
+  // Keeps element IDs unique when the same EOC shows twice on a page: the
+  // current evidence and a submission in the history.
+  idPrefix?: string
+  // Read before the EOC heading, but not shown: which submission in the
+  // history this is, so each section's name is unique (#5756).
+  headingContext?: string
 }
 
 export const EOCRequirementSection = ({
@@ -44,7 +51,9 @@ export const EOCRequirementSection = ({
   showSave = true,
   statusLabel = null,
   intro = null,
-  children = null
+  children = null,
+  idPrefix = 'eoc-response',
+  headingContext
 }: EOCRequirementSectionProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const title =
@@ -66,8 +75,8 @@ export const EOCRequirementSection = ({
     >
       <AccordionSummary
         expandIcon={<ExpandMoreIcon />}
-        id={`eoc-response-heading-${requirement.id}`}
-        aria-controls={`eoc-response-details-${requirement.id}`}
+        id={`${idPrefix}-heading-${requirement.id}`}
+        aria-controls={`${idPrefix}-details-${requirement.id}`}
         sx={{
           minHeight: 62,
           '& .MuiAccordionSummary-content': {
@@ -80,7 +89,14 @@ export const EOCRequirementSection = ({
           fontWeight: 700
         }}
       >
-        <span>{heading}</span>
+        <span>
+          {headingContext && (
+            <BCBox component="span" sx={visuallyHidden}>
+              {headingContext}:{' '}
+            </BCBox>
+          )}
+          {heading}
+        </span>
         {statusLabel && (
           <Chip
             size="small"
@@ -91,7 +107,7 @@ export const EOCRequirementSection = ({
         )}
       </AccordionSummary>
       <AccordionDetails
-        id={`eoc-response-details-${requirement.id}`}
+        id={`${idPrefix}-details-${requirement.id}`}
         sx={{ px: 2.5, pb: 2.5 }}
       >
         {intro}
