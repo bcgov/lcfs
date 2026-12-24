@@ -5,11 +5,160 @@ import subprocess
 import sys
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import asyncpg
 import pytest
+from alembic import command
+from alembic.config import Config
 
 from lcfs.db.migrations import inventory
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("replication_role", ["origin", "replica"])
+@pytest.mark.parametrize("client_encoding", ["UTF8", "LATIN1"])
+@pytest.mark.parametrize("standard_strings", ["on", "off"])
+async def test_baseline_assets_leave_alembic_transaction_settings_intact(
+    tmp_path, replication_role, client_encoding, standard_strings
+):
+    host = os.environ.get("LCFS_INVENTORY_TEST_HOST")
+    if not host:
+        pytest.skip("Run with docker-compose.migration-inventory.yml")
+
+    database = "baseline_" + uuid.uuid4().hex
+    admin = await asyncpg.connect(
+        host=host, user="lcfs", password="inventory_test_only", database="postgres"
+    )
+    role_existed = await admin.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'basic_lcfs_reporting_role')"
+    )
+    await admin.execute(f'CREATE DATABASE "{database}"')
+    tablespace = "baseline_space_" + uuid.uuid4().hex
+    access_method = "baseline_heap_" + uuid.uuid4().hex
+    await admin.execute(f"COPY (SELECT 1) TO PROGRAM 'mkdir -m 700 /tmp/{tablespace}'")
+    await admin.execute(f"CREATE TABLESPACE {tablespace} LOCATION '/tmp/{tablespace}'")
+    setup = await asyncpg.connect(
+        host=host, user="lcfs", password="inventory_test_only", database=database
+    )
+    try:
+        await setup.execute(
+            f"CREATE ACCESS METHOD {access_method} TYPE TABLE HANDLER heap_tableam_handler"
+        )
+    finally:
+        await setup.close()
+    assets = Path(__file__).resolve().parents[2] / "db/migrations/baseline_assets"
+    versions = tmp_path / "versions"
+    versions.mkdir()
+    (tmp_path / "env.py").write_text(f"""import asyncio
+from alembic import context
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+async def run():
+    engine = create_async_engine(context.config.get_main_option("sqlalchemy.url"))
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text("SET search_path TO public, pg_catalog"))
+            await connection.execute(text("SET client_encoding = '{client_encoding}'"))
+            await connection.execute(text("SET standard_conforming_strings = {standard_strings}"))
+            await connection.execute(text("SET default_tablespace = {tablespace}"))
+            await connection.execute(text("SET default_table_access_method = {access_method}"))
+            await connection.commit()
+            await connection.execute(text("SET LOCAL statement_timeout = '90s'"))
+            await connection.execute(text("SET LOCAL client_min_messages = error"))
+            await connection.execute(
+                text("SELECT set_config('session_replication_role', :role, true)"),
+                {{"role": {replication_role!r}}},
+            )
+            def migrate(sync_connection):
+                context.configure(connection=sync_connection, transaction_per_migration=True)
+                with context.begin_transaction():
+                    context.run_migrations()
+            await connection.run_sync(migrate)
+            await connection.commit()
+            assert (await connection.execute(text("SHOW search_path"))).scalar() == "public, pg_catalog"
+            assert (await connection.execute(text("SHOW client_encoding"))).scalar() == "{client_encoding}"
+            assert (await connection.execute(text("SHOW standard_conforming_strings"))).scalar() == "{standard_strings}"
+            assert (await connection.execute(text("SHOW default_tablespace"))).scalar() == "{tablespace}"
+            assert (await connection.execute(text("SHOW default_table_access_method"))).scalar() == "{access_method}"
+    finally:
+        await engine.dispose()
+
+asyncio.run(run())
+""")
+    (versions / "baseline.py").write_text(f"""from pathlib import Path
+from alembic import op
+from sqlalchemy import text
+from sqlalchemy.util.concurrency import await_only
+
+revision = "baseline_test"
+down_revision = None
+branch_labels = None
+depends_on = None
+assets = Path({str(assets)!r})
+
+def upgrade():
+    connection = op.get_bind()
+    driver = connection.connection.driver_connection
+    for asset in ("schema.sql", "data.sql"):
+        await_only(driver.execute((assets / asset).read_text()))
+    assert connection.execute(text("SHOW search_path")).scalar() == "public, pg_catalog"
+    assert connection.execute(text("SHOW statement_timeout")).scalar() == "90s"
+    assert connection.execute(text("SHOW client_min_messages")).scalar() == "error"
+    assert connection.execute(text("SELECT count(*) FROM compliance_period")).scalar() > 0
+    assert connection.execute(text("SHOW session_replication_role")).scalar() == {replication_role!r}
+    assert connection.execute(text("SHOW client_encoding")).scalar() == "{client_encoding}"
+    assert connection.execute(text("SHOW standard_conforming_strings")).scalar() == "{standard_strings}"
+    assert connection.execute(text("SHOW default_tablespace")).scalar() == "{tablespace}"
+    assert connection.execute(text("SHOW default_table_access_method")).scalar() == "{access_method}"
+    connection.execute(text("CREATE TABLE following_baseline (id integer)"))
+    assert connection.execute(text("SELECT t.spcname FROM pg_class c JOIN pg_tablespace t ON t.oid = c.reltablespace WHERE c.relname = 'following_baseline'")).scalar() == "{tablespace}"
+    assert connection.execute(text("SELECT a.amname FROM pg_class c JOIN pg_am a ON a.oid = c.relam WHERE c.relname = 'following_baseline'")).scalar() == "{access_method}"
+
+def downgrade():
+    raise NotImplementedError
+""")
+    config = Config()
+    config.set_main_option("script_location", str(tmp_path))
+    config.set_main_option(
+        "sqlalchemy.url",
+        f"postgresql+asyncpg://lcfs:inventory_test_only@{host}/{database}",
+    )
+    try:
+        await asyncio.to_thread(command.upgrade, config, "head")
+        connection = await asyncpg.connect(
+            host=host, user="lcfs", password="inventory_test_only", database=database
+        )
+        try:
+            assert (
+                await connection.fetchval(
+                    "SELECT version_num FROM public.alembic_version"
+                )
+                == "baseline_test"
+            )
+            assert (
+                await connection.fetchval(
+                    "SELECT count(*) FROM public.compliance_period"
+                )
+                > 0
+            )
+            rows = await connection.fetch(
+                "SELECT to_jsonb(u)::text AS row FROM public.unit_of_measure AS u"
+            )
+            reference = json.loads((assets / "reference/rows.json").read_text())
+            assert {row["row"] for row in rows} == set(
+                reference["public.unit_of_measure"]
+            )
+        finally:
+            await connection.close()
+    finally:
+        await admin.execute(f'DROP DATABASE "{database}" WITH (FORCE)')
+        await admin.execute(f"DROP TABLESPACE {tablespace}")
+        await admin.execute(f"COPY (SELECT 1) TO PROGRAM 'rmdir /tmp/{tablespace}'")
+        if not role_existed:
+            await admin.execute("DROP ROLE IF EXISTS basic_lcfs_reporting_role")
+        await admin.close()
 
 
 def snapshot(path, *, rows=True, definition="SELECT 1"):
@@ -49,15 +198,64 @@ def test_compare_ignores_only_outer_random_restriction_keys(tmp_path):
     assert "GRANT EXECUTE" in normalized
 
 
+def test_compare_ignores_restore_only_catalog_ids_and_array_deparser(tmp_path):
+    snapshot(tmp_path / "old")
+    snapshot(tmp_path / "new")
+    for side, oid, position, cast in (
+        ("old", "123", 1, "ANY ((ARRAY['Draft'::character varying])::text[]))"),
+        ("new", "456", 7, "ANY (ARRAY[('Draft'::character varying)::text]))"),
+    ):
+        path = tmp_path / side
+        catalog = json.loads((path / "inventory.json").read_text())
+        catalog["dependencies"] = {
+            f"toast_{oid}": {
+                "object_type": "toast table",
+                "object": f"pg_toast.pg_toast_{oid}",
+            },
+            f"fk_{oid}": {
+                "object_type": "trigger",
+                "object": f'"RI_ConstraintTrigger_c_{oid}" on public.lookup',
+            },
+            "application": {
+                "object_type": "trigger",
+                "object": "audit on public.lookup",
+            },
+        }
+        catalog["view_dependencies"] = {
+            str(position): {
+                "view": "public.example",
+                "referenced": "public.lookup",
+                "referenced_column": "status",
+                "dependency_kind": "r",
+            }
+        }
+        catalog["views"]["public.example"]["definition"] = f"SELECT {cast}"
+        (path / "inventory.json").write_text(inventory.canonical_json(catalog))
+        (path / "schema.sql").write_text(f"CREATE VIEW example AS SELECT {cast};\n")
+    assert inventory.compare_snapshots(tmp_path / "old", tmp_path / "new")
+
+    new = tmp_path / "new" / "inventory.json"
+    catalog = json.loads(new.read_text())
+    catalog["dependencies"]["application"]["object"] = "changed audit trigger"
+    new.write_text(inventory.canonical_json(catalog))
+    assert not inventory.compare_snapshots(tmp_path / "old", tmp_path / "new")
+
+
 @pytest.mark.parametrize(
     "filename", ["inventory.json", "rows.json", "sequence-state.json", "schema.sql"]
 )
 def test_compare_retains_complete_differences(tmp_path, capsys, filename):
     snapshot(tmp_path / "old")
     snapshot(tmp_path / "new")
-    (tmp_path / "new" / filename).write_text(
-        "first difference\n" + "unchanged\n" * 20 + "last difference\n"
-    )
+    replacement = "first difference\n" + "unchanged\n" * 20 + "last difference\n"
+    if filename == "inventory.json":
+        (tmp_path / "new" / filename).write_text(
+            inventory.canonical_json(
+                {"views": {"public.example": {"definition": replacement}}}
+            )
+        )
+    else:
+        (tmp_path / "new" / filename).write_text(replacement)
     assert not inventory.compare_snapshots(tmp_path / "old", tmp_path / "new")
     output = capsys.readouterr().out
     assert "first difference" in output and "last difference" in output

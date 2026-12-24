@@ -192,7 +192,47 @@ def canonical_json(value: object) -> str:
 def normalize_schema_dump(source: str) -> str:
     # Only the outer pg_dump wrapper is random; function bodies may contain this text.
     source = re.sub(r"\A((?:--[^\n]*\n|\s)*?)\\restrict \S+(?=\n)", r"\1", source)
-    return re.sub(r"(?m)^\\unrestrict \S+(?=\s*\Z)", "", source)
+    return normalize_deparsed_arrays(
+        re.sub(r"(?m)^\\unrestrict \S+(?=\s*\Z)", "", source)
+    )
+
+
+def normalize_deparsed_arrays(source: str) -> str:
+    # PostgreSQL 17 rewrites this equivalent text[] cast when parsing pg_dump SQL.
+    pattern = r"ANY \(\(ARRAY\[(?P<items>(?:'[^']+'::character varying(?:, )?)+)\]\)::text\[\]\)\)"
+
+    def replace(match: re.Match[str]) -> str:
+        items = match["items"].split(", ")
+        return "ANY (ARRAY[" + ", ".join(f"({item})::text" for item in items) + "]))"
+
+    return re.sub(pattern, replace, source)
+
+
+def comparable_inventory(source: str) -> str:
+    inventory = json.loads(source)
+    inventory["dependencies"] = {
+        key: value
+        for key, value in inventory.get("dependencies", {}).items()
+        if value["object_type"] != "toast table"
+        and not (
+            value["object_type"] == "trigger"
+            and value["object"].startswith('"RI_ConstraintTrigger_')
+        )
+    }
+    inventory["view_dependencies"] = {
+        canonical_json(
+            [
+                edge["view"],
+                edge["referenced"],
+                edge["referenced_column"],
+                edge["dependency_kind"],
+            ]
+        ).strip(): edge
+        for edge in inventory.get("view_dependencies", {}).values()
+    }
+    for view in inventory.get("views", {}).values():
+        view["definition"] = normalize_deparsed_arrays(view["definition"])
+    return canonical_json(inventory)
 
 
 def compare_snapshots(left: Path, right: Path, schema_only: bool = False) -> bool:
@@ -210,6 +250,8 @@ def compare_snapshots(left: Path, right: Path, schema_only: bool = False) -> boo
         new = (right / filename).read_text(encoding="utf-8")
         if filename == "schema.sql":
             old, new = normalize_schema_dump(old), normalize_schema_dump(new)
+        elif filename == "inventory.json":
+            old, new = comparable_inventory(old), comparable_inventory(new)
         if old != new:
             equal = False
             print(

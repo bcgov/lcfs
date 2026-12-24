@@ -1,0 +1,514 @@
+{
+  "public.additional_attribute_additional_attribute_id_seq": {
+    "is_called": true,
+    "last_value": 12
+  },
+  "public.additional_carbon_intensity_additional_uci_id_seq": {
+    "is_called": true,
+    "last_value": 78
+  },
+  "public.admin_adjustment_admin_adjustment_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.admin_adjustment_history_admin_adjustment_history_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.admin_adjustment_status_admin_adjustment_status_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.aggregator_issuance_aggregator_issuance_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.allocation_agreement_allocation_agreement_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.allocation_transaction_type_allocation_transaction_type_id_seq": {
+    "is_called": true,
+    "last_value": 2
+  },
+  "public.audit_log_audit_log_id_seq": {
+    "is_called": true,
+    "last_value": 1787
+  },
+  "public.category_carbon_intensity_category_carbon_intensity_id_seq": {
+    "is_called": true,
+    "last_value": 43
+  },
+  "public.charging_equipment_charging_equipment_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.charging_equipment_status_charging_equipment_status_id_seq": {
+    "is_called": true,
+    "last_value": 5
+  },
+  "public.charging_power_output_charging_power_output_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.charging_site_charging_site_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.charging_site_status_charging_site_status_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.ci_application_ci_application_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.ci_application_fuel_code_asso_ci_application_fuel_code_asso_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.ci_application_history_ci_application_history_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.ci_application_status_ci_application_status_id_seq": {
+    "is_called": true,
+    "last_value": 5
+  },
+  "public.comment_category_comment_category_id_seq": {
+    "is_called": true,
+    "last_value": 7
+  },
+  "public.compliance_period_compliance_period_id_seq": {
+    "is_called": true,
+    "last_value": 23
+  },
+  "public.compliance_report_charging_eq_charging_equipment_compliance_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.compliance_report_compliance_report_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.compliance_report_history_compliance_report_history_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.compliance_report_organization_sna_organization_snapshot_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.compliance_report_penalty_status__penalty_status_history_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.compliance_report_status_compliance_report_status_id_seq": {
+    "is_called": true,
+    "last_value": 6
+  },
+  "public.compliance_report_summary_summary_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.credit_market_audit_log_credit_market_audit_log_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.da_eoc_information_request_da_eoc_information_request_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.da_eoc_submission_da_eoc_submission_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.da_eoc_submission_history_da_eoc_submission_history_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.default_carbon_intensity_default_carbon_intensity_id_seq": {
+    "is_called": true,
+    "last_value": 171
+  },
+  "public.designated_action_designated_action_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.designated_action_history_designated_action_history_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.designated_action_status_designated_action_status_id_seq": {
+    "is_called": true,
+    "last_value": 12
+  },
+  "public.designated_action_version_designated_action_version_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.document_document_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.document_folder_folder_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.end_use_type_end_use_type_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.end_user_type_end_user_type_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.energy_density_energy_density_id_seq": {
+    "is_called": true,
+    "last_value": 329
+  },
+  "public.energy_effectiveness_ratio_eer_id_seq": {
+    "is_called": true,
+    "last_value": 742
+  },
+  "public.evidence_requirement_evidence_requirement_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.evidence_requirement_version_evidence_requirement_version_i_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.evidence_submission_evidence_submission_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.evidence_submission_status_evidence_submission_status_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.expected_use_type_expected_use_type_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.feedstock_fuel_transport_mode_feedstock_fuel_transport_mode_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.final_supply_equipment_final_supply_equipment_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.finished_fuel_transport_mode_finished_fuel_transport_mode_i_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.forms_form_id_seq": {
+    "is_called": true,
+    "last_value": 3
+  },
+  "public.fuel_category_fuel_category_id_seq": {
+    "is_called": true,
+    "last_value": 3
+  },
+  "public.fuel_code_additional_attribut_fuel_code_additional_attribut_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.fuel_code_fuel_code_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.fuel_code_history_fuel_code_history_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.fuel_code_prefix_fuel_code_prefix_id_seq": {
+    "is_called": true,
+    "last_value": 2
+  },
+  "public.fuel_code_status_fuel_code_status_id_seq": {
+    "is_called": true,
+    "last_value": 3
+  },
+  "public.fuel_export_fuel_export_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.fuel_instance_fuel_instance_id_seq": {
+    "is_called": true,
+    "last_value": 31
+  },
+  "public.fuel_production_facility_fuel_production_facility_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.fuel_supply_fuel_supply_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.fuel_type_fuel_type_id_seq": {
+    "is_called": true,
+    "last_value": 23
+  },
+  "public.government_notification_government_notification_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.initiative_agreement_change_o_initiative_agreement_change_o_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.initiative_agreement_history_initiative_agreement_history_i_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.initiative_agreement_initiative_agreement_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.initiative_agreement_lifecycl_initiative_agreement_lifecyc_seq1": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.initiative_agreement_lifecycl_initiative_agreement_lifecycl_seq": {
+    "is_called": true,
+    "last_value": 5
+  },
+  "public.initiative_agreement_note_initiative_agreement_note_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.initiative_agreement_note_ver_initiative_agreement_note_ver_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.initiative_agreement_status_initiative_agreement_status_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.initiative_agreement_version_initiative_agreement_version_i_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.internal_comment_internal_comment_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.lcjfip_application_history_lcjfip_application_history_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.lcjfip_application_lcjfip_application_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.lcjfip_application_period_lcjfip_application_period_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.lcjfip_application_status_lcjfip_application_status_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.lcjfip_car_type_lcjfip_car_type_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.lcjfip_certificate_type_lcjfip_certificate_type_id_seq": {
+    "is_called": true,
+    "last_value": 5
+  },
+  "public.lcjfip_feedstock_source_lcjfip_feedstock_source_id_seq": {
+    "is_called": true,
+    "last_value": 12
+  },
+  "public.lcjfip_incentive_option_lcjfip_incentive_option_id_seq": {
+    "is_called": true,
+    "last_value": 3
+  },
+  "public.lcjfip_incentive_rate_lcjfip_incentive_rate_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.lcjfip_purchase_detail_lcjfip_purchase_detail_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.level_of_equipment_level_of_equipment_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.location_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.login_bg_image_login_bg_image_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.notification_channel_notification_channel_id_seq": {
+    "is_called": true,
+    "last_value": 2
+  },
+  "public.notification_channel_subscrip_notification_channel_subscrip_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.notification_message_notification_message_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.notification_type_notification_type_id_seq": {
+    "is_called": true,
+    "last_value": 35
+  },
+  "public.notional_transfer_notional_transfer_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.organization_address_organization_address_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.organization_attorney_address_organization_attorney_address_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.organization_available_role_organization_available_role_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.organization_company_overview_backup_organization_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.organization_early_issuance_by_ye_early_issuance_by_year_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.organization_link_keys_link_key_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.organization_organization_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.organization_status_organization_status_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.organization_type_association_organization_type_association_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.organization_type_organization_type_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.other_uses_other_uses_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.pathway_additional_attribute_pathway_additional_attribute_i_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.pathway_application_type_pathway_application_type_id_seq": {
+    "is_called": true,
+    "last_value": 2
+  },
+  "public.pathway_feedstock_transport_m_pathway_feedstock_transport_m_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.pathway_finished_fuel_transpo_pathway_finished_fuel_transpo_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.pathway_fuel_code_type_pathway_fuel_code_type_id_seq": {
+    "is_called": true,
+    "last_value": 2
+  },
+  "public.pathway_pathway_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.penalty_log_penalty_log_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.provision_of_the_act_provision_of_the_act_id_seq": {
+    "is_called": true,
+    "last_value": 10
+  },
+  "public.release_note_override_release_note_override_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.report_opening_report_opening_id_seq": {
+    "is_called": true,
+    "last_value": 12
+  },
+  "public.role_role_id_seq": {
+    "is_called": true,
+    "last_value": 19
+  },
+  "public.scheduled_tasks_id_seq": {
+    "is_called": true,
+    "last_value": 1
+  },
+  "public.target_carbon_intensity_target_carbon_intensity_id_seq": {
+    "is_called": true,
+    "last_value": 53
+  },
+  "public.task_executions_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.transaction_transaction_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.transfer_category_transfer_category_id_seq": {
+    "is_called": true,
+    "last_value": 4
+  },
+  "public.transfer_comment_transfer_comment_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.transfer_history_transfer_history_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.transfer_status_transfer_status_id_seq": {
+    "is_called": true,
+    "last_value": 9
+  },
+  "public.transfer_transfer_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.transport_mode_transport_mode_id_seq": {
+    "is_called": true,
+    "last_value": 7
+  },
+  "public.unit_of_measure_uom_id_seq": {
+    "is_called": true,
+    "last_value": 5
+  },
+  "public.user_login_history_user_login_history_id_seq": {
+    "is_called": false,
+    "last_value": 1
+  },
+  "public.user_profile_user_profile_id_seq": {
+    "is_called": true,
+    "last_value": 1
+  },
+  "public.user_role_user_role_id_seq": {
+    "is_called": true,
+    "last_value": 6
+  }
+}

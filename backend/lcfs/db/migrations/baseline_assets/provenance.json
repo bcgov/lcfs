@@ -1,0 +1,21 @@
+{
+  "source_commit": "607307423f32d8ab462dac344a4089cc195b0bde",
+  "source_kind": "immutable git archive; read-only application mount",
+  "tooling_commit": "0939a24cc16d3916786a193ecf1d70f40e547b51",
+  "tooling_kind": "external immutable git archive CLI",
+  "main_image_id": "sha256:a59157df87e0f92d0c1055dede9ea8ad8fa0714b65451b6e6c05c5f662ff79be",
+  "runner_image_id": "sha256:098d541c15652d35a02e052f8e782f3510ac2b0b7894a654162fb1e439d6498c",
+  "source_archive_sha256": "8573c5ba45b0435ba3ab522f9b6e7be0cc77ae70417c8c6859d57644491cb5fd",
+  "tooling_archive_sha256": "413aa402d44fd7c4de5c9fe8c151a40f220a5a2e0ca3f1da825283b5ff085036",
+  "alembic_revisions": [
+    "54225e1186e5"
+  ],
+  "migration_only_ordinary_views": 19,
+  "initialized_ordinary_views": 48,
+  "materialized_views": 8,
+  "server_version": "17.12 (Debian 17.12-1.pgdg13+1)",
+  "dump_version": "pg_dump (PostgreSQL) 17.12 (Debian 17.12-1.pgdg13+1)",
+  "reference_recipe": "old chain + existing view initialization, no seeders",
+  "repeat_comparison": "passed; schema, catalogs, rows and sequence state identical",
+  "team_migration_freeze": false
+}
