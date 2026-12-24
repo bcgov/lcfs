@@ -112,6 +112,26 @@
       }
     }
   },
+  "idirIaAnalyst": {
+    "categories": {
+      "initiativeAgreements": {
+        "title": "Initiative agreements",
+        "eocSubmitted": "Evidence of completion submitted or resubmitted",
+        "eocInformationSubmitted": "Additional information submitted by the organization",
+        "submissionReturned": "Submission returned by the manager or director"
+      }
+    }
+  },
+  "idirIaManager": {
+    "categories": {
+      "initiativeAgreements": {
+        "title": "Initiative agreements",
+        "analystRecommendation": "Submission recommended or not recommended by the analyst",
+        "submissionReturned": "Submission returned by the director",
+        "eocInformationSubmitted": "Additional information submitted in answer to your request"
+      }
+    }
+  },
   "idirDirector": {
     "categories": {
       "governmentNotifications": {
@@ -125,7 +145,8 @@
       },
       "initiativeAgreements": {
         "title": "Initiative agreements and other transactions",
-        "analystRecommendation": "Analyst recommendation"
+        "analystRecommendation": "Analyst recommendation",
+        "managerRecommendation": "Designated action submission recommended by the IA manager"
       },
       "complianceReports": {
         "title": "Compliance & supplemental reports",

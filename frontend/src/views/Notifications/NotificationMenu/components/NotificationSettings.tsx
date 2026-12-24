@@ -6,6 +6,8 @@ import BCeIDNotificationSettings from './BCeIDNotificationSettings'
 import IDIRAnalystNotificationSettings from './IDIRAnalystNotificationSettings'
 import IDIRComplianceManagerNotificationSettings from './IDIRComplianceManagerNotificationSettings'
 import IDIRDirectorNotificationSettings from './IDIRDirectorNotificationSettings'
+import IDIRIAAnalystNotificationSettings from './IDIRIAAnalystNotificationSettings'
+import IDIRIAManagerNotificationSettings from './IDIRIAManagerNotificationSettings'
 
 export const NotificationSettings = () => {
   return (
@@ -28,6 +30,16 @@ export const NotificationSettings = () => {
       {/* IDIR Analyst */}
       <Role roles={[roles.analyst]}>
         <IDIRAnalystNotificationSettings />
+      </Role>
+
+      {/* IDIR IA Manager */}
+      <Role roles={[roles.ia_manager]}>
+        <IDIRIAManagerNotificationSettings />
+      </Role>
+
+      {/* IDIR IA Analyst */}
+      <Role roles={[roles.ia_analyst]}>
+        <IDIRIAAnalystNotificationSettings />
       </Role>
     </>
   )

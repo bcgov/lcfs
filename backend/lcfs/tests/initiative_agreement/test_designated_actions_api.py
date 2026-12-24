@@ -36,6 +36,8 @@ from lcfs.tests.initiative_agreement.test_initiative_agreement_api import (
     _seed_agreement,
     _two_org_ids,
 )
+from lcfs.web.api.notification.repo import NotificationRepository
+from lcfs.web.api.user.services import SUBMISSION_NOTIFICATIONS_BY_ROLE
 
 IDIR_IA_MANAGER = [RoleEnum.IA_MANAGER, RoleEnum.GOVERNMENT]
 IDIR_DIRECTOR = [RoleEnum.DIRECTOR, RoleEnum.GOVERNMENT]
@@ -58,8 +60,9 @@ async def _seed_action(dbsession, agreement, number, name, credits=1000, **overr
     return action
 
 
-async def _seed_ia_analyst(dbsession, username, first, last):
-    """An active IDIR user holding the IA Analyst role."""
+async def _seed_ia_analyst(dbsession, username, first, last, role=RoleEnum.IA_ANALYST):
+    """An active IDIR user holding the role, IA Analyst by default, with the
+    role's submission notices on, as granting it does (#5782)."""
     user = UserProfile(
         keycloak_email=f"{username}@gov.bc.ca",
         keycloak_username=username,
@@ -72,12 +75,13 @@ async def _seed_ia_analyst(dbsession, username, first, last):
     dbsession.add(user)
     await dbsession.flush()
     role_id = (
-        await dbsession.execute(
-            select(Role.role_id).where(Role.name == RoleEnum.IA_ANALYST)
-        )
+        await dbsession.execute(select(Role.role_id).where(Role.name == role))
     ).scalar_one()
     dbsession.add(UserRole(user_profile_id=user.user_profile_id, role_id=role_id))
     await dbsession.flush()
+    await NotificationRepository(dbsession).add_subscriptions_for_notification_types(
+        user.user_profile_id, SUBMISSION_NOTIFICATIONS_BY_ROLE[role]
+    )
     return user
 
 

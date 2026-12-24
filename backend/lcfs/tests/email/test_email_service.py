@@ -508,3 +508,51 @@ async def test_send_email_logs_the_response_when_ches_refuses(
         assert await service.send_email({"subject": "Test"}) is False
 
     assert "mailbox unavailable" in logger.error.call_args.args[0]
+
+
+@pytest.mark.anyio
+async def test_send_role_notification_email_sends_one_email_to_all(
+    mock_email_repo, mock_environment_vars
+):
+    service = CHESEmailService(repo=mock_email_repo)
+    service.send_email = AsyncMock(return_value=True)
+    context = {
+        "subject": "Submission returned to the analyst for DA1-IA2",
+        "action_label": "DA1-IA2",
+        "action_name": "Equipment",
+        "requirement_number": None,
+        "link_path": "/initiative-agreements/2/designated-actions/1",
+        "manage_settings": True,
+    }
+
+    sent = await service.send_role_notification_email(
+        NotificationTypeEnum.IDIR_IA_ANALYST__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED,
+        ["one@example.com", None, "two@example.com"],
+        context,
+    )
+
+    assert sent is True
+    [payload] = service.send_email.await_args.args
+    # Blind copies, so recipients do not see each other.
+    assert payload["bcc"] == ["one@example.com", "two@example.com"]
+    assert "example.com" not in str(payload["to"])
+    assert "/notifications/configure" in payload["body"]
+    assert "addressed to you" not in payload["body"]
+
+
+@pytest.mark.anyio
+async def test_send_role_notification_email_skips_when_nobody_wants_it(
+    mock_email_repo, mock_environment_vars
+):
+    service = CHESEmailService(repo=mock_email_repo)
+    service.send_email = AsyncMock()
+
+    assert (
+        await service.send_role_notification_email(
+            NotificationTypeEnum.IDIR_IA_ANALYST__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED,
+            [],
+            {},
+        )
+        is False
+    )
+    service.send_email.assert_not_awaited()

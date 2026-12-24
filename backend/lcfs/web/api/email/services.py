@@ -189,13 +189,29 @@ class CHESEmailService:
         Send one notification type's email to one user, not gated by their
         subscriptions (see NotificationService.send_direct_notification).
         """
+        return await self.send_role_notification_email(
+            notification_type, [email], notification_context
+        )
+
+    @service_handler
+    async def send_role_notification_email(
+        self,
+        notification_type: NotificationTypeEnum,
+        emails: List[Optional[str]],
+        notification_context: Dict[str, Any],
+    ) -> bool:
+        """
+        Send one notification type's email to recipients the caller has
+        chosen (see NotificationService.send_role_notification).
+        """
         if not settings.ches_enabled:
             return False
 
         if not self._validate_configuration():
             return False
 
-        if not email:
+        emails = [email for email in emails if email]
+        if not emails:
             return False
 
         notification_context["environment"] = settings.environment.lower()
@@ -204,7 +220,9 @@ class CHESEmailService:
             notification_type.value, notification_context
         )
 
-        email_payload = self._build_email_payload([email], notification_context, email_body)
+        email_payload = self._build_email_payload(
+            emails, notification_context, email_body
+        )
 
         return await self.send_email(email_payload)
 

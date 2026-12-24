@@ -454,6 +454,62 @@ class NotificationService:
                 notification_type, recipient_email, email_context
             )
 
+    async def send_role_notification(
+        self,
+        notification_type: NotificationTypeEnum,
+        notification_data: NotificationMessageSchema,
+        email_context: Dict[str, Any],
+        assigned_user_id: Optional[int] = None,
+    ) -> None:
+        """
+        Notify the active holders of the role a notification type belongs to,
+        on the channels each has on in their settings (#5782). With
+        ``assigned_user_id``, only that user is told, even if they have opted
+        out; everyone is told when they no longer hold the role.
+
+        It reports a step that has already been taken, so a failure here is
+        logged and never undoes that step: the database work has its own
+        savepoint.
+        """
+        try:
+            async with self.repo.db.begin_nested():
+                holders = await self.repo.get_role_notification_holders(
+                    notification_type
+                )
+                assigned = [
+                    holder
+                    for holder in holders
+                    if holder.user_profile_id == assigned_user_id
+                ]
+                recipients = assigned or holders
+                messages = [
+                    NotificationMessage(
+                        **notification_data.model_dump(
+                            exclude_unset=True, exclude={"deleted"}
+                        ),
+                        notification_type_id=holder.notification_type_id,
+                        related_user_profile_id=holder.user_profile_id,
+                    )
+                    for holder in recipients
+                    if ChannelEnum.IN_APP in holder.channels
+                ]
+                if messages:
+                    await self.repo.create_notification_messages(messages)
+            await self.email_service.send_role_notification_email(
+                notification_type,
+                [
+                    holder.email
+                    for holder in recipients
+                    if ChannelEnum.EMAIL in holder.channels
+                ],
+                {**email_context, "manage_settings": True},
+            )
+        except Exception:
+            logger.exception(
+                "Role notification failed",
+                notification_type=notification_type.value,
+            )
+
     @service_handler
     async def delete_subscriptions_for_user_role(
         self, user_profile_id: int, role_id: int

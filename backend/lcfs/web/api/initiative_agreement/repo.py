@@ -1447,6 +1447,20 @@ class InitiativeAgreementRepository:
         return list(result.scalars().all())
 
     @repo_handler
+    async def is_ia_manager(self, user_profile_id: Optional[int]) -> bool:
+        """Whether the user holds the IA Manager role."""
+        return bool(
+            await self.db.scalar(
+                select(
+                    exists()
+                    .where(UserRole.user_profile_id == user_profile_id)
+                    .where(UserRole.role_id == Role.role_id)
+                    .where(Role.name == RoleEnum.IA_MANAGER)
+                )
+            )
+        )
+
+    @repo_handler
     async def next_action_number(self, initiative_agreement_id: int) -> int:
         """Next display number for an agreement's actions.
 

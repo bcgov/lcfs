@@ -36,6 +36,12 @@ vi.mock('../IDIRComplianceManagerNotificationSettings', () => ({
 vi.mock('../IDIRDirectorNotificationSettings', () => ({
   default: () => <div data-test="director-settings" />
 }))
+vi.mock('../IDIRIAAnalystNotificationSettings', () => ({
+  default: () => <div data-test="ia-analyst-settings" />
+}))
+vi.mock('../IDIRIAManagerNotificationSettings', () => ({
+  default: () => <div data-test="ia-manager-settings" />
+}))
 
 describe('NotificationSettings component', () => {
   beforeEach(() => {
@@ -90,6 +96,19 @@ describe('NotificationSettings component', () => {
     expect(screen.queryByTestId('bceid-settings')).not.toBeInTheDocument()
   })
 
+  it.each([
+    [roles.ia_analyst, 'ia-analyst-settings'],
+    [roles.ia_manager, 'ia-manager-settings']
+  ])('renders the %s settings for that role only (#5782)', (role, testId) => {
+    currentUserRoles = [roles.government, role]
+    const { container } = render(<NotificationSettings />)
+
+    expect(screen.getByTestId(testId)).toBeInTheDocument()
+    expect(container.querySelectorAll('[data-test$="-settings"]')).toHaveLength(
+      1
+    )
+  })
+
   it('renders multiple sub-components when user has multiple roles', () => {
     currentUserRoles = [roles.director, roles.analyst]
     render(<NotificationSettings />)
@@ -102,9 +121,9 @@ describe('NotificationSettings component', () => {
     currentUserRoles = null // special flag => useCurrentUser returns { data: null }
     const { container } = render(<NotificationSettings />)
 
-    // There are four <Role> wrappers in the component, each should render the
+    // There are six <Role> wrappers in the component, each should render the
     // loading placeholder when currentUser is null.
     const loadingNodes = container.querySelectorAll('[data-test="loading"]')
-    expect(loadingNodes.length).toBe(4)
+    expect(loadingNodes.length).toBe(6)
   })
 })

@@ -19,7 +19,8 @@ from lcfs.web.api.base import (
 )
 import structlog
 
-from typing import List, Optional, Sequence
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Sequence, Set
 from fastapi import Depends
 from lcfs.db.dependencies import get_async_db_session
 from lcfs.web.exception.exceptions import DataNotFoundException
@@ -32,6 +33,17 @@ from lcfs.web.core.decorators import repo_handler
 from sqlalchemy import and_
 
 logger = structlog.get_logger(__name__)
+
+
+@dataclass
+class RoleNotificationHolder:
+    """An active holder of a notification type's role, and the channels they
+    have on for it."""
+
+    notification_type_id: int
+    user_profile_id: int
+    email: Optional[str]
+    channels: Set[ChannelEnum] = field(default_factory=set)
 
 
 class NotificationRepository:
@@ -561,6 +573,64 @@ class NotificationRepository:
                 )
         result = await self.db.execute(query)
         return result.scalars().all()
+
+    @repo_handler
+    async def get_role_notification_holders(
+        self, notification_type: NotificationTypeEnum
+    ) -> List[RoleNotificationHolder]:
+        """
+        Every active government user holding the role the notification type
+        belongs to, with the channels they have on for it. A holder who has
+        opted out is included with no channels, so a caller can tell an
+        opted-out user from one who no longer holds the role.
+        """
+        # Import locally to avoid circular import
+        from lcfs.db.models.user.UserProfile import UserProfile
+
+        result = await self.db.execute(
+            select(
+                NotificationType.notification_type_id,
+                UserProfile.user_profile_id,
+                UserProfile.email,
+                NotificationChannel.channel_name,
+            )
+            .select_from(NotificationType)
+            .join(UserRole, UserRole.role_id == NotificationType.role_id)
+            .join(UserProfile, UserProfile.user_profile_id == UserRole.user_profile_id)
+            .outerjoin(
+                NotificationChannelSubscription,
+                and_(
+                    NotificationChannelSubscription.user_profile_id
+                    == UserProfile.user_profile_id,
+                    NotificationChannelSubscription.notification_type_id
+                    == NotificationType.notification_type_id,
+                    NotificationChannelSubscription.is_enabled.is_(True),
+                ),
+            )
+            .outerjoin(
+                NotificationChannel,
+                and_(
+                    NotificationChannel.notification_channel_id
+                    == NotificationChannelSubscription.notification_channel_id,
+                    NotificationChannel.enabled.is_(True),
+                ),
+            )
+            .where(
+                NotificationType.name == notification_type.value,
+                UserProfile.is_active.is_(True),
+                UserProfile.organization_id.is_(None),
+            )
+            .order_by(UserProfile.user_profile_id)
+        )
+        holders: Dict[int, RoleNotificationHolder] = {}
+        for type_id, user_profile_id, email, channel in result.all():
+            holder = holders.setdefault(
+                user_profile_id,
+                RoleNotificationHolder(type_id, user_profile_id, email),
+            )
+            if channel is not None:
+                holder.channels.add(channel)
+        return list(holders.values())
 
     @repo_handler
     async def delete_subscriptions_for_user_role(

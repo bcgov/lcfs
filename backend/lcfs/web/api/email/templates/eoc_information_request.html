@@ -76,8 +76,15 @@
                             </p>
 
                             <p class="footer">
+                                {% if manage_settings %}
+                                You received this email because of your role in the
+                                Low Carbon Fuel Standard Portal. To change which
+                                notifications you receive, go to your
+                                <a href="{{ base_url }}/notifications/configure">notification settings</a>.
+                                {% else %}
                                 You received this email because this step in the Low
                                 Carbon Fuel Standard Portal is addressed to you.
+                                {% endif %}
                             </p>
                         </div>
                     </td>

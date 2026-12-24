@@ -38,8 +38,19 @@ export const ROLE_NOTIF_TYPES = {
     'IDIR_DIRECTOR__GOVERNMENT_NOTIFICATION',
     'IDIR_DIRECTOR__TRANSFER__ANALYST_RECOMMENDATION',
     'IDIR_DIRECTOR__INITIATIVE_AGREEMENT__ANALYST_RECOMMENDATION',
+    'IDIR_DIRECTOR__INITIATIVE_AGREEMENT__MANAGER_RECOMMENDATION',
     'IDIR_DIRECTOR__COMPLIANCE_REPORT__MANAGER_RECOMMENDATION',
     'IDIR_DIRECTOR__CI_APPLICATION__ANALYST_RECOMMENDATION'
+  ]),
+  [roles.ia_analyst.toLowerCase()]: new Set([
+    'IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_SUBMITTED',
+    'IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_INFORMATION_SUBMITTED',
+    'IDIR_IA_ANALYST__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED'
+  ]),
+  [roles.ia_manager.toLowerCase()]: new Set([
+    'IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__ANALYST_RECOMMENDATION',
+    'IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED',
+    'IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__EOC_INFORMATION_SUBMITTED'
   ]),
   [roles.signing_authority.toLowerCase()]: new Set([
     'BCEID__GOVERNMENT_NOTIFICATION',
@@ -163,6 +174,38 @@ export const NOTIF_TYPE_CONFIG = {
     2
   ],
 
+  IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_SUBMITTED: [
+    'idirIaAnalyst.categories.initiativeAgreements',
+    'eocSubmitted',
+    2
+  ],
+  IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_INFORMATION_SUBMITTED: [
+    'idirIaAnalyst.categories.initiativeAgreements',
+    'eocInformationSubmitted',
+    2
+  ],
+  IDIR_IA_ANALYST__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED: [
+    'idirIaAnalyst.categories.initiativeAgreements',
+    'submissionReturned',
+    2
+  ],
+
+  IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__ANALYST_RECOMMENDATION: [
+    'idirIaManager.categories.initiativeAgreements',
+    'analystRecommendation',
+    2
+  ],
+  IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED: [
+    'idirIaManager.categories.initiativeAgreements',
+    'submissionReturned',
+    2
+  ],
+  IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__EOC_INFORMATION_SUBMITTED: [
+    'idirIaManager.categories.initiativeAgreements',
+    'eocInformationSubmitted',
+    2
+  ],
+
   IDIR_DIRECTOR__GOVERNMENT_NOTIFICATION: [
     'idirDirector.categories.governmentNotifications',
     'subscription',
@@ -176,6 +219,11 @@ export const NOTIF_TYPE_CONFIG = {
   IDIR_DIRECTOR__INITIATIVE_AGREEMENT__ANALYST_RECOMMENDATION: [
     'idirDirector.categories.initiativeAgreements',
     'analystRecommendation',
+    2
+  ],
+  IDIR_DIRECTOR__INITIATIVE_AGREEMENT__MANAGER_RECOMMENDATION: [
+    'idirDirector.categories.initiativeAgreements',
+    'managerRecommendation',
     2
   ],
   IDIR_DIRECTOR__COMPLIANCE_REPORT__MANAGER_RECOMMENDATION: [

@@ -58,6 +58,8 @@ IDIR_NOTIFICATION_ROLES = {
     RoleEnum.ANALYST,
     RoleEnum.COMPLIANCE_MANAGER,
     RoleEnum.DIRECTOR,
+    RoleEnum.IA_ANALYST,
+    RoleEnum.IA_MANAGER,
 }
 NON_GOV_NOTIFICATION_ROLES = {
     RoleEnum.SUPPLIER,
@@ -75,6 +77,24 @@ GOV_NOTIFICATION_BY_ROLE = {
     RoleEnum.DIRECTOR: NotificationTypeEnum.IDIR_DIRECTOR__GOVERNMENT_NOTIFICATION,
 }
 BCEID_GOV_NOTIFICATION = NotificationTypeEnum.BCEID__GOVERNMENT_NOTIFICATION
+
+# DA/EOC submission notices are on by default for the roles that act on them
+# (#5782). Each user can turn them off in their notification settings.
+SUBMISSION_NOTIFICATIONS_BY_ROLE = {
+    RoleEnum.IA_ANALYST: (
+        NotificationTypeEnum.IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_SUBMITTED,
+        NotificationTypeEnum.IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_INFORMATION_SUBMITTED,
+        NotificationTypeEnum.IDIR_IA_ANALYST__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED,
+    ),
+    RoleEnum.IA_MANAGER: (
+        NotificationTypeEnum.IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__ANALYST_RECOMMENDATION,
+        NotificationTypeEnum.IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED,
+        NotificationTypeEnum.IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__EOC_INFORMATION_SUBMITTED,
+    ),
+    RoleEnum.DIRECTOR: (
+        NotificationTypeEnum.IDIR_DIRECTOR__INITIATIVE_AGREEMENT__MANAGER_RECOMMENDATION,
+    ),
+}
 
 # Login links a profile to the signed-in account by these fields, so only
 # government administrators may change them on an existing profile.
@@ -324,7 +344,8 @@ class UserServices:
     @service_handler
     async def create_user(self, user_create: UserCreateSchema) -> str:
         """
-        Create a new user. Government notifications are always enabled.
+        Create a new user. Government and DA/EOC submission notifications are
+        enabled for the roles that receive them.
         Other notifications are only auto-subscribed when
         AUTO_SUBSCRIBE_NOTIFICATIONS is True.
         """
@@ -352,7 +373,7 @@ class UserServices:
         user = await self.repo.get_user_by_id(user.user_profile_id)
         if user.is_active:
             roles = {RoleEnum(r) for r in user.role_names}
-            await self._ensure_government_notification_subscriptions(user, roles)
+            await self._ensure_default_notification_subscriptions(user, roles)
             if AUTO_SUBSCRIBE_NOTIFICATIONS:
                 if user.is_government:
                     for role_enum in roles.intersection(IDIR_NOTIFICATION_ROLES):
@@ -462,7 +483,7 @@ class UserServices:
 
         # 1) Inactive → Active
         if not was_active and is_active_now:
-            await self._ensure_government_notification_subscriptions(user, new_roles)
+            await self._ensure_default_notification_subscriptions(user, new_roles)
             if AUTO_SUBSCRIBE_NOTIFICATIONS:
                 if user.is_government:
                     for role in new_roles.intersection(IDIR_NOTIFICATION_ROLES):
@@ -506,7 +527,7 @@ class UserServices:
             )
 
         # 3) Remains Active: always delete removed-role subs;
-        #    always keep government notifications enabled for added roles.
+        #    always enable the default notifications of added roles.
         #    only add other new-role subs when AUTO_SUBSCRIBE_NOTIFICATIONS is True.
         elif is_active_now:
             if user.is_government:
@@ -524,7 +545,7 @@ class UserServices:
                     )
 
                 if added_roles:
-                    await self._ensure_government_notification_subscriptions(
+                    await self._ensure_default_notification_subscriptions(
                         user, added_roles
                     )
 
@@ -650,21 +671,26 @@ class UserServices:
 
         return context
 
-    def _get_government_notification_types(
+    def _get_default_notification_types(
         self, roles: set[RoleEnum], is_government: bool
     ) -> list[NotificationTypeEnum]:
         if is_government:
+            ordered = sorted(roles, key=lambda r: r.value)
             return [
                 GOV_NOTIFICATION_BY_ROLE[role]
-                for role in sorted(roles, key=lambda r: r.value)
+                for role in ordered
                 if role in GOV_NOTIFICATION_BY_ROLE
+            ] + [
+                notification_type
+                for role in ordered
+                for notification_type in SUBMISSION_NOTIFICATIONS_BY_ROLE.get(role, ())
             ]
         return [BCEID_GOV_NOTIFICATION]
 
-    async def _ensure_government_notification_subscriptions(
+    async def _ensure_default_notification_subscriptions(
         self, user: UserProfile, roles: set[RoleEnum]
     ) -> None:
-        notification_types = self._get_government_notification_types(
+        notification_types = self._get_default_notification_types(
             roles, user.is_government
         )
         if not notification_types:
