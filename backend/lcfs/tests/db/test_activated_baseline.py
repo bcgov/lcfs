@@ -338,5 +338,22 @@ async def test_cypress_development_seed_and_view_path(databases):
             )
             == 48
         )
+        assert (
+            await connection.fetchval(
+                "SELECT name FROM public.organization WHERE organization_id = 1"
+            )
+            == "TFS1 Fuel Supplier"
+        )
+        assert (
+            await connection.fetchval(
+                "SELECT organization_id FROM public.compliance_report "
+                "WHERE compliance_report_id = 1"
+            )
+            == 1
+        )
+        assert (
+            await connection.fetchval("SELECT count(*) FROM public.vw_fuel_code_base")
+            > 0
+        )
     finally:
         await connection.close()
