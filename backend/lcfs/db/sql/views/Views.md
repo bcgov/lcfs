@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document outlines the LCFS database views organized by their dependency levels. Views must be created in the specified order to avoid reference errors. The frozen reference for #5773 is `backend/lcfs/db/migrations/baseline_assets/reference/inventory.json`, captured after the old migrations **and** view initialization at main commit `607307423f32d8ab462dac344a4089cc195b0bde` (Alembic head `54225e1186e5`). `migrations-only/inventory.json` records the old chain before startup initialization.
+This document outlines the LCFS database views organized by their dependency levels. Views must be created in the specified order to avoid reference errors. The frozen reference for #5773 is `backend/lcfs/db/migrations/baseline_assets/reference/inventory.json`, captured after the old migrations **and** view initialization at main commit `607307423f32d8ab462dac344a4089cc195b0bde` (Alembic head `54225e1186e5`). The separately archived `migrations-only/inventory.json` records the old chain before startup initialization; it is not included in the proposed Git footprint.
 
 > **Note:** All compliance-report analytics views include `compliance_period_id` and `compliance_period` columns so Metabase dashboards can apply field filters consistently.
 
