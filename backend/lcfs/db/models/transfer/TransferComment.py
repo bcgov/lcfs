@@ -15,14 +15,14 @@ class TransferCommentSourceEnum(enum.Enum):
 class TransferComment(BaseModel, Auditable):
     __tablename__ = "transfer_comment"
     __table_args__ = {
-        "comment": "Transfer comments made by organizations or government."
+        "comment": "Stores comments for each transfer."
     }
 
     transfer_comment_id = Column(
         Integer,
         primary_key=True,
         autoincrement=True,
-        comment="Unique identifier for the transfer comment.",
+        comment="Identifier for the transfer comment.",
     )
     transfer_id = Column(
         Integer,
@@ -38,7 +38,7 @@ class TransferComment(BaseModel, Auditable):
             create_type=False,
         ),
         nullable=False,
-        comment="Defines who made the comment (FROM_ORG, TO_ORG, or GOVERNMENT).",
+        comment="Defines who made the comment: FROM_ORG, TO_ORG, or GOVERNMENT.",
     )
 
     # Relationship back to the Transfer

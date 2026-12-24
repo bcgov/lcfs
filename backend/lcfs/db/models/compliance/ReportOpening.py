@@ -30,7 +30,7 @@ class ReportOpening(BaseModel, Auditable):
         nullable=False,
         server_default=text("true"),
         default=True,
-        comment="If True, suppliers can create compliance reports for this year",
+        comment="If TRUE, suppliers can create compliance reports for this year",
     )
     early_issuance_enabled = Column(
         Boolean,
