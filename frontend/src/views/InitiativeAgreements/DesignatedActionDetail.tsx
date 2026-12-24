@@ -51,6 +51,7 @@ import { PackageLockNotice } from './components/PackageLockNotice'
 import { ChangeOrderStateChip } from './components/ChangeOrderStateChip'
 import { SubmissionReviewActions } from './components/SubmissionReviewActions'
 import {
+  isPackageClosed,
   reviewOpen,
   reviewProgress,
   reviewStatus,
@@ -603,6 +604,7 @@ const DesignatedActionDetailIDIR = () => {
           entityType="designatedAction"
           entityId={Number(designatedActionId)}
           commentMode="dual"
+          readOnly={isPackageClosed(action.agreementLifecycleStatus)}
         />
       </BCBox>
     </BCBox>

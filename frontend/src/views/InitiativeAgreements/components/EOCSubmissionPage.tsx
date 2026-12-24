@@ -686,6 +686,7 @@ export const EOCSubmissionPage = ({
             entityId={Number(designatedActionId)}
             commentMode="dual"
             enableAttachments={false}
+            readOnly={data.commentsOpen === false}
           />
         </Paper>
       </BCBox>

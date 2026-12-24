@@ -539,8 +539,9 @@ async def test_idir_request_information_authorizes_one_portal_revision(
         ("Not started", True),
         ("Information requested", True),
         ("Returned", True),
+        # The package's status (#5758), not a review step.
+        ("Underway", True),
         ("Submission received", False),
-        ("Underway", False),
     ],
 )
 async def test_initial_portal_submission_respects_review_state(

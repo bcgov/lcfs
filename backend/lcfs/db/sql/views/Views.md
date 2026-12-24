@@ -181,6 +181,16 @@ Filters for the current accepted package:
 NULL for every accepted record. Lifecycle status `Change order draft` means the
 package is in effect with changes being prepared: count it with `Underway`.
 
+A package ends as `Completed` or `Canceled` (called `Terminated` before #5758),
+and both are final. `initiative_agreement_lifecycle_history` holds one row per
+status entered, with the user, the date and, for `Canceled`, the `reason`.
+
+`designated_action.current_status_id` follows the package (#5758): `Underway`
+while it is in effect, then `Completed` or `Cancelled` (two Ls, unlike the
+package's `Canceled`). Read the review outcome from the latest
+`da_eoc_submission`, not from the designated action. Notes and evidence
+requirements have no status of their own: join the agreement's.
+
 History lives in `initiative_agreement_version`, `initiative_agreement_note_version`,
 `designated_action_version` and `evidence_requirement_version`, one row per
 version of a record a change order touched (unchanged records have none). Join

@@ -17,6 +17,8 @@ interface CommentsProps {
   enableSorting?: boolean
   showTitle?: boolean
   placeholder?: string
+  // Shows the thread without adding, editing or deleting.
+  readOnly?: boolean
 }
 
 const Comments = ({
@@ -28,7 +30,8 @@ const Comments = ({
   enableDeletion = false,
   enableSorting = true,
   showTitle = true,
-  placeholder
+  placeholder,
+  readOnly = false
 }: CommentsProps) => {
   const { t } = useTranslation(['internalComment'])
   const {
@@ -107,7 +110,7 @@ const Comments = ({
         onEditComment={handleEditComment}
         onCancelEdit={cancelEditComment}
         onDeleteComment={
-          enableDeletion
+          enableDeletion && !readOnly
             ? async (id) => {
                 await deleteComment(id)
               }
@@ -116,7 +119,14 @@ const Comments = ({
         isDeletingComment={isDeletingComment}
         showTitle={showTitle}
         placeholder={placeholder}
-        canCreateComment={entityType === 'penaltyLog' ? canComment : undefined}
+        canCreateComment={
+          readOnly
+            ? false
+            : entityType === 'penaltyLog'
+              ? canComment
+              : undefined
+        }
+        readOnly={readOnly}
         showAddCommentBtn={showAddCommentBtn}
         isAddingComment={isAddingComment}
         isEditingComment={isEditingComment}

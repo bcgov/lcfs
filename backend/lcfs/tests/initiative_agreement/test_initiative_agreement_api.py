@@ -313,7 +313,7 @@ async def test_lifecycle_statuses_endpoint(
         "Underway",
         "Change order draft",
         "Completed",
-        "Terminated",
+        "Canceled",
     ]
 
 
@@ -329,7 +329,7 @@ async def test_lifecycle_statuses_hide_draft_from_a_proponent(
 
     assert response.status_code == status.HTTP_200_OK
     statuses = [row["status"] for row in response.json()]
-    assert statuses == ["Underway", "Completed", "Terminated"]
+    assert statuses == ["Underway", "Completed", "Canceled"]
 
 
 @pytest.mark.anyio
@@ -1076,7 +1076,7 @@ def test_drafts_are_hidden_from_everyone_outside_government():
     assert not is_hidden_from(agreement("Draft"), government)
     assert is_hidden_from(agreement("Draft"), proponent)
     assert is_hidden_from(agreement("Draft"), None)
-    for lifecycle in ("Underway", "Completed", "Terminated"):
+    for lifecycle in ("Underway", "Completed", "Canceled"):
         assert not is_hidden_from(agreement(lifecycle), government)
         assert not is_hidden_from(agreement(lifecycle), proponent)
 

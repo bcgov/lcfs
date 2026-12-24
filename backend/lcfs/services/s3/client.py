@@ -39,7 +39,10 @@ from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.admin_adjustment.services import AdminAdjustmentServices
 from lcfs.web.api.compliance_report.repo import ComplianceReportRepository
 from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
-from lcfs.web.api.initiative_agreement.workflow import is_hidden_from
+from lcfs.web.api.initiative_agreement.workflow import (
+    ensure_package_open_to_comments,
+    is_hidden_from,
+)
 from lcfs.web.api.internal_comment.repo import InternalCommentRepository
 from lcfs.web.api.fuel_supply.repo import FuelSupplyRepository
 from sqlalchemy import select, delete, update, and_, func
@@ -827,6 +830,9 @@ class DocumentService:
                     raise HTTPException(status_code=403, detail="Forbidden comment")
 
         if write:
+            if agreement is not None:
+                # A closed package's comments are read-only (#5758).
+                ensure_package_open_to_comments(agreement)
             is_penalty_log = (
                 await self.db.execute(
                     select(PenaltyLogInternalComment.internal_comment_id).where(

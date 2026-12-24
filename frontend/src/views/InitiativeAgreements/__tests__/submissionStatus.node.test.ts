@@ -1,11 +1,20 @@
 import { describe, expect, test } from 'vite-plus/test'
-import { reviewProgress } from '../submissionStatus'
+import { isPackageClosed, reviewProgress } from '../submissionStatus'
 
 describe('reviewProgress', () => {
   test("uses the action's own status before anything is submitted", () => {
     expect(reviewProgress({ currentStatus: { displayOrder: 30 } })).toBe(30)
     expect(reviewProgress(undefined)).toBe(0)
   })
+
+  test.each(['Underway', 'Completed', 'Cancelled'])(
+    'counts no progress for %s, which the action takes from its package',
+    (status) => {
+      expect(
+        reviewProgress({ currentStatus: { status, displayOrder: 95 } })
+      ).toBe(0)
+    }
+  )
 
   test.each([
     ['Submitted', null, 20],
@@ -24,5 +33,18 @@ describe('reviewProgress', () => {
         submissionSubStatus: sub
       })
     ).toBe(progress)
+  })
+})
+
+describe('isPackageClosed', () => {
+  test.each([
+    ['Draft', false],
+    ['Underway', false],
+    ['Change order draft', false],
+    ['Completed', true],
+    ['Canceled', true],
+    [undefined, false]
+  ])('%s: %s', (status, closed) => {
+    expect(isPackageClosed(status)).toBe(closed)
   })
 })

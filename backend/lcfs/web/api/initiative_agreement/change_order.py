@@ -66,6 +66,9 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreementNote import (
     InitiativeAgreementNote,
 )
 from lcfs.utils.dates import PACIFIC_TZ
+from lcfs.web.api.initiative_agreement.package_status import (
+    move_actions_with_package,
+)
 from lcfs.web.api.initiative_agreement.workflow import (
     CHANGE_ORDER_ACCEPT_ROLES,
     CHANGE_ORDER_DISCARD_ROLES,
@@ -409,6 +412,19 @@ class ChangeOrderService:
             )
         return agreement, change_order
 
+    async def lock_package_actions_or_409(
+        self, initiative_agreement_id: int
+    ) -> List[int]:
+        """Take the rows of all of an agreement's designated actions without
+        waiting, for a change to the whole package (#5758). The caller holds
+        the agreement's row, so waiting could deadlock with an approval, as
+        in _lock_actions_or_409."""
+        return await self._lock_action_rows_or_409(
+            DesignatedAction.initiative_agreement_id == initiative_agreement_id,
+            "A designated action in this agreement is being updated right "
+            "now. Try again in a moment.",
+        )
+
     async def _lock_actions_or_409(self, change_order_id: int) -> List[int]:
         """Take the rows of the designated actions this change order will
         change, without waiting, and return their IDs.
@@ -441,28 +457,27 @@ class ChangeOrderService:
         added_eoc_parents = select(EvidenceRequirement.designated_action_id).where(
             EvidenceRequirement.pending_change_order_id == change_order_id
         )
+        return await self._lock_action_rows_or_409(
+            (DesignatedAction.designated_action_id.in_(versioned))
+            | (DesignatedAction.pending_change_order_id == change_order_id)
+            | (DesignatedAction.designated_action_id.in_(versioned_eoc_parents))
+            | (DesignatedAction.designated_action_id.in_(added_eoc_parents)),
+            "A designated action in this change order is being updated right "
+            "now. Try again in a moment.",
+        )
+
+    async def _lock_action_rows_or_409(self, condition, detail: str) -> List[int]:
         try:
             result = await self.db.execute(
                 select(DesignatedAction.designated_action_id)
-                .where(
-                    (DesignatedAction.designated_action_id.in_(versioned))
-                    | (DesignatedAction.pending_change_order_id == change_order_id)
-                    | (DesignatedAction.designated_action_id.in_(versioned_eoc_parents))
-                    | (DesignatedAction.designated_action_id.in_(added_eoc_parents))
-                )
+                .where(condition)
                 .order_by(DesignatedAction.designated_action_id)
                 .with_for_update(nowait=True)
             )
             return list(result.scalars().all())
         except DBAPIError as error:
             if _is_lock_not_available(error):
-                raise HTTPException(
-                    status_code=409,
-                    detail=(
-                        "A designated action in this change order is being "
-                        "updated right now. Try again in a moment."
-                    ),
-                ) from error
+                raise HTTPException(status_code=409, detail=detail) from error
             raise
 
     async def start(
@@ -809,6 +824,7 @@ class ChangeOrderService:
         # Records the change order added join the accepted package, each
         # with a CREATE version recording it. One it added and then removed
         # again never existed for the organization and stays hidden.
+        added_actions = []
         for record_type in CHILD_RECORD_TYPES:
             added = (
                 (
@@ -838,6 +854,7 @@ class ChangeOrderService:
                 row.pending_change_order_id = None
                 row.update_user = username
                 if record_type is DESIGNATED_ACTION:
+                    added_actions.append(row)
                     action_event(row.designated_action_id)[
                         "action"
                     ] = ActionTypeEnum.CREATE.value
@@ -853,6 +870,14 @@ class ChangeOrderService:
 
         await self._record_action_events(
             change_order, accepted_date, action_events, user
+        )
+        # They join an Underway package, so they are Underway too (#5758).
+        await move_actions_with_package(
+            self.db,
+            added_actions,
+            LIFECYCLE_STATUS_UNDERWAY,
+            user,
+            display_name=display_name(user),
         )
 
         change_order.status = CHANGE_ORDER_STATUS_ACCEPTED

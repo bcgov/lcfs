@@ -60,6 +60,7 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useStartChangeOrder: () => ({ mutate: vi.fn(), isPending: false }),
   useAcceptChangeOrder: () => ({ mutate: vi.fn(), isPending: false }),
   useDiscardChangeOrder: () => ({ mutate: vi.fn(), isPending: false }),
+  useCloseAgreement: () => ({ mutate: vi.fn(), isPending: false }),
   useSetAgreementUnderway: () => ({ mutateAsync: vi.fn() })
 }))
 
@@ -562,7 +563,40 @@ describe('InitiativeAgreementDetail', () => {
     }
   )
 
-  test.for(['Underway', 'Completed', 'Terminated'])(
+  test.for([
+    ['Underway', false],
+    ['Completed', true],
+    ['Canceled', true]
+  ] as const)(
+    'comments on a %s agreement are read-only: %s',
+    ([status, readOnly], { render, app }) => {
+      mockAgreement.mockReturnValue({
+        data: { ...lockedAgreement, lifecycleStatus: { status } },
+        isLoading: false,
+        isError: false,
+        error: null
+      })
+      render(<InitiativeAgreementDetail />, app)
+      expect(commentsProps).toHaveBeenLastCalledWith(
+        expect.objectContaining({ readOnly })
+      )
+    }
+  )
+
+  test('offers the closing steps the API allows', ({ render, app }) => {
+    mockRoles = [{ name: roles.director }]
+    mockAgreement.mockReturnValue({
+      data: { ...lockedAgreement, packageActions: ['complete', 'cancel'] },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+    render(<InitiativeAgreementDetail />, app)
+    expect(screen.getByTestId('complete-package-button')).toBeInTheDocument()
+    expect(screen.getByTestId('cancel-package-button')).toBeInTheDocument()
+  })
+
+  test.for(['Underway', 'Completed', 'Canceled'])(
     'offers to add an action to an editable %s agreement',
     (status, { render, app }) => {
       mockAgreement.mockReturnValue({

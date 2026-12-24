@@ -1029,7 +1029,7 @@ async def test_request_cycle_records_eoc_sub_statuses(scenario):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("lifecycle", ["Draft", "Completed", "Terminated"])
+@pytest.mark.parametrize("lifecycle", ["Draft", "Completed", "Canceled"])
 async def test_requests_refused_unless_package_underway(scenario, lifecycle):
     s = scenario
     request_id = (await s.request(s.eoc1)).json()["informationRequests"][0]["id"]
