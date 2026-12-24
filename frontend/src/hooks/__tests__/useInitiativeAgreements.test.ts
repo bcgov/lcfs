@@ -11,6 +11,10 @@ import {
   useRequestDesignatedActionInformation,
   useSubmissionReview,
   useAcceptChangeOrder,
+  useCloseAgreement,
+  useDiscardChangeOrder,
+  useLifecycleHistory,
+  useSetAgreementUnderway,
   useRecordVersions,
   useStartChangeOrder
 } from '../useInitiativeAgreements'
@@ -234,6 +238,63 @@ describe('useInitiativeAgreements hooks', () => {
       expect(query.client.getQueryState(key)?.isInvalidated).toBe(true)
     }
   })
+
+  test('status history GETs the changes of one agreement', async ({
+    renderHook,
+    query
+  }) => {
+    mockGet.mockResolvedValue({ data: [{ toStatus: 'Draft' }] })
+    const { result } = renderHook(() => useLifecycleHistory(5), [query])
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(mockGet).toHaveBeenCalledWith(
+      '/initiative-agreements/agreements/5/lifecycle-history'
+    )
+    expect(result.current.data).toEqual([{ toStatus: 'Draft' }])
+  })
+
+  // Each hook, reduced to a function that runs the step.
+  const STEPS: Array<[string, () => () => Promise<unknown>]> = [
+    ['starting', () => useStartChangeOrder(5).mutateAsync],
+    [
+      'accepting',
+      () => {
+        const { mutateAsync } = useAcceptChangeOrder(5)
+        return () => mutateAsync({ acceptedDate: '2025-11-03' })
+      }
+    ],
+    ['discarding', () => useDiscardChangeOrder(5).mutateAsync],
+    ['setting underway', () => useSetAgreementUnderway(5).mutateAsync],
+    [
+      'completing',
+      () => {
+        const { mutateAsync } = useCloseAgreement(5)
+        return () => mutateAsync({ action: 'complete' })
+      }
+    ],
+    [
+      'canceling',
+      () => {
+        const { mutateAsync } = useCloseAgreement(5)
+        return () =>
+          mutateAsync({ action: 'cancel', reason: 'The project ended.' })
+      }
+    ]
+  ]
+  test.for(STEPS)(
+    '%s refreshes the status history (#5759)',
+    async ([, useStep], { renderHook, query }) => {
+      const key = ['agreement-lifecycle-history', '5']
+      query.client.setQueryData(key, [])
+      mockPost.mockResolvedValue({ data: {} })
+      mockPut.mockResolvedValue({ data: {} })
+      const { result } = renderHook(useStep, [query])
+
+      await result.current()
+
+      expect(query.client.getQueryState(key)?.isInvalidated).toBe(true)
+    }
+  )
 
   test("version history GETs one record's versions", async ({
     renderHook,

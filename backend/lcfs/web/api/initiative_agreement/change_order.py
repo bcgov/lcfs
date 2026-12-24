@@ -361,7 +361,11 @@ class ChangeOrderService:
             )
         return agreement
 
-    async def _move_lifecycle(self, agreement, status_name: str, user) -> None:
+    async def _move_lifecycle(
+        self, agreement, status_name: str, user, change_order
+    ) -> None:
+        """Move the agreement, recording the change order that moved it
+        (#5759)."""
         lifecycle_status = (
             (
                 await self.db.execute(
@@ -392,6 +396,7 @@ class ChangeOrderService:
                 ),
                 user_profile_id=getattr(user, "user_profile_id", None),
                 display_name=display_name(user),
+                change_order=change_order,
                 create_user=username,
                 update_user=username,
             )
@@ -524,7 +529,9 @@ class ChangeOrderService:
             update_user=username,
         )
         self.db.add(change_order)
-        await self._move_lifecycle(agreement, LIFECYCLE_STATUS_CHANGE_ORDER_DRAFT, user)
+        await self._move_lifecycle(
+            agreement, LIFECYCLE_STATUS_CHANGE_ORDER_DRAFT, user, change_order
+        )
         await self.db.flush()
         return change_order
 
@@ -886,7 +893,9 @@ class ChangeOrderService:
         change_order.accepted_by_user_id = getattr(user, "user_profile_id", None)
         change_order.accepted_by_display_name = display_name(user)
         change_order.update_user = username
-        await self._move_lifecycle(agreement, LIFECYCLE_STATUS_UNDERWAY, user)
+        await self._move_lifecycle(
+            agreement, LIFECYCLE_STATUS_UNDERWAY, user, change_order
+        )
         await self.db.flush()
         return change_order
 
@@ -1009,7 +1018,9 @@ class ChangeOrderService:
         change_order.discarded_by_user_id = getattr(user, "user_profile_id", None)
         change_order.discarded_by_display_name = display_name(user)
         change_order.update_user = username
-        await self._move_lifecycle(agreement, LIFECYCLE_STATUS_UNDERWAY, user)
+        await self._move_lifecycle(
+            agreement, LIFECYCLE_STATUS_UNDERWAY, user, change_order
+        )
         await self.db.flush()
         return change_order
 

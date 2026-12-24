@@ -102,6 +102,7 @@ from lcfs.web.api.initiative_agreement.schema import (
     InitiativeAgreementSchema,
     InitiativeAgreementsListSchema,
     LastCommentSchema,
+    LifecycleHistorySchema,
     OrganizationSchema,
     RecordVersionSchema,
     SubmissionReviewSchema,
@@ -3850,6 +3851,17 @@ class InitiativeAgreementServices:
             for change_order in await self.change_orders.list_change_orders(
                 initiative_agreement_id
             )
+        ]
+
+    @service_handler
+    async def get_lifecycle_history(
+        self, initiative_agreement_id: int, user
+    ) -> List[LifecycleHistorySchema]:
+        """Every status the package has moved through, newest first (#5759)."""
+        await self._agreement_or_404(initiative_agreement_id, user)
+        return [
+            LifecycleHistorySchema.model_validate(row)
+            for row in await self.repo.get_lifecycle_history(initiative_agreement_id)
         ]
 
     async def _agreement_of_record(self, record_type, row):

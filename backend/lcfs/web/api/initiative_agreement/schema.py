@@ -677,6 +677,21 @@ class ChangeOrderSchema(BaseSchema):
     discarded_by_display_name: Optional[str] = None
 
 
+class LifecycleHistorySchema(BaseSchema):
+    """One status change of an agreement package, for IDIR (#5759)."""
+
+    initiative_agreement_lifecycle_history_id: int
+    # None on the first entry: nothing earlier was recorded.
+    from_status: Optional[str] = None
+    to_status: str
+    # None when the system made the change.
+    display_name: Optional[str] = None
+    create_date: Optional[datetime] = None
+    # The change order that was started, accepted or discarded, if any.
+    change_order_number: Optional[int] = None
+    reason: Optional[str] = None
+
+
 class ChangeOrderAcceptSchema(BaseSchema):
     # The change order's effective date. It may be earlier than the day the
     # Director records the acceptance, but not later.

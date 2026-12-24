@@ -60,9 +60,21 @@ class InitiativeAgreementLifecycleHistory(BaseModel, Auditable):
         nullable=True,
         comment="Why the status was set; required when an agreement is canceled",
     )
+    change_order_id = Column(
+        Integer,
+        ForeignKey(
+            "initiative_agreement_change_order." "initiative_agreement_change_order_id"
+        ),
+        nullable=True,
+        comment=(
+            "Change order whose start, acceptance or discarding set the "
+            "status; null for any other change"
+        ),
+    )
 
     initiative_agreement = relationship(
         "InitiativeAgreement", back_populates="lifecycle_history"
     )
     lifecycle_status = relationship("InitiativeAgreementLifecycleStatus")
     user_profile = relationship("UserProfile")
+    change_order = relationship("InitiativeAgreementChangeOrder")

@@ -56,6 +56,17 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useUpdateAgreement: () => ({ mutate: vi.fn(), isPending: false }),
   useCreateAgreement: () => ({ mutate: vi.fn(), isPending: false }),
   useChangeOrders: () => ({ data: [] }),
+  useLifecycleHistory: () => ({
+    data: [
+      {
+        initiativeAgreementLifecycleHistoryId: 1,
+        toStatus: 'Underway',
+        displayName: 'Dee Director',
+        createDate: '2026-12-01T18:00:00Z'
+      }
+    ],
+    isError: false
+  }),
   useRecordVersions: () => ({ data: [], isLoading: false }),
   useStartChangeOrder: () => ({ mutate: vi.fn(), isPending: false }),
   useAcceptChangeOrder: () => ({ mutate: vi.fn(), isPending: false }),
@@ -305,6 +316,29 @@ describe('InitiativeAgreementDetail', () => {
       })
       render(<InitiativeAgreementDetail />, app)
       expect(screen.queryAllByTestId('director-review-list')).toHaveLength(
+        shown ? 1 : 0
+      )
+    }
+  )
+
+  test.for([
+    [roles.director, true],
+    [roles.ia_manager, true],
+    [roles.ia_analyst, true],
+    [roles.ia_proponent, false],
+    [roles.ia_signer, false]
+  ] as const)(
+    'the status history shows to IDIR only: %s (#5759)',
+    ([role, shown], { render, app }) => {
+      mockRoles = [{ name: role }]
+      mockAgreement.mockReturnValue({
+        data: agreement,
+        isLoading: false,
+        isError: false,
+        error: null
+      })
+      render(<InitiativeAgreementDetail />, app)
+      expect(screen.queryAllByTestId('package-history')).toHaveLength(
         shown ? 1 : 0
       )
     }
