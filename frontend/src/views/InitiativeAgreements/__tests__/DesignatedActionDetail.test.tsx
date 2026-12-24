@@ -7,6 +7,7 @@ import { roles, type RoleName } from '@/constants/roles'
 import DocumentUploadDialog from '@/components/Documents/DocumentUploadDialog'
 import { DocumentTree } from '../components/DocumentTree'
 import { EvidenceOfCompletion } from '../components/EvidenceOfCompletion'
+import type { RequestInformationAction } from '../components/RequestInformationAction'
 import type { EditDesignatedAction } from '../components/EditDesignatedAction'
 import { DesignatedActionDetail } from '../DesignatedActionDetail'
 import { useInitiativeAgreementPageStore } from '@/stores/useInitiativeAgreementPageStore'
@@ -176,15 +177,14 @@ vi.mock('../components/EditDesignatedAction', () => ({
     canEditPackage ? <div data-test="edit-designated-action" /> : null
 }))
 
-type WorkflowMockProps = { placement?: string; [key: string]: unknown }
-const workflowProps = vi.fn<(props: WorkflowMockProps) => void>()
-vi.mock('../components/DesignatedActionWorkflow', () => ({
-  ACTION_REQUEST_INFORMATION: 'request_information',
-  PLACEMENT_EVIDENCE: 'evidence',
-  PLACEMENT_DECISION: 'decision',
-  DesignatedActionWorkflow: (props: WorkflowMockProps) => {
-    workflowProps(props)
-    return <div data-test={`designated-action-workflow-${props.placement}`} />
+const requestProps =
+  vi.fn<(props: ComponentProps<typeof RequestInformationAction>) => void>()
+vi.mock('../components/RequestInformationAction', () => ({
+  RequestInformationAction: (
+    props: ComponentProps<typeof RequestInformationAction>
+  ) => {
+    requestProps(props)
+    return <div data-test="request-information-action" />
   }
 }))
 
@@ -206,7 +206,8 @@ const action = {
   iaCode: 'IA-26ORG1',
   siblingActionIds: [9, 12, 15],
   missingInformation: 'The signed stage two permit.',
-  availableActions: ['accept_evidence', 'recommend_to_manager'],
+  canRequestInformation: true,
+  submissionActions: ['recommend'],
   // The agreement's package is still open to edits (#5554), and the
   // caller's role may edit it at this stage (#5552): a change order draft,
   // which keeps the package Underway, so the review is open too (#5753).
@@ -389,7 +390,7 @@ describe('DesignatedActionDetail', () => {
         currentStatus: { status: 'Approved' },
         transactionId: 42,
         recommendedCredits: 1200,
-        availableActions: []
+        canRequestInformation: false
       },
       isLoading: false,
       isError: false
@@ -400,42 +401,6 @@ describe('DesignatedActionDetail', () => {
       screen.queryByTestId('recommended-credits-input')
     ).not.toBeInTheDocument()
     expect(screen.getByText('1,200')).toBeInTheDocument()
-  })
-
-  test('passes the available actions and evidence state to the workflow', ({
-    render,
-    app
-  }) => {
-    render(<DesignatedActionDetail />, app)
-
-    const evidenceWorkflows = screen.getAllByTestId(
-      'designated-action-workflow-evidence'
-    )
-    expect(evidenceWorkflows).toHaveLength(1)
-    for (const evidence of evidenceWorkflows) {
-      expect(screen.getByTestId('evidence-of-completion')).toContainElement(
-        evidence
-      )
-    }
-    const decision = screen.getByTestId('designated-action-workflow-decision')
-    expect(screen.getByTestId('evidence-of-completion')).not.toContainElement(
-      decision
-    )
-    for (const placement of ['decision']) {
-      expect(workflowProps).toHaveBeenCalledWith(
-        expect.objectContaining({
-          placement,
-          availableActions: ['accept_evidence', 'recommend_to_manager'],
-          allEvidenceSatisfactory: true,
-          // The amount is edited in the header now (#5079); the workflow
-          // only carries the saved value into the recommend action.
-          recommendedCredits: null
-        })
-      )
-    }
-    expect(workflowProps).not.toHaveBeenCalledWith(
-      expect.objectContaining({ onlyAction: 'accept_evidence' })
-    )
   })
 
   test('puts the evidence review and the recommendation inside the action card (#5118)', ({
@@ -449,7 +414,7 @@ describe('DesignatedActionDetail', () => {
     const card = screen.getByTestId('designated-action-card')
     expect(card).toContainElement(screen.getByTestId('evidence-of-completion'))
     expect(card).toContainElement(
-      screen.getByTestId('designated-action-workflow-decision')
+      screen.getByTestId('submission-review-actions')
     )
     // The activity trail and comments stay outside it.
     expect(card).not.toContainElement(
@@ -457,17 +422,35 @@ describe('DesignatedActionDetail', () => {
     )
   })
 
-  test('passes the EOC request action beside that EOC', ({ render, app }) => {
+  test('offers the whole-action request beside the EOC it is about', ({
+    render,
+    app
+  }) => {
     render(<DesignatedActionDetail />, app)
 
-    expect(workflowProps).toHaveBeenCalledWith(
-      expect.objectContaining({
-        placement: 'evidence',
-        onlyAction: 'request_information',
-        canRequestInformation: true,
-        missingInformation: 'The signed stage two permit.'
-      })
+    expect(screen.getByTestId('evidence-of-completion')).toContainElement(
+      screen.getByTestId('request-information-action')
     )
+    expect(requestProps).toHaveBeenCalledWith(
+      expect.objectContaining({ complete: true })
+    )
+  })
+
+  test('offers no whole-action request when the API says it may not be made', ({
+    render,
+    app
+  }) => {
+    mockProfile.mockReturnValue({
+      data: { ...action, canRequestInformation: false },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
+    render(<DesignatedActionDetail />, app)
+
+    expect(
+      screen.queryByTestId('request-information-action')
+    ).not.toBeInTheDocument()
   })
 
   test('asks about one EOC while the DA/EOC submission is Submitted (#5545)', ({
@@ -483,9 +466,7 @@ describe('DesignatedActionDetail', () => {
       screen.getByTestId('eoc-information-request-button-1')
     ).toBeInTheDocument()
     // The whole-action request is not offered beside the EOC.
-    expect(workflowProps).not.toHaveBeenCalledWith(
-      expect.objectContaining({ onlyAction: 'request_information' })
-    )
+    expect(requestProps).not.toHaveBeenCalled()
     expect(screen.getByTestId('evidence-of-completion')).toHaveAttribute(
       'data-per-eoc-requests',
       'true'
@@ -675,12 +656,12 @@ describe('DesignatedActionDetail', () => {
       const eoc = screen.getByTestId('evidence-of-completion')
       expect(eoc).toHaveAttribute('data-can-edit-wording', 'false')
       expect(eoc).toHaveAttribute('data-can-edit', 'true')
-      // The recommendation and the workflow carry on.
+      // The recommendation and the review carry on.
       expect(
         screen.getByTestId('recommended-credits-input')
       ).toBeInTheDocument()
       expect(
-        screen.getByTestId('designated-action-workflow-decision')
+        screen.getByTestId('submission-review-actions')
       ).toBeInTheDocument()
       expect(screen.getByTestId('comments-component')).toBeInTheDocument()
     })
@@ -696,7 +677,7 @@ describe('DesignatedActionDetail', () => {
             packageEditable: lifecycle === 'Draft',
             agreementLifecycleStatus: lifecycle,
             daActivityOpen: false,
-            availableActions: []
+            canRequestInformation: false
           },
           isLoading: false,
           isError: false,

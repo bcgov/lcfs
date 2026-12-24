@@ -46,7 +46,7 @@ class InitiativeAgreement(BaseModel, Auditable, EffectiveDates):
 
     Parent record of the agreement-management hierarchy:
     initiative_agreement -> designated_action -> evidence_requirement /
-    evidence_submission.
+    da_eoc_submission.
 
     This table predates the agreement-management module: it originally stored
     single director-approved credit awards. The award-era columns remain

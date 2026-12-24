@@ -77,7 +77,6 @@ from lcfs.web.api.initiative_agreement.schema import (
 )
 from lcfs.web.api.initiative_agreement.services import InitiativeAgreementServices
 from lcfs.web.api.initiative_agreement.workflow import (
-    IN_REVIEW_STATUSES,
     LIFECYCLE_STATUSES_IN_EFFECT,
     ensure_package_document_writable,
 )
@@ -325,11 +324,6 @@ class EocInformationRequestService:
             )
 
     @staticmethod
-    def _in_review(action) -> bool:
-        status = action.current_status.status if action.current_status else None
-        return action.transaction_id is None and status in IN_REVIEW_STATUSES
-
-    @staticmethod
     def _latest_submitted(rows):
         """The latest submission, when it is Submitted. A newer Draft means
         the whole submission is being revised, which supersedes per-EOC
@@ -344,7 +338,7 @@ class EocInformationRequestService:
         return (
             self._latest_submitted(rows) is not None
             and self._package_in_effect(action)
-            and self._in_review(action)
+            and action.transaction_id is None
             and not self.ia._eoc_is_editable(action, rows)
         )
 
@@ -456,7 +450,7 @@ class EocInformationRequestService:
         writable = bool(
             latest is not None
             and self._is_eoc_editor()
-            and self._in_review(action)
+            and action.transaction_id is None
             and not self.ia._eoc_is_editable(action, rows)
         )
         accepted_ids = {
@@ -614,7 +608,7 @@ class EocInformationRequestService:
                     "DA/EOC submission is Submitted."
                 ),
             )
-        if not self._in_review(action):
+        if action.transaction_id is not None:
             raise HTTPException(
                 status_code=409,
                 detail="This designated action is no longer under analyst review.",
@@ -738,7 +732,7 @@ class EocInformationRequestService:
                 status_code=409,
                 detail="This request was replaced by a newer submission.",
             )
-        if not self._in_review(action):
+        if action.transaction_id is not None:
             raise HTTPException(
                 status_code=409,
                 detail="This designated action is no longer under analyst review.",

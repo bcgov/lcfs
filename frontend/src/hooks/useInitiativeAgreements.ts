@@ -125,7 +125,9 @@ export interface DesignatedActionProfile {
     status?: string | null
     displayOrder?: number | null
   } | null
-  availableActions: string[]
+  // Whether this caller may ask for the whole action's evidence to be
+  // revised (#5516).
+  canRequestInformation: boolean
   siblingActionIds?: number[]
   // Review runs on the latest submission (#5755): its status, its internal
   // sub-status for IDIR (#5757), and the review steps this caller may take
@@ -465,44 +467,28 @@ export const useDeleteEvidenceRequirement = (
 const actionPath = (template: string, designatedActionId: number | string) =>
   template.replace(':designatedActionId', String(designatedActionId))
 
-export const useDesignatedActionWorkflow = (
+// Asks for the whole action's evidence to be revised (#5516). The API builds
+// the request from the EOCs' Missing information.
+export const useRequestDesignatedActionInformation = (
   designatedActionId: number | string
 ) => {
   const client = useApiService()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: {
-      action: string
-      comment?: string
-      recommendedCredits?: number | null
-    }) =>
+    mutationFn: async () =>
       (
         await client.put(
-          actionPath(apiRoutes.designatedActionWorkflow, designatedActionId),
-          payload
+          actionPath(
+            apiRoutes.designatedActionInformationRequest,
+            designatedActionId
+          )
         )
       ).data,
-    onSuccess: (_data, payload) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['designated-actions'] })
       queryClient.invalidateQueries({
         queryKey: ['designated-action-history', String(designatedActionId)]
       })
-      if (payload.action === 'approve') {
-        for (const key of [
-          'initiative-agreements',
-          'transactions-list',
-          'credit-ledger',
-          'period-credit-ledger',
-          'credit-ledger-years',
-          'organization',
-          'organization-balance',
-          'current-org-balance',
-          'transaction-counts',
-          'org-transaction-counts'
-        ]) {
-          queryClient.invalidateQueries({ queryKey: [key] })
-        }
-      }
     }
   })
 }

@@ -110,8 +110,9 @@ export const apiRoutes = {
     '/initiative-agreements/designated-actions/:designatedActionId/evidence-requirements',
   evidenceRequirement:
     '/initiative-agreements/evidence-requirements/:evidenceRequirementId',
-  designatedActionWorkflow:
-    '/initiative-agreements/designated-actions/:designatedActionId/workflow',
+  // Ask for the whole action's evidence to be revised (#5516)
+  designatedActionInformationRequest:
+    '/initiative-agreements/designated-actions/:designatedActionId/information-request',
   // A review step on the latest DA/EOC submission (#5755)
   designatedActionSubmissionReview:
     '/initiative-agreements/designated-actions/:designatedActionId/submission/review',

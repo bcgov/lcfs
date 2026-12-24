@@ -7,7 +7,7 @@ import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 
 import { EvidenceOfCompletion } from '../EvidenceOfCompletion'
 import type { EvidenceRequirement } from '../EvidenceRequirementCard'
-import { DesignatedActionWorkflow } from '../DesignatedActionWorkflow'
+import { RequestInformationAction } from '../RequestInformationAction'
 import {
   OUTCOME_INFORMATION_REQUESTED,
   OUTCOME_SATISFACTORY
@@ -177,7 +177,7 @@ const mockUpdate = vi.fn<(payload: unknown, callbacks: SaveCallbacks) => void>()
 const mockRemove = vi.fn()
 const mockPerformAction = vi.fn()
 vi.mock('@/hooks/useInitiativeAgreements', () => ({
-  useDesignatedActionWorkflow: () => ({
+  useRequestDesignatedActionInformation: () => ({
     mutate: mockPerformAction,
     isPending: false
   }),
@@ -370,13 +370,11 @@ describe('EvidenceOfCompletion', () => {
       render(
         <EvidenceOfCompletion
           designatedActionId="9"
-          renderRequestAction={(item, complete, beforeRequest) => (
-            <DesignatedActionWorkflow
+          renderRequestAction={(_item, complete, beforeRequest) => (
+            <RequestInformationAction
               designatedActionId="9"
-              availableActions={['request_information']}
-              canRequestInformation={complete}
-              missingInformation={item.missingInformation ?? ''}
-              beforeAction={beforeRequest}
+              complete={complete}
+              beforeRequest={beforeRequest}
             />
           )}
         />,

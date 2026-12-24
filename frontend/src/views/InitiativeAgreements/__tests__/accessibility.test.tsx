@@ -17,7 +17,7 @@ import type { ReactNode } from 'react'
 
 import { roles } from '@/constants/roles'
 import { EvidenceOfCompletion } from '../components/EvidenceOfCompletion'
-import { DesignatedActionWorkflow } from '../components/DesignatedActionWorkflow'
+import { RequestInformationAction } from '../components/RequestInformationAction'
 import { DesignatedActionHistoryPanel } from '../components/DesignatedActionHistoryPanel'
 import { DocumentTree } from '../components/DocumentTree'
 import { DAAssignedAnalystCell } from '../components/DAAssignedAnalystCell'
@@ -73,7 +73,10 @@ vi.mock('@/hooks/useInitiativeAgreements', () => ({
   useCreateEvidenceRequirement: () => ({ mutate: vi.fn() }),
   useUpdateEvidenceRequirement: () => ({ mutate: vi.fn() }),
   useDeleteEvidenceRequirement: () => ({ mutate: vi.fn() }),
-  useDesignatedActionWorkflow: () => ({ mutate: vi.fn(), isPending: false }),
+  useRequestDesignatedActionInformation: () => ({
+    mutate: vi.fn(),
+    isPending: false
+  }),
   useSetRecommendedCredits: () => ({ mutate: vi.fn() }),
   useMarkDesignatedActionUnderReview: () => ({ mutate: vi.fn() }),
   useSetMissingInformation: () => ({ mutate: vi.fn() }),
@@ -190,21 +193,10 @@ describe('Initiative Agreements accessibility', () => {
     ).toEqual([])
   })
 
-  test('the workflow actions have no violations', async ({ render, app }) => {
+  test('the information request has no violations', async ({ render, app }) => {
     expect(
       await check(
-        <DesignatedActionWorkflow
-          designatedActionId="9"
-          availableActions={[
-            'accept_evidence',
-            'request_information',
-            'recommend_to_manager'
-          ]}
-          allEvidenceSatisfactory
-          canEditCredits
-          recommendedCredits={null}
-          creditAllocation={1850}
-        />,
+        <RequestInformationAction designatedActionId="9" complete />,
         render,
         app
       )
