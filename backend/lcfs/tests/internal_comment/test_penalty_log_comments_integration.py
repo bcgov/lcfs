@@ -28,7 +28,7 @@ async def test_penalty_thread_persists_documents_and_is_searchable(
 ):
     set_mock_user(
         fastapi_app,
-        [RoleEnum.GOVERNMENT],
+        [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
         user_details={
             "keycloak_username": "PENALTY_AUTHOR",
         },
@@ -271,7 +271,7 @@ async def test_penalty_comment_for_unknown_organization_returns_not_found(
     fastapi_app,
     set_mock_user,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
     response = await client.post(
         fastapi_app.url_path_for("create_comment"),
         json={

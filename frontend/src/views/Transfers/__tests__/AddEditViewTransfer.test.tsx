@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
 import {
   QueryClient,
@@ -393,6 +393,7 @@ describe('AddEditViewTransfer', () => {
 
     renderComponent()
     expect(screen.getByTestId('transfer-view')).toBeInTheDocument()
+    expect(useRegExtOrgs).toHaveBeenCalledWith({ enabled: false })
   })
 
   it('renders stepper with basic data', () => {
@@ -502,6 +503,59 @@ describe('AddEditViewTransfer', () => {
     renderComponent()
     const backButton = screen.getByText('backBtn')
     expect(backButton).toBeInTheDocument()
+  })
+
+  it('returns signing authorities to transactions from the back button', () => {
+    setMockReturnValue<typeof useCurrentUser>(vi.mocked(useCurrentUser), {
+      data: {
+        organization: { organizationId: 1 },
+        isGovernmentUser: false
+      },
+      hasRoles: vi.fn().mockReturnValue(false),
+      hasAnyRole: vi.fn((...requestedRoles) =>
+        requestedRoles.includes('signing_authority')
+      )
+    })
+
+    renderComponent()
+    fireEvent.click(screen.getByText('backBtn'))
+
+    expect(mockNavigate).toHaveBeenCalledWith('/transactions')
+  })
+
+  it('returns signing authorities to transactions after a successful transfer', () => {
+    setMockReturnValue<typeof useCurrentUser>(vi.mocked(useCurrentUser), {
+      data: {
+        organization: { organizationId: 1 },
+        isGovernmentUser: false
+      },
+      hasRoles: vi.fn().mockReturnValue(false),
+      hasAnyRole: vi.fn((...requestedRoles) =>
+        requestedRoles.includes('signing_authority')
+      )
+    })
+
+    renderComponent()
+
+    const onSuccess = vi.mocked(useCreateUpdateTransfer).mock.calls[0]?.[2]
+      ?.onSuccess
+    onSuccess?.(
+      {
+        data: {
+          transferId: '123',
+          currentStatus: { status: TRANSFER_STATUSES.SUBMITTED }
+        }
+      } as never,
+      {},
+      undefined
+    )
+
+    expect(mockNavigate).toHaveBeenCalledWith(
+      '/transactions/?hid=transfer-123',
+      expect.objectContaining({
+        state: expect.objectContaining({ severity: 'success' })
+      })
+    )
   })
 
   it('handles null button config', () => {

@@ -51,7 +51,7 @@ async def test_mark_notification_as_read(client, fastapi_app, set_mock_user):
             "notificationTypeId": 1,
         }
 
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         url = fastapi_app.url_path_for("save_notification")
 
@@ -95,7 +95,7 @@ async def test_create_notification(client, fastapi_app, set_mock_user):
 
         mock_create_notification.return_value = notification_data
 
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         url = fastapi_app.url_path_for("save_notification")
 
@@ -112,7 +112,7 @@ async def test_delete_notification(client, fastapi_app, set_mock_user):
         "lcfs.web.api.notification.views.NotificationService.delete_notification_message",
         return_value=None,
     ) as mock_delete_notification:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         mock_delete_notification.return_value = {
             "message": "Notification Message deleted successfully"
@@ -144,7 +144,7 @@ async def test_get_notifications_by_id(
 
         set_mock_user(
             fastapi_app,
-            [RoleEnum.GOVERNMENT],
+            [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
             user_details={"user_profile_id": 1},
         )
 
@@ -179,7 +179,7 @@ async def test_get_notification_channel_subscription_by_id(
 
         set_mock_user(
             fastapi_app,
-            [RoleEnum.GOVERNMENT],
+            [RoleEnum.GOVERNMENT, RoleEnum.ANALYST],
             user_details={"user_profile_id": 1},
         )
 
@@ -356,7 +356,7 @@ async def test_get_notification_subscriptions_for_user_government(
         ".get_notification_channel_subscriptions_by_user_id",
         return_value=mock_subs,
     ) as mock_get:
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
         url = fastapi_app.url_path_for(
             "get_notification_channel_subscriptions_for_user", user_id=7

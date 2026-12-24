@@ -13,8 +13,13 @@ import type { StepLabelProps } from '@mui/material/StepLabel'
 import { useTranslation } from 'react-i18next'
 import { yupResolver } from '@hookform/resolvers/yup'
 import { govRoles, roles } from '@/constants/roles'
+import { FEATURE_FLAGS, isFeatureEnabled } from '@/constants/config'
 import { Role } from '@/components/Role'
 import { ROUTES } from '@/routes/routes'
+import {
+  canAccessApplicationRoute,
+  getApplicationLandingRoute
+} from '@/routes/routeAccess'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import {
   useAdminAdjustment,
@@ -73,6 +78,8 @@ export const AddEditViewTransaction = () => {
   const matches = useMatches()
   const navigate = useNavigate()
   const location = useLocation()
+  const matchedPathname = matches[matches.length - 1]?.pathname
+  const routePathname = matchedPathname ?? location.pathname
   const [modalData, setModalData] = useState<ModalData | null>(null)
   const routeHandle = matches[matches.length - 1]?.handle
   const mode =
@@ -83,7 +90,7 @@ export const AddEditViewTransaction = () => {
       ? routeHandle.mode
       : undefined
   const { transactionId } = useParams()
-  const { hasRoles, hasAnyRole } = useCurrentUser()
+  const { data: currentUser, hasRoles, hasAnyRole } = useCurrentUser()
   const [steps, setSteps] = useState<string[]>([
     'Draft',
     'Recommended',
@@ -140,7 +147,7 @@ export const AddEditViewTransaction = () => {
   let txnType = watch('txnType')
 
   useEffect(() => {
-    const path = window.location.pathname
+    const path = routePathname.toLowerCase()
 
     // Set transactionType based on URL path if not in 'add' mode
     if (mode !== 'add') {
@@ -164,10 +171,10 @@ export const AddEditViewTransaction = () => {
           : 'info'
       )
     }
-  }, [location.state, mode, setValue])
+  }, [location.state, mode, routePathname, setValue])
 
   if (mode !== 'add') {
-    txnType = location.pathname.includes('admin-adjustment')
+    txnType = routePathname.toLowerCase().includes('admin-adjustment')
       ? ADMIN_ADJUSTMENT
       : INITIATIVE_AGREEMENT
   }
@@ -274,6 +281,17 @@ export const AddEditViewTransaction = () => {
     hasAnyRole(roles.analyst, roles.director)
   const isCommentEditable =
     isEditable || (isRecommended && hasAnyRole(roles.director))
+  const transactionBackRoute = canAccessApplicationRoute(
+    ROUTES.TRANSACTIONS.LIST,
+    currentUser ?? {}
+  )
+    ? ROUTES.TRANSACTIONS.LIST
+    : getApplicationLandingRoute(currentUser ?? {}, {
+        initiativeAgreements: isFeatureEnabled(
+          FEATURE_FLAGS.INITIATIVE_AGREEMENTS
+        ),
+        lcjfip: isFeatureEnabled(FEATURE_FLAGS.LCJFIP)
+      })
 
   useEffect(() => {
     const updateSteps = () => {
@@ -464,10 +482,11 @@ export const AddEditViewTransaction = () => {
           spacing={2}
         >
           <BCButton
+            type="button"
             variant="outlined"
             color="primary"
             style={{ gap: 8 }}
-            onClick={() => navigate(ROUTES.TRANSACTIONS.LIST)}
+            onClick={() => navigate(transactionBackRoute)}
           >
             <FontAwesomeIcon icon={faArrowLeft} fontSize={8} />
             <BCTypography variant="body4" sx={{ textTransform: 'capitalize' }}>

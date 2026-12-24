@@ -482,7 +482,7 @@ ChangelogResponseDTO = Union[
     response_model=List[ChangelogResponseDTO],
     status_code=status.HTTP_200_OK,
 )
-@view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT])
+@view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT, RoleEnum.SIGNING_AUTHORITY])
 async def get_changelog(
     request: Request,
     compliance_report_group_uuid: str,

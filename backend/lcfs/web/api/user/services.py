@@ -36,7 +36,10 @@ from lcfs.utils.spreadsheet_builder import SpreadsheetBuilder
 from lcfs.web.api.user.repo import UserRepository
 from fastapi_cache import FastAPICache
 from lcfs.db.models.user.Role import RoleEnum
-from lcfs.db.models.user.role_domains import allowed_roles_for_org
+from lcfs.db.models.user.role_domains import (
+    IDIR_GENERAL_ACCESS_ROLES,
+    allowed_roles_for_org,
+)
 from lcfs.web.api.notification.services import NotificationService
 from lcfs.web.api.role.services import RoleServices
 from lcfs.web.api.email.services import CHESEmailService
@@ -238,12 +241,27 @@ class UserServices:
         if not user:
             raise DataNotFoundException("User not found")
 
-        if user_has_roles(self.request.user, [RoleEnum.GOVERNMENT]):
-            pass
-        elif (
-            not user.organization
-            or self.request.user.organization.organization_id
-            != user.organization.organization_id
+        caller_roles = self.request.user.role_names
+        user_organization = getattr(user, "organization", None)
+        is_directory_admin = any(
+            role in caller_roles
+            for role in (RoleEnum.ADMINISTRATOR, RoleEnum.SYSTEM_ADMIN)
+        )
+        is_self = getattr(self.request.user, "user_profile_id", None) == user_id
+        if user_organization is None and not (is_directory_admin or is_self):
+            raise HTTPException(
+                status_code=403,
+                detail="You do not have permission to view this user's information.",
+            )
+        if (
+            user_organization is not None
+            and not is_directory_admin
+            and not any(role in caller_roles for role in IDIR_GENERAL_ACCESS_ROLES)
+            and (
+                not getattr(self.request.user, "organization", None)
+                or getattr(self.request.user.organization, "organization_id", None)
+                != getattr(user_organization, "organization_id", None)
+            )
         ):
             raise HTTPException(
                 status_code=403,
@@ -380,6 +398,22 @@ class UserServices:
         user = await self.repo.get_user_by_id(user_id)
         if not user:
             raise DataNotFoundException("User not found")
+
+        is_own_profile = user.user_profile_id == self.request.user.user_profile_id
+        if (
+            not is_own_profile
+            and not user_has_roles(self.request.user, [RoleEnum.GOVERNMENT])
+            and (
+                not getattr(self.request.user, "organization", None)
+                or not getattr(user, "organization", None)
+                or getattr(self.request.user.organization, "organization_id", None)
+                != getattr(user.organization, "organization_id", None)
+            )
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to update this user's information.",
+            )
 
         # Only government administrators may change identity fields. Other
         # callers must resubmit the stored values, which are written back as-is.

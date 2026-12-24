@@ -103,7 +103,7 @@ async def test_locked_files_cannot_be_downloaded(
 
 @pytest.mark.anyio
 async def test_approved_file_downloads(fastapi_app, client, set_mock_user):
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
     FakeDocumentService.status = DocumentScanStatusEnum.approved
 
     response = await client.get(stream_url(fastapi_app))
@@ -158,7 +158,10 @@ async def test_unknown_decision_is_refused(fastapi_app, client, set_mock_user):
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     "roles, findings",
-    [([RoleEnum.GOVERNMENT], FINDINGS), ([RoleEnum.SUPPLIER], None)],
+    [
+        ([RoleEnum.GOVERNMENT, RoleEnum.ANALYST], FINDINGS),
+        ([RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING], None),
+    ],
 )
 async def test_findings_are_for_government_staff_only(
     fastapi_app, client, set_mock_user, roles, findings

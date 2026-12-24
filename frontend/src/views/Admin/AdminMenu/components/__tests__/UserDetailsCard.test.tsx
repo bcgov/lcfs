@@ -338,6 +338,27 @@ describe('UserDetailsCard Component', () => {
     setOrganizationUserResult(mockHookReturn)
   })
 
+  test('does not load activity for viewers without activity access', ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    setCurrentUserResult({
+      hasRoles: vi.fn(() => false),
+      data: mockCurrentUser
+    })
+
+    render(<UserDetailsCard />, [query, theme, localization, router])
+
+    expect(useUserHook.useUserActivities).toHaveBeenCalledWith(
+      '1',
+      expect.any(Object),
+      { enabled: false }
+    )
+  })
+
   describe('Loading and Error States', () => {
     test('renders loading state', ({
       render,
