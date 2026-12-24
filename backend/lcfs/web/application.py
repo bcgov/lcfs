@@ -2,6 +2,7 @@ import logging
 import os
 import re
 import uuid
+from collections.abc import Sequence
 
 import structlog
 from fastapi import FastAPI, HTTPException
@@ -33,27 +34,45 @@ from lcfs.web.exception.exception_handler import (
 )
 from lcfs.web.lifetime import register_shutdown_event, register_startup_event
 
-origins = [
-    "http://localhost",
-    "http://localhost:3000",
-    "https://lcfs-dev.apps.silver.devops.gov.bc.ca",
-    "https://lcfs-test.apps.silver.devops.gov.bc.ca",
+PROD_ORIGINS = [
     "https://lcfs-prod.apps.silver.devops.gov.bc.ca",
     "https://lcfs.apps.silver.devops.gov.bc.ca",
     "https://lowcarbonfuels.gov.bc.ca",
 ]
-
-if settings.environment == "dev":
-    frontend_port = os.getenv("LCFS_FRONTEND_PUBLISHED_PORT", "3000")
-    frontend_origin = f"http://localhost:{frontend_port}"
-    if frontend_origin not in origins:
-        origins.append(frontend_origin)
+TEST_ORIGINS = ["https://lcfs-test.apps.silver.devops.gov.bc.ca"]
+DEV_ORIGINS = [
+    "http://localhost",
+    "http://localhost:3000",
+    "https://lcfs-dev.apps.silver.devops.gov.bc.ca",
+]
+DEV_ENVIRONMENTS = {"dev", "development", "local"}
+# The TEST deployment runs with APP_ENVIRONMENT=staging (merge.yml).
+TEST_ENVIRONMENTS = {"test", "staging"}
 
 # PR preview frontends: lcfs-dev-<N> (Helm pr-build) and lcfs-pr-<N>
-# (quickstart pr-open). Shared by CORSMiddleware and the error-response
-# wrapper below so the two can't drift apart.
+# (quickstart pr-open). PR backends run as dev, so only dev allows them.
 PR_ORIGIN_REGEX = r"^https://lcfs-(?:dev|pr)-\d+\.apps\.silver\.devops\.gov\.bc\.ca$"
-pr_origin_pattern = re.compile(PR_ORIGIN_REGEX)
+
+
+def get_cors_config(environment: str) -> tuple[list[str], str | None]:
+    """
+    Return the allowed CORS origins and origin regex for an environment.
+
+    Any environment that is not explicitly dev or test/staging gets the production
+    origins only, so a missing or mistyped environment never widens access.
+    """
+    environment = (environment or "").lower()
+    if environment in DEV_ENVIRONMENTS:
+        origins = list(DEV_ORIGINS)
+        frontend_port = os.getenv("LCFS_FRONTEND_PUBLISHED_PORT", "3000")
+        frontend_origin = f"http://localhost:{frontend_port}"
+        if frontend_origin not in origins:
+            origins.append(frontend_origin)
+        return origins, PR_ORIGIN_REGEX
+    if environment in TEST_ENVIRONMENTS:
+        return list(TEST_ORIGINS), None
+    return list(PROD_ORIGINS), None
+
 
 logger = structlog.get_logger(__name__)
 
@@ -62,6 +81,11 @@ class MiddlewareExceptionWrapper(BaseHTTPMiddleware):
     """
     Catches HTTP exception from other middlewares, returns JSON responses, and adds CORS headers.
     """
+
+    def __init__(self, app, origins: Sequence[str], origin_regex: str | None = None):
+        super().__init__(app)
+        self.origins = origins
+        self.origin_regex = origin_regex
 
     async def dispatch(self, request: Request, call_next):
         try:
@@ -73,9 +97,8 @@ class MiddlewareExceptionWrapper(BaseHTTPMiddleware):
                 headers=exc.headers or None,
             )
 
-            # Check if the request origin is in the allowed origins or is a PR preview
             for name, value in _cors_error_headers(
-                request.headers.get("origin")
+                request.headers.get("origin"), self.origins, self.origin_regex
             ).items():
                 response.headers[name] = value
 
@@ -129,10 +152,13 @@ def is_cors_preflight(conn: HTTPConnection) -> bool:
     )
 
 
-def _cors_error_headers(request_origin: str | None) -> dict:
+def _cors_error_headers(
+    request_origin: str | None, origins: Sequence[str], origin_regex: str | None
+) -> dict:
     """CORS headers for error responses produced outside the CORS middleware."""
-    if request_origin in origins or (
-        request_origin and pr_origin_pattern.match(request_origin)
+    if request_origin and (
+        request_origin in origins
+        or (origin_regex and re.fullmatch(origin_regex, request_origin))
     ):
         return {"Access-Control-Allow-Origin": request_origin}
     return {}
@@ -159,8 +185,12 @@ class RequestBodyLimitMiddleware:
     more than the limit is ever read.
     """
 
-    def __init__(self, app):
+    def __init__(
+        self, app, origins: Sequence[str] = (), origin_regex: str | None = None
+    ):
         self.app = app
+        self.origins = origins
+        self.origin_regex = origin_regex
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -189,7 +219,10 @@ class RequestBodyLimitMiddleware:
             response = JSONResponse(
                 status_code=error.status_code,
                 content={"status": error.status_code, "detail": error.detail},
-                headers={"Connection": "close", **_cors_error_headers(origin)},
+                headers={
+                    "Connection": "close",
+                    **_cors_error_headers(origin, self.origins, self.origin_regex),
+                },
             )
             await response(scope, receive, send)
 
@@ -289,11 +322,13 @@ def get_app() -> FastAPI:
         openapi_url="/api/openapi.json",
     )
 
+    origins, origin_regex = get_cors_config(settings.environment)
+
     # Set up CORS middleware options
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=origins,  # Allows specific origins
-        allow_origin_regex=PR_ORIGIN_REGEX,  # Allows PR preview subdomains
+        allow_origins=origins,
+        allow_origin_regex=origin_regex,
         allow_credentials=True,
         allow_methods=["*"],  # Allows all methods
         allow_headers=["*"],  # Allows all headers
@@ -305,12 +340,16 @@ def get_app() -> FastAPI:
 
     # Apply middlewares
     app.add_middleware(AuthenticationMiddleware, backend=LazyAuthenticationBackend(app))
-    app.add_middleware(MiddlewareExceptionWrapper)
+    app.add_middleware(
+        MiddlewareExceptionWrapper, origins=origins, origin_regex=origin_regex
+    )
     app.add_middleware(CorrelationIdMiddleware)
     app.add_middleware(ContextMiddleware)
     # Oversized bodies are refused before any other middleware or the
     # multipart parser touches them; only the host check runs earlier.
-    app.add_middleware(RequestBodyLimitMiddleware)
+    app.add_middleware(
+        RequestBodyLimitMiddleware, origins=origins, origin_regex=origin_regex
+    )
     # Added last so it runs first, before authentication or any other work.
     app.add_middleware(
         HostHeaderMiddleware,
