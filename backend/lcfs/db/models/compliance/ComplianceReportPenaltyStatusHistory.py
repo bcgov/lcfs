@@ -19,7 +19,7 @@ class ComplianceReportPenaltyStatusHistory(BaseModel, Auditable):
     )
     summary_id = Column(
         Integer,
-        ForeignKey("compliance_report_summary.summary_id"),
+        ForeignKey("compliance_report_summary.summary_id", ondelete="CASCADE"),
         nullable=False,
         comment="Summary row group where the penalty status changed.",
     )

@@ -5,9 +5,11 @@ from sqlalchemy.sql import text
 
 from lcfs.db.base import BaseModel, Auditable, Versioning
 from lcfs.db.models.compliance.ComplianceReport import (
+    QUANTITY_UNITS_VALUES,
     Quarter,
     QuantityUnitsEnum,
 )
+from lcfs.db.models.enum_catalog import catalog_enum
 
 
 class FuelExport(BaseModel, Auditable, Versioning):
@@ -45,7 +47,9 @@ class FuelExport(BaseModel, Auditable, Versioning):
     )
     quantity = Column(BigInteger, nullable=False, comment="Quantity of fuel supplied")
     units = Column(
-        Enum(QuantityUnitsEnum), nullable=False, comment="Units of fuel quantity"
+        catalog_enum(QuantityUnitsEnum, QUANTITY_UNITS_VALUES),
+        nullable=False,
+        comment="Units of fuel quantity",
     )
     compliance_units = Column(
         Numeric(13, 5), nullable=True, comment="Compliance units for the fuel supply"

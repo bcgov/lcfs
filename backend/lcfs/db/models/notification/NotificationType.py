@@ -25,7 +25,7 @@ class NotificationType(BaseModel, Auditable):
     )
     role_id = Column(
         Integer,
-        ForeignKey("role.role_id"),
+        ForeignKey("role.role_id", ondelete="SET NULL"),
         comment="Foreign key to the role table representing the required role for this notification type.",
     )
 

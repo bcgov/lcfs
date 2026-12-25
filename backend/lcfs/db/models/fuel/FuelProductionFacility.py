@@ -1,8 +1,19 @@
-from sqlalchemy import Column, Enum, ForeignKey, Integer, String, Table
+from sqlalchemy import (
+    TIMESTAMP,
+    Column,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Table,
+    func,
+    text,
+)
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import Auditable, BaseModel
-from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
+from lcfs.db.models.enum_catalog import catalog_enum
+from lcfs.db.models.fuel.FuelType import QUANTITY_UNITS_VALUES, QuantityUnitsEnum
 
 fuel_production_facility_document_association = Table(
     "fuel_production_facility_document_association",
@@ -33,6 +44,17 @@ class FuelProductionFacility(BaseModel, Auditable):
         primary_key=True,
         autoincrement=True,
     )
+    create_date = Column(
+        TIMESTAMP(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+    )
+    update_date = Column(
+        TIMESTAMP(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+        onupdate=func.now(),
+    )
     organization_id = Column(
         Integer,
         ForeignKey("organization.organization_id", ondelete="SET NULL"),
@@ -46,7 +68,7 @@ class FuelProductionFacility(BaseModel, Auditable):
     iso = Column(String(10), nullable=True)
     nameplate_capacity = Column(Integer, nullable=True)
     nameplate_capacity_unit = Column(
-        Enum(QuantityUnitsEnum),
+        catalog_enum(QuantityUnitsEnum, QUANTITY_UNITS_VALUES),
         nullable=True,
     )
     contact_name = Column(String(500), nullable=True)

@@ -65,7 +65,11 @@ class Document(BaseModel, Auditable):
     file_name = Column(String, nullable=False)
     file_size = Column(Integer, nullable=False)
     mime_type = Column(String, nullable=False)
-    display_name = Column(String, nullable=True)
+    display_name = Column(
+        String,
+        nullable=True,
+        comment="User-editable display name shown in place of file_name; original file_name/extension are preserved",
+    )
 
     # --- Macro review ---------------------------------------------------
     scan_status = Column(

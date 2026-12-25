@@ -3,6 +3,7 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship
 import enum
 from lcfs.db.base import BaseModel, EffectiveDates
+from lcfs.db.models.enum_catalog import catalog_enum
 
 
 class ComplianceReportStatusEnum(enum.Enum):
@@ -14,12 +15,10 @@ class ComplianceReportStatusEnum(enum.Enum):
     Assessed = "Assessed"
     Exempted = "Exempted"
 
-    # Historical (TFRS)
     Not_recommended_by_analyst = "Not recommended by analyst"
     Not_recommended_by_manager = "Not recommended by manager"
     Rejected = "Rejected"
 
-    # Display purpose only
     Supplemental_requested = "Supplemental requested"
 
     def underscore_value(self) -> str:
@@ -27,6 +26,22 @@ class ComplianceReportStatusEnum(enum.Enum):
         Return the status as an underscored string.
         """
         return self.value.replace(" ", "_")
+
+
+COMPLIANCE_REPORT_STATUS_VALUES = [
+    "Draft",
+    "Submitted",
+    "Recommended_by_analyst",
+    "Recommended_by_manager",
+    "Assessed",
+    "Reassessed",
+    "Rejected",
+    "Not_recommended_by_analyst",
+    "Not_recommended_by_manager",
+    "Analyst_adjustment",
+    "Supplemental_requested",
+    "Exempted",
+]
 
 
 class ComplianceReportStatus(BaseModel, EffectiveDates):
@@ -43,7 +58,10 @@ class ComplianceReportStatus(BaseModel, EffectiveDates):
         Integer, nullable=True, comment="Display order for the compliance report status"
     )
     status = Column(
-        Enum(ComplianceReportStatusEnum),
+        catalog_enum(
+            ComplianceReportStatusEnum,
+            COMPLIANCE_REPORT_STATUS_VALUES,
+        ),
         nullable=False,
         comment="Status of the compliance report",
     )

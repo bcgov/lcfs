@@ -15,7 +15,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable, Versioning
-from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
+from lcfs.db.models.enum_catalog import catalog_enum
+from lcfs.db.models.fuel.FuelType import QUANTITY_UNITS_VALUES, QuantityUnitsEnum
 
 # Association table linking CI applications to uploaded documents
 ci_application_document_association = Table(
@@ -40,8 +41,8 @@ ci_application_document_association = Table(
         String(50),
         nullable=False,
         comment=(
-            "Step 3 categorisation: 'technical_report', 'ghgenius_model', "
-            "or 'supporting'."
+            "Category of the upload in the context of the parent CI application: "
+            "'technical_report', 'ghgenius_model', or 'supporting'."
         ),
     ),
 )
@@ -143,7 +144,7 @@ class CIApplication(BaseModel, Auditable, Versioning):
         comment="Annual nameplate capacity of the fuel production facility",
     )
     facility_nameplate_capacity_unit = Column(
-        Enum(QuantityUnitsEnum),
+        catalog_enum(QuantityUnitsEnum, QUANTITY_UNITS_VALUES),
         nullable=True,
         comment="Unit of measure for the facility nameplate capacity",
     )

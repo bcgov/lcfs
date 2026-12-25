@@ -16,6 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable
+from lcfs.db.models.enum_catalog import catalog_enum
 
 
 class ReportingFrequency(enum.Enum):
@@ -42,6 +43,15 @@ class QuantityUnitsEnum(enum.Enum):
     Kilowatt_hour = "kWh"
     Gigajoules = "Gj"
     Cubic_metres = "m³ (15°C and 1 atm)"
+
+
+QUANTITY_UNITS_VALUES = [
+    "Litres",
+    "Kilograms",
+    "Kilowatt_hour",
+    "Cubic_metres",
+    "Gigajoules",
+]
 
 
 # Association table for

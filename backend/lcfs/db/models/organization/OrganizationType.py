@@ -17,7 +17,7 @@ class OrganizationType(BaseModel, Auditable, DisplayOrder):
     )
     org_type = Column(
         String(64),
-        nullable=False,
+        nullable=True,
         default="fuel_supplier",
         comment="Organization's Types",
     )

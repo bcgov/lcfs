@@ -5,7 +5,11 @@ from lcfs.db.models.compliance.ComplianceReport import (
     ReportingFrequency,
     SupplementalInitiatorType,
 )
-from lcfs.db.models.compliance.ComplianceReportStatus import ComplianceReportStatusEnum
+from lcfs.db.models.compliance.ComplianceReportStatus import (
+    COMPLIANCE_REPORT_STATUS_VALUES,
+    ComplianceReportStatusEnum,
+)
+from lcfs.db.models.enum_catalog import catalog_enum
 
 Base = declarative_base()
 
@@ -28,7 +32,12 @@ class ComplianceReportListView(Base):
     organization_name = Column(String)
     report_type = Column(String)
     report_status_id = Column(Integer)
-    report_status = Column(Enum(ComplianceReportStatusEnum))
+    report_status = Column(
+        catalog_enum(
+            ComplianceReportStatusEnum,
+            COMPLIANCE_REPORT_STATUS_VALUES,
+        )
+    )
     update_date = Column(DateTime)
     reporting_frequency = Column(Enum(ReportingFrequency))
     legacy_id = Column(Integer)
@@ -37,7 +46,12 @@ class ComplianceReportListView(Base):
     is_latest = Column(Boolean)
     latest_report_supplemental_initiator = Column(Enum(SupplementalInitiatorType))
     latest_supplemental_create_date = Column(DateTime)
-    latest_status = Column(Enum(ComplianceReportStatusEnum))
+    latest_status = Column(
+        catalog_enum(
+            ComplianceReportStatusEnum,
+            COMPLIANCE_REPORT_STATUS_VALUES,
+        )
+    )
     assigned_analyst_id = Column(Integer)
     assigned_analyst_first_name = Column(String)
     assigned_analyst_last_name = Column(String)

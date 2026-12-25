@@ -1,4 +1,5 @@
-from sqlalchemy import Column, Integer, Float, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, ForeignKey, Integer, UniqueConstraint
+from sqlalchemy.dialects.postgresql import REAL
 from lcfs.db.base import BaseModel, Auditable, DisplayOrder, EffectiveDates
 from sqlalchemy.orm import relationship
 
@@ -42,7 +43,9 @@ class EnergyEffectivenessRatio(BaseModel, Auditable, DisplayOrder, EffectiveDate
         comment="End use type",
     )
     ratio = Column(
-        Float(3, False, 2), nullable=False, comment="Energy effectiveness ratio constant"
+        REAL(decimal_return_scale=2),
+        nullable=False,
+        comment="Energy effectiveness ratio constant",
     )
 
     compliance_period = relationship("CompliancePeriod")

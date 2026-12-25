@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, ForeignKey, Numeric, UniqueConstraint
+from sqlalchemy import Column, Date, Integer, ForeignKey, Numeric, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable, EffectiveDates
@@ -17,6 +17,8 @@ class CategoryCarbonIntensity(BaseModel, Auditable, EffectiveDates):
         primary_key=True,
         autoincrement=True,
     )
+    effective_date = Column(Date, nullable=False)
+    expiration_date = Column(Date, nullable=False)
     compliance_period_id = Column(
         Integer,
         ForeignKey("compliance_period.compliance_period_id"),

@@ -21,13 +21,13 @@ class OrganizationInternalComment(BaseModel):
     # Columns
     organization_id = Column(
         Integer,
-        ForeignKey("organization.organization_id"),
+        ForeignKey("organization.organization_id", ondelete="CASCADE"),
         primary_key=True,
         comment="Foreign key to organization, part of the composite primary key.",
     )
     internal_comment_id = Column(
         Integer,
-        ForeignKey("internal_comment.internal_comment_id"),
+        ForeignKey("internal_comment.internal_comment_id", ondelete="CASCADE"),
         primary_key=True,
         comment="Foreign key to internal_comment, part of the composite primary key.",
     )

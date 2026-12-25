@@ -46,7 +46,7 @@ class OtherUses(BaseModel, Auditable, Versioning):
     provision_of_the_act_id = Column(
         Integer,
         ForeignKey("provision_of_the_act.provision_of_the_act_id"),
-        nullable=False,
+        nullable=True,
         comment="Foreign key to the provision of the act",
     )
     fuel_code_id = Column(
@@ -56,7 +56,7 @@ class OtherUses(BaseModel, Auditable, Versioning):
         comment="Foreign key to the fuel code",
     )
     ci_of_fuel = Column(
-        Numeric(10, 2), nullable=False, comment="The Carbon intesity of fuel"
+        Numeric(10, 2), nullable=True, comment="The Carbon intesity of fuel"
     )
     quantity_supplied = Column(
         BigInteger, nullable=False, comment="Quantity of fuel used. Cannot be negative."

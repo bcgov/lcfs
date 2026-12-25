@@ -11,13 +11,13 @@ class CIApplicationInternalComment(BaseModel):
 
     ci_application_id = Column(
         Integer,
-        ForeignKey("ci_application.ci_application_id"),
+        ForeignKey("ci_application.ci_application_id", ondelete="CASCADE"),
         primary_key=True,
         comment="Foreign key to ci_application, part of the composite primary key.",
     )
     internal_comment_id = Column(
         Integer,
-        ForeignKey("internal_comment.internal_comment_id"),
+        ForeignKey("internal_comment.internal_comment_id", ondelete="CASCADE"),
         primary_key=True,
         comment="Foreign key to internal_comment, part of the composite primary key.",
     )

@@ -5,7 +5,10 @@ from sqlalchemy import (
     ForeignKey,
     UniqueConstraint,
     Index,
+    TIMESTAMP,
     DateTime,
+    func,
+    text,
 )
 from sqlalchemy.orm import relationship
 
@@ -36,6 +39,19 @@ class OrganizationLinkKey(BaseModel):
         primary_key=True,
         autoincrement=True,
         comment="Unique identifier for the link key record",
+    )
+    create_date = Column(
+        TIMESTAMP(timezone=False),
+        nullable=False,
+        server_default=text("now()"),
+        comment="Date and time the record was created",
+    )
+    update_date = Column(
+        TIMESTAMP(timezone=False),
+        nullable=False,
+        server_default=text("now()"),
+        onupdate=func.now(),
+        comment="Date and time the record was last updated",
     )
 
     organization_id = Column(

@@ -67,7 +67,7 @@ charging_equipment_intended_user_association = Table(
     Column(
         "end_user_type_id",
         Integer,
-        ForeignKey("end_user_type.end_user_type_id"),
+        ForeignKey("end_user_type.end_user_type_id", ondelete="CASCADE"),
         primary_key=True,
     ),
     Index("ix_ce_intended_user_equipment_id", "charging_equipment_id"),
@@ -102,7 +102,8 @@ class ChargingEquipment(BaseModel, Auditable, Versioning):
         ForeignKey("charging_site.charging_site_id"),
         nullable=False,
         comment="Associated charging site",
-        index=True,
+        # Revision 84d7cf6d1940 dropped this historical database index; keep
+        # ORM metadata from recreating it during a future create-all operation.
     )
 
     status_id = Column(
