@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Table,
     TIMESTAMP,
+    Index,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
@@ -59,12 +60,15 @@ CI_DOC_CATEGORIES = {
 
 class CIApplication(BaseModel, Auditable, Versioning):
     __tablename__ = "ci_application"
-    __table_args__ = {
-        "comment": (
+    __table_args__ = (
+        Index("ix_ci_application_assigned_analyst_id", "assigned_analyst_id"),
+        Index("ix_ci_application_organization_id", "organization_id"),
+        Index("ix_ci_application_status_id", "status_id"),
+        {"comment": (
             "Carbon Intensity application submitted by an organization, "
             "containing facility details, consultant contact, and signature."
-        )
-    }
+        )},
+    )
 
     ci_application_id = Column(
         Integer,

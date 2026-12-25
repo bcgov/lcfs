@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, Integer, String, Date, ForeignKey, Numeric
+from sqlalchemy import Boolean, Column, Integer, String, Date, ForeignKey, Numeric, Index
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable, Versioning
@@ -6,7 +6,12 @@ from lcfs.db.base import BaseModel, Auditable, Versioning
 
 class Pathway(BaseModel, Auditable, Versioning):
     __tablename__ = "pathway"
-    __table_args__ = {"comment": "CI pathway details for a CI application, including fuel type, feedstock, transport, and proposed carbon intensity."}
+    __table_args__ = (
+        Index("ix_pathway_ci_application_id", "ci_application_id"),
+        Index("ix_pathway_fuel_code_id", "fuel_code_id"),
+        Index("ix_pathway_fuel_type_id", "fuel_type_id"),
+        {"comment": "CI pathway details for a CI application, including fuel type, feedstock, transport, and proposed carbon intensity."},
+    )
 
     pathway_id = Column(
         Integer,

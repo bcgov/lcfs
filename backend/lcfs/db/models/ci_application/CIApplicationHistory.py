@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, ForeignKey
+from sqlalchemy import Column, Integer, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
@@ -7,9 +7,10 @@ from lcfs.db.base import BaseModel, Auditable, Versioning
 
 class CIApplicationHistory(BaseModel, Auditable, Versioning):
     __tablename__ = "ci_application_history"
-    __table_args__ = {
-        "comment": "Audit trail capturing snapshots of CI application state at each change"
-    }
+    __table_args__ = (
+        Index("ix_ci_application_history_ci_application_id", "ci_application_id"),
+        {"comment": "Audit trail capturing snapshots of CI application state at each change"},
+    )
 
     ci_application_history_id = Column(
         Integer,
