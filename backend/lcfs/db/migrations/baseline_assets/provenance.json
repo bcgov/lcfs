@@ -17,5 +17,17 @@
   "dump_version": "pg_dump (PostgreSQL) 17.12 (Debian 17.12-1.pgdg13+1)",
   "reference_recipe": "old chain + existing view initialization, no seeders",
   "repeat_comparison": "passed; schema, catalogs, rows and sequence state identical",
+  "reference_fingerprint_origin": "approved captured old-chain plus view-initialization database; never regenerate from a candidate baseline or fresh replay",
+  "reference_fingerprints_sha256": "e1c870a91877a902b0f3289b28e90b126ae6791ab8bb1da9a9653a81f8a60287",
+  "reference_raw_sha256": {
+    "inventory.json": "5b54744fc4c76be9bf02d31e293294ada2b6ed3cee5083666a3a8edc9af1901b",
+    "metadata.json": "1ea92f49af515d1dcca51f48d9869a5477a770699fd5572b6b90312fad0d97d1",
+    "rows.json": "9310894052e384d158ed4ab1a65dbd71fde3417b37643c841a7d1088972ced44",
+    "schema.sql": "8eaf262658a5b35f6112c4a030ba308b8b2909b42e13c64f4894198a4c1eba03",
+    "sequence-state.json": "5b6dbc6b7ed83de5494d2a5c0d857ccb03747146858af7633a72260cdafa799b"
+  },
+  "fingerprint_normalization": "Explicit #5773 reviewed fingerprint policy: omit 135 TOAST dependency records and 1104 internal RI_ConstraintTrigger records from the comparison view, rebuild 1675 view-dependency keys by semantic fields, and rewrite 7 schema plus 2 catalog text-array deparser round-trips; outer random pg_dump restriction keys are the only #5776 default normalization. Raw files are retained and rows/MVs/sequence-state are never normalized. Broader policy requires explicit owner approval.",
+  "reference_logical_year_utc": 2026,
+  "year_dependent_migrations": "f3b1b9f03c9a uses datetime.utcnow().year for report_opening supplemental role; d3e4f5a6b7c8 maps that role to create_supplemental_enabled. Captured 2019-2025=false, 2026-2030=true; a later replay can differ.",
   "team_migration_freeze": false
 }

@@ -1,92 +1,154 @@
 # Frozen baseline candidate for #5773 (inactive)
 
-Reference: main commit `607307423f32d8ab462dac344a4089cc195b0bde`,
-Alembic head `54225e1186e5`, PostgreSQL/pg_dump 17.12. This directory is **not** an
-Alembic revision. Keep the old chain intact until activation and removal can
-be done atomically. This is a **local rehearsal**, not an agreed team migration
-freeze or approval to deploy; recapture all assets if the agreed cutover head
-changes.
+The source was an unseeded, disposable PostgreSQL 17.12 database: main commit
+`607307423f32d8ab462dac344a4089cc195b0bde` migrated through Alembic head
+`54225e1186e5`, followed by the existing view initializer. `provenance.json`
+records source/tooling archive and image digests. This is a local rehearsal,
+not an agreed team migration freeze or deployment approval. Re-capture and
+re-review if the agreed cutover head changes.
 
-- `provenance.json` records the immutable main-source and tooling archives and
-  image digests used to produce the reference. The captured reference was
-  compared against a repeat capture of the same database before export.
-- `reference/` contains the catalog, schema-only `pg_dump`, all non-Alembic
-  table rows, populated MV rows, sequence settings/state and provenance from
-  the **old migrations + existing view initialization** rehearsal database.
-- The separately archived `migrations-only/` capture records the old chain
-  before view initialization, solely to distinguish its 19 ordinary views
-  from the 29 startup-only ordinary views. Both states have eight materialized
-  views; that capture is not included in this proposed Git footprint.
-  The issue's original `aab3c45095c8`/`e6c59de44` provenance instead had 18
-  migration-time and 30 startup-only views; `e24a1f8ab61c` moved
-  `vw_fuel_code_base` into the migration-time state.
-- `schema.sql` is the executable dependency-ordered schema dump, with the
-  reporting role created before grants and the 76 explicit owner-only table
-  ACLs restored from the catalog (pg_dump omits them). It contains all 48
-  ordinary views and eight materialized views, along with their indexes,
-  functions, triggers, enums, extensions, sequence definitions, and grants.
-- `data.sql` contains **only** rows in the unseeded reference capture,
-  including 1,787 audit records. It loads the literal PostgreSQL JSONB row
-  representations from `reference/rows.json` with
-  `jsonb_populate_recordset`, locally suppressing triggers during the insert
-  so replay does not create duplicate audit rows. It restores the captured sequence
-  values and then refreshes the eight MVs in catalog dependency order. The
-  restored rows, MV contents and sequence states compare exactly to the
-  captured reference. Neither development, pytest nor Cypress seeders ran.
-- The separately archived `cold-restored/` and `restored/` captures record
-  the asset-only restore before and after the disposable Alembic bookkeeping
-  table and head row were added. The cold metadata has **no** Alembic revision.
-  `cold-comparison.diff` retains the five expected missing dependency edges
-  for `public.alembic_version`; `comparison.txt` records the exact passing
-  comparison and SHA-256 hashes for both retained and archived captures.
+Only `schema.sql` and `data.sql` execute at upgrade time. The schema contains
+48 ordinary views, eight materialized views, grants/default privileges, the
+reporting role and 76 explicit owner-only ACLs; data includes 3,378
+migration-produced rows (1,787 audit records), 128 sequence states and
+refreshes the eight MVs. Neither asset reads mutable `metabase.sql` or ORM
+metadata. No development, pytest or Cypress seeders ran.
 
-Of the four full snapshots, only `reference/` remains in this proposed Git
-footprint, alongside runtime SQL, documentation, provenance, hashes and the
-cold diff. The complete 26-file approved bundle is preserved in local session
-evidence, but that storage is **not durable or mounted in CI**. Previously
-published Git history still contains the omitted files; deleting them here
-does not create a restricted, durable evidence archive. Before publishing
-this reduction, arrange approved access-controlled storage for the omitted
-captures and logs, verify their hashes, and record a stable retrieval
-location. Do not substitute a replay of the old chain for the captured row
-evidence: migration timestamps differ.
+## Evidence and exact comparisons
 
-## Capture and restore contract
+`reference-fingerprints.json` is derived **only from the independently verified,
+approved old-chain plus view-initialization capture**, not from migration-file
+guesses, a candidate baseline restore or a fresh replay. It contains
+SHA-256 digests of four full reference files: catalog and schema after only
+the documented PostgreSQL comparator normalizations in `inventory.py`, and **unmodified**
+`rows.json` (including populated MVs and literal migration-generated
+timestamps) and `sequence-state.json`. The digest algorithm and CLI are in
+`lcfs.db.migrations.inventory`. `provenance.json` binds the exact fingerprint
+file SHA-256 to the approved source/tooling commits and archive/image digests,
+raw reference file hashes, comparator normalizations and the **2026 UTC
+logical year** at capture. Migration
+`f3b1b9f03c9a` uses the current UTC year for `report_opening` roles, later
+mapped by `d3e4f5a6b7c8` to `create_supplemental_enabled`; the captured
+2019-2025 flags are false and 2026-2030 flags true. A fresh replay can
+therefore change both wall-clock timestamps **and business rows**. Do **not**
+normalize those values, regenerate the golden digest from a candidate
+restore, substitute a replay for the reference, or call such a replay an
+exact match. Only an approved new cutover capture and independent review
+may replace the golden manifest.
 
-The BEFORE reference was produced from an immutable archive of **main**
-`607307423f32d8ab462dac344a4089cc195b0bde`, not from this older tooling
-checkout (`0939a24cc`). In a disposable PostgreSQL 17.12 database named
-`baseline_check`, the runner applied that archived revision chain through
-`54225e1186e5`, ran `lcfs/db/sql/manage_views.py` without seeders, then ran
-`lcfs.db.migrations.inventory capture --phase initialized --all-tables`
-with the main commit as `--source-commit`. A second capture from the same
-database matched before cleanup. The archived `migrations-only/` state was
-captured before running the view initializer. The immutable source/tooling
-archive and image digests are in `provenance.json`.
+The original 26-file approved evidence bundle, including the full reference,
+migrations-only, cold and restored captures and complete comparison results,
+remains preserved locally outside Git. It is **not** yet a durable,
+access-controlled reviewer/CI archive. Use the evidence in two separate verification gates:
 
-To reproduce the **restoration** in another isolated PostgreSQL 17.12
-database, create the empty `baseline_check` database as role `lcfs`, then
-apply `schema.sql` and `data.sql` in that order with `psql -v ON_ERROR_STOP=1
--1 -q` (or in one asyncpg transaction). Do not run these assets on an existing
-database. The schema creates the reporting role before applying the dump.
-The pg_dump session settings and data-load replication role use transaction-
-local settings; **both assets require an explicit transaction**. Each asset
-restores its caller's settings before returning within that transaction,
-including `search_path`, `default_tablespace` and
-`default_table_access_method` before Alembic writes its version row. Settings
-also return to their prior session values after commit or rollback.
-Both frozen SQL files use only ASCII bytes: non-ASCII view/comment literals
-use PostgreSQL `E'...'` Unicode escapes (safe even when the caller has
-`standard_conforming_strings = off`) and captured JSONB rows use JSON Unicode
-escapes. This preserves exact Unicode values even when a client sends the
-entire file as one query while using LATIN1; the server parses and converts
-the whole query before it processes an embedded `SET LOCAL`. Schema and data
-still set UTF-8 client encoding locally and restore the caller's settings
-before returning.
-Restoring the SQL alone does not create `public.alembic_version`; Alembic
-normally creates and stamps that table itself. The evidence runner explicitly
-added its equivalent **only in the disposable restore database** before the
-archived `restored/` capture:
+1. **Historical asset gate (owned by this PR).** Restore only the unchanged
+   `schema.sql` and `data.sql`, add the documented disposable Alembic
+   bookkeeping scaffold, and capture that database. It must match
+   `reference-fingerprints.json` exactly across the documented comparator
+   representation of catalog and schema plus byte-identical rows, populated
+   MVs and sequences. This is **not** a claim that the raw inventory JSON or
+   schema dump is byte-identical. These digests include every captured
+   timestamp, including audit values; a candidate-generated manifest must never
+   replace the pinned original.
+2. **Fresh activation gate (owned by the activation PR).** Run the actual
+   frozen baseline on an empty database and select an explicit,
+   timezone-aware activation instant in the test. Derive `activation_utc_year`
+   after conversion to UTC, then calculate
+   `report_opening.create_supplemental_enabled` exactly as the old chain did:
+   `compliance_year >= activation_utc_year`. Compare the resulting capture to
+   a copy of the unadjusted historical asset capture with **only** that
+   source-derived flag transformation applied. Any difference in another
+   value, table, audit row or sequence, timestamp, populated MV, schema,
+   catalog object, or version state fails the gate. The activation-time update
+   must suppress audit triggers transaction-locally (`SET LOCAL
+   session_replication_role = replica`) so it creates no audit rows and
+   advances no audit sequence beyond the frozen asset state. Existing databases
+   at the reused head must remain a no-op even when the runtime UTC year
+   differs. This gate does not mutate the SQL assets or the historical
+   fingerprint and is a fresh-install-only exception.
+
+The second gate is not a new reference fingerprint and must not regenerate or
+rewrite `reference-fingerprints.json`. It also must not normalize clock or
+business-row differences into the historical comparison. The fingerprint
+verification avoids checking in multi-megabyte snapshots. A mismatch reports
+the affected file but cannot show a row-level diff without retrieving the
+original capture. To review that evidence or investigate a mismatch, obtain
+the hash-verified original bundle from an approved durable store and run
+`inventory compare` on complete captures. No such store has been designated;
+previously published Git history still contains the omitted snapshots. This
+limitation remains open before release.
+
+## Comparison normalization scope and approval gate
+
+The #5776 acceptance criterion permits only random outer `pg_dump` restriction
+keys by default. `inventory compare` therefore applies that normalization
+automatically and otherwise compares raw captures strictly. The separate
+#5773 fingerprint policy additionally accounts for PostgreSQL 17 dump/restore
+representation differences reviewed in the approved captures:
+
+- 135 TOAST-table dependency records and 1,104 internal
+  `RI_ConstraintTrigger_*` records are omitted from the **normalized
+  comparison view**. Their raw OIDs and trigger names remain in the captures.
+- 1,675 view-dependency keys are rebuilt from view, referenced relation,
+  column and dependency kind rather than relation-specific attribute position.
+- Seven schema SQL expressions plus two catalog view definitions are rewritten
+  from the PostgreSQL text-array cast round-trip to equivalent casts.
+
+These rules are not byte normalization. They are a broader semantic comparison
+policy than #5776's stated restriction-key allowance. The command
+`inventory compare --allow-reviewed-normalizations` emits the complete raw
+diff and exits successfully only when the resulting reviewed representation
+matches; the ordinary compare command remains strict. `verify-fingerprint`
+uses the pinned four-value result of that policy.
+
+The raw `inventory.json` and `schema.sql` captures remain authoritative
+evidence and differ between the historical and restored databases: 3,973,706
+versus 3,973,730 bytes for inventory JSON and 1,124,652 versus 1,124,782 bytes
+for schema SQL in the approved pair. Do not describe the broad normalized
+comparison as byte-identical dump equivalence. **Pending gate:** the product
+and migration owners must explicitly approve the TOAST/internal-FK dependency
+and deparser/attribute-position normalization scope before the broad
+normalized comparison is accepted as satisfying #5776/#5773. This proposal
+does not silently treat that approval as granted.
+
+The original full-bundle manifest aggregate (26 LF-terminated `sha256sum`
+lines with repository-relative paths, sorted in C locale) is
+`e36505d5535308b4994200c89cc308727c17eb18e1062250372cdc38368f8fa9`.
+Raw `reference/rows.json` SHA-256 is
+`9310894052e384d158ed4ab1a65dbd71fde3417b37643c841a7d1088972ced44`.
+The restored capture matched the original catalog, schema, rows/MVs and
+sequence state; a cold asset-only capture differed by the five missing
+`alembic_version` dependency edges. Original and restored captures both
+match `reference-fingerprints.json` without dropping timestamp differences.
+
+## Reproduce in disposable Docker databases
+
+From the repository root, create a private evidence directory **outside
+Git** and a unique Compose project name. Keep these variables in the same
+shell for the subsequent commands. The following runs the frozen assets in
+a fresh `baseline_check` database owned by `lcfs`:
+
+```sh
+export EVIDENCE_DIR="$(mktemp -d "${HOME}/lcfs-baseline-evidence.XXXXXX")"
+export BASELINE_REVIEW_PROJECT="lcfs-baseline-review-$(date +%s)-$$"
+docker compose -p "$BASELINE_REVIEW_PROJECT" -f docker-compose.migration-inventory.yml build --quiet inventory-tests
+docker compose -p "$BASELINE_REVIEW_PROJECT" -f docker-compose.migration-inventory.yml up -d --wait inventory-db
+docker compose -p "$BASELINE_REVIEW_PROJECT" -f docker-compose.migration-inventory.yml exec -T inventory-db createdb -U lcfs -O lcfs baseline_check
+cat backend/lcfs/db/migrations/baseline_assets/schema.sql backend/lcfs/db/migrations/baseline_assets/data.sql |
+  docker compose -p "$BASELINE_REVIEW_PROJECT" -f docker-compose.migration-inventory.yml exec -T inventory-db \
+    psql -U lcfs -d baseline_check -v ON_ERROR_STOP=1 -1 -q
+```
+
+Do not run these files against an existing application database. The
+schema creates the reporting role before applying the dump. The migration
+role needs `SET` permission for `session_replication_role`, `CREATEROLE`
+(or a preprovisioned reporting role), and appropriate DDL/ownership rights.
+Both SQL assets restore caller settings before Alembic writes its version row;
+UTF8/LATIN1 and `standard_conforming_strings` on/off are covered by tests.
+
+Alembic normally creates and stamps `public.alembic_version` itself. For an
+asset-only restore, add its equivalent **only in the disposable restore
+database** before capture:
 
 ```sql
 CREATE TABLE public.alembic_version (
@@ -96,63 +158,38 @@ CREATE TABLE public.alembic_version (
 INSERT INTO public.alembic_version VALUES ('54225e1186e5');
 ```
 
-It then captured `--phase initialized --source-commit
-607307423f32d8ab462dac344a4089cc195b0bde --all-tables` and compared
-the resulting catalog, schema, rows/MVs and sequences against `reference/`.
-Here `initialized` labels the **database state**, not a second execution of
-`manage_views.py` on the restored database; the archived restored capture's
-`source_commit` identifies the frozen asset provenance, not a replay of the
-old chain. The archived cold asset-only catalog differs only by the five
-Alembic-owned dependency edges; no application-object difference is normalized
-away. A fresh disposable restore can be captured with
-`python -m lcfs.db.migrations.inventory capture --phase initialized
---source-commit 607307423f32d8ab462dac344a4089cc195b0bde --all-tables
---output /evidence/restored` and compared with the retained `reference/`.
-The data load uses `session_replication_role`, which requires superuser or
-explicit `SET` permission. Creating `basic_lcfs_reporting_role` requires
-`CREATEROLE` (or superuser); a migration role without that privilege needs
-the reporting role preprovisioned before the baseline. Activation must check
-these privileges and enforce empty-database, transactional execution.
+Execute the preceding scaffold with `docker compose ... exec -T inventory-db
+psql -U lcfs -d baseline_check -v ON_ERROR_STOP=1`, then capture and verify
+with the pinned PostgreSQL 17.12 `inventory-tests` image:
 
-Migration-generated timestamps, including those in audit records, are
-**literal values captured from this one approved database**, not values
-recomputed using `now()` on baseline upgrade. This is necessary for exact
-row-for-row comparison: independently replaying the old migrations produces
-different wall-clock timestamps. Neither frozen SQL asset imports live ORM
-metadata or reads `metabase.sql`; the subsequent activation revision must
-execute these frozen files without running startup view initialization again.
-The baseline is for **empty** databases only; existing databases must never
-replay the schema/data.
+```sh
+docker compose -p "$BASELINE_REVIEW_PROJECT" -f docker-compose.migration-inventory.yml run --no-deps --rm \
+  --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -e LCFS_DB_HOST=inventory-db -e LCFS_DB_USER=lcfs -e LCFS_DB_PASS=inventory_test_only \
+  -e LCFS_DB_BASE=baseline_check -v "$EVIDENCE_DIR:/evidence" \
+  inventory-tests python -m lcfs.db.migrations.inventory capture \
+    --phase initialized --all-tables \
+    --source-commit 607307423f32d8ab462dac344a4089cc195b0bde \
+    --output /evidence/restored
+docker compose -p "$BASELINE_REVIEW_PROJECT" -f docker-compose.migration-inventory.yml run --no-deps --rm \
+  -v "$EVIDENCE_DIR:/evidence:ro" inventory-tests \
+  python -m lcfs.db.migrations.inventory verify-fingerprint \
+    /evidence/restored /app/lcfs/db/migrations/baseline_assets/reference-fingerprints.json
+docker compose -p "$BASELINE_REVIEW_PROJECT" -f docker-compose.migration-inventory.yml down
+```
 
-Captured rows include one migration-produced system account with a
-`lcfs.gov.bc.ca` email and 35 notification email templates; the account and
-templates also occur in migration audit records. This remains identifiable
-application data in both retained `data.sql` and `reference/rows.json`; moving
-duplicate captures out of Git does not remove that content or erase copies
-already present in published Git history. Restrict access to the external
-archive; no development, pytest, Cypress or production-copy data was included.
+For a full row-level comparison **when the original capture is available**:
 
-The comparator retains raw captures but excludes PostgreSQL-generated TOAST
-and internal FK-trigger OIDs from the comparison, identifies view dependencies
-by referenced column name rather than relation-specific attribute numbers,
-and normalizes the PostgreSQL 17 `ANY ((ARRAY[...])::text[])` deparser
-round-trip to its equivalent text-array rendering. All application objects,
-grants, comments, rows, populated MV contents and sequence states remain
-strictly compared. This explains why a direct byte comparison of independent
-catalog dumps is not meaningful; the raw reference remains in Git, while
-the full restored evidence is only in the local archive pending durable
-storage. `reference/schema.sql` and the archived `restored/schema.sql`
-show the eight constraint/view deparser round-trips.
+```sh
+docker compose -p "$BASELINE_REVIEW_PROJECT" -f docker-compose.migration-inventory.yml run --no-deps --rm \
+  -v "$EVIDENCE_DIR:/evidence:ro" inventory-tests \
+  python -m lcfs.db.migrations.inventory compare /evidence/reference /evidence/restored
+```
 
-The assets were exercised in separate Docker Compose projects using
-`docker-compose.migration-inventory.yml`: old-chain upgrade and view
-initialization for the reference, schema/data restoration on another
-PostgreSQL server, and `python -m lcfs.db.migrations.inventory compare
-/assets/reference /evidence/restored` with the retained `reference/` and a
-fresh or hash-verified archived restore mounted at those paths.
-Both assets also execute together inside one transaction through asyncpg,
-the Alembic driver's underlying PostgreSQL client. A focused synthetic
-Alembic upgrade test executes both assets with a nondefault `search_path`,
-checks unqualified SQL, a following table under caller-selected tablespace
-and access method, and restored caller settings before and after commit, then
-verifies Alembic's actual version-row insert after the revision returns.
+Do not claim exact old-chain equivalence merely because two fresh restores
+match each other: verify the pinned original fingerprint as well. Captured
+timestamps are literal data in `data.sql`, not recomputed at upgrade. The
+fingerprint covers all captured rows, populated MVs and sequence values.
+`data.sql` contains migration-derived identifiable system-account email,
+notification templates and audit evidence; handle the SQL and any external
+archive as identifiable application data. No production-copy data was used.

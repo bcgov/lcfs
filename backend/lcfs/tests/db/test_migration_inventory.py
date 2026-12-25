@@ -146,16 +146,86 @@ def downgrade():
             rows = await connection.fetch(
                 "SELECT to_jsonb(u)::text AS row FROM public.unit_of_measure AS u"
             )
-            reference = json.loads((assets / "reference/rows.json").read_text())
-            assert {row["row"] for row in rows} == set(
-                reference["public.unit_of_measure"]
-            )
+            names = {json.loads(row["row"])["name"] for row in rows}
+            assert {"MJ/m\u00b3 (15\u00b0C and 1 atm)", "gCO\u00b2e/MJ"} <= names
         finally:
             await connection.close()
     finally:
         await admin.execute(f'DROP DATABASE "{database}" WITH (FORCE)')
         await admin.execute(f"DROP TABLESPACE {tablespace}")
         await admin.execute(f"COPY (SELECT 1) TO PROGRAM 'rmdir /tmp/{tablespace}'")
+        if not role_existed:
+            await admin.execute("DROP ROLE IF EXISTS basic_lcfs_reporting_role")
+        await admin.close()
+
+
+@pytest.mark.anyio
+async def test_historical_asset_restore_matches_pinned_fingerprints(
+    tmp_path, monkeypatch
+):
+    host = os.environ.get("LCFS_INVENTORY_TEST_HOST")
+    if not host:
+        pytest.skip("Run with docker-compose.migration-inventory.yml")
+
+    database = "baseline_" + uuid.uuid4().hex
+    assets = Path(__file__).resolve().parents[2] / "db/migrations/baseline_assets"
+    manifest = assets / "reference-fingerprints.json"
+    admin = await asyncpg.connect(
+        host=host, user="lcfs", password="inventory_test_only", database="postgres"
+    )
+    role_existed = await admin.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'basic_lcfs_reporting_role')"
+    )
+    database_created = False
+    try:
+        await admin.execute(f'CREATE DATABASE "{database}"')
+        database_created = True
+        connection = await asyncpg.connect(
+            host=host, user="lcfs", password="inventory_test_only", database=database
+        )
+        try:
+            async with connection.transaction():
+                await connection.execute("""
+                    CREATE TABLE public.alembic_version (
+                        version_num varchar(32) NOT NULL,
+                        CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
+                    );
+                    INSERT INTO public.alembic_version VALUES ('54225e1186e5');
+                    """)
+                await connection.execute((assets / "schema.sql").read_text())
+                await connection.execute((assets / "data.sql").read_text())
+        finally:
+            await connection.close()
+
+        capture = tmp_path / "historical-restore"
+        monkeypatch.setattr(inventory.settings, "db_host", host)
+        monkeypatch.setattr(inventory.settings, "db_pass", "inventory_test_only")
+        monkeypatch.setattr(inventory.settings, "db_base", database)
+        await inventory.capture_snapshot(
+            capture,
+            "initialized",
+            "607307423f32d8ab462dac344a4089cc195b0bde",
+            all_tables=True,
+        )
+        command_result = await asyncio.to_thread(
+            subprocess.run,
+            [
+                sys.executable,
+                "-m",
+                "lcfs.db.migrations.inventory",
+                "verify-fingerprint",
+                str(capture),
+                str(manifest),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert command_result.returncode == 0, (
+            command_result.stdout + command_result.stderr
+        )
+    finally:
+        if database_created:
+            await admin.execute(f'DROP DATABASE "{database}" WITH (FORCE)')
         if not role_existed:
             await admin.execute("DROP ROLE IF EXISTS basic_lcfs_reporting_role")
         await admin.close()
@@ -179,6 +249,75 @@ def snapshot(path, *, rows=True, definition="SELECT 1"):
     )
 
 
+def test_fingerprint_preserves_exact_row_timestamps(tmp_path, capsys):
+    snapshot(tmp_path / "original")
+    snapshot(tmp_path / "restored")
+    for side in ("original", "restored"):
+        (tmp_path / side / "rows.json").write_text(
+            inventory.canonical_json(
+                {"public.audit_log": [{"id": 1, "created_at": "2026-12-24T19:41:53Z"}]}
+            )
+        )
+    expected = inventory.snapshot_fingerprints(tmp_path / "original")
+    assert inventory.verify_snapshot_fingerprints(tmp_path / "restored", expected)
+
+    rows = tmp_path / "restored" / "rows.json"
+    rows.write_text(
+        inventory.canonical_json(
+            {"public.audit_log": [{"id": 1, "created_at": "2026-12-25T19:41:53Z"}]}
+        )
+    )
+    assert not inventory.verify_snapshot_fingerprints(tmp_path / "restored", expected)
+    assert "rows.json: expected" in capsys.readouterr().out
+
+
+def test_fingerprint_preserves_captured_year_dependent_flags(tmp_path):
+    snapshot(tmp_path / "original")
+    snapshot(tmp_path / "restored")
+    for side in ("original", "restored"):
+        (tmp_path / side / "rows.json").write_text(
+            inventory.canonical_json(
+                {
+                    "public.report_opening": [
+                        {"compliance_year": 2026, "create_supplemental_enabled": True}
+                    ]
+                }
+            )
+        )
+    expected = inventory.snapshot_fingerprints(tmp_path / "original")
+    assert inventory.verify_snapshot_fingerprints(tmp_path / "restored", expected)
+
+    (tmp_path / "restored" / "rows.json").write_text(
+        inventory.canonical_json(
+            {
+                "public.report_opening": [
+                    {"compliance_year": 2026, "create_supplemental_enabled": False}
+                ]
+            }
+        )
+    )
+    assert not inventory.verify_snapshot_fingerprints(tmp_path / "restored", expected)
+
+
+@pytest.mark.parametrize(
+    ("filename", "replacement"),
+    [
+        ("inventory.json", '{"views": {}}\n'),
+        ("schema.sql", "CREATE VIEW example AS SELECT 2;\n"),
+        ("sequence-state.json", '{"public.example_id_seq": {"last_value": 2}}\n'),
+    ],
+)
+def test_fingerprint_rejects_other_reference_drift(
+    tmp_path, capsys, filename, replacement
+):
+    snapshot(tmp_path / "original")
+    snapshot(tmp_path / "restored")
+    expected = inventory.snapshot_fingerprints(tmp_path / "original")
+    (tmp_path / "restored" / filename).write_text(replacement)
+    assert not inventory.verify_snapshot_fingerprints(tmp_path / "restored", expected)
+    assert f"{filename}: expected" in capsys.readouterr().out
+
+
 def test_compare_ignores_only_outer_random_restriction_keys(tmp_path):
     snapshot(tmp_path / "old")
     snapshot(tmp_path / "new")
@@ -198,12 +337,14 @@ def test_compare_ignores_only_outer_random_restriction_keys(tmp_path):
     assert "GRANT EXECUTE" in normalized
 
 
-def test_compare_ignores_restore_only_catalog_ids_and_array_deparser(tmp_path):
+def test_compare_requires_explicit_review_of_catalog_and_deparser_normalizations(
+    tmp_path, capsys
+):
     snapshot(tmp_path / "old")
     snapshot(tmp_path / "new")
     for side, oid, position, cast in (
-        ("old", "123", 1, "ANY ((ARRAY['Draft'::character varying])::text[]))"),
-        ("new", "456", 7, "ANY (ARRAY[('Draft'::character varying)::text]))"),
+        ("old", "123", 1, "ANY ((ARRAY['Draft'::character varying])::text[])"),
+        ("new", "456", 7, "ANY (ARRAY[('Draft'::character varying)::text])"),
     ):
         path = tmp_path / side
         catalog = json.loads((path / "inventory.json").read_text())
@@ -232,13 +373,41 @@ def test_compare_ignores_restore_only_catalog_ids_and_array_deparser(tmp_path):
         catalog["views"]["public.example"]["definition"] = f"SELECT {cast}"
         (path / "inventory.json").write_text(inventory.canonical_json(catalog))
         (path / "schema.sql").write_text(f"CREATE VIEW example AS SELECT {cast};\n")
-    assert inventory.compare_snapshots(tmp_path / "old", tmp_path / "new")
+    assert not inventory.compare_snapshots(tmp_path / "old", tmp_path / "new")
+    assert "toast_123" in capsys.readouterr().out
+    assert inventory.compare_snapshots(
+        tmp_path / "old",
+        tmp_path / "new",
+        allow_reviewed_normalizations=True,
+    )
+    output = capsys.readouterr().out
+    assert "Reviewed normalization applied to inventory.json" in output
+    assert "toast_123" in output
+    assert "Reviewed normalization applied to schema.sql" in output
 
     new = tmp_path / "new" / "inventory.json"
     catalog = json.loads(new.read_text())
     catalog["dependencies"]["application"]["object"] = "changed audit trigger"
     new.write_text(inventory.canonical_json(catalog))
-    assert not inventory.compare_snapshots(tmp_path / "old", tmp_path / "new")
+    assert not inventory.compare_snapshots(
+        tmp_path / "old",
+        tmp_path / "new",
+        allow_reviewed_normalizations=True,
+    )
+
+
+def test_deparser_normalization_handles_all_reviewed_array_items():
+    original = (
+        "ANY ((ARRAY['Draft'::character varying, "
+        "'Recommended by analyst'::character varying])::text[])"
+    )
+    restored = (
+        "ANY (ARRAY[('Draft'::character varying)::text, "
+        "('Recommended by analyst'::character varying)::text])"
+    )
+    expected = "ANY (ARRAY['Draft'::text, 'Recommended by analyst'::text])"
+    assert inventory.normalize_deparsed_arrays(original) == expected
+    assert inventory.normalize_deparsed_arrays(restored) == expected
 
 
 @pytest.mark.parametrize(

@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document outlines the LCFS database views organized by their dependency levels. Views must be created in the specified order to avoid reference errors. The frozen reference for #5773 is `backend/lcfs/db/migrations/baseline_assets/reference/inventory.json`, captured after the old migrations **and** view initialization at main commit `607307423f32d8ab462dac344a4089cc195b0bde` (Alembic head `54225e1186e5`). The separately archived `migrations-only/inventory.json` records the old chain before startup initialization; it is not included in the proposed Git footprint.
+This document outlines the LCFS database views organized by their dependency levels. Views must be created in the specified order to avoid reference errors. The frozen catalog reference for #5773 was captured after the old migrations **and** view initialization at main commit `607307423f32d8ab462dac344a4089cc195b0bde` (Alembic head `54225e1186e5`). Its exact fingerprint is in `backend/lcfs/db/migrations/baseline_assets/reference-fingerprints.json`; the full capture and the migrations-only catalog are separately archived outside Git. The latter records the old chain before startup initialization.
 
 > **Note:** All compliance-report analytics views include `compliance_period_id` and `compliance_period` columns so Metabase dashboards can apply field filters consistently.
 
@@ -25,8 +25,8 @@ ordinary views.
 4. **Level 4:** S `vw_fuel_supply_annual` (depends on `vw_fuel_supply_analytics_base`).
 5. **Level 5:** S `vw_fuel_category_yoy`, `vw_fuel_supply_yoy`, `vw_fuel_type_composition` (depend on `vw_fuel_supply_annual`).
 
-The catalog's full per-view referenced-object/column edges are in
-`reference/inventory.json` under `view_dependencies`; for example,
+The catalog's full per-view referenced-object/column edges are in the
+separately archived `reference/inventory.json` under `view_dependencies`; for example,
 `mv_credit_ledger` depends on `mv_transaction_aggregate`, while
 `vw_fse_base` depends on `mv_fse_reporting_base_pref`.
 
