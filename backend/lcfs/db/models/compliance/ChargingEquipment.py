@@ -4,6 +4,7 @@ from sqlalchemy import (
     Column,
     Double,
     Integer,
+    Index,
     String,
     Text,
     ForeignKey,
@@ -43,6 +44,7 @@ charging_equipment_intended_use_association = Table(
         ForeignKey("end_use_type.end_use_type_id"),
         primary_key=True,
     ),
+    Index("ix_ce_intended_use_equipment_version", "charging_equipment_id", "charging_equipment_version"),
 )
 
 charging_equipment_intended_user_association = Table(
@@ -67,6 +69,9 @@ charging_equipment_intended_user_association = Table(
         ForeignKey("end_user_type.end_user_type_id"),
         primary_key=True,
     ),
+    Index("ix_ce_intended_user_equipment_id", "charging_equipment_id"),
+    Index("ix_ce_intended_user_equipment_version", "charging_equipment_id", "charging_equipment_version"),
+    Index("ix_ce_intended_user_user_type_id", "end_user_type_id"),
 )
 
 
