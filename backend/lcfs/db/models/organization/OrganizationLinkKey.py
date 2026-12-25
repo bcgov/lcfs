@@ -5,7 +5,6 @@ from sqlalchemy import (
     ForeignKey,
     UniqueConstraint,
     Index,
-    TIMESTAMP,
     DateTime,
     func,
     text,
@@ -13,6 +12,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel
+from lcfs.db.models.catalog_timestamp import CatalogTimestamp
 
 
 class OrganizationLinkKey(BaseModel):
@@ -41,13 +41,13 @@ class OrganizationLinkKey(BaseModel):
         comment="Unique identifier for the link key record",
     )
     create_date = Column(
-        TIMESTAMP(timezone=False),
+        CatalogTimestamp(),
         nullable=False,
         server_default=text("now()"),
         comment="Date and time the record was created",
     )
     update_date = Column(
-        TIMESTAMP(timezone=False),
+        CatalogTimestamp(),
         nullable=False,
         server_default=text("now()"),
         onupdate=func.now(),
