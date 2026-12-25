@@ -52,15 +52,17 @@ You can read more about poetry here: https://python-poetry.org/
 
 ## Alembic inventory evidence
 
-### Simple workflow: three commands
+### Old-chain replay and candidate capture (structural cross-check)
 
-From the repository root, with Docker running:
+From the repository root in two clean checkouts, with Docker running, use
+the **same private evidence directory outside Git** for both captures:
 
 ```bash
-scripts/migration-baseline.sh before
-# After the baseline PR stack merges into main, update this checkout to latest main.
-scripts/migration-baseline.sh after
-scripts/migration-baseline.sh compare
+export EVIDENCE_DIR="$(mktemp -d "${HOME}/lcfs-before-after.XXXXXX")"
+# In a clean #5776 tooling checkout (#5779), while old revisions still exist:
+scripts/migration-baseline.sh before "$EVIDENCE_DIR"
+# In the stacked baseline candidate checkout (or promoted main afterward):
+scripts/migration-baseline.sh after "$EVIDENCE_DIR"
 ```
 
 `before` automatically builds the tooling, starts a disposable pinned PostgreSQL
@@ -71,12 +73,73 @@ must supply them itself. Neither command touches existing databases.
 Capture containers run as the invoking UID/GID, so private evidence remains
 readable by that user on Linux as well as Docker Desktop.
 
-Run `before` on the agreed pre-activation `main` revision while the old migration
-chain is still present. Keep that capture while the #5330 PR stack is integrated.
-Once the baseline stack has merged into `main`, update the same checkout and run
-`after`, then `compare`. **No switch to a candidate branch is required.** If the
-reference schema changes before activation, refresh the approved `before` capture
-in a new evidence directory rather than suppressing those differences.
+Run `before` from the #5776 tooling checkout, which still has the old
+migration chain; bare main commit `607307423` predates this wrapper.
+The **approved original reference** was captured from that main commit
+at head `54225e1186e5` using a separate immutable tooling archive, not
+from this new replay. `after` may run on the verified stacked candidate
+**without merging it**; both commands only use separate disposable
+PostgreSQL servers. A new replay of the old chain generates new wall-clock
+migration timestamps and, in another UTC year, can also change the
+`report_opening` supplemental-role flags. Its rows will **not** exactly
+match the frozen baseline's literal rows. The wrapper's `compare` action
+is a strict full comparison and is **not** a passing fresh-replay gate;
+retain its complete private diff and do not normalize timestamps or business
+flags to force a match. Independently check the fresh captures' normalized
+schema/catalog and **strict sequence-state.json equality**, then review every
+raw row difference, including nested audit JSON paths, against its stable
+primary key and migration source. Record each explained clock variance and
+any year-dependent business difference separately; unexplained differences,
+missing or duplicate rows, and changed non-clock values block release. This
+row-difference review is a manual release gate, not an automated passing check
+in the verifier. Do not call a resulting mismatch baseline drift. For the exact
+approved-reference check, run the activated-baseline verifier below. It first
+restores only the unchanged frozen SQL assets and checks that capture against
+all four fingerprints of the archived original. A fresh Alembic activation is
+checked separately: its catalog/schema, rows other than
+`report_opening.create_supplemental_enabled`, populated MVs and sequence states
+must exactly match that verified restore, while the allowed column must equal
+the source-derived `compliance_year >= UTC year` values. A row-level diff
+against the old chain requires the original approved capture from a
+hash-verified restricted archive, which has not yet been designated.
+The approved exception is limited to fresh installs. The baseline restores the
+frozen 2026 rows, then transaction-locally updates
+`report_opening.create_supplemental_enabled` from the current UTC year using the
+same rule as the old chain. Trigger firing is disabled only for this bootstrap
+update, so audit rows, timestamps, MVs and sequences remain unchanged. Existing
+databases at the reused head never execute the revision or this update.
+`ensure_year` preserves existing rows and supplemental-report creation enforces
+the resulting flag. Do not normalize another column or regenerate fingerprints
+from an activated candidate.
+Fresh before/after captures can be compared for structure only with
+`inventory compare --schema-only`; separately compare their
+`sequence-state.json` files byte-for-byte. The schema-only command does **not**
+check rows or sequences.
+
+Run the following from the candidate checkout after both captures. Keep
+`EVIDENCE_DIR` set to the same private directory. The full comparison normally
+exits nonzero; its complete diff stays in the printed `logs` directory.
+The schema and sequence checks must both succeed:
+
+```bash
+scripts/migration-baseline.sh compare "$EVIDENCE_DIR"
+export LCFS_REVIEW_IMAGE="lcfs-migration-tools-review-$(date +%s)-$$"
+docker build --target migration-tools -t "$LCFS_REVIEW_IMAGE" backend
+umask 077
+docker run --rm -v "$EVIDENCE_DIR:/evidence:ro" "$LCFS_REVIEW_IMAGE" \
+  python -m lcfs.db.migrations.inventory compare \
+  /evidence/before /evidence/after --schema-only \
+  > "$EVIDENCE_DIR/schema-only.diff"
+docker run --rm -v "$EVIDENCE_DIR:/evidence:ro" "$LCFS_REVIEW_IMAGE" \
+  sh -c 'cmp -s /evidence/before/sequence-state.json /evidence/after/sequence-state.json || { echo "Sequence states differ" >&2; exit 1; }'
+```
+
+The full comparison may contain identifiable rows, including nested audit
+values. Retain the captures, full diff, schema result, and source-linked
+variance review together in approved restricted storage; do not attach them
+to the PR or publish them in CI logs.
+If the agreed schema changes, recapture and review the assets and
+fingerprints instead of suppressing differences.
 
 Evidence defaults to a worktree-specific directory under
 `${XDG_STATE_HOME:-$HOME/.local/state}/lcfs-migration-baseline`,
@@ -88,20 +151,57 @@ even on failure. Uncommitted checkouts are explicitly marked dirty in provenance
 use committed source revisions for reviewable reference evidence.
 
 Do not commit the full `before`/`after` capture directories. Keep them in approved
-storage through comparison and cutover; updating `main` does not remove them.
+storage through review and cutover; updating `main` does not remove them.
 The PR stack retains old/new source in Git history, not the captured database
-states. Reviewed frozen schema and migration-owned reference assets from #5773
-are separate from unrestricted captures and production data.
+states. #5773 commits the frozen SQL and the original capture's fingerprints,
+not its raw reference files or production data.
 
 `compare` needs no database server. It prints a match or fails with the paths to
-the complete diff/error logs. It does not reject a PR or roll back a database.
+the complete diff/error logs; with independently replayed old-chain rows,
+failure is expected from timestamps and potentially year-dependent business
+flags. The diff still requires the manual review above; it does not by itself
+reject a PR or roll back a database.
 The wrapper does not switch branches, generate/activate a baseline, or deploy.
 The baseline is supplied by #5773/#5777, not this tooling PR.
+
+After retaining the full strict diff, run the fail-closed row variance reviewer
+from a checkout containing the child implementation:
+
+```bash
+python3 scripts/review_baseline_replay.py \
+  --before "$EVIDENCE_DIR/before" \
+  --after "$EVIDENCE_DIR/after" \
+  --replay-utc-year 2026 \
+  --historical-utc-year 2026 \
+  --ledger "$EVIDENCE_DIR/replay-variance-ledger.json"
+```
+
+Use the actual UTC years for the fresh replay and approved historical capture.
+The script does not normalize timestamps or rows. It pairs every changed row by
+a stable ID, refuses missing/duplicate IDs and sequence drift, records every
+exact nested JSON path in a mode-0600 ledger outside Git, and accepts only
+server-clock fields, the old chain's documented `CURRENT_DATE` EER seed and
+source-derived `report_opening` audit/flag values. Any other value fails closed.
+The ledger is restricted identifiable evidence; retain it with the complete
+raw diff and source-linked review, never in the PR or CI console.
+
+The reviewed 2026 UTC fresh replay produced 3,386 rows in 168 captured
+relations. Exactly 53 relations differed, with **10,800** nested
+`create_date`/`update_date` clock leaves and **12** `effective_date` leaves.
+The latter are three `energy_effectiveness_ratio` rows plus nine audit
+snapshot leaves, all sourced from the old chain's `CURRENT_DATE` seed in
+`2025-01-20-14-40_ec826b9226df.py:737`. Sequence state was byte-identical,
+and the reviewer found no other row paths. Every retained variance is keyed
+by stable primary ID and full JSON path in the private ledger. This result is
+evidence for that controlled replay only; a later replay can additionally
+change the separately documented year-dependent report-opening flags.
 
 ### Advanced capture and comparison
 
 `python -m lcfs.db.migrations.inventory` is **read-only**. It never runs migrations,
-seeders, view initialization, or baseline DDL. Historical revisions remain active.
+seeders, view initialization, or baseline DDL. Historical revisions were active
+when the #5776 reference tooling was introduced; only the baseline remains active
+after #5777.
 Build its non-mutating Docker target from the repository root:
 
 ```bash
@@ -189,18 +289,12 @@ all differences and exits nonzero on drift or missing evidence; retain both stdo
 and stderr. Provenance metadata is retained for review, not treated as schema.
 Production evidence requires `--schema-only`; it cannot pass a full equivalence check.
 
-Run focused tests against a separate pinned, ephemeral PostgreSQL service with a
-unique project name (not the shared/default Compose project):
+Run the focused inventory and activated-baseline tests against the verifier's
+separate pinned, ephemeral PostgreSQL service (not the shared/default Compose
+project):
 
 ```bash
-scripts/local-keycloak-stack.sh start issue-5776
-docker compose -p lcfs-inventory-<worktree-id>-5776 \
-  -f docker-compose.migration-inventory.yml build inventory-tests
-docker compose -p lcfs-inventory-<worktree-id>-5776 \
-  -f docker-compose.migration-inventory.yml run --rm inventory-tests
-docker compose -p lcfs-inventory-<worktree-id>-5776 \
-  -f docker-compose.migration-inventory.yml down
-scripts/local-keycloak-stack.sh stop issue-5776
+bash scripts/verify-activated-baseline.sh
 ```
 
 Integration fixtures create/drop only their unique disposable databases and roles.
@@ -330,11 +424,163 @@ allowed through and a warning is logged, rather than failing closed.
 
 ## Migrations
 
+### Frozen baseline cutover (#5777)
+
+The sole active revision is `54225e1186e5` (`down_revision = None`), reusing
+the locally reviewed #5773 rehearsal head from main commit `607307423` and
+its frozen PostgreSQL 17.12 schema and migration-owned data from
+`lcfs/db/migrations/baseline_assets/`. It creates 48 ordinary views and eight
+materialized views. Old revisions remain available in Git history, not in
+`versions/`. Baseline upgrade rejects a nonempty application schema; downgrade
+is deliberately unsupported and raises without dropping anything. For local
+development, use the explicitly named disposable database reset below instead.
+
+An existing environment **verified to be at `54225e1186e5` must not be
+stamped or have baseline DDL rerun**: `alembic upgrade head` is a no-op there.
+This candidate is not a team freeze or authorization to deploy. Before any rollout,
+coordinate the migration freeze and verify that each deployed database reaches
+the agreed cutover head through the old Alembic chain **before** deploying
+code that removes its history. `main` is the source for normal promotion to
+`release`; independent source-branch head alignment is not a release gate.
+If the agreed migration head advances, recapture and review #5773 assets
+before activation. Rebase every open migration-bearing PR onto the new
+baseline, and compare a production-copy schema with the approved old-chain
+evidence. The parent #5330 empty-autogenerate
+gate remains blocked on #5775 ORM/schema alignment; do not suppress that drift
+or interpret this cutover as production approval. A fresh baseline restore
+requires the migration to execute as the captured `lcfs` owner, so Alembic's
+version table and extensions retain the same owner as the frozen schema.
+That effective role needs `SET` privilege on `session_replication_role`, plus
+`CREATEROLE` unless
+`basic_lcfs_reporting_role` is already preprovisioned. Both frozen SQL assets
+must run inside Alembic's transaction; preflight rejects missing privileges and
+a nonempty application schema before baseline DDL.
+
+Run `bash scripts/verify-activated-baseline.sh` from the repository root for
+the pinned, isolated Docker verification of the unchanged asset-only restore
+against the original reference's four-file SHA-256 fingerprint manifest and
+the strictly constrained UTC-year fresh-activation transformation,
+repeated no-op upgrades, nonempty-schema rejection, offline SQL execution,
+unsupported downgrade, reset, and the development seed/view startup path used
+by Cypress. The original reference capture is **not** committed or mounted in
+CI; the full archived evidence remains local pending a designated durable,
+restricted reviewer store.
+
+#### Reviewer rehearsal and release sequence
+
+The following checkout procedure applies only after the parent and child
+changes have been published. The currently published draft does not contain
+the unpublished reference-free verifier described here.
+
+From a **new, empty checkout directory**, inspect the stacked draft and run
+only its disposable Docker verifier (Docker and GitHub CLI required):
+
+```bash
+gh repo clone bcgov/lcfs lcfs-baseline-review
+cd lcfs-baseline-review
+gh pr checkout 5799 --repo bcgov/lcfs
+gh pr view 5799 --repo bcgov/lcfs --json baseRefName,headRefOid,isDraft \
+  --jq '{base: .baseRefName, head: .headRefOid, draft: .isDraft}'
+git rev-parse HEAD
+git merge-base --is-ancestor origin/issue-5773-generate-frozen-alembic-baseline HEAD
+bash scripts/verify-activated-baseline.sh
+```
+
+For this rehearsal, expect base `issue-5773-generate-frozen-alembic-baseline`,
+draft `true`, and the same head SHA from `gh` and `git rev-parse`.
+The merge-base check must exit 0; recheck the base/head after any
+stack update. The stack is
+[#5779](https://github.com/bcgov/lcfs/pull/5779) →
+[#5797](https://github.com/bcgov/lcfs/pull/5797) →
+[#5799](https://github.com/bcgov/lcfs/pull/5799); retarget each child after
+its parent merges. The verifier builds a disposable `postgres:17.12-trixie`
+Compose project with a unique name, uses tmpfs storage, and cleans it up.
+It first restores the unchanged frozen assets and checks comparator-normalized
+catalog/schema plus exact rows, populated MVs and sequence states against the
+committed fingerprint manifest. It then captures fresh Alembic activations at
+controlled 2026, 2027 and boundary instants (including UTC-offset crossings)
+and requires every difference from the verified restore to be exactly the
+source-derived `report_opening.create_supplemental_enabled` values. It also
+tests repeated upgrades at a different injected year without changes, proving
+that an existing head is a no-op, and checks 48 public views, eight MVs,
+offline SQL, a rejected nonempty database, and the dev seed/view path. Read
+the adjacent `README.md` and `provenance.json` for capture
+provenance, digest semantics and the reproducible isolated asset-only
+restore command. A fresh replay of the old chain generates different
+timestamps and can change year-dependent business rows: it is **not** an
+exact full-row oracle. Do not normalize those
+timestamps or claim that matching a digest grants access to the original
+row-level evidence. Exact raw old-chain review/diff needs the archived
+reference; there is no designated durable restricted store yet. This
+rehearsal never connects to a deployed database or runs a live stamp.
+
+The verifier prints its restricted evidence location on exit. By default it
+creates a new mode-0700 directory under
+`${XDG_STATE_HOME:-$HOME/.local/state}/lcfs-baseline-verify/`; optionally set
+`LCFS_BASELINE_EVIDENCE_DIR` to an **absolute, unused path outside Git** whose
+parent already exists. It retains complete build, pytest, Compose and cleanup
+logs, pytest's locally captured catalogs/rows/MVs/sequence states, command
+and exit status, source HEAD/dirty-file list, original capture provenance,
+frozen SQL, fingerprint, verifier and comparator SHA-256 hashes,
+PostgreSQL version and Docker
+image references/IDs on success **and failure**. Logs remain in private
+files; on test failure, CI prints only the exit status and sanitized failing
+test identifiers, not row-level diffs or tracebacks. Failures before pytest
+identify their stage without exposing the private build/database output.
+Treat all
+captures and logs as identifiable application data; do not commit them.
+CI runners discard their full local diagnostics when the job ends: a designated
+restricted artifact store/access policy is still required for durable
+review of CI failures or the original raw reference archive.
+
+The combined, unpublished parent/child implementation passed **81 focused
+tests** in pinned disposable Docker locally; CI has **not** run against it.
+That dirty-tree rehearsal is not independently reproducible from its recorded
+HEAD and input hashes alone. Reviewable evidence must be generated from a clean
+checkout of the exact published candidate; retain its HEAD and all verifier
+logs in the approved restricted archive.
+The full backend suite passed locally in the disposable Docker layout
+(**5,762 passed, 12 skipped**). The earlier pinned baseline CI check passed on
+implementation head `236262183` **before** the reference-capture removal.
+Authenticated Cypress suites were not run, and the separate dependency audit
+failed on locked Pillow 13.0.0. Do not interpret these focused/local checks as
+clearing CI, the pending owner approval for the reviewed catalog
+normalization policy, or the production-copy gate.
+
+An empty disposable restore must run as effective `lcfs` (owner of the
+schema, `uuid-ossp` and Alembic version table), with `SET` on
+`session_replication_role` and `CREATEROLE` unless
+`basic_lcfs_reporting_role` is preprovisioned. `SET ROLE lcfs` permission
+alone does not satisfy the owner check. For an **existing** database already
+at the agreed reused head, verify its revision and schema through the
+approved read-only deployment procedure: upgrading it to the *same* head
+does nothing, with no baseline SQL and **no stamp**. The Docker verifier
+proves this on its own disposable database, not on a production copy.
+
+For the actual cutover, #5774 must first refresh the open migration-PR
+inventory and coordinate the team freeze/head; finish the old-chain upgrade
+on **each deployed database**, confirm its recorded head, and compare a
+production copy with the approved frozen reference. Independently clear the
+#5775 empty-autogenerate drift, production-copy and rollout approvals,
+the separate dependency-audit failure, and durable restricted evidence
+archive gap. Keep a verified pre-cutover backup/snapshot, the previous
+application image and its historical migration files available for recovery.
+Only after those gates are cleared should the stack be merged in order and
+promoted from `main` to `release` by the authorized release owner. Existing
+databases at the agreed head must not replay the baseline or be stamped;
+new empty databases use the baseline once with the required role.
+If deployment must be reversed while the database is still at that same
+head and no incompatible writes or later migrations occurred, retain/use the
+prior image and old chain under the approved rollback plan. Otherwise use
+the reviewed backup/recovery plan; **do not run Alembic downgrade or the
+disposable `migrate.sh -s` reset on a deployed database**. This is an
+ordering checklist, not approval to merge or deploy this rehearsal draft.
+
 ## Documentation for `migrate.sh`
 
 ### Purpose
 
-The `migrate.sh` script is a versatile tool for managing database migrations in this fastapi project. It automates various tasks related to Alembic, including generating new migrations, upgrading and downgrading the database, and managing the virtual environment and dependencies.
+The `migrate.sh` script generates migrations, upgrades the database, and recreates a disposable local development database. The single baseline revision does not support downgrades.
 
 ### Features
 
@@ -342,7 +588,7 @@ The `migrate.sh` script is a versatile tool for managing database migrations in 
 - **Dependency Management**: Installs project dependencies using Poetry.
 - **Migration Generation**: Generates Alembic migration files based on SQLAlchemy model changes.
 - **Database Upgrade**: Upgrades the database schema to a specified revision or the latest version.
-- **Database Downgrade**: Reverts the database schema to a specified revision or to the base state.
+- **Local Reset**: Drops and recreates an explicitly named, matching disposable local development database, then upgrades and seeds it. All data in that database is lost.
 
 ### Usage
 
@@ -368,14 +614,14 @@ chmod +x migrate.sh
 
 Omit `[revision]` to upgrade to the latest version (head).
 
-4. **Downgrading Database**
-   Downgrade the database to a specific revision or to the base state:
+4. **Resetting a disposable local development database**
+   Ensure `APP_ENVIRONMENT=dev`, `LCFS_DB_HOST` is `localhost`, `127.0.0.1`, `::1`, or the isolated Compose service `db`/`inventory-db`, and `LCFS_DB_BASE` names a dedicated disposable database (`lcfs_dev_*`, never the default `lcfs`). Pass that same name explicitly:
 
 ```bash
-./migrate.sh -d [revision]
+LCFS_DB_BASE=lcfs_dev_my_work ./migrate.sh -s lcfs_dev_my_work
 ```
 
-Omit `[revision]` to revert to the base state.
+`-s` requires the database name and refuses mismatches, other environment/host values, and other database names. It connects to the `postgres` maintenance database to drop and create the target without `FORCE` or terminating connections. Active connections cause the drop to fail; close them and retry only when it is safe. An upgrade or seed error stops the reset, leaving the database available for diagnosis. This is **not** a rollback or production recovery procedure. `-d` is unsupported because the baseline cannot be downgraded.
 
 5. **Help Manual**
    Display the help manual for script usage:
@@ -389,7 +635,7 @@ Omit `[revision]` to revert to the base state.
 - Use the Python version specified in `.python-version` and install Poetry.
 - The script assumes that it is located in the same directory as `alembic.ini`.
 - Always test migrations in a development environment before applying them to production.
-- The script automatically activates and deactivates the virtual environment as needed.
+- The script installs dependencies with Poetry before running migrations or reset.
 
 ## Running Tests
 
