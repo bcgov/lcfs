@@ -1,5 +1,5 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, Numeric, BigInteger
-from sqlalchemy import CheckConstraint, UniqueConstraint
+from sqlalchemy import CheckConstraint, UniqueConstraint, Index
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable, DisplayOrder, Versioning
@@ -8,6 +8,7 @@ from lcfs.db.base import BaseModel, Auditable, DisplayOrder, Versioning
 class AllocationAgreement(BaseModel, Auditable, Versioning, DisplayOrder):
     __tablename__ = "allocation_agreement"
     __table_args__ = (
+        Index("ix_allocation_agreement_compliance_report_id", "compliance_report_id"),
         UniqueConstraint(
             "group_uuid", "version", name="uq_allocation_agreement_group_uuid_version"
         ),

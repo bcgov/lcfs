@@ -6,6 +6,7 @@ from sqlalchemy import (
     Boolean,
     Float,
     UniqueConstraint,
+    Index,
 )
 from sqlalchemy.orm import relationship
 
@@ -15,6 +16,7 @@ from lcfs.db.base import BaseModel, Auditable
 class ComplianceReportOrganizationSnapshot(BaseModel, Auditable):
     __tablename__ = "compliance_report_organization_snapshot"
     __table_args__ = (
+        Index("ix_cr_organization_snapshot_compliance_report_id", "compliance_report_id"),
         UniqueConstraint(
             "compliance_report_id",
             name="uq_compliance_report_organization_snapshot_report",

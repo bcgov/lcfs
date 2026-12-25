@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Float, ForeignKey, Boolean, DateTime
+from sqlalchemy import Column, Integer, Float, ForeignKey, Boolean, DateTime, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -7,9 +7,10 @@ from lcfs.db.base import BaseModel, Auditable
 
 class ComplianceReportSummary(BaseModel, Auditable):
     __tablename__ = "compliance_report_summary"
-    __table_args__ = {
-        "comment": "Summary of all compliance calculations displaying the compliance units over a compliance period"
-    }
+    __table_args__ = (
+        Index("ix_compliance_report_summary_compliance_report_id", "compliance_report_id"),
+        {"comment": "Summary of all compliance calculations displaying the compliance units over a compliance period"},
+    )
 
     summary_id = Column(Integer, primary_key=True, autoincrement=True)
     compliance_report_id = Column(
