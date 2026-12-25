@@ -12,6 +12,7 @@ from sqlalchemy import (
     Enum,
     select,
     event,
+    text,
 )
 from sqlalchemy.orm import foreign, relationship, Session
 import enum
@@ -82,6 +83,7 @@ class ChargingEquipment(BaseModel, Auditable, Versioning):
 
     __tablename__ = "charging_equipment"
     __table_args__ = (
+        Index("idx_charging_equipment_group_uuid_version_id", "group_uuid", text("version DESC"), text("charging_equipment_id DESC")),
         Index("idx_charging_equipment_status_id", "status_id"),
         Index("idx_charging_equipment_equipment_number", "equipment_number"),
         Index("idx_charging_equipment_level_of_equipment_id", "level_of_equipment_id"),

@@ -13,6 +13,7 @@ from sqlalchemy import (
     event,
     Double,
     func,
+    text,
 )
 from sqlalchemy.orm import relationship, Session
 
@@ -44,6 +45,8 @@ class ChargingSite(BaseModel, Auditable, Versioning):
 
     __tablename__ = "charging_site"
     __table_args__ = (
+        Index("idx_charging_site_group_uuid_org_version", "group_uuid", "organization_id", text("version DESC")),
+        Index("ix_charging_site_group_uuid_version_id", "group_uuid", text("version DESC"), text("charging_site_id DESC")),
         Index("idx_charging_site_organization_id", "organization_id"),
         Index("ix_charging_site_allocating_org_id", "allocating_organization_id"),
         Index("idx_charging_site_status_id", "status_id"),
