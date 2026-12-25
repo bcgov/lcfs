@@ -28,7 +28,7 @@ class AdditionalCarbonIntensity(BaseModel, Auditable, DisplayOrder):
         Integer,
         ForeignKey("compliance_period.compliance_period_id"),
         nullable=False,
-        comment="Compliance period for the UCI value"
+        comment=None
     )
     uom_id = Column(Integer, ForeignKey("unit_of_measure.uom_id"), nullable=False)
     intensity = Column(Numeric(10, 2), nullable=False)

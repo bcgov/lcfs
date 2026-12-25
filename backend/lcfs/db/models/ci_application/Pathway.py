@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, Integer, String, Date, ForeignKey, Numeric
+from sqlalchemy import Boolean, Column, Integer, String, Date, ForeignKey, Numeric, Index
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable, Versioning
@@ -6,7 +6,12 @@ from lcfs.db.base import BaseModel, Auditable, Versioning
 
 class Pathway(BaseModel, Auditable, Versioning):
     __tablename__ = "pathway"
-    __table_args__ = {"comment": ("CI pathway details for a CI application")}
+    __table_args__ = (
+        Index("ix_pathway_ci_application_id", "ci_application_id"),
+        Index("ix_pathway_fuel_code_id", "fuel_code_id"),
+        Index("ix_pathway_fuel_type_id", "fuel_type_id"),
+        {"comment": "CI pathway details for a CI application, including fuel type, feedstock, transport, and proposed carbon intensity."},
+    )
 
     pathway_id = Column(
         Integer,
@@ -30,7 +35,6 @@ class Pathway(BaseModel, Auditable, Versioning):
         ),
         nullable=True,
         index=True,
-        comment="Facility producing the fuel for this pathway",
     )
 
     # ---------- Application type / fuel code type ----------
@@ -44,7 +48,7 @@ class Pathway(BaseModel, Auditable, Versioning):
         Integer,
         ForeignKey("pathway_fuel_code_type.pathway_fuel_code_type_id"),
         nullable=False,
-        comment="Duration type of the proposed fuel code (1-year provisional or 3-year)",
+        comment="Duration type of the proposed fuel code",
     )
     design_data = Column(
         Boolean,
@@ -71,10 +75,7 @@ class Pathway(BaseModel, Auditable, Versioning):
         Integer,
         ForeignKey("fuel_code.fuel_code_id"),
         nullable=True,
-        comment=(
-            "Existing fuel code being renewed. "
-            "Null for new applications; mandatory for renewals."
-        ),
+        comment="Existing fuel code being renewed; null for new applications",
     )
 
     # ---------- Proposed carbon intensity ----------
@@ -114,7 +115,6 @@ class Pathway(BaseModel, Auditable, Versioning):
         nullable=False,
         server_default="No",
         default="No",
-        comment="Whether the pathway fuel is co-processed",
     )
 
     # ---------- Relationships ----------

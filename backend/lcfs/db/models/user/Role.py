@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Integer, String, Boolean, UniqueConstraint, Enum
 from sqlalchemy.orm import relationship
 from lcfs.db.base import Auditable, BaseModel
+from lcfs.db.models.enum_catalog import catalog_enum
 import enum
 
 
@@ -28,6 +29,29 @@ class RoleEnum(enum.Enum):
     LCJFIP_ADMINISTRATOR = "LCJFIP Administrator"
 
 
+ROLE_VALUES = [
+    "GOVERNMENT",
+    "ADMINISTRATOR",
+    "ANALYST",
+    "COMPLIANCE_MANAGER",
+    "DIRECTOR",
+    "SUPPLIER",
+    "MANAGE_USERS",
+    "TRANSFER",
+    "COMPLIANCE_REPORTING",
+    "SIGNING_AUTHORITY",
+    "READ_ONLY",
+    "CI_APPLICANT",
+    "IA_PROPONENT",
+    "SYSTEM_ADMIN",
+    "IA_ANALYST",
+    "IA_MANAGER",
+    "IA_SIGNER",
+    "LCJFIP_APPLICANT",
+    "LCJFIP_ADMINISTRATOR",
+]
+
+
 class Role(BaseModel, Auditable):
     __tablename__ = "role"
     __table_args__ = (
@@ -36,7 +60,12 @@ class Role(BaseModel, Auditable):
     )
     role_id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(
-        Enum(RoleEnum, name="role_enum", create_type=True),
+        catalog_enum(
+            RoleEnum,
+            ROLE_VALUES,
+            name="role_enum",
+            create_type=True,
+        ),
         unique=True,
         nullable=False,
         comment="Role code. Natural key. Used internally. eg Admin, GovUser, GovDirector, etc",

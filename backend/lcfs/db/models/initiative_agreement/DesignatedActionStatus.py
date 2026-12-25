@@ -19,7 +19,7 @@ class DesignatedActionStatus(BaseModel, Auditable, DisplayOrder):
     status = Column(
         String(100),
         nullable=False,
-        comment="Status value (e.g. Not started, In progress, Complete)",
+        comment="Status value (e.g. Not started, Underway, Approved)",
     )
     description = Column(
         String(500),

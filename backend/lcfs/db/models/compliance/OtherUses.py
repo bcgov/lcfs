@@ -1,5 +1,5 @@
 from sqlalchemy import Boolean, Column, Integer, String, ForeignKey, Numeric, BigInteger, text
-from sqlalchemy import CheckConstraint, UniqueConstraint
+from sqlalchemy import CheckConstraint, UniqueConstraint, Index
 from sqlalchemy.orm import relationship
 from lcfs.db.base import BaseModel, Auditable, Versioning
 
@@ -7,6 +7,9 @@ from lcfs.db.base import BaseModel, Auditable, Versioning
 class OtherUses(BaseModel, Auditable, Versioning):
     __tablename__ = "other_uses"
     __table_args__ = (
+        Index("idx_other_uses_report_group_version_action", "compliance_report_id", "group_uuid", text("version DESC"), "action_type"),
+        Index("ix_other_uses_group_uuid", "group_uuid"),
+        Index("ix_other_uses_compliance_report_id", "compliance_report_id"),
         UniqueConstraint(
             "group_uuid", "version", name="uq_other_uses_group_uuid_version"
         ),
@@ -43,7 +46,7 @@ class OtherUses(BaseModel, Auditable, Versioning):
     provision_of_the_act_id = Column(
         Integer,
         ForeignKey("provision_of_the_act.provision_of_the_act_id"),
-        nullable=False,
+        nullable=True,
         comment="Foreign key to the provision of the act",
     )
     fuel_code_id = Column(
@@ -53,7 +56,7 @@ class OtherUses(BaseModel, Auditable, Versioning):
         comment="Foreign key to the fuel code",
     )
     ci_of_fuel = Column(
-        Numeric(10, 2), nullable=False, comment="The Carbon intesity of fuel"
+        Numeric(10, 2), nullable=True, comment="The Carbon intesity of fuel"
     )
     quantity_supplied = Column(
         BigInteger, nullable=False, comment="Quantity of fuel used. Cannot be negative."

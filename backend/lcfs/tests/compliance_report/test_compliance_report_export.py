@@ -1,12 +1,16 @@
 import pytest
 import io
+from sqlalchemy import select
 from unittest.mock import AsyncMock, Mock
 from openpyxl import load_workbook
 from openpyxl.workbook import Workbook
 from starlette.responses import StreamingResponse
 
 from lcfs.db.models.compliance.ComplianceReport import ReportingFrequency
-from lcfs.db.models.compliance.ComplianceReportStatus import ComplianceReportStatus
+from lcfs.db.models.compliance.ComplianceReportStatus import (
+    ComplianceReportStatus,
+    LegacyComplianceReportStatusEnum,
+)
 from lcfs.db.models import Organization, CompliancePeriod
 from lcfs.web.api.compliance_report.export import ComplianceReportExporter
 from lcfs.web.api.compliance_report.sheet_exporters.base import SheetExporterSupport
@@ -508,6 +512,41 @@ class TestComplianceReportExporter:
         assert (
             response.headers["Content-Disposition"]
             == 'attachment; filename="CR-Test Organization-2024-Draft.xlsx"'
+        )
+
+    @pytest.mark.anyio
+    async def test_export_historical_reassessed_report_status(
+        self,
+        dbsession,
+        compliance_report_exporter,
+        mock_annual_report,
+    ):
+        historical_status = ComplianceReportStatus(
+            compliance_report_status_id=987654,
+            status=LegacyComplianceReportStatusEnum.Reassessed,
+        )
+        dbsession.add(historical_status)
+        await dbsession.flush()
+        dbsession.expire_all()
+
+        loaded_status = (
+            await dbsession.execute(
+                select(ComplianceReportStatus).where(
+                    ComplianceReportStatus.compliance_report_status_id == 987654
+                )
+            )
+        ).scalar_one()
+        assert loaded_status.status is LegacyComplianceReportStatusEnum.Reassessed
+
+        mock_annual_report.current_status = loaded_status
+        compliance_report_exporter.cr_repo.get_compliance_report_by_id.return_value = (
+            mock_annual_report
+        )
+        response = await compliance_report_exporter.export(1)
+
+        assert (
+            response.headers["Content-Disposition"]
+            == 'attachment; filename="CR-Test Organization-2024-Reassessed.xlsx"'
         )
 
     @pytest.mark.anyio

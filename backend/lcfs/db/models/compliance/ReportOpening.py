@@ -1,14 +1,21 @@
-from sqlalchemy import Boolean, Column, Integer, UniqueConstraint, text
+from sqlalchemy import (
+    Boolean,
+    Column,
+    Integer,
+    String,
+    TIMESTAMP,
+    UniqueConstraint,
+    func,
+    text,
+)
 
-from lcfs.db.base import Auditable, BaseModel
+from lcfs.db.base import Auditable, BaseModel, get_current_user
 
 
 class ReportOpening(BaseModel, Auditable):
     __tablename__ = "report_opening"
     __table_args__ = (
-        UniqueConstraint(
-            "compliance_year", name="uq_report_opening_compliance_year"
-        ),
+        UniqueConstraint("compliance_year", name="uq_report_opening_compliance_year"),
         {
             "comment": "Stores per-year configuration for compliance reporting availability and permissions.",
         },
@@ -20,6 +27,28 @@ class ReportOpening(BaseModel, Auditable):
         autoincrement=True,
         comment="Unique identifier for the report opening row",
     )
+    create_date = Column(
+        TIMESTAMP(timezone=True),
+        server_default=text("now()"),
+        comment="Date/time when the record was created",
+    )
+    update_date = Column(
+        TIMESTAMP(timezone=True),
+        server_default=text("now()"),
+        onupdate=func.now(),
+        comment="Date/time when the record was last updated",
+    )
+    create_user = Column(
+        String,
+        default=get_current_user,
+        comment="User who created the record",
+    )
+    update_user = Column(
+        String,
+        default=get_current_user,
+        onupdate=get_current_user,
+        comment="User who last updated the record",
+    )
     compliance_year = Column(
         Integer,
         nullable=False,
@@ -30,7 +59,7 @@ class ReportOpening(BaseModel, Auditable):
         nullable=False,
         server_default=text("true"),
         default=True,
-        comment="If True, suppliers can create compliance reports for this year",
+        comment="If TRUE, suppliers can create compliance reports for this year",
     )
     early_issuance_enabled = Column(
         Boolean,

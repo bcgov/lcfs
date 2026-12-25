@@ -1,6 +1,6 @@
 from lcfs.db.base import Auditable, BaseModel
 from sqlalchemy import Column, Date, Double, Enum, Integer, String, Table, Text
-from sqlalchemy import ForeignKey
+from sqlalchemy import ForeignKey, Index
 from sqlalchemy.orm import relationship
 
 # Association table for many-to-many relationship
@@ -49,7 +49,10 @@ class FinalSupplyEquipment(BaseModel, Auditable):
     """
 
     __tablename__ = "final_supply_equipment"
-    __table_args__ = {"comment": "Final Supply Equipment"}
+    __table_args__ = (
+        Index("idx_final_supply_equipment_report_create_date", "compliance_report_id", "create_date"),
+        {"comment": "Final Supply Equipment"},
+    )
 
     final_supply_equipment_id = Column(
         Integer,

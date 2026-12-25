@@ -136,7 +136,7 @@ class DesignatedAction(BaseModel, Auditable, Versioning):
         ForeignKey("designated_action_status.designated_action_status_id"),
         nullable=False,
         index=True,
-        comment="Current completion status",
+        comment="Current workflow status",
     )
     determination = Column(
         String(100),
@@ -153,15 +153,14 @@ class DesignatedAction(BaseModel, Auditable, Versioning):
         index=True,
         comment="IDIR analyst assigned to this designated action",
     )
+    # The catalog comment predates automatic issuance on director approval.
     transaction_id = Column(
         Integer,
         ForeignKey("transaction.transaction_id"),
         nullable=True,
         index=True,
         comment=(
-            "Ledger transaction created when credits were issued for this "
-            "action; set by consolidation of legacy award records and by "
-            "automatic issuance on director approval"
+            "Ledger transaction created when credits were issued for this action; set by consolidation of legacy award records and by future issuance on director approval"
         ),
     )
 
@@ -173,9 +172,7 @@ class DesignatedAction(BaseModel, Auditable, Versioning):
         nullable=True,
         index=True,
         comment=(
-            "Change order that added this record, while it is not part of the "
-            "accepted package. NULL for every accepted record; acceptance "
-            "clears it (#5555)."
+            "Change order that added this designated action, while it is not part of the accepted package. NULL for every accepted designated action; acceptance clears it (#5555)."
         ),
     )
 

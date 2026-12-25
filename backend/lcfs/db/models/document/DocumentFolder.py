@@ -56,36 +56,33 @@ class DocumentFolder(BaseModel, Auditable):
         Integer,
         primary_key=True,
         autoincrement=True,
-        comment="Unique identifier for the folder",
     )
+    # Owning surface; see FOLDER_ENABLED_PARENT_TYPES.
     parent_type = Column(
         String(50),
         nullable=False,
-        comment="Owning surface, e.g. designatedAction; see FOLDER_ENABLED_PARENT_TYPES",
     )
     parent_id = Column(
         Integer,
         nullable=False,
-        comment="Id of the owning record within parent_type",
     )
+    # NULL identifies the root of the tree.
     parent_folder_id = Column(
         Integer,
         ForeignKey("document_folder.folder_id", ondelete="CASCADE"),
         nullable=True,
-        comment="Containing folder; NULL at the root of the tree",
     )
-    name = Column(String(255), nullable=False, comment="Folder display name")
+    name = Column(String(255), nullable=False)
     sort_order = Column(
         Integer,
         nullable=False,
         server_default=text("0"),
-        comment="Manual ordering among siblings",
     )
+    # Seeded system folders reject rename, move and delete.
     is_system = Column(
         Boolean,
         nullable=False,
         server_default=text("false"),
-        comment="Seeded structure; system folders reject rename, move and delete",
     )
     deleted_date = Column(
         TIMESTAMP(timezone=True),
@@ -97,14 +94,12 @@ class DocumentFolder(BaseModel, Auditable):
         nullable=True,
         comment="Username that sent the folder to the bin",
     )
+    # Restore only matching rows in the target subtree, preserving earlier deletions.
     deleted_group_uuid = Column(
         String(36),
         nullable=True,
         comment=(
-            "Groups every row removed by one delete action. A restore "
-            "un-deletes the rows in the target's subtree that share this "
-            "value, so a folder removed separately beforehand is not "
-            "dragged back by a later cascade of its parent."
+            "Groups every row removed by one delete action, so a restore can un-delete exactly what went together and not rows that were removed separately beforehand."
         ),
     )
 

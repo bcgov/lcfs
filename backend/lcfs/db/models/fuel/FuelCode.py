@@ -1,3 +1,5 @@
+import uuid
+
 from sqlalchemy import (
     Column,
     Integer,
@@ -8,10 +10,18 @@ from sqlalchemy import (
     DateTime,
     func,
     Enum,
+    text,
 )
-from lcfs.db.base import BaseModel, Auditable, EffectiveDates, Versioning
+from lcfs.db.base import (
+    ActionTypeEnum,
+    Auditable,
+    BaseModel,
+    EffectiveDates,
+    Versioning,
+)
 from sqlalchemy.orm import relationship
-from .FuelType import QuantityUnitsEnum
+from lcfs.db.models.enum_catalog import catalog_enum
+from .FuelType import QUANTITY_UNITS_VALUES, QuantityUnitsEnum
 
 
 class FuelCode(BaseModel, Auditable, EffectiveDates, Versioning):
@@ -25,6 +35,25 @@ class FuelCode(BaseModel, Auditable, EffectiveDates, Versioning):
 
     __tablename__ = "fuel_code"
     __table_args__ = {"comment": "Contains a list of all of fuel codes"}
+
+    group_uuid = Column(
+        String(36),
+        nullable=True,
+        default=lambda: str(uuid.uuid4()),
+        comment="UUID that groups all versions of a record series",
+    )
+    version = Column(
+        Integer,
+        nullable=True,
+        default=0,
+        comment="Version number of the record",
+    )
+    action_type = Column(
+        Enum(ActionTypeEnum),
+        nullable=True,
+        server_default=text("'CREATE'"),
+        comment="Action type for this record",
+    )
 
     fuel_code_id = Column(
         Integer,
@@ -86,7 +115,6 @@ class FuelCode(BaseModel, Auditable, EffectiveDates, Versioning):
         ),
         nullable=True,
         index=True,
-        comment="Production facility associated with this fuel code",
     )
     feedstock = Column(String(255), nullable=False, comment="Feedstock")
     feedstock_location = Column(
@@ -114,7 +142,9 @@ class FuelCode(BaseModel, Auditable, EffectiveDates, Versioning):
         Integer, nullable=True, comment="Nameplate capacity"
     )
     facility_nameplate_capacity_unit = Column(
-        Enum(QuantityUnitsEnum), nullable=True, comment="Units of fuel quantity"
+        catalog_enum(QuantityUnitsEnum, QUANTITY_UNITS_VALUES),
+        nullable=True,
+        comment="Units of fuel quantity",
     )
     former_company = Column(String(500), nullable=True, comment="Former company")
     notes = Column(String(1000), nullable=True, comment="Notes")

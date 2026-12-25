@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Float, ForeignKey, Boolean, DateTime
+from sqlalchemy import Column, Integer, Float, ForeignKey, Boolean, DateTime, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.dialects.postgresql import JSONB
 
@@ -7,9 +7,10 @@ from lcfs.db.base import BaseModel, Auditable
 
 class ComplianceReportSummary(BaseModel, Auditable):
     __tablename__ = "compliance_report_summary"
-    __table_args__ = {
-        "comment": "Summary of all compliance calculations displaying the compliance units over a compliance period"
-    }
+    __table_args__ = (
+        Index("ix_compliance_report_summary_compliance_report_id", "compliance_report_id"),
+        {"comment": "Summary of all compliance calculations displaying the compliance units over a compliance period"},
+    )
 
     summary_id = Column(Integer, primary_key=True, autoincrement=True)
     compliance_report_id = Column(
@@ -112,10 +113,22 @@ class ComplianceReportSummary(BaseModel, Auditable):
     line_11_fossil_derived_base_fuel_total = Column(Float, nullable=False, default=0)
     line_21_non_compliance_penalty_payable = Column(Float, nullable=False, default=0)
     total_non_compliance_penalty_payable = Column(Float, nullable=False, default=0)
-    line_11_invoice_sent = Column(Boolean, nullable=False, default=False)
-    line_11_payment_received = Column(Boolean, nullable=False, default=False)
-    line_21_invoice_sent = Column(Boolean, nullable=False, default=False)
-    line_21_payment_received = Column(Boolean, nullable=False, default=False)
+    line_11_invoice_sent = Column(
+        Boolean, nullable=False, default=False,
+        comment="Invoice sent status for renewable fuel target non-compliance penalty.",
+    )
+    line_11_payment_received = Column(
+        Boolean, nullable=False, default=False,
+        comment="Payment received status for renewable fuel target non-compliance penalty.",
+    )
+    line_21_invoice_sent = Column(
+        Boolean, nullable=False, default=False,
+        comment="Invoice sent status for low carbon fuel target non-compliance penalty.",
+    )
+    line_21_payment_received = Column(
+        Boolean, nullable=False, default=False,
+        comment="Payment received status for low carbon fuel target non-compliance penalty.",
+    )
 
     historical_snapshot = Column(
         JSONB,

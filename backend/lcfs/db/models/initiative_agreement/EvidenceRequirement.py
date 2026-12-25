@@ -82,15 +82,14 @@ class EvidenceRequirement(BaseModel, Auditable):
         nullable=True,
         comment="Type of evidence expected (vocabulary defined by the business)",
     )
+    # Removed requirements are deactivated; wording versions are retained in
+    # evidence_requirement_version rather than inserted as replacements.
     is_active = Column(
         Boolean,
         nullable=False,
         server_default=text("true"),
         comment=(
-            "Soft-delete flag: inactive requirements are hidden but retained. "
-            "A change order that removes a requirement deactivates it on "
-            "acceptance; its wording's versions are in "
-            "evidence_requirement_version (#5555)."
+            "Soft-delete flag: inactive requirements are hidden but retained. Also the amendment mechanism — a change order deactivates the old requirement and inserts a replacement."
         ),
     )
 
@@ -142,9 +141,7 @@ class EvidenceRequirement(BaseModel, Auditable):
         nullable=True,
         index=True,
         comment=(
-            "Change order that added this record, while it is not part of the "
-            "accepted package. NULL for every accepted record; acceptance "
-            "clears it (#5555)."
+            "Change order that added this evidence requirement, while it is not part of the accepted package. NULL for every accepted evidence requirement; acceptance clears it (#5555)."
         ),
     )
 

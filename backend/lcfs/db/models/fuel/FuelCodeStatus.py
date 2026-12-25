@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Integer, Enum, String
 from sqlalchemy.orm import relationship
 from lcfs.db.base import BaseModel, Auditable, DisplayOrder
+from lcfs.db.models.enum_catalog import catalog_enum
 import enum
 
 
@@ -11,6 +12,9 @@ class FuelCodeStatusEnum(enum.Enum):
     Deleted: str = "Deleted"
 
 
+FUEL_CODE_STATUS_VALUES = ["Draft", "Approved", "Deleted", "Recommended"]
+
+
 class FuelCodeStatus(BaseModel, Auditable, DisplayOrder):
 
     __tablename__ = "fuel_code_status"
@@ -18,7 +22,12 @@ class FuelCodeStatus(BaseModel, Auditable, DisplayOrder):
 
     fuel_code_status_id = Column(Integer, primary_key=True, autoincrement=True)
     status = Column(
-        Enum(FuelCodeStatusEnum, name="fuel_code_status_enum", create_type=True),
+        catalog_enum(
+            FuelCodeStatusEnum,
+            FUEL_CODE_STATUS_VALUES,
+            name="fuel_code_status_enum",
+            create_type=True,
+        ),
         comment="Fuel code status",
     )
     description = Column(String(500), nullable=True, comment="Organization description")

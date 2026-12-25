@@ -6,6 +6,7 @@ from sqlalchemy import (
     Boolean,
     Float,
     UniqueConstraint,
+    Index,
 )
 from sqlalchemy.orm import relationship
 
@@ -15,6 +16,7 @@ from lcfs.db.base import BaseModel, Auditable
 class ComplianceReportOrganizationSnapshot(BaseModel, Auditable):
     __tablename__ = "compliance_report_organization_snapshot"
     __table_args__ = (
+        Index("ix_cr_organization_snapshot_compliance_report_id", "compliance_report_id"),
         UniqueConstraint(
             "compliance_report_id",
             name="uq_compliance_report_organization_snapshot_report",
@@ -47,23 +49,25 @@ class ComplianceReportOrganizationSnapshot(BaseModel, Auditable):
     head_office_address = Column(
         String(500), nullable=True, comment="Organization's address in BC"
     )
+    # Postal service address; the database comment predates this distinction.
     service_address = Column(
-        String(500), nullable=True, comment="Organization's address for Postal Service"
+        String(500), nullable=True, comment="Organization's address in BC"
     )
     records_address = Column(
         String(500),
         nullable=True,
         comment="Organization's address in BC where records are maintained.",
     )
+    # Geocoding prefers records, then service, then head office address.
     latitude = Column(
         Float,
         nullable=True,
-        comment="Latitude coordinate for mapping (priority: records_address > service_address > head_office_address)",
+        comment="Latitude coordinate for mapping (from records_address, service_address, or head_office_address)",
     )
     longitude = Column(
         Float,
         nullable=True,
-        comment="Longitude coordinate for mapping (priority: records_address > service_address > head_office_address)",
+        comment="Longitude coordinate for mapping (from records_address, service_address, or head_office_address)",
     )
 
     is_edited = Column(

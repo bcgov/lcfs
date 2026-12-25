@@ -12,23 +12,21 @@ class NotificationType(BaseModel, Auditable):
         Integer,
         primary_key=True,
         autoincrement=True,
-        comment="Unique identifier for the notification type",
     )
     name = Column(
-        String(255), nullable=False, comment="The name of the notification type"
+        String(255), nullable=False, comment=None
     )
     description = Column(
-        Text, nullable=True, comment="Detailed description of the notification type"
+        Text, nullable=True, comment=None
     )
     email_content = Column(
         Text,
         nullable=True,
-        comment="The email content template for this notification type",
     )
     role_id = Column(
         Integer,
-        ForeignKey("role.role_id"),
-        comment="Foreign key referencing the Role table",
+        ForeignKey("role.role_id", ondelete="SET NULL"),
+        comment="Foreign key to the role table representing the required role for this notification type.",
     )
 
     # Relationships
