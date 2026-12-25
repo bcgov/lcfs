@@ -13,6 +13,7 @@ class ReceivedOrTransferredEnum(enum.Enum):
 class NotionalTransfer(BaseModel, Auditable, Versioning):
     __tablename__ = "notional_transfer"
     __table_args__ = (
+        Index("ix_notional_transfer_group_uuid", "group_uuid"),
         Index("ix_notional_transfer_compliance_report_id", "compliance_report_id"),
         UniqueConstraint(
             "group_uuid", "version", name="uq_notional_transfer_group_uuid_version"
