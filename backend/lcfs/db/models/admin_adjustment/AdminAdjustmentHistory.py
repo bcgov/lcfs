@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, ForeignKey, String
+from sqlalchemy import Column, Integer, ForeignKey, String, Index
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable, EffectiveDates
@@ -7,6 +7,7 @@ from lcfs.db.base import BaseModel, Auditable, EffectiveDates
 class AdminAdjustmentHistory(BaseModel, Auditable, EffectiveDates):
     __tablename__ = "admin_adjustment_history"
     __table_args__ = (
+        Index("ix_admin_adjustment_history_admin_adjustment_id", "admin_adjustment_id"),
         {"comment": "History record for admin_adjustment status change."},
     )
 
