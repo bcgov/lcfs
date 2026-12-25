@@ -8,6 +8,7 @@ from lcfs.db.models.compliance.ComplianceReport import QuantityUnitsEnum
 class FuelSupply(BaseModel, Auditable, Versioning):
     __tablename__ = "fuel_supply"
     __table_args__ = (
+        Index("idx_fuel_supply_report_group_version_action", "compliance_report_id", "group_uuid", text("version DESC"), "action_type"),
         Index("ix_fuel_supply_group_uuid", "group_uuid"),
         Index("ix_fuel_supply_compliance_report_id", "compliance_report_id"),
         Index("ix_fuel_supply_fuel_code_id", "fuel_code_id"),

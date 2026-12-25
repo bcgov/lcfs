@@ -7,6 +7,7 @@ from lcfs.db.base import BaseModel, Auditable, Versioning
 class OtherUses(BaseModel, Auditable, Versioning):
     __tablename__ = "other_uses"
     __table_args__ = (
+        Index("idx_other_uses_report_group_version_action", "compliance_report_id", "group_uuid", text("version DESC"), "action_type"),
         Index("ix_other_uses_group_uuid", "group_uuid"),
         Index("ix_other_uses_compliance_report_id", "compliance_report_id"),
         UniqueConstraint(

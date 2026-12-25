@@ -13,6 +13,7 @@ from lcfs.db.models.compliance.ComplianceReport import (
 class FuelExport(BaseModel, Auditable, Versioning):
     __tablename__ = "fuel_export"
     __table_args__ = (
+        Index("idx_fuel_export_report_group_version_action", "compliance_report_id", "group_uuid", text("version DESC"), "action_type"),
         Index("ix_fuel_export_group_uuid", "group_uuid"),
         Index("ix_fuel_export_compliance_report_id", "compliance_report_id"),
         UniqueConstraint(
