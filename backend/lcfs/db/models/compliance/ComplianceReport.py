@@ -10,6 +10,7 @@ from sqlalchemy import (
     Table,
     ForeignKey,
     Boolean,
+    Index,
 )
 from sqlalchemy.orm import relationship
 
@@ -63,9 +64,13 @@ compliance_report_document_association = Table(
 
 class ComplianceReport(BaseModel, Auditable):
     __tablename__ = "compliance_report"
-    __table_args__ = {
-        "comment": "Main tracking table for all the sub-tables associated with a supplier's compliance report"
-    }
+    __table_args__ = (
+        Index("ix_compliance_report_organization_id", "organization_id"),
+        Index("ix_compliance_report_compliance_period_id", "compliance_period_id"),
+        Index("ix_compliance_report_current_status_id", "current_status_id"),
+        Index("ix_compliance_report_transaction_id", "transaction_id"),
+        {"comment": "Main tracking table for all the sub-tables associated with a supplier's compliance report"},
+    )
 
     compliance_report_id = Column(
         Integer,
