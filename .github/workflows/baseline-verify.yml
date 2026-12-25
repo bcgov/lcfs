@@ -4,12 +4,12 @@ on:
   pull_request:
     paths:
       - ".github/workflows/baseline-verify.yml"
-      - "backend/lcfs/db/migrations/**"
-      - "backend/lcfs/tests/db/test_activated_baseline.py"
-      - "backend/lcfs/tests/db/test_migrate_reset.py"
-      - "backend/migrate.sh"
-      - "backend/lcfs/prestart.sh"
+      - "backend/**"
       - "docker-compose.migration-inventory.yml"
+      - "scripts/migration-baseline.sh"
+      - "scripts/review_baseline_replay.py"
+      - "scripts/tests/test_migration_baseline.py"
+      - "scripts/tests/test_review_baseline_replay.py"
       - "scripts/verify-activated-baseline.sh"
   workflow_dispatch:
 

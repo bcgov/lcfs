@@ -1,6 +1,8 @@
 """Disposable PostgreSQL checks for the activated, frozen Alembic baseline."""
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 import uuid
@@ -14,6 +16,9 @@ from lcfs.db.migrations import inventory
 from lcfs.settings import settings
 
 ASSETS = Path(__file__).resolve().parents[2] / "db/migrations/baseline_assets"
+REFERENCE_FINGERPRINTS = json.loads(
+    (ASSETS / "reference-fingerprints.json").read_text(encoding="utf-8")
+)
 METABASE = Path(__file__).resolve().parents[2] / "db/sql/views/metabase.sql"
 pytestmark = pytest.mark.anyio
 
@@ -21,24 +26,43 @@ pytestmark = pytest.mark.anyio
 APPROVED_ASSET_DIGESTS = {
     "schema.sql": "fe1af48086090f385fe5e26bf99842cad50f37ea032bc0d22c8675a814a87af7",
     "data.sql": "514b61e06975f373ee2c58e59845ddb6177c6b00671cac298e692edc37e34399",
+    "reference-fingerprints.json": "e1c870a91877a902b0f3289b28e90b126ae6791ab8bb1da9a9653a81f8a60287",
 }
 
 
 def test_frozen_assets_match_approved_digests():
     for name, expected in APPROVED_ASSET_DIGESTS.items():
         assert sha256((ASSETS / name).read_bytes()).hexdigest() == expected
+    provenance = json.loads((ASSETS / "provenance.json").read_text(encoding="utf-8"))
+    assert (
+        provenance["reference_fingerprints_sha256"]
+        == APPROVED_ASSET_DIGESTS["reference-fingerprints.json"]
+    )
 
 
-def alembic(database, *args, check=True, user=None, password=None):
+def alembic(
+    database,
+    *args,
+    check=True,
+    user=None,
+    password=None,
+    baseline_now=None,
+    app_environment=None,
+):
+    env = {
+        **os.environ,
+        "LCFS_DB_HOST": settings.db_host,
+        "LCFS_DB_USER": user or settings.db_user,
+        "LCFS_DB_PASS": password or settings.db_pass,
+        "LCFS_DB_BASE": database,
+    }
+    if baseline_now is not None:
+        env["LCFS_BASELINE_TEST_UTC_NOW"] = baseline_now
+    if app_environment is not None:
+        env["APP_ENVIRONMENT"] = app_environment
     result = subprocess.run(
         [sys.executable, "-m", "alembic", *args],
-        env={
-            **os.environ,
-            "LCFS_DB_HOST": settings.db_host,
-            "LCFS_DB_USER": user or settings.db_user,
-            "LCFS_DB_PASS": password or settings.db_pass,
-            "LCFS_DB_BASE": database,
-        },
+        env=env,
         capture_output=True,
         text=True,
     )
@@ -87,6 +111,34 @@ async def capture(monkeypatch, database, path):
     await inventory.capture_snapshot(
         path, "initialized", "607307423f32d8ab462dac344a4089cc195b0bde", all_tables=True
     )
+
+
+async def restore_frozen_assets(database):
+    connection = await connect(database)
+    try:
+        async with connection.transaction():
+            await connection.execute("""
+                CREATE TABLE public.alembic_version (
+                    version_num varchar(32) NOT NULL,
+                    CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
+                )
+            """)
+            await connection.execute((ASSETS / "schema.sql").read_text())
+            await connection.execute((ASSETS / "data.sql").read_text())
+    finally:
+        await connection.close()
+
+
+def expected_for_utc_year(restored, expected, year):
+    shutil.copytree(restored, expected)
+    rows_path = expected / "rows.json"
+    rows = json.loads(rows_path.read_text(encoding="utf-8"))
+    report_opening = rows["public.report_opening"]
+    for index, encoded in enumerate(report_opening):
+        row = json.loads(encoded)
+        row["create_supplemental_enabled"] = row["compliance_year"] >= year
+        report_opening[index] = json.dumps(row)
+    rows_path.write_text(inventory.canonical_json(rows), encoding="utf-8")
 
 
 async def test_migration_role_privileges_checked_before_baseline_ddl(databases):
@@ -157,7 +209,13 @@ async def test_migration_role_privileges_checked_before_baseline_ddl(databases):
 async def test_baseline_equivalence_noop_and_unsupported_downgrade(
     databases, monkeypatch, tmp_path
 ):
-    baseline = await databases()
+    baseline, restored = await databases(), await databases()
+    await restore_frozen_assets(restored)
+    await capture(monkeypatch, restored, tmp_path / "restored")
+    assert inventory.verify_snapshot_fingerprints(
+        tmp_path / "restored", REFERENCE_FINGERPRINTS
+    )
+
     admin = await connect("postgres")
     try:
         await admin.execute(
@@ -165,7 +223,12 @@ async def test_baseline_equivalence_noop_and_unsupported_downgrade(
         )
     finally:
         await admin.close()
-    alembic(baseline, "upgrade", "head")
+    alembic(
+        baseline,
+        "upgrade",
+        "head",
+        baseline_now="2026-06-01T00:00:00+00:00",
+    )
     connection = await connect(baseline)
     try:
         counts = await connection.fetchrow("""
@@ -200,9 +263,14 @@ async def test_baseline_equivalence_noop_and_unsupported_downgrade(
     finally:
         await admin.close()
     await capture(monkeypatch, baseline, tmp_path / "before")
-    assert inventory.compare_snapshots(ASSETS / "reference", tmp_path / "before")
-    alembic(baseline, "upgrade", "head")
-    alembic(baseline, "upgrade", "head")
+    assert inventory.verify_snapshot_fingerprints(
+        tmp_path / "before", REFERENCE_FINGERPRINTS
+    )
+    for baseline_now in (
+        "2027-01-01T00:00:00+00:00",
+        "2028-01-01T00:00:00+00:00",
+    ):
+        alembic(baseline, "upgrade", "head", baseline_now=baseline_now)
     await capture(monkeypatch, baseline, tmp_path / "after")
     assert inventory.compare_snapshots(tmp_path / "before", tmp_path / "after")
 
@@ -214,22 +282,103 @@ async def test_baseline_equivalence_noop_and_unsupported_downgrade(
         tmp_path / "before", tmp_path / "after-downgrade"
     )
 
-    restored = await databases()
-    connection = await connect(restored)
+    assert inventory.compare_snapshots(
+        tmp_path / "before",
+        tmp_path / "restored",
+        allow_reviewed_normalizations=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("instant", "expected_year"),
+    (
+        ("2018-06-01T12:00:00+00:00", 2018),
+        ("2019-01-01T00:00:00+00:00", 2019),
+        ("2026-06-01T12:00:00+00:00", 2026),
+        ("2027-01-01T00:00:00+00:00", 2027),
+        ("2026-12-31T23:30:00-07:00", 2027),
+        ("2027-01-01T00:30:00+14:00", 2026),
+        ("2030-12-31T23:59:59+00:00", 2030),
+        ("2031-01-01T00:00:00+00:00", 2031),
+    ),
+)
+async def test_fresh_activation_has_only_source_derived_year_difference(
+    databases, monkeypatch, tmp_path, instant, expected_year
+):
+    restored, activated = await databases(), await databases()
+    await restore_frozen_assets(restored)
+    await capture(monkeypatch, restored, tmp_path / "restored")
+    assert inventory.verify_snapshot_fingerprints(
+        tmp_path / "restored", REFERENCE_FINGERPRINTS
+    )
+
+    alembic(activated, "upgrade", "head", baseline_now=instant)
+    await capture(monkeypatch, activated, tmp_path / "activated")
+    expected_for_utc_year(tmp_path / "restored", tmp_path / "expected", expected_year)
+    assert inventory.compare_snapshots(
+        tmp_path / "expected",
+        tmp_path / "activated",
+        allow_reviewed_normalizations=True,
+    )
+
+    alembic(
+        activated,
+        "upgrade",
+        "head",
+        baseline_now="2099-01-01T00:00:00+00:00",
+    )
+    await capture(monkeypatch, activated, tmp_path / "after-noop")
+    assert inventory.compare_snapshots(tmp_path / "activated", tmp_path / "after-noop")
+
+
+async def test_year_override_is_rejected_outside_disposable_environments(databases):
+    database = await databases()
+    failure = alembic(
+        database,
+        "upgrade",
+        "head",
+        baseline_now="2027-01-01T00:00:00+00:00",
+        app_environment="production",
+        check=False,
+    )
+    assert failure.returncode != 0
+    assert "restricted to disposable development/test runs" in failure.stderr
+    connection = await connect(database)
     try:
-        async with connection.transaction():
-            await connection.execute("""
-                CREATE TABLE public.alembic_version (
-                    version_num varchar(32) NOT NULL,
-                    CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
-                )
-            """)
-            await connection.execute((ASSETS / "schema.sql").read_text())
-            await connection.execute((ASSETS / "data.sql").read_text())
+        assert not await connection.fetchval(
+            "SELECT to_regclass('public.alembic_version')"
+        )
+        assert not await connection.fetchval("SELECT to_regclass('public.fuel_type')")
     finally:
         await connection.close()
-    await capture(monkeypatch, restored, tmp_path / "restored")
-    assert inventory.compare_snapshots(tmp_path / "before", tmp_path / "restored")
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    (
+        ("not-an-instant", "must be an ISO-8601 instant"),
+        ("2027-01-01T00:00:00", "must include a UTC offset"),
+    ),
+)
+async def test_invalid_year_override_rejects_before_ddl(databases, override, message):
+    database = await databases()
+    failure = alembic(
+        database,
+        "upgrade",
+        "head",
+        baseline_now=override,
+        check=False,
+    )
+    assert failure.returncode != 0
+    assert message in failure.stderr
+    connection = await connect(database)
+    try:
+        assert not await connection.fetchval(
+            "SELECT to_regclass('public.alembic_version')"
+        )
+        assert not await connection.fetchval("SELECT to_regclass('public.fuel_type')")
+    finally:
+        await connection.close()
 
 
 async def test_nonempty_application_schema_rejects_baseline(databases):
@@ -289,25 +438,59 @@ async def test_nonempty_schema_with_domain_rejects_baseline(databases):
 
 async def test_offline_sql_and_online_upgrade_without_metabase(databases):
     offline, online = await databases(), await databases()
+    instant = "2027-06-01T00:00:00+00:00"
     hidden = METABASE.with_suffix(".sql.hidden")
     METABASE.rename(hidden)
     try:
-        sql = alembic(offline, "upgrade", "head", "--sql").stdout
-        alembic(online, "upgrade", "head")
+        sql = alembic(offline, "upgrade", "head", "--sql", baseline_now=instant).stdout
+        alembic(online, "upgrade", "head", baseline_now=instant)
     finally:
         hidden.rename(METABASE)
     connection = await connect(offline)
     try:
-        await connection.execute(sql)
-        assert await connection.fetchval("SELECT version_num FROM alembic_version") == (
-            "54225e1186e5"
-        )
-        assert (
-            await connection.fetchval(
-                "SELECT count(*) FROM pg_views WHERE schemaname = 'public'"
+        async with connection.transaction():
+            await connection.execute("SET LOCAL session_replication_role = origin")
+            await connection.execute(sql)
+            assert (
+                await connection.fetchval("SHOW session_replication_role") == "origin"
             )
-            == 48
-        )
+            assert (
+                await connection.fetchval("SELECT version_num FROM alembic_version")
+                == "54225e1186e5"
+            )
+            assert (
+                await connection.fetchval(
+                    "SELECT count(*) FROM pg_views WHERE schemaname = 'public'"
+                )
+                == 48
+            )
+            assert [
+                row["create_supplemental_enabled"]
+                for row in await connection.fetch(
+                    "SELECT create_supplemental_enabled FROM report_opening "
+                    "ORDER BY compliance_year"
+                )
+            ] == [False] * 8 + [True] * 4
+            audit_count = await connection.fetchval("SELECT count(*) FROM audit_log")
+            await connection.execute("""
+                UPDATE report_opening
+                SET create_supplemental_enabled = true
+                WHERE compliance_year = 2019
+            """)
+            assert await connection.fetchval("SELECT count(*) FROM audit_log") == (
+                audit_count + 1
+            )
+    finally:
+        await connection.close()
+    connection = await connect(online)
+    try:
+        assert [
+            row["create_supplemental_enabled"]
+            for row in await connection.fetch(
+                "SELECT create_supplemental_enabled FROM report_opening "
+                "ORDER BY compliance_year"
+            )
+        ] == [False] * 8 + [True] * 4
     finally:
         await connection.close()
 
