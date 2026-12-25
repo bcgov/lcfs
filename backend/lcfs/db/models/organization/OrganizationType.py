@@ -19,7 +19,7 @@ class OrganizationType(BaseModel, Auditable, DisplayOrder):
         String(64),
         nullable=False,
         default="fuel_supplier",
-        comment="Organization type key",
+        comment="Organization's Types",
     )
     description = Column(String(500), nullable=True, comment="Organization Types")
     is_bceid_user = Column(
@@ -27,6 +27,5 @@ class OrganizationType(BaseModel, Auditable, DisplayOrder):
         nullable=False,
         default=True,
         server_default="true",
-        comment="Indicates whether this organization type is for BCeID users",
     )
     organizations = relationship("Organization", back_populates="org_type")

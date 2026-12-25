@@ -104,13 +104,13 @@ class Document(BaseModel, Auditable):
         TIMESTAMP(timezone=True),
         nullable=True,
         comment=(
-            "When the document was removed from its parent's tree; NULL " "means live"
+            "When the document was removed from its parent's tree. NULL means it is live; documents are never hard-deleted for folder-enabled parents."
         ),
     )
     deleted_by = Column(
         String(500),
         nullable=True,
-        comment="Username of whoever removed it",
+        comment="Username of whoever removed it, matching create_user",
     )
     deleted_group_uuid = Column(
         String(36),

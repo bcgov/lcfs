@@ -134,10 +134,7 @@ class InitiativeAgreement(BaseModel, Auditable, EffectiveDates):
         nullable=True,
         index=True,
         comment=(
-            "Agreement lifecycle status. Nullable: legacy award records have "
-            "no lifecycle. Deliberately NOT current_status_id, which is the "
-            "credit-award transaction status feeding transaction_status_view "
-            "and the transaction materialized views."
+            "Agreement lifecycle status. Nullable: legacy award records have no lifecycle."
         ),
     )
     title = Column(String(500), nullable=True, comment="Project title of the agreement")

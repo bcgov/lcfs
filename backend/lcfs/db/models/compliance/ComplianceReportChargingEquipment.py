@@ -139,7 +139,7 @@ class ComplianceReportChargingEquipment(BaseModel, Auditable):
         nullable=False,
         default=True,
         server_default="true",
-        comment="Indicates whether the association is active for reporting",
+        comment="Indicates whether the reporting row is active for compliance",
     )
 
     # Relationships

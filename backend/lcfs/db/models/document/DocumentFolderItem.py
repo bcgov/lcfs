@@ -20,17 +20,16 @@ class DocumentFolderItem(BaseModel, Auditable):
         {"comment": "Places a document in a document_folder; absence means root."},
     )
 
+    # A document can be placed in one folder.
     document_id = Column(
         Integer,
         ForeignKey("document.document_id", ondelete="CASCADE"),
         primary_key=True,
-        comment="The placed document; one folder per document",
     )
     folder_id = Column(
         Integer,
         ForeignKey("document_folder.folder_id", ondelete="CASCADE"),
         nullable=False,
-        comment="The containing folder",
     )
 
     folder = relationship("DocumentFolder", back_populates="items")

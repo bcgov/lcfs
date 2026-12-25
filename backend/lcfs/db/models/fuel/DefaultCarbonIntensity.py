@@ -17,24 +17,24 @@ class DefaultCarbonIntensity(BaseModel, Auditable, EffectiveDates):
         Integer,
         primary_key=True,
         autoincrement=True,
-        comment="Unique identifier for the default carbon intensity record"
+        comment=None
     )
     compliance_period_id = Column(
         Integer,
         ForeignKey("compliance_period.compliance_period_id"),
         nullable=False,
-        comment="Foreign key to the compliance period (year)"
+        comment=None
     )
     fuel_type_id = Column(
         Integer,
         ForeignKey("fuel_type.fuel_type_id"),
         nullable=False,
-        comment="Foreign key to the fuel type"
+        comment=None
     )
     default_carbon_intensity = Column(
         Numeric(10, 2),
         nullable=False,
-        comment="Default carbon intensity value (gCO2e/MJ)"
+        comment=None
     )
 
     # Relationships

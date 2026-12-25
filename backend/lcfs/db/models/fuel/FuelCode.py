@@ -86,7 +86,6 @@ class FuelCode(BaseModel, Auditable, EffectiveDates, Versioning):
         ),
         nullable=True,
         index=True,
-        comment="Production facility associated with this fuel code",
     )
     feedstock = Column(String(255), nullable=False, comment="Feedstock")
     feedstock_location = Column(

@@ -35,6 +35,7 @@ charging_equipment_intended_use_association = Table(
         Integer,
         primary_key=True,
         nullable=False,
+        comment="Version of the referenced charging equipment",
     ),
     Column(
         "end_use_type_id",
@@ -58,6 +59,7 @@ charging_equipment_intended_user_association = Table(
         Integer,
         primary_key=True,
         nullable=False,
+        comment="Version of the referenced charging equipment",
     ),
     Column(
         "end_user_type_id",
