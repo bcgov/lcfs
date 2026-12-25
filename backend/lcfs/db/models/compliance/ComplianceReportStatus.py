@@ -28,6 +28,10 @@ class ComplianceReportStatusEnum(enum.Enum):
         return self.value.replace(" ", "_")
 
 
+class LegacyComplianceReportStatusEnum(enum.Enum):
+    Reassessed = "Reassessed"
+
+
 COMPLIANCE_REPORT_STATUS_VALUES = [
     "Draft",
     "Submitted",
@@ -61,6 +65,9 @@ class ComplianceReportStatus(BaseModel, EffectiveDates):
         catalog_enum(
             ComplianceReportStatusEnum,
             COMPLIANCE_REPORT_STATUS_VALUES,
+            catalog_objects={
+                "Reassessed": LegacyComplianceReportStatusEnum.Reassessed
+            },
         ),
         nullable=False,
         comment="Status of the compliance report",

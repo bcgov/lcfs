@@ -12,6 +12,7 @@ from lcfs.db.base import Base
 from lcfs.db.models.Location import Location
 from lcfs.db.models.compliance.ComplianceReportStatus import (
     ComplianceReportStatusEnum,
+    LegacyComplianceReportStatusEnum,
 )
 from lcfs.db.models.compliance.ComplianceReport import (
     QuantityUnitsEnum as ComplianceReportQuantityUnitsEnum,
@@ -92,6 +93,8 @@ def test_catalog_nullability_alignment_preserves_write_defaults():
 
 
 def test_orm_enums_match_preserved_catalog_order():
+    from lcfs.web.api.compliance_report.workflow import TRANSITIONS
+
     assert [item.name for item in ComplianceReportStatusEnum] == [
         "Draft",
         "Submitted",
@@ -105,6 +108,8 @@ def test_orm_enums_match_preserved_catalog_order():
         "Rejected",
         "Supplemental_requested",
     ]
+    assert "Reassessed" not in ComplianceReportStatusEnum.__members__
+    assert "Reassessed" not in TRANSITIONS
     assert [item.name for item in QuantityUnitsEnum] == [
         "Litres",
         "Kilograms",
@@ -203,7 +208,10 @@ def test_orm_enums_match_preserved_catalog_order():
     )
     assert "Reassessed" in catalog_status_type.enums
     status_processor = catalog_status_type.result_processor(None, None)
-    assert status_processor("Reassessed") == "Reassessed"
+    assert (
+        status_processor("Reassessed")
+        is LegacyComplianceReportStatusEnum.Reassessed
+    )
 
     from sqlalchemy.dialects.sqlite import dialect as sqlite_dialect
 

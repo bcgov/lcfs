@@ -8,6 +8,7 @@ from lcfs.db.models.compliance.ComplianceReport import (
 from lcfs.db.models.compliance.ComplianceReportStatus import (
     COMPLIANCE_REPORT_STATUS_VALUES,
     ComplianceReportStatusEnum,
+    LegacyComplianceReportStatusEnum,
 )
 from lcfs.db.models.enum_catalog import catalog_enum
 
@@ -36,6 +37,9 @@ class ComplianceReportListView(Base):
         catalog_enum(
             ComplianceReportStatusEnum,
             COMPLIANCE_REPORT_STATUS_VALUES,
+            catalog_objects={
+                "Reassessed": LegacyComplianceReportStatusEnum.Reassessed
+            },
         )
     )
     update_date = Column(DateTime)
@@ -50,6 +54,9 @@ class ComplianceReportListView(Base):
         catalog_enum(
             ComplianceReportStatusEnum,
             COMPLIANCE_REPORT_STATUS_VALUES,
+            catalog_objects={
+                "Reassessed": LegacyComplianceReportStatusEnum.Reassessed
+            },
         )
     )
     assigned_analyst_id = Column(Integer)
