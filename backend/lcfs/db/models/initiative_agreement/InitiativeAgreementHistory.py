@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, ForeignKey, String
+from sqlalchemy import Column, Integer, ForeignKey, String, Index
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable, EffectiveDates
@@ -7,6 +7,7 @@ from lcfs.db.base import BaseModel, Auditable, EffectiveDates
 class InitiativeAgreementHistory(BaseModel, Auditable, EffectiveDates):
     __tablename__ = "initiative_agreement_history"
     __table_args__ = (
+        Index("ix_initiative_agreement_history_ia_id", "initiative_agreement_id"),
         {"comment": "History record for initiative agreement status change."},
     )
 

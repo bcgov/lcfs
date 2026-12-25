@@ -3,6 +3,7 @@ from sqlalchemy import (
     Integer,
     ForeignKey,
     JSON,
+    Index,
 )
 from lcfs.db.base import BaseModel, Auditable, Versioning
 from sqlalchemy.orm import relationship
@@ -10,7 +11,10 @@ from sqlalchemy.orm import relationship
 
 class FuelCodeHistory(BaseModel, Auditable, Versioning):
     __tablename__ = "fuel_code_history"
-    __table_args__ = {"comment": "Audit trail for all fuel code changes"}
+    __table_args__ = (
+        Index("ix_fuel_code_history_fuel_code_id", "fuel_code_id"),
+        {"comment": "Audit trail for all fuel code changes"},
+    )
 
     fuel_code_history_id = Column(
         Integer,

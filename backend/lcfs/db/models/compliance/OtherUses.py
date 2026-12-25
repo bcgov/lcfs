@@ -1,5 +1,5 @@
 from sqlalchemy import Boolean, Column, Integer, String, ForeignKey, Numeric, BigInteger, text
-from sqlalchemy import CheckConstraint, UniqueConstraint
+from sqlalchemy import CheckConstraint, UniqueConstraint, Index
 from sqlalchemy.orm import relationship
 from lcfs.db.base import BaseModel, Auditable, Versioning
 
@@ -7,6 +7,7 @@ from lcfs.db.base import BaseModel, Auditable, Versioning
 class OtherUses(BaseModel, Auditable, Versioning):
     __tablename__ = "other_uses"
     __table_args__ = (
+        Index("ix_other_uses_compliance_report_id", "compliance_report_id"),
         UniqueConstraint(
             "group_uuid", "version", name="uq_other_uses_group_uuid_version"
         ),

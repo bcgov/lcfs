@@ -1,5 +1,5 @@
 from sqlalchemy import Column, Date, Integer, ForeignKey, Enum, String, Numeric, BigInteger
-from sqlalchemy import CheckConstraint, UniqueConstraint
+from sqlalchemy import CheckConstraint, UniqueConstraint, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import text
 
@@ -13,6 +13,7 @@ from lcfs.db.models.compliance.ComplianceReport import (
 class FuelExport(BaseModel, Auditable, Versioning):
     __tablename__ = "fuel_export"
     __table_args__ = (
+        Index("ix_fuel_export_compliance_report_id", "compliance_report_id"),
         UniqueConstraint(
             "group_uuid", "version", name="uq_fuel_export_group_uuid_version"
         ),
