@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     Table,
     UniqueConstraint,
+    Index,
     select,
     event,
     Double,
@@ -43,6 +44,10 @@ class ChargingSite(BaseModel, Auditable, Versioning):
 
     __tablename__ = "charging_site"
     __table_args__ = (
+        Index("idx_charging_site_organization_id", "organization_id"),
+        Index("ix_charging_site_allocating_org_id", "allocating_organization_id"),
+        Index("idx_charging_site_status_id", "status_id"),
+        Index("idx_charging_site_site_code", "site_code"),
         UniqueConstraint(
             "organization_id",
             "site_name",
@@ -70,7 +75,6 @@ class ChargingSite(BaseModel, Auditable, Versioning):
         ForeignKey("organization.organization_id"),
         nullable=False,
         comment="Associated organization ID",
-        index=True,
     )
 
     allocating_organization_id = Column(
@@ -78,7 +82,6 @@ class ChargingSite(BaseModel, Auditable, Versioning):
         ForeignKey("organization.organization_id"),
         nullable=True,
         comment="FK to allocating organization (null if not matched)",
-        index=True,
     )
 
     allocating_organization_name = Column(
@@ -92,14 +95,12 @@ class ChargingSite(BaseModel, Auditable, Versioning):
         ForeignKey("charging_site_status.charging_site_status_id"),
         nullable=False,
         comment="Current status of the charging site",
-        index=True,
     )
 
     site_code = Column(
         String(5),
         nullable=False,
         comment="Auto-generated 5-character alphanumeric site code",
-        index=True,
     )
 
     site_name = Column(
