@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import TIMESTAMP, Column, Enum, Integer, String
+from sqlalchemy import TIMESTAMP, Column, Enum, Integer, String, Index, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
@@ -50,6 +50,7 @@ class DocumentScanStatusEnum(enum.Enum):
 class Document(BaseModel, Auditable):
     __tablename__ = "document"
     __table_args__ = (
+        Index("ix_document_live", "document_id", postgresql_where=text("deleted_date IS NULL")),
         {"comment": "Main document table for storing base document information"},
     )
 
