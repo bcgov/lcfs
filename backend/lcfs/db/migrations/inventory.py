@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -190,13 +191,88 @@ def canonical_json(value: object) -> str:
 
 
 def normalize_schema_dump(source: str) -> str:
-    # Only the outer pg_dump wrapper is random; function bodies may contain this text.
+    """Remove only random outer pg_dump wrapper keys allowed by #5776."""
     source = re.sub(r"\A((?:--[^\n]*\n|\s)*?)\\restrict \S+(?=\n)", r"\1", source)
     return re.sub(r"(?m)^\\unrestrict \S+(?=\s*\Z)", "", source)
 
 
-def compare_snapshots(left: Path, right: Path, schema_only: bool = False) -> bool:
-    """Print every difference; provenance is retained but not database state."""
+def normalize_deparsed_arrays(source: str) -> str:
+    # PostgreSQL 17 rewrites this equivalent text[] cast when parsing pg_dump SQL.
+    original_pattern = (
+        r"ANY \(\(ARRAY\[(?P<original>"
+        r"(?:'[^']*'::character varying(?:, )?)+)"
+        r"\]\)::text\[\]\)"
+    )
+    restored_pattern = (
+        r"ANY \(ARRAY\[(?P<restored>"
+        r"(?:\('[^']*'::character varying\)::text(?:, )?)+)"
+        r"\]\)"
+    )
+    pattern = re.compile(f"(?:{original_pattern}|{restored_pattern})")
+
+    def replace(match: re.Match[str]) -> str:
+        items = re.findall(
+            r"'[^']*'", match.group("original") or match.group("restored")
+        )
+        return "ANY (ARRAY[" + ", ".join(f"{item}::text" for item in items) + "])"
+
+    return pattern.sub(replace, source)
+
+
+def normalize_schema_for_fingerprint(source: str) -> str:
+    return normalize_deparsed_arrays(normalize_schema_dump(source))
+
+
+def comparable_inventory(source: str) -> str:
+    inventory = json.loads(source)
+    inventory["dependencies"] = {
+        key: value
+        for key, value in inventory.get("dependencies", {}).items()
+        if value["object_type"] != "toast table"
+        and not (
+            value["object_type"] == "trigger"
+            and value["object"].startswith('"RI_ConstraintTrigger_')
+        )
+    }
+    inventory["view_dependencies"] = {
+        canonical_json(
+            [
+                edge["view"],
+                edge["referenced"],
+                edge["referenced_column"],
+                edge["dependency_kind"],
+            ]
+        ).strip(): edge
+        for edge in inventory.get("view_dependencies", {}).values()
+    }
+    for view in inventory.get("views", {}).values():
+        view["definition"] = normalize_deparsed_arrays(view["definition"])
+    return canonical_json(inventory)
+
+
+def _write_raw_difference(left: Path, right: Path, filename: str) -> None:
+    old = (left / filename).read_text(encoding="utf-8")
+    new = (right / filename).read_text(encoding="utf-8")
+    print(
+        "".join(
+            difflib.unified_diff(
+                old.splitlines(keepends=True),
+                new.splitlines(keepends=True),
+                fromfile=f"{left / filename} (raw)",
+                tofile=f"{right / filename} (raw)",
+            )
+        ),
+        end="",
+    )
+
+
+def compare_snapshots(
+    left: Path,
+    right: Path,
+    schema_only: bool = False,
+    allow_reviewed_normalizations: bool = False,
+) -> bool:
+    """Compare strictly, with explicitly opted-in reviewed catalog normalizations."""
     filenames: tuple[str, ...] = ("inventory.json", "schema.sql")
     if not schema_only:
         for path in (left, right):
@@ -211,19 +287,57 @@ def compare_snapshots(left: Path, right: Path, schema_only: bool = False) -> boo
         if filename == "schema.sql":
             old, new = normalize_schema_dump(old), normalize_schema_dump(new)
         if old != new:
-            equal = False
-            print(
-                "".join(
-                    difflib.unified_diff(
-                        old.splitlines(keepends=True),
-                        new.splitlines(keepends=True),
-                        fromfile=str(left / filename),
-                        tofile=str(right / filename),
-                    )
-                ),
-                end="",
-            )
+            reviewed_equal = False
+            if allow_reviewed_normalizations:
+                reviewed_left = (left / filename).read_text(encoding="utf-8")
+                reviewed_right = (right / filename).read_text(encoding="utf-8")
+                if filename == "inventory.json":
+                    reviewed_left = comparable_inventory(reviewed_left)
+                    reviewed_right = comparable_inventory(reviewed_right)
+                elif filename == "schema.sql":
+                    reviewed_left = normalize_schema_for_fingerprint(reviewed_left)
+                    reviewed_right = normalize_schema_for_fingerprint(reviewed_right)
+                reviewed_equal = reviewed_left == reviewed_right
+            if reviewed_equal:
+                print(
+                    f"Reviewed normalization applied to {filename}; raw differences "
+                    "remain below and require explicit acceptance."
+                )
+                _write_raw_difference(left, right, filename)
+            else:
+                equal = False
+                _write_raw_difference(left, right, filename)
     return equal
+
+
+def snapshot_fingerprints(path: Path) -> dict[str, str]:
+    """Hash comparator-equivalent catalog/schema and exact captured rows/sequences."""
+    result = {}
+    for filename in (
+        "inventory.json",
+        "schema.sql",
+        "rows.json",
+        "sequence-state.json",
+    ):
+        source = (path / filename).read_text(encoding="utf-8")
+        if filename == "inventory.json":
+            source = comparable_inventory(source)
+        elif filename == "schema.sql":
+            source = normalize_schema_for_fingerprint(source)
+        result[filename] = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    return result
+
+
+def verify_snapshot_fingerprints(path: Path, expected: dict[str, str]) -> bool:
+    actual = snapshot_fingerprints(path)
+    if actual == expected:
+        return True
+    for filename in sorted(actual.keys() | expected.keys()):
+        if actual.get(filename) != expected.get(filename):
+            print(
+                f"{filename}: expected {expected.get(filename)}, got {actual.get(filename)}"
+            )
+    return False
 
 
 async def capture_snapshot(
@@ -387,6 +501,19 @@ def main() -> None:
     compare.add_argument("left", type=Path)
     compare.add_argument("right", type=Path)
     compare.add_argument("--schema-only", action="store_true")
+    compare.add_argument(
+        "--allow-reviewed-normalizations",
+        action="store_true",
+        help=(
+            "Allow documented #5773 catalog/deparser normalizations; raw differences "
+            "are still emitted and require explicit acceptance"
+        ),
+    )
+    fingerprint = commands.add_parser("fingerprint")
+    fingerprint.add_argument("snapshot", type=Path)
+    verify = commands.add_parser("verify-fingerprint")
+    verify.add_argument("snapshot", type=Path)
+    verify.add_argument("expected", type=Path)
     args = parser.parse_args()
     if args.command == "capture":
         try:
@@ -403,8 +530,20 @@ def main() -> None:
             print(error.stdout or "", end="", file=sys.stderr)
             print(error.stderr or "", end="", file=sys.stderr)
             raise SystemExit(error.returncode) from error
-    elif not compare_snapshots(args.left, args.right, args.schema_only):
-        raise SystemExit(1)
+    elif args.command == "compare":
+        if not compare_snapshots(
+            args.left,
+            args.right,
+            args.schema_only,
+            args.allow_reviewed_normalizations,
+        ):
+            raise SystemExit(1)
+    elif args.command == "fingerprint":
+        print(canonical_json(snapshot_fingerprints(args.snapshot)), end="")
+    elif args.command == "verify-fingerprint":
+        expected = json.loads(args.expected.read_text(encoding="utf-8"))
+        if not verify_snapshot_fingerprints(args.snapshot, expected):
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -2,50 +2,33 @@
 
 ## Overview
 
-This document outlines the LCFS database views organized by their dependency levels. Views must be created in the specified order to avoid reference errors.
+This document outlines the LCFS database views organized by their dependency levels. Views must be created in the specified order to avoid reference errors. The frozen catalog reference for #5773 was captured after the old migrations **and** view initialization at main commit `607307423f32d8ab462dac344a4089cc195b0bde` (Alembic head `54225e1186e5`). Its exact fingerprint is in `backend/lcfs/db/migrations/baseline_assets/reference-fingerprints.json`; the full capture and the migrations-only catalog are separately archived outside Git. The latter records the old chain before startup initialization.
 
 > **Note:** All compliance-report analytics views include `compliance_period_id` and `compliance_period` columns so Metabase dashboards can apply field filters consistently.
 
-## Dependency Tree Structure
+## Catalog-derived dependency order
 
-```
-Level 1 (Base Tables Only)
-├── v_compliance_report
-├── vw_compliance_report_status_timeline
-├── vw_transfer_base
-├── vw_user_login_analytics_base
-├── vw_transaction_base
-├── vw_fuel_code_base
-├── vw_compliance_reports_time_per_status
-├── vw_notional_transfer_base
-├── vw_fuels_other_use_base
-├── vw_lcjfip_application_base
-└── vw_lcjfip_purchase_detail_base
+The five levels below are a topological order of all 56 `pg_class` views (48
+ordinary, 8 materialized). Dependencies come from `pg_rewrite`/`pg_depend`;
+each level depends only on tables or earlier levels. Names within a level can
+be created in any order. **M** denotes a view already present after migrations
+(19 ordinary and 8 materialized); **S** denotes one of the **29 startup-only
+ordinary views** added by `manage_views.py`. The baseline preserves both sets;
+the old migration-only state is not the baseline reference. Revision
+`e24a1f8ab61c` moved `vw_fuel_code_base` into migration-time state; the
+earlier `aab3c45095c8` reference had 18 migration-time and 30 startup-only
+ordinary views.
 
-Level 2 (Depends on Level 1)
-├── vw_compliance_report_analytics_base (depends on: v_compliance_report)
-├── vw_compliance_report_status_medians (depends on: vw_compliance_report_status_timeline)
-├── vw_compliance_report_flow_metrics (depends on: v_compliance_report, vw_compliance_report_status_timeline)
-├── vw_compliance_report_throughput (depends on: vw_compliance_report_flow_metrics)
-├── vw_compliance_report_wip_summary (depends on: v_compliance_report)
-├── vw_compliance_report_service_levels (depends on: vw_compliance_report_flow_metrics)
-├── vw_compliance_report_assignee_breakdown (depends on: v_compliance_report, vw_compliance_report_flow_metrics)
-├── vw_compliance_report_queue_flow (depends on: vw_compliance_report_flow_metrics)
-├── vw_bceid_daily_login_summary (depends on: vw_user_login_analytics_base)
-├── vw_bceid_user_statistics (depends on: vw_user_login_analytics_base)
-├── vw_login_failures_analysis (depends on: vw_user_login_analytics_base)
-├── vw_compliance_report_base (depends on: vw_compliance_report_chained)
-├── vw_fse_base (depends on: v_compliance_report)
-├── vw_electricity_allocation_fse_match (depends on: v_compliance_report)
-├── vw_allocation_agreement_duplicate_check (depends on: v_compliance_report)
-└── vw_fse_duplicate_check (depends on: v_compliance_report)
+1. **Level 1 — base tables:** M `mv_fuel_code_count`, `mv_org_compliance_report_count`, `mv_transaction_aggregate`, `mv_transaction_count`, `transaction_status_view`, `v_compliance_report`, `v_fse_reporting_base`, `vw_compliance_report_chained`, `vw_fuel_code_base`, `vw_fuels_other_use_base`, `vw_lcjfip_application_base`, `vw_lcjfip_purchase_detail_base`, `vw_notional_transfer_base`, `vw_user_login_analytics_base`; S `vw_allocation_agreement_chained`, `vw_allocation_agreement_extended_base`, `vw_compliance_report_base`, `vw_compliance_report_fuel_volume_history`, `vw_compliance_report_fuel_volume_visualisation`, `vw_compliance_report_status_timeline`, `vw_compliance_report_versions`, `vw_compliance_reports_time_per_status`, `vw_fuel_supply_base`, `vw_fuel_supply_fuel_code_base`, `vw_transaction_base`, `vw_transfer_base`.
+2. **Level 2 — level 1:** M `mv_compliance_report_count`, `mv_credit_ledger`, `mv_director_review_transaction_count`, `mv_fse_reporting_base_pref`, `vw_allocation_agreement_duplicate_check`, `vw_bceid_daily_login_summary`, `vw_bceid_user_statistics`, `vw_compliance_report_analytics_base`, `vw_electricity_allocation_fse_match`, `vw_fse_duplicate_check`, `vw_login_failures_analysis`; S `vw_compliance_report_flow_metrics`, `vw_compliance_report_fuel_supply_base`, `vw_compliance_report_status_medians`, `vw_compliance_report_wip_summary`.
+3. **Level 3 — earlier levels:** M `vw_fse_base`, `vw_reports_waiting_review`; S `vw_allocation_agreement_analytics_base`, `vw_allocation_agreement_base`, `vw_compliance_report_assignee_breakdown`, `vw_compliance_report_queue_flow`, `vw_compliance_report_service_levels`, `vw_compliance_report_throughput`, `vw_fuel_export_analytics_base`, `vw_fuel_supply_analytics_base`, `vw_fuel_supply_map`.
+4. **Level 4:** S `vw_fuel_supply_annual` (depends on `vw_fuel_supply_analytics_base`).
+5. **Level 5:** S `vw_fuel_category_yoy`, `vw_fuel_supply_yoy`, `vw_fuel_type_composition` (depend on `vw_fuel_supply_annual`).
 
-Level 3 (Depends on Level 2)
-├── vw_reports_waiting_review (depends on: vw_compliance_report_analytics_base)
-├── vw_fuel_supply_analytics_base (depends on: vw_compliance_report_analytics_base)
-├── vw_fuel_export_analytics_base (depends on: vw_compliance_report_analytics_base)
-└── vw_allocation_agreement_base (depends on: vw_compliance_report_base)
-```
+The catalog's full per-view referenced-object/column edges are in the
+separately archived `reference/inventory.json` under `view_dependencies`; for example,
+`mv_credit_ledger` depends on `mv_transaction_aggregate`, while
+`vw_fse_base` depends on `mv_fse_reporting_base_pref`.
 
 ## View Categories
 
@@ -117,7 +100,7 @@ Both views exclude Draft applications and leave out contact details. Timestamps 
 
 ## Execution Notes
 
--   All views grant SELECT permissions to `basic_lcfs_reporting_role`
+-   Reporting views grant SELECT permissions to `basic_lcfs_reporting_role`; check the captured ACLs before assuming every internal view is accessible to that role.
 -   Report-detail views granted to the reporting role exclude reports whose current status is Draft. Lifecycle metrics may still include a historical Draft transition for a report that has since advanced to a non-draft status.
 -   Versioned fuel-supply, fuel-export, and allocation-agreement views select the latest eligible schedule action per `group_uuid` before excluding `DELETE`, so deleted lines cannot reappear from an older report version.
 -   Views use `CASCADE` drops to handle dependencies automatically
