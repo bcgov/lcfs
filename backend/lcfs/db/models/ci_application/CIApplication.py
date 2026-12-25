@@ -78,7 +78,7 @@ class CIApplication(BaseModel, Auditable, Versioning):
         Integer,
         ForeignKey("ci_application_status.ci_application_status_id"),
         nullable=False,
-        comment="Current workflow status of the CI application",
+        comment="Current workflow status of the CI application (Draft, Submitted, Completed, Withdrawn)",
     )
 
     # ---------- Organization ----------
@@ -96,7 +96,6 @@ class CIApplication(BaseModel, Auditable, Versioning):
         ),
         nullable=True,
         index=True,
-        comment="Facility selected for this CI application",
     )
 
     # ---------- Assigned IDIR analyst ----------
@@ -178,7 +177,7 @@ class CIApplication(BaseModel, Auditable, Versioning):
     pathway_changes_requested_at = Column(
         TIMESTAMP(timezone=True),
         nullable=True,
-        comment="UTC date and time supplemental pathway editing was requested.",
+        comment="UTC date and time supplemental pathway editing was enabled.",
     )
     pathway_changes_requested_by = Column(
         String(500),
@@ -248,7 +247,7 @@ class CIApplication(BaseModel, Auditable, Versioning):
         Integer,
         ForeignKey("user_profile.user_profile_id"),
         nullable=True,
-        comment="Optional analyst assignment for internal queue display",
+        comment="IDIR Analyst assigned to review this CI application.",
     )
     preliminary_risk_assessment = Column(
         String(20),
@@ -258,7 +257,7 @@ class CIApplication(BaseModel, Auditable, Versioning):
     priority_score = Column(
         Integer,
         nullable=True,
-        comment="Internal workflow priority score assigned during verification",
+        comment="Analyst-facing triage score for the IDIR CI applications inbox.",
     )
     verification_1_user_id = Column(
         Integer,

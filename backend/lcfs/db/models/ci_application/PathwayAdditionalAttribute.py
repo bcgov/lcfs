@@ -15,19 +15,16 @@ class PathwayAdditionalAttribute(BaseModel, Auditable):
         Integer,
         primary_key=True,
         autoincrement=True,
-        comment="Unique pathway attribute association identifier",
     )
     pathway_id = Column(
         Integer,
         ForeignKey("pathway.pathway_id", ondelete="CASCADE"),
         nullable=False,
-        comment="Pathway identifier",
     )
     additional_attribute_id = Column(
         Integer,
         ForeignKey("additional_attribute.additional_attribute_id", ondelete="CASCADE"),
         nullable=False,
-        comment="Additional attribute identifier",
     )
 
     pathway = relationship("Pathway", back_populates="additional_attributes")

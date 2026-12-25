@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import Column, Integer, ForeignKey, Enum, Text
+from sqlalchemy import Column, Integer, ForeignKey, Enum, Text, Index
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable
@@ -14,9 +14,12 @@ class TransferCommentSourceEnum(enum.Enum):
 
 class TransferComment(BaseModel, Auditable):
     __tablename__ = "transfer_comment"
-    __table_args__ = {
+    __table_args__ = (
+        Index("ix_transfer_comment_transfer_id", "transfer_id"),
+        {
         "comment": "Stores comments for each transfer."
-    }
+        },
+    )
 
     transfer_comment_id = Column(
         Integer,

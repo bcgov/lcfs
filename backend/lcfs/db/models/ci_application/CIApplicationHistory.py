@@ -32,7 +32,7 @@ class CIApplicationHistory(BaseModel, Auditable, Versioning):
     ci_application_snapshot = Column(
         JSONB,
         nullable=True,
-        comment="Complete snapshot of the CI application (and its pathways) at the time of change",
+        comment="Complete snapshot of the CI application at the time of change",
     )
 
     ci_application = relationship(
