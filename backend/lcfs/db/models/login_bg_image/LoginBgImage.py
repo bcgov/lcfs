@@ -1,12 +1,13 @@
-from sqlalchemy import Boolean, Column, Integer, String
+from sqlalchemy import Boolean, Column, Integer, String, Index
 from lcfs.db.base import BaseModel, Auditable
 
 
 class LoginBgImage(BaseModel, Auditable):
     __tablename__ = "login_bg_image"
-    __table_args__ = {
-        "comment": "Stores background images for the login screen, managed by administrators"
-    }
+    __table_args__ = (
+        Index("idx_login_bg_image_is_active", "is_active"),
+        {"comment": "Stores background images for the login screen, managed by administrators"},
+    )
 
     login_bg_image_id = Column(Integer, primary_key=True, autoincrement=True)
     image_key = Column(

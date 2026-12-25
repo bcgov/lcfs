@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, Index
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import Auditable, BaseModel
@@ -6,9 +6,10 @@ from lcfs.db.base import Auditable, BaseModel
 
 class ComplianceReportPenaltyStatusHistory(BaseModel, Auditable):
     __tablename__ = "compliance_report_penalty_status_history"
-    __table_args__ = {
-        "comment": "Tracks invoice and payment status changes for compliance report penalties."
-    }
+    __table_args__ = (
+        Index("ix_penalty_status_history_report_group_version", "compliance_report_group_uuid", "version"),
+        {"comment": "Tracks invoice and payment status changes for compliance report penalties."},
+    )
 
     penalty_status_history_id = Column(
         Integer,

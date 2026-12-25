@@ -65,6 +65,8 @@ compliance_report_document_association = Table(
 class ComplianceReport(BaseModel, Auditable):
     __tablename__ = "compliance_report"
     __table_args__ = (
+        Index("idx_compliance_report_assigned_analyst_id", "assigned_analyst_id"),
+        Index("ix_compliance_report_compliance_report_group_uuid", "compliance_report_group_uuid"),
         Index("ix_compliance_report_organization_id", "organization_id"),
         Index("ix_compliance_report_compliance_period_id", "compliance_period_id"),
         Index("ix_compliance_report_current_status_id", "current_status_id"),
