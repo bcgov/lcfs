@@ -191,18 +191,12 @@ all differences and exits nonzero on drift or missing evidence; retain both stdo
 and stderr. Provenance metadata is retained for review, not treated as schema.
 Production evidence requires `--schema-only`; it cannot pass a full equivalence check.
 
-Run focused tests against a separate pinned, ephemeral PostgreSQL service with a
-unique project name (not the shared/default Compose project):
+Run the focused inventory and activated-baseline tests against the verifier's
+separate pinned, ephemeral PostgreSQL service (not the shared/default Compose
+project):
 
 ```bash
-scripts/local-keycloak-stack.sh start issue-5776
-docker compose -p lcfs-inventory-<worktree-id>-5776 \
-  -f docker-compose.migration-inventory.yml build inventory-tests
-docker compose -p lcfs-inventory-<worktree-id>-5776 \
-  -f docker-compose.migration-inventory.yml run --rm inventory-tests
-docker compose -p lcfs-inventory-<worktree-id>-5776 \
-  -f docker-compose.migration-inventory.yml down
-scripts/local-keycloak-stack.sh stop issue-5776
+bash scripts/verify-activated-baseline.sh
 ```
 
 Integration fixtures create/drop only their unique disposable databases and roles.
@@ -346,11 +340,14 @@ development, use the explicitly named disposable database reset below instead.
 An existing environment **verified to be at `54225e1186e5` must not be
 stamped or have baseline DDL rerun**: `alembic upgrade head` is a no-op there.
 This candidate is not a team freeze or authorization to deploy. Before any rollout,
-coordinate the migration freeze and confirm the same head and schema across
-`main`, `release`, `develop`, and each target database. If the agreed migration
-head advances, recapture and review #5773 assets before activation. Rebase every open
-migration-bearing PR onto the new baseline, and compare a production-copy
-schema with the approved old-chain evidence. The parent #5330 empty-autogenerate
+coordinate the migration freeze and verify that each deployed database reaches
+the agreed cutover head through the old Alembic chain **before** deploying
+code that removes its history. `main` is the source for normal promotion to
+`release`; independent source-branch head alignment is not a release gate.
+If the agreed migration head advances, recapture and review #5773 assets
+before activation. Rebase every open migration-bearing PR onto the new
+baseline, and compare a production-copy schema with the approved old-chain
+evidence. The parent #5330 empty-autogenerate
 gate remains blocked on #5775 ORM/schema alignment; do not suppress that drift
 or interpret this cutover as production approval. A fresh baseline restore
 requires the migration to execute as the captured `lcfs` owner, so Alembic's
@@ -368,6 +365,79 @@ unsupported downgrade, reset, and the development seed/view startup path used
 by Cypress. The reviewed #5773 evidence is committed in Git and its reference
 capture is mounted read-only for CI; additional private/raw captures stay
 outside the repository and Docker images.
+
+#### Reviewer rehearsal and release sequence
+
+From a **new, empty checkout directory**, inspect the stacked draft and run
+only its disposable Docker verifier (Docker and GitHub CLI required):
+
+```bash
+gh repo clone bcgov/lcfs lcfs-baseline-review
+cd lcfs-baseline-review
+gh pr checkout 5799 --repo bcgov/lcfs
+gh pr view 5799 --repo bcgov/lcfs --json baseRefName,headRefOid,isDraft \
+  --jq '{base: .baseRefName, head: .headRefOid, draft: .isDraft}'
+git rev-parse HEAD
+git merge-base --is-ancestor origin/issue-5773-generate-frozen-alembic-baseline HEAD
+bash scripts/verify-activated-baseline.sh
+```
+
+For this rehearsal, expect base `issue-5773-generate-frozen-alembic-baseline`,
+draft `true`, and the same head SHA from `gh` and `git rev-parse`.
+The merge-base check must exit 0; recheck the base/head after any
+stack update. The stack is
+[#5779](https://github.com/bcgov/lcfs/pull/5779) →
+[#5797](https://github.com/bcgov/lcfs/pull/5797) →
+[#5799](https://github.com/bcgov/lcfs/pull/5799); retarget each child after
+its parent merges. The verifier builds a disposable `postgres:17.12-trixie`
+Compose project with a unique name, uses tmpfs storage, and cleans it up.
+It compares a fresh Alembic restore against
+`lcfs/db/migrations/baseline_assets/reference/` (the frozen old-chain
+capture), tests a second/third upgrade without schema or data changes,
+and checks 48 public
+views, eight MVs, offline SQL, a rejected nonempty database, and the dev
+seed/view path. The implementation head `236262183` passed **57 tests**;
+recheck the count and results at the head under review. See
+`lcfs/db/migrations/baseline_assets/comparison.txt` and the adjacent
+`provenance.json` for the reviewed reference and hashes; 15 duplicate
+captures and the full logs are **not**
+available in a designated durable restricted store. This rehearsal never
+connects to a deployed database or runs a live stamp.
+
+The pinned baseline CI check passed on implementation head `236262183`;
+the full backend suite has **not** been rerun since its test-only changes
+and lean-parent rebase. Authenticated Cypress suites were not run, and the
+separate dependency audit failed on locked Pillow 13.0.0. Do not interpret
+the focused verifier as clearing those checks or the production-copy gate.
+
+An empty disposable restore must run as effective `lcfs` (owner of the
+schema, `uuid-ossp` and Alembic version table), with `SET` on
+`session_replication_role` and `CREATEROLE` unless
+`basic_lcfs_reporting_role` is preprovisioned. `SET ROLE lcfs` permission
+alone does not satisfy the owner check. For an **existing** database already
+at the agreed reused head, verify its revision and schema through the
+approved read-only deployment procedure: upgrading it to the *same* head
+does nothing, with no baseline SQL and **no stamp**. The Docker verifier
+proves this on its own disposable database, not on a production copy.
+
+For the actual cutover, #5774 must first refresh the open migration-PR
+inventory and coordinate the team freeze/head; finish the old-chain upgrade
+on **each deployed database**, confirm its recorded head, and compare a
+production copy with the approved frozen reference. Independently clear the
+#5775 empty-autogenerate drift, production-copy and rollout approvals,
+the separate dependency-audit failure, and durable restricted evidence
+archive gap. Keep a verified pre-cutover backup/snapshot, the previous
+application image and its historical migration files available for recovery.
+Only after those gates are cleared should the stack be merged in order and
+promoted from `main` to `release` by the authorized release owner. Existing
+databases at the agreed head must not replay the baseline or be stamped;
+new empty databases use the baseline once with the required role.
+If deployment must be reversed while the database is still at that same
+head and no incompatible writes or later migrations occurred, retain/use the
+prior image and old chain under the approved rollback plan. Otherwise use
+the reviewed backup/recovery plan; **do not run Alembic downgrade or the
+disposable `migrate.sh -s` reset on a deployed database**. This is an
+ordering checklist, not approval to merge or deploy this rehearsal draft.
 
 ## Documentation for `migrate.sh`
 
