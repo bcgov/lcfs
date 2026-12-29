@@ -45,6 +45,7 @@ from lcfs.web.api.initiative_agreement.schema import (
     InitiativeAgreementSchema,
     InitiativeAgreementsListSchema,
     InitiativeAgreementUpdateSchema,
+    LifecycleHistorySchema,
     RecommendedCreditsSchema,
     SubmissionReviewSchema,
     RecordVersionSchema,
@@ -682,6 +683,22 @@ async def get_change_orders(
 ):
     """The agreement's change orders, newest first."""
     return await service.get_change_orders(initiative_agreement_id, request.user)
+
+
+@router.get(
+    "/agreements/{initiative_agreement_id}/lifecycle-history",
+    response_model=List[LifecycleHistorySchema],
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(IA_IDIR_ROLES)
+async def get_lifecycle_history(
+    request: Request,
+    initiative_agreement_id: int,
+    service: InitiativeAgreementServices = Depends(),
+):
+    """Every status the agreement package has moved through, newest first:
+    from and to status, who, when, and the change order and reason if any."""
+    return await service.get_lifecycle_history(initiative_agreement_id, request.user)
 
 
 @router.get(

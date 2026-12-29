@@ -22,7 +22,10 @@ from lcfs.web.api.notification.schema import (
 )
 from lcfs.web.exception.exceptions import DataNotFoundException
 import structlog
-from fastapi import Depends
+from fastapi import BackgroundTasks, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+from lcfs.db.base import get_current_user
+from lcfs.db.dependencies import set_user_context
 from lcfs.web.api.notification.repo import NotificationRepository
 from lcfs.web.core.decorators import service_handler
 
@@ -35,9 +38,13 @@ class NotificationService:
         self,
         repo: NotificationRepository = Depends(NotificationRepository),
         email_service: CHESEmailService = Depends(CHESEmailService),
+        # Injected per request. Only send_role_notification needs it, so code
+        # that builds this service outside a request can leave it out.
+        background_tasks: BackgroundTasks = None,
     ) -> None:
         self.repo = repo
         self.email_service = email_service
+        self.background_tasks = background_tasks
 
     @service_handler
     async def get_notification_messages_by_user_id(
@@ -452,6 +459,89 @@ class NotificationService:
         if recipient_email:
             await self.email_service.send_direct_notification_email(
                 notification_type, recipient_email, email_context
+            )
+
+    async def send_role_notification(
+        self,
+        notification_type: NotificationTypeEnum,
+        notification_data: NotificationMessageSchema,
+        email_context: Dict[str, Any],
+        assigned_user_id: Optional[int] = None,
+    ) -> None:
+        """
+        Notify the active holders of the role a notification type belongs to,
+        on the channels each has on in their settings (#5782). With
+        ``assigned_user_id``, only that user is told, even if they have opted
+        out; everyone is told when they no longer hold the role.
+
+        It reports a step taken in this request, so it is sent only once that
+        step is saved. Background tasks run after the response, which goes out
+        after the request's transaction has committed (see
+        get_async_db_session). If the commit fails, they never run.
+        """
+        self.background_tasks.add_task(
+            self._deliver_role_notification,
+            notification_type,
+            notification_data,
+            email_context,
+            assigned_user_id,
+        )
+
+    async def _deliver_role_notification(
+        self,
+        notification_type: NotificationTypeEnum,
+        notification_data: NotificationMessageSchema,
+        email_context: Dict[str, Any],
+        assigned_user_id: Optional[int],
+    ) -> None:
+        """
+        Send a role notification, in a session of its own: the request's is
+        closed by now. The step it reports is already saved, so a failure is
+        only logged.
+        """
+        try:
+            # create_savepoint only matters in tests, where the session is bound
+            # to a connection that is already in a transaction.
+            async with AsyncSession(
+                self.repo.db.bind,
+                expire_on_commit=False,
+                join_transaction_mode="create_savepoint",
+            ) as session, session.begin():
+                await set_user_context(session, get_current_user())
+                repo = NotificationRepository(session)
+                holders = await repo.get_role_notification_holders(notification_type)
+                assigned = [
+                    holder
+                    for holder in holders
+                    if holder.user_profile_id == assigned_user_id
+                ]
+                recipients = assigned or holders
+                messages = [
+                    NotificationMessage(
+                        **notification_data.model_dump(
+                            exclude_unset=True, exclude={"deleted"}
+                        ),
+                        notification_type_id=holder.notification_type_id,
+                        related_user_profile_id=holder.user_profile_id,
+                    )
+                    for holder in recipients
+                    if ChannelEnum.IN_APP in holder.channels
+                ]
+                if messages:
+                    await repo.create_notification_messages(messages)
+            await self.email_service.send_role_notification_email(
+                notification_type,
+                [
+                    holder.email
+                    for holder in recipients
+                    if ChannelEnum.EMAIL in holder.channels
+                ],
+                {**email_context, "manage_settings": True},
+            )
+        except Exception:
+            logger.exception(
+                "Role notification failed",
+                notification_type=notification_type.value,
             )
 
     @service_handler

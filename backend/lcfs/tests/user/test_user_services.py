@@ -215,7 +215,10 @@ async def test_update_user_idir_role_added_adds_government_subscription():
 
         fake_notification_service.add_subscriptions_for_notification_types.assert_awaited_once_with(
             updated_user.user_profile_id,
-            [NotificationTypeEnum.IDIR_DIRECTOR__GOVERNMENT_NOTIFICATION],
+            [
+                NotificationTypeEnum.IDIR_DIRECTOR__GOVERNMENT_NOTIFICATION,
+                NotificationTypeEnum.IDIR_DIRECTOR__INITIATIVE_AGREEMENT__MANAGER_RECOMMENDATION,
+            ],
             is_enabled=True,
         )
         fake_notification_service.add_subscriptions_for_user_role.assert_not_awaited()

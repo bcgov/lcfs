@@ -51,6 +51,7 @@ from lcfs.db.models.user.Role import RoleEnum
 from lcfs.db.models.user.UserProfile import UserProfile
 from lcfs.utils.dates import PACIFIC_TZ
 from lcfs.web.api.base import (
+    NotificationTypeEnum,
     PaginationRequestSchema,
     PaginationResponseSchema,
     SortOrder,
@@ -101,6 +102,7 @@ from lcfs.web.api.initiative_agreement.schema import (
     InitiativeAgreementSchema,
     InitiativeAgreementsListSchema,
     LastCommentSchema,
+    LifecycleHistorySchema,
     OrganizationSchema,
     RecordVersionSchema,
     SubmissionReviewSchema,
@@ -118,6 +120,11 @@ from lcfs.web.api.initiative_agreement.workflow import (
     SET_UNDERWAY_ROLES,
     STATUS_NOT_STARTED,
     STATUS_UNDERWAY,
+    SUBMISSION_ACTION_NOT_RECOMMEND,
+    SUBMISSION_ACTION_RECOMMEND,
+    SUBMISSION_ACTION_RECOMMEND_TO_DIRECTOR,
+    SUBMISSION_ACTION_RETURN_TO_ANALYST,
+    SUBMISSION_ACTION_RETURN_TO_MANAGER,
     SUBMISSION_ACTIONS,
     SUBMISSION_FINAL_STATUSES,
     SUBMISSION_STATUS_APPROVED,
@@ -1857,7 +1864,103 @@ class InitiativeAgreementServices:
             )
         action.update_user = getattr(user, "keycloak_username", None)
         await self.repo.db.flush()
-        return await self.get_designated_action_profile(designated_action_id)
+        profile = await self.get_designated_action_profile(designated_action_id)
+        # Last, so nobody is told of a step that then fails.
+        await self._notify_submission_review(action, data.action)
+        return profile
+
+    async def _notify_submission_review(self, action, review_action: str) -> None:
+        """Tell IDIR a submission is waiting on them (#5782). The
+        organization is never told: these steps are internal (#5754)."""
+        types = NotificationTypeEnum
+        managers = types.IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__ANALYST_RECOMMENDATION
+        director = types.IDIR_DIRECTOR__INITIATIVE_AGREEMENT__MANAGER_RECOMMENDATION
+        returned_to_analyst = (
+            types.IDIR_IA_ANALYST__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED
+        )
+        returned_to_manager = (
+            types.IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED
+        )
+        notice = {
+            SUBMISSION_ACTION_RECOMMEND: (
+                "Submission recommended",
+                "Submission recommended by the analyst for {label}",
+                (managers,),
+            ),
+            SUBMISSION_ACTION_NOT_RECOMMEND: (
+                "Submission not recommended",
+                "Submission not recommended by the analyst for {label}",
+                (managers,),
+            ),
+            SUBMISSION_ACTION_RECOMMEND_TO_DIRECTOR: (
+                "Submission recommended to director",
+                "Submission recommended by the manager for {label}",
+                (director,),
+            ),
+            SUBMISSION_ACTION_RETURN_TO_ANALYST: (
+                "Submission returned to analyst",
+                "Submission returned to the analyst for {label}",
+                (returned_to_analyst,),
+            ),
+            # Back with the manager; the analyst is told too.
+            SUBMISSION_ACTION_RETURN_TO_MANAGER: (
+                "Submission returned to manager",
+                "Submission returned to the manager by the director for {label}",
+                (returned_to_manager, returned_to_analyst),
+            ),
+        }.get(review_action)
+        if notice is None:
+            return
+        kind, subject, notification_types = notice
+        for notification_type in notification_types:
+            await self._send_submission_notice(
+                action,
+                notification_type,
+                kind,
+                subject,
+                assigned_user_id=(
+                    action.assigned_analyst_id
+                    if notification_type is returned_to_analyst
+                    else None
+                ),
+            )
+
+    async def _send_submission_notice(
+        self, action, notification_type, kind, subject, *, assigned_user_id=None
+    ) -> None:
+        """One in-app and email notice about a designated action's
+        submission, linked to its page. ``subject`` may name ``{label}``."""
+        label = f"DA{action.action_number}-IA{action.initiative_agreement_id}"
+        link_path = (
+            f"/initiative-agreements/{action.initiative_agreement_id}"
+            f"/designated-actions/{action.designated_action_id}"
+        )
+        await self.notfn_service.send_role_notification(
+            notification_type,
+            NotificationMessageSchema(
+                type=kind,
+                related_transaction_id=label,
+                related_organization_id=action.initiative_agreement.to_organization_id,
+                origin_user_profile_id=getattr(self._caller(), "user_profile_id", None),
+                message=json.dumps(
+                    {
+                        "service": "designatedAction",
+                        "id": action.designated_action_id,
+                        "initiativeAgreementId": action.initiative_agreement_id,
+                        "status": kind.lower(),
+                        "linkPath": link_path,
+                    }
+                ),
+            ),
+            {
+                "subject": subject.format(label=label),
+                "action_label": label,
+                "action_name": action.name,
+                "requirement_number": None,
+                "link_path": link_path,
+            },
+            assigned_user_id=assigned_user_id,
+        )
 
     async def _issue_designated_action_credits(
         self,
@@ -3416,59 +3519,19 @@ class InitiativeAgreementServices:
 
     async def _notify_eoc_submitted(self, action, first_submission: bool) -> None:
         """Tell IDIR a DA/EOC has been submitted (#5757): the assigned
-        analyst, or every active IA analyst when none is assigned. In-app
-        and email, like the other direct workflow notifications."""
-        import json
-
-        from lcfs.web.api.base import NotificationTypeEnum
-
-        assigned_analyst_id = getattr(action, "assigned_analyst_id", None)
-        if assigned_analyst_id is not None:
-            recipients = [await self.repo.get_user_profile_by_id(assigned_analyst_id)]
-        else:
-            recipients = await self.repo.get_active_ia_analysts()
-        label = f"DA{action.action_number}-IA{action.initiative_agreement_id}"
-        link_path = (
-            f"/initiative-agreements/{action.initiative_agreement_id}"
-            f"/designated-actions/{action.designated_action_id}"
+        analyst, or every active IA analyst when none is assigned, unless
+        they have turned the notice off (#5782)."""
+        await self._send_submission_notice(
+            action,
+            NotificationTypeEnum.IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_SUBMITTED,
+            "EOC submitted",
+            (
+                "Evidence of completion submitted for {label}"
+                if first_submission
+                else "Evidence of completion resubmitted for {label}"
+            ),
+            assigned_user_id=getattr(action, "assigned_analyst_id", None),
         )
-        subject = (
-            f"Evidence of completion submitted for {label}"
-            if first_submission
-            else f"Evidence of completion resubmitted for {label}"
-        )
-        for recipient in recipients:
-            if recipient is None:
-                continue
-            await self.notfn_service.send_direct_notification(
-                NotificationTypeEnum.IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_SUBMITTED,
-                recipient.user_profile_id,
-                getattr(recipient, "email", None),
-                NotificationMessageSchema(
-                    type="EOC submitted",
-                    related_transaction_id=label,
-                    related_organization_id=action.initiative_agreement.to_organization_id,
-                    origin_user_profile_id=getattr(
-                        self.request.user, "user_profile_id", None
-                    ),
-                    message=json.dumps(
-                        {
-                            "service": "designatedAction",
-                            "id": action.designated_action_id,
-                            "initiativeAgreementId": action.initiative_agreement_id,
-                            "status": "eoc submitted",
-                            "linkPath": link_path,
-                        }
-                    ),
-                ),
-                {
-                    "subject": subject,
-                    "action_label": label,
-                    "action_name": action.name,
-                    "requirement_number": None,
-                    "link_path": link_path,
-                },
-            )
 
     async def get_eoc_submission_document(
         self, designated_action_id, submission_id, document_id
@@ -3788,6 +3851,17 @@ class InitiativeAgreementServices:
             for change_order in await self.change_orders.list_change_orders(
                 initiative_agreement_id
             )
+        ]
+
+    @service_handler
+    async def get_lifecycle_history(
+        self, initiative_agreement_id: int, user
+    ) -> List[LifecycleHistorySchema]:
+        """Every status the package has moved through, newest first (#5759)."""
+        await self._agreement_or_404(initiative_agreement_id, user)
+        return [
+            LifecycleHistorySchema.model_validate(row)
+            for row in await self.repo.get_lifecycle_history(initiative_agreement_id)
         ]
 
     async def _agreement_of_record(self, record_type, row):

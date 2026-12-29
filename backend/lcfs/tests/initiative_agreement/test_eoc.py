@@ -97,7 +97,9 @@ def service():
 
     repo.db.add.side_effect = add
     repo.action_history = action_history
-    return InitiativeAgreementServices(repo=repo, request=NS(user=user))
+    return InitiativeAgreementServices(
+        repo=repo, notfn_service=AsyncMock(), request=NS(user=user)
+    )
 
 
 @pytest.mark.anyio

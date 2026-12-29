@@ -51,6 +51,7 @@ import {
   StartChangeOrderButton
 } from './components/ChangeOrderPanel'
 import { ChangeOrderHistory } from './components/ChangeOrderHistory'
+import { PackageHistory } from './components/PackageHistory'
 import { ChangeOrderStateChip } from './components/ChangeOrderStateChip'
 import { VersionHistoryButton } from './components/RecordVersions'
 import type {
@@ -518,6 +519,7 @@ const InitiativeAgreementDetailBase = () => {
 
       <Role roles={[roles.ia_analyst, roles.ia_manager, roles.director]}>
         <ChangeOrderHistory initiativeAgreementId={initiativeAgreementId} />
+        <PackageHistory initiativeAgreementId={initiativeAgreementId} />
       </Role>
 
       {/* The thread is IDIR-only until the BCeID story opens Public

@@ -142,6 +142,8 @@ export const apiRoutes = {
     '/initiative-agreements/agreements/:initiativeAgreementId/change-order/accept',
   discardChangeOrder:
     '/initiative-agreements/agreements/:initiativeAgreementId/change-order/discard',
+  lifecycleHistory:
+    '/initiative-agreements/agreements/:initiativeAgreementId/lifecycle-history',
   changeOrders:
     '/initiative-agreements/agreements/:initiativeAgreementId/change-orders',
   recordVersions: '/initiative-agreements/versions/:recordType/:recordId',

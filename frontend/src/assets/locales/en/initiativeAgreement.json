@@ -539,6 +539,16 @@
     "removeActionFailed": "The designated action could not be removed.",
     "close": "Close"
   },
+  "packageHistory": {
+    "title": "Status history",
+    "summary": "{{status}}, since {{date}}",
+    "statusChange": "{{fromStatus}} to {{toStatus}}",
+    "changeOrder": "Change order {{number}}",
+    "by": "by {{actor}} on {{date}}",
+    "system": "the system",
+    "unknownDate": "an unknown date",
+    "loadFailed": "The status history could not be loaded."
+  },
   "submissionReview": {
     "groupLabel": "Submission review",
     "statusLabel": "Status:",

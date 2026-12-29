@@ -184,6 +184,9 @@ package is in effect with changes being prepared: count it with `Underway`.
 A package ends as `Completed` or `Canceled` (called `Terminated` before #5758),
 and both are final. `initiative_agreement_lifecycle_history` holds one row per
 status entered, with the user, the date and, for `Canceled`, the `reason`.
+`change_order_id` names the change order that was started, accepted or discarded
+(#5759). It is NULL for every other change, and for older rows that could not be
+matched with certainty.
 
 `designated_action.current_status_id` follows the package (#5758): `Underway`
 while it is in effect, then `Completed` or `Cancelled` (two Ls, unlike the

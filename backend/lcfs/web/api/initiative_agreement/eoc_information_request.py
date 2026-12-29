@@ -1054,14 +1054,21 @@ class EocInformationRequestService:
         )
 
     async def _notify_analyst(self, action, row, requirement) -> None:
-        """Notify the assigned analyst, or the analyst who asked when the
-        action has none."""
+        """Notify the assigned analyst, or the analyst or manager who asked
+        when the action has none, unless they have turned the notice off
+        (#5782)."""
         recipient_id = action.assigned_analyst_id or row.requested_by_user_id
-        recipient = await self.repo.get_user_profile_by_id(recipient_id)
-        await self.notification_service.send_direct_notification(
-            NotificationTypeEnum.IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_INFORMATION_SUBMITTED,
-            recipient_id,
-            getattr(recipient, "email", None),
+        notification_type = (
+            NotificationTypeEnum.IDIR_ANALYST__INITIATIVE_AGREEMENT__EOC_INFORMATION_SUBMITTED
+        )
+        if action.assigned_analyst_id is None and await self.repo.is_ia_manager(
+            recipient_id
+        ):
+            notification_type = (
+                NotificationTypeEnum.IDIR_IA_MANAGER__INITIATIVE_AGREEMENT__EOC_INFORMATION_SUBMITTED
+            )
+        await self.notification_service.send_role_notification(
+            notification_type,
             self._notification(
                 action,
                 requirement,
@@ -1073,4 +1080,5 @@ class EocInformationRequestService:
                 requirement,
                 f"Additional information submitted for {_action_label(action)}",
             ),
+            assigned_user_id=recipient_id,
         )

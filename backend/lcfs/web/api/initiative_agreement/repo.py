@@ -52,6 +52,9 @@ from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
     RECORD_KIND_AGREEMENT,
     InitiativeAgreement,
 )
+from lcfs.db.models.initiative_agreement.InitiativeAgreementChangeOrder import (
+    InitiativeAgreementChangeOrder,
+)
 from lcfs.db.models.initiative_agreement.InitiativeAgreementHistory import (
     InitiativeAgreementHistory,
 )
@@ -1447,6 +1450,20 @@ class InitiativeAgreementRepository:
         return list(result.scalars().all())
 
     @repo_handler
+    async def is_ia_manager(self, user_profile_id: Optional[int]) -> bool:
+        """Whether the user holds the IA Manager role."""
+        return bool(
+            await self.db.scalar(
+                select(
+                    exists()
+                    .where(UserRole.user_profile_id == user_profile_id)
+                    .where(UserRole.role_id == Role.role_id)
+                    .where(Role.name == RoleEnum.IA_MANAGER)
+                )
+            )
+        )
+
+    @repo_handler
     async def next_action_number(self, initiative_agreement_id: int) -> int:
         """Next display number for an agreement's actions.
 
@@ -1573,6 +1590,30 @@ class InitiativeAgreementRepository:
         self.db.add(history)
         await self.db.flush()
         return history
+
+    @repo_handler
+    async def get_lifecycle_history(self, initiative_agreement_id: int):
+        """The agreement's status changes, newest first (#5759). Each row's
+        from status is the one the row before it entered."""
+        history = InitiativeAgreementLifecycleHistory
+        result = await self.db.execute(
+            select(
+                history.initiative_agreement_lifecycle_history_id,
+                func.lag(InitiativeAgreementLifecycleStatus.status)
+                .over(order_by=history.initiative_agreement_lifecycle_history_id)
+                .label("from_status"),
+                InitiativeAgreementLifecycleStatus.status.label("to_status"),
+                history.display_name,
+                history.create_date,
+                InitiativeAgreementChangeOrder.change_order_number,
+                history.reason,
+            )
+            .join(history.lifecycle_status)
+            .outerjoin(history.change_order)
+            .where(history.initiative_agreement_id == initiative_agreement_id)
+            .order_by(history.initiative_agreement_lifecycle_history_id.desc())
+        )
+        return result.mappings().all()
 
     @repo_handler
     async def get_lifecycle_status_by_name(

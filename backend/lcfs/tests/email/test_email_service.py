@@ -1,5 +1,6 @@
 from lcfs.web.api.base import AudienceType, NotificationTypeEnum
 import pytest
+import requests
 from unittest.mock import AsyncMock, MagicMock, patch
 from lcfs.web.api.email.repo import CHESEmailRepository
 from lcfs.web.api.email.services import CHESEmailService
@@ -464,6 +465,93 @@ async def test_send_direct_notification_email_needs_an_address_and_ches(
     assert (
         await service.send_direct_notification_email(
             notification_type, "proponent@example.com", dict(EOC_INFORMATION_CONTEXT)
+        )
+        is False
+    )
+    service.send_email.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "error", [requests.exceptions.Timeout("timed out"), requests.ConnectionError()]
+)
+async def test_send_email_reports_failure_when_ches_never_answers(
+    mock_email_repo, mock_environment_vars, error
+):
+    """There is no response to log on a timeout. The send must still return
+    False: raising would undo the change the email reports."""
+    service = CHESEmailService(repo=mock_email_repo)
+    service._get_ches_token = AsyncMock(return_value="token")
+
+    with (
+        patch("lcfs.web.api.email.services.requests.post", side_effect=error),
+        patch("lcfs.web.api.email.services.logger") as logger,
+    ):
+        assert await service.send_email({"subject": "Test"}) is False
+
+    assert "Response: none" in logger.error.call_args.args[0]
+
+
+@pytest.mark.anyio
+async def test_send_email_logs_the_response_when_ches_refuses(
+    mock_email_repo, mock_environment_vars
+):
+    service = CHESEmailService(repo=mock_email_repo)
+    service._get_ches_token = AsyncMock(return_value="token")
+    response = MagicMock(text="mailbox unavailable")
+    response.raise_for_status.side_effect = requests.HTTPError("422")
+
+    with (
+        patch("lcfs.web.api.email.services.requests.post", return_value=response),
+        patch("lcfs.web.api.email.services.logger") as logger,
+    ):
+        assert await service.send_email({"subject": "Test"}) is False
+
+    assert "mailbox unavailable" in logger.error.call_args.args[0]
+
+
+@pytest.mark.anyio
+async def test_send_role_notification_email_sends_one_email_to_all(
+    mock_email_repo, mock_environment_vars
+):
+    service = CHESEmailService(repo=mock_email_repo)
+    service.send_email = AsyncMock(return_value=True)
+    context = {
+        "subject": "Submission returned to the analyst for DA1-IA2",
+        "action_label": "DA1-IA2",
+        "action_name": "Equipment",
+        "requirement_number": None,
+        "link_path": "/initiative-agreements/2/designated-actions/1",
+        "manage_settings": True,
+    }
+
+    sent = await service.send_role_notification_email(
+        NotificationTypeEnum.IDIR_IA_ANALYST__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED,
+        ["one@example.com", None, "two@example.com"],
+        context,
+    )
+
+    assert sent is True
+    [payload] = service.send_email.await_args.args
+    # Blind copies, so recipients do not see each other.
+    assert payload["bcc"] == ["one@example.com", "two@example.com"]
+    assert "example.com" not in str(payload["to"])
+    assert "/notifications/configure" in payload["body"]
+    assert "addressed to you" not in payload["body"]
+
+
+@pytest.mark.anyio
+async def test_send_role_notification_email_skips_when_nobody_wants_it(
+    mock_email_repo, mock_environment_vars
+):
+    service = CHESEmailService(repo=mock_email_repo)
+    service.send_email = AsyncMock()
+
+    assert (
+        await service.send_role_notification_email(
+            NotificationTypeEnum.IDIR_IA_ANALYST__INITIATIVE_AGREEMENT__SUBMISSION_RETURNED,
+            [],
+            {},
         )
         is False
     )

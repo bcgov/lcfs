@@ -74,8 +74,12 @@ ROLE_ENUMS = {
 class ReviewScenario(Scenario):
     async def build(self, *, submit=True):
         await super().build(submit=submit)
-        self.manager = await _seed_ia_analyst(self.db, "ia.manager5755", "Man", "Ager")
-        self.director = await _seed_ia_analyst(self.db, "director5755", "Dee", "Rector")
+        self.manager = await _seed_ia_analyst(
+            self.db, "ia.manager5755", "Man", "Ager", RoleEnum.IA_MANAGER
+        )
+        self.director = await _seed_ia_analyst(
+            self.db, "director5755", "Dee", "Rector", RoleEnum.DIRECTOR
+        )
         self.people = {
             "analyst": self.analyst,
             "manager": self.manager,

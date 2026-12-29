@@ -18,7 +18,9 @@ const IDIRDirectorNotificationSettings = () => {
     'idirDirector.categories.initiativeAgreements': {
       title: 'idirDirector.categories.initiativeAgreements.title',
       IDIR_DIRECTOR__INITIATIVE_AGREEMENT__ANALYST_RECOMMENDATION:
-        'idirDirector.categories.initiativeAgreements.analystRecommendation'
+        'idirDirector.categories.initiativeAgreements.analystRecommendation',
+      IDIR_DIRECTOR__INITIATIVE_AGREEMENT__MANAGER_RECOMMENDATION:
+        'idirDirector.categories.initiativeAgreements.managerRecommendation'
     },
     'idirDirector.categories.complianceReports': {
       title: 'idirDirector.categories.complianceReports.title',

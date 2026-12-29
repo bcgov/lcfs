@@ -693,6 +693,43 @@ export const useUpdateAgreement = (initiativeAgreementId: number | string) => {
   })
 }
 
+/** One status change of an agreement package (#5759). */
+export interface LifecycleHistoryEntry {
+  initiativeAgreementLifecycleHistoryId: number
+  // Null on the first entry: nothing earlier was recorded.
+  fromStatus?: string | null
+  toStatus: string
+  // Null when the system made the change.
+  displayName?: string | null
+  createDate?: string | null
+  changeOrderNumber?: number | null
+  reason?: string | null
+}
+
+const lifecycleHistoryKey = (initiativeAgreementId: number | string) => [
+  'agreement-lifecycle-history',
+  String(initiativeAgreementId)
+]
+
+/** Every status the package has moved through, newest first (IDIR). */
+export const useLifecycleHistory = (
+  initiativeAgreementId: number | string,
+  options: QueryOptions<LifecycleHistoryEntry[]> = {}
+) => {
+  const client = useApiService()
+  return useQuery<LifecycleHistoryEntry[]>({
+    enabled: !!initiativeAgreementId,
+    queryKey: lifecycleHistoryKey(initiativeAgreementId),
+    queryFn: async () =>
+      (
+        await client.get(
+          agreementPath(apiRoutes.lifecycleHistory, initiativeAgreementId)
+        )
+      ).data,
+    ...options
+  })
+}
+
 /** Set a draft agreement Underway, releasing the whole package to its
  * organization (#5553). Directors only. */
 export const useSetAgreementUnderway = (
@@ -720,6 +757,9 @@ export const useSetAgreementUnderway = (
       queryClient.invalidateQueries({ queryKey: ['initiative-agreements'] })
       queryClient.invalidateQueries({
         queryKey: ['initiative-agreement-counts']
+      })
+      queryClient.invalidateQueries({
+        queryKey: lifecycleHistoryKey(initiativeAgreementId)
       })
     }
   })
@@ -761,6 +801,9 @@ export const useCloseAgreement = (initiativeAgreementId: number | string) => {
       queryClient.invalidateQueries({ queryKey: ['initiative-agreements'] })
       queryClient.invalidateQueries({
         queryKey: ['initiative-agreement-counts']
+      })
+      queryClient.invalidateQueries({
+        queryKey: lifecycleHistoryKey(initiativeAgreementId)
       })
     }
   })
@@ -977,6 +1020,9 @@ const invalidatePackage = (
   })
   queryClient.invalidateQueries({
     queryKey: ['change-orders', String(initiativeAgreementId)]
+  })
+  queryClient.invalidateQueries({
+    queryKey: lifecycleHistoryKey(initiativeAgreementId)
   })
 }
 
