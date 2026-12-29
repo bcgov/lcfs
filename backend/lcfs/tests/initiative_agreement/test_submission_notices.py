@@ -9,8 +9,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, event, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from lcfs.db.dependencies import get_async_db_session
 from lcfs.db.models.notification.NotificationChannel import (
     ChannelEnum,
     NotificationChannel,
@@ -532,6 +534,82 @@ async def test_a_failed_email_leaves_the_step_and_in_app_notice_saved(
     await s.db.refresh(submission)
     assert submission.status == "Recommended by analyst"
     assert await s.in_app() == {RECOMMENDATION: ["manager", "manager2"]}
+
+
+# --- Notices wait for the save --------------------------------------------------------
+
+
+class SaveFailed(Exception):
+    pass
+
+
+@pytest.fixture
+async def real_save(notices, monkeypatch):
+    """Run requests through the app's own session dependency, commit included,
+    on the test's connection. ``fail`` makes the commit fail; ``saved`` records
+    each commit alongside the emails sent."""
+    s = notices
+    connection = await s.db.connection()
+    state = SimpleNamespace(fail=False, events=[])
+
+    def new_session(_engine):
+        session = AsyncSession(
+            bind=connection, join_transaction_mode="create_savepoint"
+        )
+
+        def before_commit(sync_session):
+            if state.fail and not sync_session.in_nested_transaction():
+                raise SaveFailed()
+
+        def after_commit(sync_session):
+            if not sync_session.in_nested_transaction():
+                state.events.append("saved")
+
+        event.listen(session.sync_session, "before_commit", before_commit)
+        event.listen(session.sync_session, "after_commit", after_commit)
+        return session
+
+    async def record(self, notification_type, emails, context):
+        s.emails.append((notification_type.value, list(emails), context))
+        state.events.append("emailed")
+        return True
+
+    monkeypatch.setattr(CHESEmailService, "send_role_notification_email", record)
+    monkeypatch.setattr("lcfs.db.dependencies.AsyncSession", new_session)
+    monkeypatch.delitem(s.app.dependency_overrides, get_async_db_session)
+    return state
+
+
+async def _saved_status(s):
+    submission = await s.submission()
+    await s.db.refresh(submission)
+    return submission.status
+
+
+@pytest.mark.anyio
+async def test_a_failed_save_sends_no_notice(notices, real_save):
+    s = notices
+    await s.db.flush()
+    real_save.fail = True
+
+    with pytest.raises(SaveFailed):
+        await s.review("analyst", "not_recommend")
+
+    assert await _saved_status(s) == "Submitted"
+    assert await s.in_app() == {}
+    assert s.emails == []
+
+
+@pytest.mark.anyio
+async def test_a_notice_is_sent_after_the_save(notices, real_save):
+    s = notices
+    await s.db.flush()
+
+    assert (await s.review("analyst", "not_recommend")).status_code == 200
+
+    assert await _saved_status(s) == "Recommended by analyst"
+    assert await s.in_app() == {RECOMMENDATION: ["manager", "manager2"]}
+    assert real_save.events == ["saved", "emailed"]
 
 
 # --- Role changes --------------------------------------------------------------------
