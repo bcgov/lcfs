@@ -3567,6 +3567,99 @@ async def test_has_gov_reassessment_false_when_newer_assessed(
 
 
 @pytest.mark.anyio
+async def test_get_report_chain_includes_supplemental_setting_for_supplier(
+    compliance_report_service,
+    mock_repo,
+    mock_report_opening_repo,
+    compliance_report_base_schema,
+):
+    report = compliance_report_base_schema(
+        compliance_report_id=100,
+        compliance_report_group_uuid="group-100",
+        compliance_period=CompliancePeriodBaseSchema(
+            compliance_period_id=15, description="2024"
+        ),
+    )
+    report.history = []
+    mock_repo.get_compliance_report_chain = AsyncMock(return_value=[report])
+    compliance_report_service.get_compliance_report_by_id = AsyncMock(
+        return_value=report
+    )
+    mock_report_opening_repo.ensure_year.return_value = SimpleNamespace(
+        create_supplemental_enabled=False
+    )
+    user = SimpleNamespace(is_government=False, role_names=[RoleEnum.SUPPLIER])
+
+    result = await compliance_report_service.get_compliance_report_chain(100, user)
+
+    assert result.create_supplemental_enabled is False
+    mock_report_opening_repo.ensure_year.assert_awaited_once_with(2024)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("year", [2017, 2018])
+async def test_get_report_chain_uses_ensure_year_for_configured_year_without_row(
+    compliance_report_service,
+    mock_repo,
+    mock_report_opening_repo,
+    compliance_report_base_schema,
+    year,
+):
+    report = compliance_report_base_schema(
+        compliance_report_id=100,
+        compliance_report_group_uuid="group-100",
+        compliance_period=CompliancePeriodBaseSchema(
+            compliance_period_id=1, description=str(year)
+        ),
+    )
+    report.history = []
+    mock_repo.get_compliance_report_chain = AsyncMock(return_value=[report])
+    compliance_report_service.get_compliance_report_by_id = AsyncMock(
+        return_value=report
+    )
+    mock_report_opening_repo.get_year.return_value = None
+    mock_report_opening_repo.ensure_year.return_value = SimpleNamespace(
+        create_supplemental_enabled=False
+    )
+    user = SimpleNamespace(is_government=False, role_names=[RoleEnum.SUPPLIER])
+
+    result = await compliance_report_service.get_compliance_report_chain(100, user)
+
+    assert result.create_supplemental_enabled is False
+    mock_report_opening_repo.ensure_year.assert_awaited_once_with(year)
+    mock_report_opening_repo.get_year.assert_not_awaited()
+
+
+@pytest.mark.anyio
+async def test_get_report_chain_keeps_get_year_for_unconfigured_year(
+    compliance_report_service,
+    mock_repo,
+    mock_report_opening_repo,
+    compliance_report_base_schema,
+):
+    report = compliance_report_base_schema(
+        compliance_report_id=100,
+        compliance_report_group_uuid="group-100",
+        compliance_period=CompliancePeriodBaseSchema(
+            compliance_period_id=1, description="2016"
+        ),
+    )
+    report.history = []
+    mock_repo.get_compliance_report_chain = AsyncMock(return_value=[report])
+    compliance_report_service.get_compliance_report_by_id = AsyncMock(
+        return_value=report
+    )
+    mock_report_opening_repo.get_year.return_value = None
+    user = SimpleNamespace(is_government=False, role_names=[RoleEnum.SUPPLIER])
+
+    result = await compliance_report_service.get_compliance_report_chain(100, user)
+
+    assert result.create_supplemental_enabled is None
+    mock_report_opening_repo.get_year.assert_awaited_once_with(2016)
+    mock_report_opening_repo.ensure_year.assert_not_awaited()
+
+
+@pytest.mark.anyio
 async def test_get_changelog_data_handles_missing_status_gracefully(
     compliance_report_service, mock_repo
 ):

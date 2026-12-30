@@ -31,7 +31,7 @@ async def test_create_admin_adjustment(
 async def test_get_admin_adjustment(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.ANALYST])
     admin_adjustment_id = 1  # This test assumes that there exists an admin adjustment with ID 1 in the test database.
     url = fastapi_app.url_path_for(
         "get_admin_adjustment", admin_adjustment_id=admin_adjustment_id
@@ -69,7 +69,7 @@ async def test_get_admin_adjustment_not_found(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
     """Test that a 404 error is raised if the admin adjustment does not exist."""
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])  # Authorized role
+    set_mock_user(fastapi_app, [RoleEnum.ANALYST])  # Authorized role
     admin_adjustment_id = 999  # Non-existing admin adjustment ID
 
     # Mock the service to return None, simulating a missing admin adjustment

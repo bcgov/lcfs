@@ -659,15 +659,15 @@ def _mock_org_schema(org_id=1, name="Test Org", total_balance=500, reserved_bala
     )
 
 
-class TestGetOrganizationBalanceStripping:
-    """Tests that compliance unit balances are only exposed to authorized users."""
+class TestGetOrganizationProfileAccess:
+    """Tests that suppliers can only read their own organization profile."""
 
     @pytest.mark.anyio
     async def test_government_user_sees_balance(
         self, fastapi_app: FastAPI, set_mock_user
     ):
         """Government users receive total_balance and reserved_balance."""
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.DIRECTOR])
 
         with patch(
             "lcfs.web.api.organizations.views.OrganizationsService"
@@ -709,10 +709,10 @@ class TestGetOrganizationBalanceStripping:
         assert data["reservedBalance"] == 50
 
     @pytest.mark.anyio
-    async def test_supplier_other_org_balance_stripped(
+    async def test_supplier_cannot_read_other_organization_profile(
         self, fastapi_app: FastAPI, set_mock_user
     ):
-        """A supplier accessing another org's record gets null balance fields."""
+        """A supplier can only read the profile for their own organization."""
         set_mock_user(fastapi_app, [RoleEnum.SUPPLIER], {"organization_id": 99})
 
         with patch(
@@ -728,10 +728,8 @@ class TestGetOrganizationBalanceStripping:
             async with AsyncClient(transport=ASGITransport(app=fastapi_app), base_url="http://test") as client:
                 response = await client.get("/api/organizations/1")
 
-        assert response.status_code == status.HTTP_200_OK
-        data = response.json()
-        assert data["totalBalance"] is None
-        assert data["reservedBalance"] is None
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        mock_svc.get_organization.assert_not_awaited()
 
 
 class TestPenaltyEndpointsOrgCheck:
@@ -757,7 +755,8 @@ class TestPenaltyEndpointsOrgCheck:
             async with AsyncClient(transport=ASGITransport(app=fastapi_app), base_url="http://test") as client:
                 response = await client.get("/api/organizations/1/penalties/analytics")
 
-        assert response.status_code == status.HTTP_200_OK
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        mock_svc.get_penalty_analytics.assert_not_awaited()
 
     @pytest.mark.anyio
     async def test_supplier_penalty_analytics_other_org_forbidden(
@@ -777,7 +776,7 @@ class TestPenaltyEndpointsOrgCheck:
         self, fastapi_app: FastAPI, set_mock_user
     ):
         """Government users can fetch penalty analytics for any org."""
-        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+        set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.DIRECTOR])
 
         with patch(
             "lcfs.web.api.organizations.views.OrganizationPenaltyService"

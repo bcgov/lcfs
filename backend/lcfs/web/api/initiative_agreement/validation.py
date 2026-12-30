@@ -6,6 +6,7 @@ from starlette import status
 from lcfs.db.models.document.Document import Document
 from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
     RECORD_KIND_AGREEMENT,
+    RECORD_KIND_LEGACY_AWARD,
 )
 from lcfs.db.models.initiative_agreement.InitiativeAgreementStatus import (
     InitiativeAgreementStatusEnum,
@@ -80,7 +81,9 @@ class InitiativeAgreementValidation:
                 detail="Editing an approved initiative agreement is not allowed.",
             )
 
-    async def validate_organization_access(self, initiative_agreement_id: int):
+    async def validate_organization_access(
+        self, initiative_agreement_id: int, *, legacy_award_only: bool = False
+    ):
         # Fetch via the repository (not the legacy response schema): agreement
         # management records may have no award-era compliance_units, which the
         # legacy schema rejects.
@@ -96,9 +99,17 @@ class InitiativeAgreementValidation:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Initiative agreement not found.",
             )
+        if (
+            legacy_award_only
+            and initiative_agreement.record_kind != RECORD_KIND_LEGACY_AWARD
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Initiative agreement not found.",
+            )
 
         if user_has_roles(self.request.user, [RoleEnum.GOVERNMENT]):
-            return
+            return initiative_agreement
 
         # Anyone else must belong to the agreement's organization. An
         # agreement saved before its organization was known (#5186) belongs
@@ -114,6 +125,7 @@ class InitiativeAgreementValidation:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="User does not have access to this initiative agreement.",
             )
+        return initiative_agreement
 
     async def validate_package_document_write(
         self,

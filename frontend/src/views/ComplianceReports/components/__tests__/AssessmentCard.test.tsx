@@ -32,7 +32,6 @@ const {
   mockTriggerAlert,
   mockSetModalData,
   mockUseOrganizationSnapshot,
-  mockUseReportOpenings,
   mockSupplementalReportCallbacks
 } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
@@ -42,14 +41,6 @@ const {
   mockTriggerAlert: vi.fn(),
   mockSetModalData: vi.fn(),
   mockUseOrganizationSnapshot: vi.fn(),
-  mockUseReportOpenings: vi.fn<
-    () => {
-      data?: Array<{
-        complianceYear: number
-        createSupplementalEnabled?: boolean
-      }>
-    }
-  >(() => ({ data: [] })),
   mockSupplementalReportCallbacks: {
     current: {} as ExtMutationOptions<
       AxiosResponse<SupplementalCreatedPayload>,
@@ -106,10 +97,6 @@ vi.mock('@/hooks/useCurrentUser', () => ({
 
 vi.mock('@/hooks/useOrganizationSnapshot', () => ({
   useOrganizationSnapshot: mockUseOrganizationSnapshot
-}))
-
-vi.mock('@/hooks/useReportOpenings', () => ({
-  useReportOpenings: mockUseReportOpenings
 }))
 
 // Mock useCreateSupplementalReport hook
@@ -301,7 +288,6 @@ describe('AssessmentCard', () => {
       data: { isEdited: false },
       isLoading: false
     })
-    mockUseReportOpenings.mockReturnValue({ data: [] })
   })
 
   // Basic Rendering Tests (3 tests)
@@ -1170,12 +1156,10 @@ describe('AssessmentCard', () => {
         router
       }) => {
         mockShowRoleContent = true
-        mockUseReportOpenings.mockReturnValue({
-          data: [{ complianceYear: 2024, createSupplementalEnabled: false }]
-        })
         render(
           <AssessmentCard
             {...defaultProps}
+            createSupplementalEnabled={false}
             currentStatus={COMPLIANCE_REPORT_STATUSES.ASSESSED}
             compliancePeriodYear="2024"
           />,
@@ -1194,12 +1178,10 @@ describe('AssessmentCard', () => {
         router
       }) => {
         mockShowRoleContent = true
-        mockUseReportOpenings.mockReturnValue({
-          data: [{ complianceYear: 2024, createSupplementalEnabled: true }]
-        })
         render(
           <AssessmentCard
             {...defaultProps}
+            createSupplementalEnabled={true}
             currentStatus={COMPLIANCE_REPORT_STATUSES.ASSESSED}
             compliancePeriodYear="2024"
           />,
@@ -1216,9 +1198,6 @@ describe('AssessmentCard', () => {
         router
       }) => {
         mockShowRoleContent = true
-        mockUseReportOpenings.mockReturnValue({
-          data: [{ complianceYear: 2030, createSupplementalEnabled: false }]
-        })
         render(
           <AssessmentCard
             {...defaultProps}
@@ -1241,12 +1220,10 @@ describe('AssessmentCard', () => {
         router
       }) => {
         mockShowRoleContent = true
-        mockUseReportOpenings.mockReturnValue({
-          data: [{ complianceYear: 2023, createSupplementalEnabled: true }]
-        })
         render(
           <AssessmentCard
             {...defaultProps}
+            createSupplementalEnabled={true}
             currentStatus={COMPLIANCE_REPORT_STATUSES.ASSESSED}
             compliancePeriodYear="2023"
           />,
@@ -1263,12 +1240,10 @@ describe('AssessmentCard', () => {
         router
       }) => {
         mockShowRoleContent = true
-        mockUseReportOpenings.mockReturnValue({
-          data: [{ complianceYear: 2023, createSupplementalEnabled: false }]
-        })
         render(
           <AssessmentCard
             {...defaultProps}
+            createSupplementalEnabled={false}
             currentStatus={COMPLIANCE_REPORT_STATUSES.ASSESSED}
             compliancePeriodYear="2023"
           />,
@@ -1289,9 +1264,6 @@ describe('AssessmentCard', () => {
         // The response omits the 2017 row, so the legacy restriction stays in
         // place until the per-year configuration is available.
         mockShowRoleContent = true
-        mockUseReportOpenings.mockReturnValue({
-          data: [{ complianceYear: 2023, createSupplementalEnabled: true }]
-        })
         render(
           <AssessmentCard
             {...defaultProps}
@@ -1313,7 +1285,6 @@ describe('AssessmentCard', () => {
         router
       }) => {
         mockShowRoleContent = true
-        mockUseReportOpenings.mockReturnValue({ data: undefined })
         render(
           <AssessmentCard
             {...defaultProps}
@@ -1335,7 +1306,6 @@ describe('AssessmentCard', () => {
         router
       }) => {
         mockShowRoleContent = true
-        mockUseReportOpenings.mockReturnValue({ data: undefined })
         render(
           <AssessmentCard
             {...defaultProps}

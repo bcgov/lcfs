@@ -6,6 +6,7 @@ import ThemeProvider from '@mui/material/styles/ThemeProvider'
 import {
   forwardRef,
   type ReactNode,
+  type ReactElement,
   type HTMLAttributes,
   type ForwardedRef
 } from 'react'
@@ -121,7 +122,10 @@ type GridMockProps = {
   }
   getRowId?: (params: { data: TransactionRow }) => string
   defaultColDef?: {
-    cellRenderer?: (props: { data: { data: TransactionRow } }) => ReactNode
+    cellRenderer?: (props: { data: TransactionRow }) => ReactNode
+    cellRendererParams?: {
+      url?: (params: { data: TransactionRow }) => string | undefined
+    }
   }
   onRowClicked?: (params: {
     data: { transactionId: string; transactionType: string }
@@ -157,12 +161,17 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
     }
 
     // Test defaultColDef if provided
+    let transactionLinkUrl: string | undefined
     if (defaultColDef?.cellRenderer && queryData?.data?.transactions?.[0]) {
-      const mockProps = { data: { data: queryData.data.transactions[0] } }
-      try {
-        defaultColDef.cellRenderer(mockProps)
-      } catch {
-        // Ignore rendering errors in tests
+      const transaction = queryData.data.transactions[0]
+      const mockProps = { data: transaction }
+      const rendered = defaultColDef.cellRenderer(mockProps) as ReactElement<{
+        'data-can-render'?: boolean
+      }>
+      if (rendered.props['data-can-render']) {
+        transactionLinkUrl = defaultColDef.cellRendererParams?.url?.({
+          data: transaction
+        })
       }
     }
 
@@ -175,6 +184,11 @@ vi.mock('@/components/BCDataGrid/BCGridViewer', () => ({
           })
         }
       >
+        {transactionLinkUrl && (
+          <a data-test="transaction-link-url" href={transactionLinkUrl}>
+            Transaction
+          </a>
+        )}
         <button
           onClick={() => onPaginationChange?.({ page: 2, size: 20 })}
           data-test="pagination-button"
@@ -340,9 +354,30 @@ vi.mock('@/constants/roles', () => ({
     supplier: 'supplier',
     transfers: 'transfers',
     analyst: 'analyst',
+    director: 'director',
+    compliance_manager: 'compliance_manager',
+    administrator: 'administrator',
+    system_admin: 'system_admin',
+    ia_analyst: 'ia_analyst',
+    ia_manager: 'ia_manager',
+    ia_proponent: 'ia_proponent',
+    ia_signer: 'ia_signer',
     signing_authority: 'signing_authority',
     compliance_reporting: 'compliance_reporting'
   },
+  idirGeneralRoles: [
+    'director',
+    'analyst',
+    'compliance_manager',
+    'administrator',
+    'system_admin'
+  ],
+  bceidTransactionRoles: [
+    'compliance_reporting',
+    'ia_proponent',
+    'ia_signer',
+    'transfers'
+  ],
   govRoles: ['government', 'analyst']
 }))
 
@@ -356,10 +391,18 @@ vi.mock('@/constants/routes', () => ({
 
 vi.mock('@/routes/routes', () => ({
   ROUTES: {
+    DASHBOARD: '/',
+    ADMIN: { MAIN: '/admin' },
+    ORGANIZATION: {
+      ADD_USER: '/organization/add-user',
+      USERS: '/organization/users',
+      ORG: '/organization'
+    },
+    ORGANIZATIONS: { LIST: '/organizations' },
     TRANSFERS: {
       ADD: '/transfers/add',
       VIEW: '/transfers/:transferId',
-      EDIT: '/transfers/:transferId/edit'
+      EDIT: '/transfers/edit/:transferId'
     },
     TRANSACTIONS: {
       LIST: '/transactions',
@@ -492,7 +535,11 @@ describe('Transactions Component', () => {
         isGovernmentUser: false
       },
       hasRoles: vi.fn(() => false),
-      hasAnyRole: vi.fn(() => false)
+      hasAnyRole: vi.fn((...names: string[]) =>
+        names.some((name) =>
+          mockUseCurrentUser.data?.roles.some((role) => role.name === name)
+        )
+      )
     }
 
     mockDownloadTransactions = vi
@@ -559,6 +606,153 @@ describe('Transactions Component', () => {
 
       expect(screen.getAllByText('Transactions')).toHaveLength(2)
       expect(screen.getByTestId('bc-grid-viewer')).toBeInTheDocument()
+    })
+
+    it('routes a non-Transfer reader to a draft transfer view', () => {
+      mockUseCurrentUser.data = {
+        organization: {
+          name: 'Test Org',
+          orgStatus: { status: 'Registered' }
+        },
+        roles: [{ name: 'compliance_reporting' }],
+        isGovernmentUser: false
+      }
+      mockUseCurrentUser.hasRoles.mockImplementation(
+        (name: string) =>
+          mockUseCurrentUser.data?.roles.some((role) => role.name === name) ??
+          false
+      )
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(screen.getByTestId('transaction-link-url')).toHaveAttribute(
+        'href',
+        '/transfers/123'
+      )
+    })
+
+    it('keeps a Transfer role user on the draft edit route', () => {
+      mockUseCurrentUser.data = {
+        organization: {
+          name: 'Test Org',
+          orgStatus: { status: 'Registered' }
+        },
+        roles: [{ name: 'transfers' }],
+        isGovernmentUser: false
+      }
+      mockUseCurrentUser.hasRoles.mockImplementation(
+        (name: string) =>
+          mockUseCurrentUser.data?.roles.some((role) => role.name === name) ??
+          false
+      )
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(screen.getByTestId('transaction-link-url')).toHaveAttribute(
+        'href',
+        '/transfers/edit/123'
+      )
+    })
+
+    it('routes draft legacy awards to view for government users without edit access', () => {
+      mockUseCurrentUser.data = {
+        organization: {
+          name: 'Test Org',
+          orgStatus: { status: 'Registered' }
+        },
+        roles: [{ name: 'compliance_manager' }],
+        isGovernmentUser: true
+      }
+      mockUseTransactions.data = {
+        transactions: [
+          {
+            transactionId: '123',
+            transactionType: 'InitiativeAgreement',
+            status: 'Draft'
+          }
+        ]
+      }
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(screen.getByTestId('transaction-link-url')).toHaveAttribute(
+        'href',
+        '/transactions/initiative-agreement/123'
+      )
+    })
+
+    it('keeps draft legacy awards on edit route for government users with edit access', () => {
+      mockUseCurrentUser.data = {
+        organization: {
+          name: 'Test Org',
+          orgStatus: { status: 'Registered' }
+        },
+        roles: [{ name: 'analyst' }],
+        isGovernmentUser: true
+      }
+      mockUseTransactions.data = {
+        transactions: [
+          {
+            transactionId: '123',
+            transactionType: 'InitiativeAgreement',
+            status: 'Draft'
+          }
+        ]
+      }
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(screen.getByTestId('transaction-link-url')).toHaveAttribute(
+        'href',
+        '/transactions/initiative-agreement/123/edit'
+      )
+    })
+
+    it('does not link Signing Authority users to inaccessible adjustment details', () => {
+      mockUseCurrentUser.data = {
+        organization: {
+          name: 'Test Org',
+          orgStatus: { status: 'Registered' }
+        },
+        roles: [{ name: 'supplier' }, { name: 'signing_authority' }],
+        isGovernmentUser: false
+      }
+      mockUseTransactions.data = {
+        transactions: [
+          {
+            transactionId: '123',
+            transactionType: 'AdminAdjustment',
+            fromOrganization: 'Test Org',
+            status: 'Approved'
+          }
+        ]
+      }
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(
+        screen.queryByTestId('transaction-link-url')
+      ).not.toBeInTheDocument()
     })
 
     it('should render download button', () => {
@@ -697,6 +891,7 @@ describe('Transactions Component', () => {
     })
 
     it('should render multiple tabs when credit trading available for government users', () => {
+      mockUseCurrentUser.data!.roles = [{ name: 'analyst' }]
       mockUseCurrentUser.hasRoles.mockImplementation(
         (role: string) => role === 'government'
       )
@@ -712,6 +907,7 @@ describe('Transactions Component', () => {
     })
 
     it('should handle tab switching', () => {
+      mockUseCurrentUser.data!.roles = [{ name: 'analyst' }]
       mockUseCurrentUser.hasRoles.mockImplementation(
         (role: string) => role === 'government'
       )
@@ -727,6 +923,35 @@ describe('Transactions Component', () => {
       expect(mockNavigate).toHaveBeenCalledWith(
         '/transactions/credit-trading-market'
       )
+    })
+
+    it('hides the credit market tab from registered users without a transaction role', () => {
+      mockUseCurrentUser.data!.roles = [{ name: 'supplier' }]
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(
+        screen.queryByText('Credit trading market')
+      ).not.toBeInTheDocument()
+    })
+
+    it('shows the credit market tab to registered Signing Authority users', () => {
+      mockUseCurrentUser.data!.roles = [
+        { name: 'supplier' },
+        { name: 'signing_authority' }
+      ]
+
+      render(
+        <TestWrapper>
+          <Transactions />
+        </TestWrapper>
+      )
+
+      expect(screen.getByText('Credit trading market')).toBeInTheDocument()
     })
   })
 

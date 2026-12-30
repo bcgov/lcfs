@@ -24,6 +24,8 @@ class SearchContext:
     # Compliance reports in Analyst adjustment are listed only for analysts,
     # so search follows the same rule (#5231).
     is_analyst: bool = False
+    can_search_idir_users: bool = False
+    is_ci_applicant: bool = False
 
     @property
     def can_access_organization_records(self) -> bool:

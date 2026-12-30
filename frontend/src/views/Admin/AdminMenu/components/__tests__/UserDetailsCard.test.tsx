@@ -338,6 +338,27 @@ describe('UserDetailsCard Component', () => {
     setOrganizationUserResult(mockHookReturn)
   })
 
+  test('does not load activity for viewers without activity access', ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    setCurrentUserResult({
+      hasRoles: vi.fn(() => false),
+      data: mockCurrentUser
+    })
+
+    render(<UserDetailsCard />, [query, theme, localization, router])
+
+    expect(useUserHook.useUserActivities).toHaveBeenCalledWith(
+      '1',
+      expect.any(Object),
+      { enabled: false }
+    )
+  })
+
   describe('Loading and Error States', () => {
     test('renders loading state', ({
       render,
@@ -394,6 +415,11 @@ describe('UserDetailsCard Component', () => {
     }) => {
       render(<UserDetailsCard />, [query, theme, localization, router])
 
+      expect(useUserHook.useUserActivities).toHaveBeenCalledWith(
+        '1',
+        expect.any(Object),
+        { enabled: true }
+      )
       expect(getByDataTest('user-profile')).toBeInTheDocument()
       expect(screen.getByText('User Profile for John Doe')).toBeInTheDocument()
       expect(getByDataTest('card-title')).toHaveTextContent('admin:userDetails')
@@ -421,6 +447,12 @@ describe('UserDetailsCard Component', () => {
 
       expect(getByDataTest('add-edit-user')).toBeInTheDocument()
       expect(getByDataTest('card-title')).toHaveTextContent('Add user')
+      expect(useUserHook.useUserActivities).toHaveBeenCalledWith(
+        undefined,
+        expect.any(Object),
+        { enabled: false }
+      )
+      expect(queryByDataTest('bc-grid-container')).not.toBeInTheDocument()
     })
 
     test('passes userType prop to AddEditUser component', ({

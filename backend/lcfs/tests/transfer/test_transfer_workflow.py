@@ -46,6 +46,12 @@ def _drafter(org):
     return _user([RoleEnum.SUPPLIER, RoleEnum.TRANSFER], org)
 
 
+def _authorized_sender(org):
+    return _user(
+        [RoleEnum.SUPPLIER, RoleEnum.TRANSFER, RoleEnum.SIGNING_AUTHORITY], org
+    )
+
+
 def _read_only(org):
     return _user([RoleEnum.SUPPLIER, RoleEnum.READ_ONLY], org)
 
@@ -80,7 +86,7 @@ def test_terminal_statuses_have_no_way_out():
     "user, current, target",
     [
         (_drafter(FROM_ORG), None, S.Draft),
-        (_signer(FROM_ORG), None, S.Sent),
+        (_authorized_sender(FROM_ORG), None, S.Sent),
         (_drafter(FROM_ORG), S.Draft, S.Draft),
         (_drafter(FROM_ORG), S.Draft, S.Deleted),
         (_signer(FROM_ORG), S.Draft, S.Sent),
@@ -108,11 +114,14 @@ def test_moves_the_transfer_page_offers_are_allowed(user, current, target):
         # Someone who is not a party sees no transfer at all.
         (_signer(OTHER_ORG), S.Sent, S.Submitted, 404),
         (_signer(OTHER_ORG), S.Draft, S.Draft, 404),
+        (_signer(FROM_ORG), S.Draft, S.Draft, 403),
+        (_signer(FROM_ORG), S.Draft, S.Deleted, 403),
         # Read Only cannot accept, decline or rescind.
         (_read_only(TO_ORG), S.Sent, S.Submitted, 403),
         (_read_only(TO_ORG), S.Sent, S.Declined, 403),
         (_read_only(FROM_ORG), S.Sent, S.Rescinded, 403),
-        # Drafting without signing authority cannot send.
+        # Creation needs both roles when sending; drafts can be signed later.
+        (_signer(FROM_ORG), None, S.Sent, 403),
         (_drafter(FROM_ORG), None, S.Sent, 403),
         (_drafter(FROM_ORG), S.Draft, S.Sent, 403),
         # The sender cannot accept its own transfer.

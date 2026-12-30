@@ -501,6 +501,10 @@ describe('FinalSupplyEquipmentSummary', () => {
     })
 
     it('generates defaultColDef for DRAFT status', () => {
+      mockUseCurrentUser.mockReturnValue({
+        hasAnyRole: (...requestedRoles) =>
+          requestedRoles.includes('Compliance Reporting')
+      })
       renderComponent({ status: COMPLIANCE_REPORT_STATUSES.DRAFT })
       const defaultColDef = gridViewerProps.defaultColDef
       expect(defaultColDef.floatingFilter).toBe(true)

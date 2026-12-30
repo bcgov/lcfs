@@ -922,6 +922,7 @@ export const EditViewComplianceReport = ({
               alertRef={alertRef}
               hasSupplemental={reportData?.report?.hasSupplemental}
               chain={reportData?.chain}
+              createSupplementalEnabled={reportData?.createSupplementalEnabled}
               setModalData={setModalData}
               hasGovernmentReassessmentInProgress={
                 reportData?.hasGovernmentReassessmentInProgress

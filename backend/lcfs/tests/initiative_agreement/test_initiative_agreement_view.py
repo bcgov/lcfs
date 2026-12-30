@@ -6,6 +6,10 @@ from httpx import AsyncClient
 from unittest.mock import AsyncMock, MagicMock
 
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.initiative_agreement.InitiativeAgreement import (
+    RECORD_KIND_AGREEMENT,
+    RECORD_KIND_LEGACY_AWARD,
+)
 from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
 from lcfs.web.api.initiative_agreement.schema import (
     InitiativeAgreementCreateSchema,
@@ -26,7 +30,9 @@ def mock_initiative_agreement_services():
 def mock_initiative_agreement_repo():
     # validate_organization_access loads the agreement through the repository
     repo = MagicMock(spec=InitiativeAgreementRepository)
-    repo.get_initiative_agreement_by_id = AsyncMock(return_value=MagicMock())
+    repo.get_initiative_agreement_by_id = AsyncMock(
+        return_value=MagicMock(record_kind=RECORD_KIND_LEGACY_AWARD)
+    )
     return repo
 
 
@@ -52,7 +58,7 @@ async def test_get_initiative_agreement(
         "lcfs.web.api.initiative_agreement.services.InitiativeAgreementServices",
         mock_initiative_agreement_services,
     ):
-        set_mock_user(fastapi_app, [RoleEnum.ANALYST])
+        set_mock_user(fastapi_app, [RoleEnum.IA_ANALYST])
         initiative_agreement_id = 1
 
         # Mock the service method
@@ -90,6 +96,71 @@ async def test_get_initiative_agreement(
 
 
 @pytest.mark.anyio
+async def test_get_initiative_agreement_requires_ia_role_for_management_records(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_initiative_agreement_services,
+    mock_initiative_agreement_repo,
+):
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
+    mock_initiative_agreement_repo.get_initiative_agreement_by_id.return_value = (
+        MagicMock(record_kind=RECORD_KIND_AGREEMENT)
+    )
+    fastapi_app.dependency_overrides[InitiativeAgreementServices] = (
+        lambda: mock_initiative_agreement_services
+    )
+    fastapi_app.dependency_overrides[InitiativeAgreementRepository] = (
+        lambda: mock_initiative_agreement_repo
+    )
+
+    url = fastapi_app.url_path_for(
+        "get_initiative_agreement", initiative_agreement_id=1
+    )
+    response = await client.get(url)
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.anyio
+async def test_get_management_initiative_agreement_for_ia_analyst(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    mock_initiative_agreement_services,
+    mock_initiative_agreement_validation,
+):
+    set_mock_user(fastapi_app, [RoleEnum.IA_ANALYST])
+    mock_initiative_agreement_validation.validate_organization_access.return_value = (
+        MagicMock(record_kind=RECORD_KIND_AGREEMENT)
+    )
+    mock_initiative_agreement_services.get_initiative_agreement.return_value = (
+        InitiativeAgreementSchema(
+            initiative_agreement_id=1,
+            to_organization={"name": "name", "organizationId": 3},
+            create_date=datetime.datetime.today().date().isoformat(),
+            compliance_units=150,
+            current_status={"initiative_agreement_status_id": 1, "status": "Draft"},
+            to_organization_id=3,
+            history=[],
+        )
+    )
+    fastapi_app.dependency_overrides[InitiativeAgreementServices] = (
+        lambda: mock_initiative_agreement_services
+    )
+    fastapi_app.dependency_overrides[InitiativeAgreementValidation] = (
+        lambda: mock_initiative_agreement_validation
+    )
+
+    url = fastapi_app.url_path_for(
+        "get_initiative_agreement", initiative_agreement_id=1
+    )
+    response = await client.get(url)
+
+    assert response.status_code == status.HTTP_200_OK
+
+
+@pytest.mark.anyio
 async def test_create_initiative_agreement(
     client: AsyncClient,
     fastapi_app: FastAPI,
@@ -97,7 +168,7 @@ async def test_create_initiative_agreement(
     mock_initiative_agreement_services,
     mock_initiative_agreement_validation,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.ANALYST])
+    set_mock_user(fastapi_app, [RoleEnum.IA_ANALYST])
     url = fastapi_app.url_path_for("create_initiative_agreement")
     initiative_agreement_payload = InitiativeAgreementCreateSchema(
         compliance_units=150,
@@ -140,7 +211,7 @@ async def test_update_initiative_agreement(
     mock_initiative_agreement_services,
     mock_initiative_agreement_validation,
 ):
-    set_mock_user(fastapi_app, [RoleEnum.ANALYST])
+    set_mock_user(fastapi_app, [RoleEnum.IA_ANALYST])
     initiative_agreement_id = 1
     url = fastapi_app.url_path_for("update_initiative_agreement")
     initiative_agreement_update_payload = InitiativeAgreementUpdateSchema(

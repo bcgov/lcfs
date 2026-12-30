@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from fastapi import Depends, HTTPException
 from starlette.concurrency import run_in_threadpool
@@ -36,6 +37,7 @@ from lcfs.db.models.initiative_agreement.DaEocInformationRequest import (
     da_eoc_information_request_document_association,
 )
 from lcfs.db.models.user.Role import RoleEnum
+from lcfs.db.models.user.role_domains import IDIR_GENERAL_ACCESS_ROLES
 from lcfs.web.api.admin_adjustment.services import AdminAdjustmentServices
 from lcfs.web.api.compliance_report.repo import ComplianceReportRepository
 from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
@@ -775,6 +777,9 @@ class DocumentService:
         )
         return (await self.db.execute(stmt)).scalar_one_or_none() is not None
 
+    async def _get_internal_comment_entity(self, parent_id):
+        return await InternalCommentRepository(db=self.db).get_comment_entity(parent_id)
+
     async def verify_internal_comment_access(self, parent_id, user, write=False):
         """Authorise attachment access for an internal comment.
 
@@ -795,21 +800,68 @@ class DocumentService:
         comment = await self.db.get(InternalComment, parent_id)
         if not comment:
             raise HTTPException(status_code=404, detail="Internal comment not found")
-        agreement = await InternalCommentRepository(
-            db=self.db
-        ).get_parent_initiative_agreement_of_comment(parent_id)
+        comment_repo = InternalCommentRepository(db=self.db)
+        agreement = await comment_repo.get_parent_initiative_agreement_of_comment(
+            parent_id
+        )
+        entity = await self._get_internal_comment_entity(parent_id)
+        if entity is None:
+            raise HTTPException(status_code=403, detail="Forbidden comment")
+        from lcfs.web.api.internal_comment.schema import EntityTypeEnum
+        from lcfs.web.api.internal_comment.services import InternalCommentService
+
+        try:
+            entity_type = EntityTypeEnum(entity[0])
+        except ValueError as exc:
+            raise HTTPException(status_code=403, detail="Forbidden comment") from exc
+        if (
+            entity_type
+            in (EntityTypeEnum.INITIATIVE_AGREEMENT, EntityTypeEnum.DESIGNATED_ACTION)
+            and agreement is None
+        ):
+            raise HTTPException(status_code=404, detail="Internal comment not found")
+        comment_access = InternalCommentService(
+            request=SimpleNamespace(user=user),
+            repo=comment_repo,
+            notification_service=None,
+        )
+        # Use the same feature-role policy as thread reads and mutations.
+        comment_access._require_comment_entity_role(entity_type, agreement, write=write)
+        from lcfs.web.api.initiative_agreement.workflow import (
+            is_legacy_award_hidden_from_portal,
+        )
+
+        if agreement is not None and is_legacy_award_hidden_from_portal(
+            agreement, user
+        ):
+            raise HTTPException(status_code=404, detail="Internal comment not found")
         if agreement is not None and is_hidden_from(agreement, user):
             raise HTTPException(status_code=404, detail="Internal comment not found")
 
-        is_government = RoleEnum.GOVERNMENT in user.role_names
+        role_names = user.role_names
+        is_general_idir = any(role in role_names for role in IDIR_GENERAL_ACCESS_ROLES)
+        ia_staff = any(
+            role in role_names for role in (RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER)
+        )
+        ia_only = ia_staff and not is_general_idir
+        entity_type = getattr(entity[0], "value", entity[0])
+        ia_comment_types = {
+            "initiativeAgreement",
+            "designatedAction",
+            "lcjfipApplication",
+        }
+        if ia_only and entity_type not in ia_comment_types:
+            raise HTTPException(status_code=403, detail="Forbidden comment")
+        is_government = (
+            is_general_idir
+            or (RoleEnum.GOVERNMENT in role_names and not ia_only)
+            or (ia_only and entity_type in ia_comment_types)
+        )
         if is_government and await self._is_comment_on_draft_lcjfip_application(
             parent_id
         ):
             raise HTTPException(status_code=404, detail="Internal comment not found")
         if not is_government and agreement is not None:
-            entity = await InternalCommentRepository(db=self.db).get_comment_entity(
-                parent_id
-            )
             if entity and entity[0].value == "designatedAction":
                 org_id = getattr(
                     getattr(user, "organization", None), "organization_id", None

@@ -39,7 +39,7 @@ ENDPOINTS = [
     ("/api/transactions/", GOV, "fromOrgComment"),
     ("/api/transactions/1", GOV, "governmentComment"),
     ("/api/organization/transactions", SUPPLIER, "toOrgComment"),
-    ("/api/users/list", GOV, "keycloakUsername"),
+    ("/api/users/list", ADMIN, "keycloakUsername"),
     ("/api/organization/1/users/list", SUPPLIER, "keycloakEmail"),
     ("/api/users/1/activity", ADMIN, "noSuchField"),
     ("/api/users/activities/all", ADMIN, "noSuchField"),

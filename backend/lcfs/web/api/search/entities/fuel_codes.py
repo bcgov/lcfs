@@ -1,6 +1,6 @@
 """Fuel-code search definition."""
 
-from sqlalchemy import BigInteger, Integer, String, cast, func, or_, select
+from sqlalchemy import BigInteger, Integer, String, and_, cast, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lcfs.db.models.fuel.FuelCode import FuelCode
@@ -31,14 +31,22 @@ FUEL_CODE_RESULT_LIMIT = 100
 
 def _visibility_scope(context: SearchContext):
     """Limit BCeID results to owned fuel codes and public approved records.
-    Government search leaves out drafts (#5231); they stay on the Fuel codes
-    page."""
+    CI applicants see only their own approved codes. Government search leaves
+    out drafts (#5231); they stay on the Fuel codes page."""
     if context.is_government:
         return cast(FuelCodeListView.status, String) != FuelCodeStatusEnum.Draft.value
 
     approved = (
         cast(FuelCodeListView.status, String) == FuelCodeStatusEnum.Approved.value
     )
+    if context.is_ci_applicant:
+        if context.organization_id is None:
+            return false()
+        owned_fuel_code_ids = select(FuelCode.fuel_code_id).where(
+            FuelCode.organization_id == context.organization_id
+        )
+        return and_(FuelCodeListView.fuel_code_id.in_(owned_fuel_code_ids), approved)
+
     if context.organization_id is None:
         return approved
 
@@ -89,6 +97,15 @@ async def search_fuel_codes(
             func.array_to_string(view.feedstock_fuel_transport_modes, " "),
         ),
     ]
+    if context.is_ci_applicant:
+        hidden_fields = {
+            "Contact name",
+            "Contact email",
+            "Notes",
+            "EDRMS record",
+        }
+        fields = [field for field in fields if field.label not in hidden_fields]
+
     match_context = match_context_expression(fields, query)
     clause, score = search_clause(fields, query)
     if clause is None and query.is_id_only:

@@ -56,9 +56,20 @@ vi.mock('@/hooks/useOrganizationComments', () => ({
   COMPANY_OVERVIEW_ENTITY_TYPE: 'Organization'
 }))
 
-const mockUser = vi.fn(() => ({
-  data: { organization: { organizationId: 123 } },
-  hasRoles: (...rs: string[]) => rs.includes(roles.government)
+type MockCurrentUser = {
+  data: {
+    organization: { organizationId: number }
+    roles: Array<{ name: string }>
+  }
+  hasRoles: (...rs: string[]) => boolean
+}
+
+const mockUser = vi.fn<() => MockCurrentUser>(() => ({
+  data: {
+    organization: { organizationId: 123 },
+    roles: [{ name: roles.government }, { name: roles.analyst }]
+  },
+  hasRoles: (...rs) => rs.includes(roles.government)
 }))
 vi.mock('@/hooks/useCurrentUser', () => ({
   useCurrentUser: () => mockUser()
@@ -138,7 +149,10 @@ describe('CommentLog', () => {
     mockHook.mockImplementation(() => baseHookState())
     mockUser.mockReset()
     mockUser.mockImplementation(() => ({
-      data: { organization: { organizationId: 123 } },
+      data: {
+        organization: { organizationId: 123 },
+        roles: [{ name: roles.government }, { name: roles.analyst }]
+      },
       hasRoles: (...rs) => rs.includes(roles.government)
     }))
   })
@@ -328,7 +342,10 @@ describe('CommentLog', () => {
 
   it('hides the Internal badge for BCeID callers', () => {
     mockUser.mockReturnValue({
-      data: { organization: { organizationId: 123 } },
+      data: {
+        organization: { organizationId: 123 },
+        roles: [{ name: roles.supplier }, { name: roles.compliance_reporting }]
+      },
       hasRoles: () => false
     })
     mockHook.mockReturnValue({

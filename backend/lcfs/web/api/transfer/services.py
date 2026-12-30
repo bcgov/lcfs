@@ -1,9 +1,11 @@
 import json
-import structlog
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
-from fastapi import Depends, HTTPException
+from decimal import Decimal
 from typing import List, Optional
+from zoneinfo import ZoneInfo
+
+import structlog
+from fastapi import Depends, HTTPException, status
 
 from lcfs.db.models import UserProfile
 from lcfs.db.models.transaction.Transaction import TransactionActionEnum
@@ -26,8 +28,8 @@ from lcfs.web.api.transfer.repo import TransferRepository
 from lcfs.web.api.transfer.schema import (
     CreateTransferHistorySchema,
     TransferCommentSchema,
-    TransferSchema,
     TransferCreateSchema,
+    TransferSchema,
 )
 from lcfs.web.api.transfer.validation import TransferValidation
 from lcfs.web.api.transfer.workflow import (
@@ -110,8 +112,9 @@ class TransferServices:
         """
         organization_id = None
         if not user_has_roles(user, [RoleEnum.GOVERNMENT]):
-            if user.organization:
-                organization_id = user.organization.organization_id
+            if not user.organization:
+                raise HTTPException(status_code=403, detail="Forbidden resource")
+            organization_id = user.organization.organization_id
 
         transfers = await self.repo.get_all_transfers(organization_id)
         result_list = []
@@ -300,6 +303,48 @@ class TransferServices:
             transfer_data.from_organization_id,
             field="fromOrganizationId",
         )
+        is_transfer_user = user_has_roles(user, [RoleEnum.TRANSFER])
+        if (
+            current_status == TransferStatusEnum.Draft
+            and transfer_data.current_status == TransferStatusEnum.Sent
+            and not is_transfer_user
+        ):
+            stored_agreement_date = (
+                transfer.agreement_date.date()
+                if isinstance(transfer.agreement_date, datetime)
+                else transfer.agreement_date
+            )
+            stored_price = (
+                Decimal(str(transfer.price_per_unit))
+                if transfer.price_per_unit is not None
+                else None
+            )
+            reviewed_price = (
+                Decimal(str(transfer_data.price_per_unit))
+                if transfer_data.price_per_unit is not None
+                else None
+            )
+            if (
+                transfer_data.agreement_date,
+                transfer_data.quantity,
+                reviewed_price,
+            ) != (stored_agreement_date, transfer.quantity, stored_price):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "The transfer draft changed after review. Reload it and "
+                        "confirm the current terms before sending."
+                    ),
+                )
+        if (
+            transfer.current_status.status == TransferStatusEnum.Draft
+            and not is_transfer_user
+        ):
+            ensure_matches(
+                transfer.to_organization_id,
+                transfer_data.to_organization_id,
+                field="toOrganizationId",
+            )
         if transfer.current_status.status != TransferStatusEnum.Draft:
             ensure_matches(
                 transfer.to_organization_id,
@@ -317,7 +362,7 @@ class TransferServices:
             and new_status.status == TransferStatusEnum.Recommended
         )
         # if the transfer status is Draft or Sent then update all the fields within the transfer
-        if transfer_data.current_status in [
+        if is_transfer_user and transfer_data.current_status in [
             TransferStatusEnum.Draft,
             TransferStatusEnum.Sent,
         ]:
@@ -330,9 +375,8 @@ class TransferServices:
                 transfer.agreement_date = transfer_data.agreement_date
                 transfer.quantity = transfer_data.quantity
                 transfer.price_per_unit = transfer_data.price_per_unit
-                # Drafting and signing need both sides registered for
-                # transfers, as on create.
-                await self._ensure_registered_for_transfer(transfer)
+                if transfer_data.current_status == TransferStatusEnum.Draft:
+                    await self._ensure_registered_for_transfer(transfer)
 
         await self._save_party_comment(transfer.transfer_id, party, transfer_data, user)
 
@@ -352,13 +396,14 @@ class TransferServices:
             )
         # Update transfer history and handle status-specific actions if the status has changed
         if status_has_changed:
-            logger.info(
-                f"Status change: \
-                  {transfer.current_status.status} -> {new_status.status}"
-            )
+            logger.info(f"Status change: \
+                  {transfer.current_status.status} -> {new_status.status}")
 
             # Matching the current status with enums directly is safer if they are comparable
             if new_status.status == TransferStatusEnum.Sent:
+                # Revalidate registration when a saved draft is signed. A signer
+                # without the Transfer role does not enter the field-update block.
+                await self._ensure_registered_for_transfer(transfer)
                 await self.sign_and_send_from_supplier(transfer, user)
             elif new_status.status == TransferStatusEnum.Recorded:
                 await self.director_record_transfer(transfer, user)
@@ -547,10 +592,8 @@ class TransferServices:
             raise HTTPException(status_code=403, detail="Forbidden.")
 
         if transfer.from_transaction is None:
-            raise ServiceException(
-                f"From transaction not found for transfer \
-                                   {transfer.transfer_id}. Contact support."
-            )
+            raise ServiceException(f"From transaction not found for transfer \
+                                   {transfer.transfer_id}. Contact support.")
 
         # Confirm transaction of sending organization
         confirm_result = await self.transaction_repo.confirm_transaction(

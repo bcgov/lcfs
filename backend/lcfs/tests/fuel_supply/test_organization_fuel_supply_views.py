@@ -28,12 +28,11 @@ async def test_get_organization_fuel_supply_success(
 ):
     """Test successful retrieval of organization fuel supply as government user"""
     # Set up government user with proper permissions
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     organization_id = 1
     url = fastapi_app.url_path_for(
-        "get_organization_fuel_supply",
-        organization_id=organization_id
+        "get_organization_fuel_supply", organization_id=organization_id
     )
 
     # Create mock response data
@@ -137,12 +136,11 @@ async def test_get_organization_fuel_supply_with_year_filter(
     mock_fuel_supply_service,
 ):
     """Test organization fuel supply with year filter applied"""
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     organization_id = 1
     url = fastapi_app.url_path_for(
-        "get_organization_fuel_supply",
-        organization_id=organization_id
+        "get_organization_fuel_supply", organization_id=organization_id
     )
 
     # Mock filtered response (2023 only)
@@ -191,7 +189,7 @@ async def test_get_organization_fuel_supply_with_year_filter(
                 "field": "compliancePeriod",
                 "filter": "2023",
                 "type": "text",
-                "filter_type": "equals"
+                "filter_type": "equals",
             }
         ],
     }
@@ -216,8 +214,7 @@ async def test_get_organization_fuel_supply_unauthorized(
 
     organization_id = 1
     url = fastapi_app.url_path_for(
-        "get_organization_fuel_supply",
-        organization_id=organization_id
+        "get_organization_fuel_supply", organization_id=organization_id
     )
 
     payload = {"page": 1, "size": 10, "filters": []}
@@ -235,12 +232,11 @@ async def test_get_organization_fuel_supply_empty_results(
     mock_fuel_supply_service,
 ):
     """Test organization fuel supply with no data"""
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     organization_id = 999  # Organization with no fuel supply data
     url = fastapi_app.url_path_for(
-        "get_organization_fuel_supply",
-        organization_id=organization_id
+        "get_organization_fuel_supply", organization_id=organization_id
     )
 
     # Mock empty response
@@ -287,12 +283,11 @@ async def test_get_organization_fuel_supply_pagination(
     mock_fuel_supply_service,
 ):
     """Test pagination parameters for organization fuel supply"""
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     organization_id = 1
     url = fastapi_app.url_path_for(
-        "get_organization_fuel_supply",
-        organization_id=organization_id
+        "get_organization_fuel_supply", organization_id=organization_id
     )
 
     # Mock response for page 2, size 5
@@ -325,10 +320,7 @@ async def test_get_organization_fuel_supply_pagination(
             total_by_provision={"Test Provision": 40000},
         ),
         pagination=PaginationResponseSchema(
-            page=2,
-            size=5,
-            total=13,
-            total_pages=3  # ceil(13/5)
+            page=2, size=5, total=13, total_pages=3  # ceil(13/5)
         ),
     )
 

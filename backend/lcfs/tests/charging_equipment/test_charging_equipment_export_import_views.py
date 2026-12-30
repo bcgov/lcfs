@@ -77,7 +77,7 @@ def override_dependencies(fastapi_app: FastAPI):
 async def test_export_charging_equipment_success(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     url = "/api/charging-equipment/export/1"
     response = await client.get(url)
@@ -94,7 +94,7 @@ async def test_export_charging_equipment_success(
 async def test_template_charging_equipment_success(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     url = "/api/charging-equipment/template/1"
     response = await client.get(url)
@@ -110,7 +110,7 @@ async def test_export_charging_equipment_wrong_org_forbidden(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
     # Supplier attempting to export another organization's equipment should be forbidden
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     url = "/api/charging-equipment/export/999"
     response = await client.get(url)
@@ -121,7 +121,7 @@ async def test_export_charging_equipment_wrong_org_forbidden(
 async def test_export_filtered_charging_equipment_success(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     response = await client.post(
         "/api/charging-equipment/export",
@@ -155,7 +155,7 @@ async def test_export_filtered_charging_equipment_success(
 async def test_export_filtered_charging_equipment_with_org_filter_for_government(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT])
+    set_mock_user(fastapi_app, [RoleEnum.GOVERNMENT, RoleEnum.ANALYST])
 
     response = await client.post(
         "/api/charging-equipment/export",
@@ -163,7 +163,14 @@ async def test_export_filtered_charging_equipment_with_org_filter_for_government
             "page": 1,
             "size": 25,
             "sortOrders": [{"field": "registrationNumber", "direction": "asc"}],
-            "filters": [{"field": "manufacturer", "filterType": "text", "type": "contains", "filter": "Tesla"}],
+            "filters": [
+                {
+                    "field": "manufacturer",
+                    "filterType": "text",
+                    "type": "contains",
+                    "filter": "Tesla",
+                }
+            ],
             "organization_id": 9,
         },
     )
@@ -186,9 +193,7 @@ async def test_export_filtered_charging_equipment_with_org_filter_for_government
                 "date_to": "",
             }
         ],
-        "sort_orders": [
-            {"field": "registration_number", "direction": "asc"}
-        ],
+        "sort_orders": [{"field": "registration_number", "direction": "asc"}],
     }
 
 
@@ -196,7 +201,7 @@ async def test_export_filtered_charging_equipment_with_org_filter_for_government
 async def test_import_charging_equipment_success(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     url = "/api/charging-equipment/import/1"
     files = {
@@ -218,7 +223,7 @@ async def test_import_charging_equipment_success(
 async def test_import_charging_equipment_wrong_org_forbidden(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     url = "/api/charging-equipment/import/999"
     files = {
@@ -237,7 +242,7 @@ async def test_import_charging_equipment_wrong_org_forbidden(
 async def test_get_import_job_status_success(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user
 ):
-    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER])
+    set_mock_user(fastapi_app, [RoleEnum.SUPPLIER, RoleEnum.COMPLIANCE_REPORTING])
 
     url = "/api/charging-equipment/status/job-123"
     response = await client.get(url)

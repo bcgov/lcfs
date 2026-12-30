@@ -9,6 +9,8 @@ import Loading from '@/components/Loading'
 import withRole from '@/utils/withRole'
 import { roles } from '@/constants/roles'
 import { ROUTES } from '@/routes/routes'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
+import { canAccessApplicationRoute } from '@/routes/routeAccess'
 import { useOrganization } from '@/hooks/useOrganization'
 import { useOrgTransactionCounts } from '@/hooks/useDashboard'
 import { FILTER_KEYS } from '@/constants/common'
@@ -20,6 +22,13 @@ export const OrgTransactionsCard = () => {
   const { t } = useTranslation(['dashboard'])
   const navigate = useNavigate()
 
+  const { data: currentUser } = useCurrentUser()
+  const canViewCreditMarket =
+    !!currentUser &&
+    canAccessApplicationRoute(
+      ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET,
+      currentUser
+    )
   const { data: orgData } = useOrganization(null)
   const { data: counts, isLoading } = useOrgTransactionCounts()
 
@@ -109,18 +118,20 @@ export const OrgTransactionsCard = () => {
                 )}
               </ListItemButton>
 
-              <ListItemButton
-                component="a"
-                onClick={() =>
-                  navigate(ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET)
-                }
-              >
-                {renderLinkWithCount(
-                  t('dashboard:orgTransactions.organizationsRegistered'),
-                  null,
-                  () => navigate(ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET)
-                )}
-              </ListItemButton>
+              {canViewCreditMarket && (
+                <ListItemButton
+                  component="a"
+                  onClick={() =>
+                    navigate(ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET)
+                  }
+                >
+                  {renderLinkWithCount(
+                    t('dashboard:orgTransactions.organizationsRegistered'),
+                    null,
+                    () => navigate(ROUTES.TRANSACTIONS.CREDIT_TRADING_MARKET)
+                  )}
+                </ListItemButton>
+              )}
 
               <ListItemButton
                 component="a"

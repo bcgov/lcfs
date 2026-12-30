@@ -295,8 +295,8 @@ async def test_search_service_passes_the_callers_roles(
 ):
     seen = []
 
-    async def capture(self, context):
-        seen.append(context)
+    async def capture(self, context, user_roles):
+        seen.append((context, user_roles))
         return []
 
     monkeypatch.setattr(SearchService, "_search_entities", capture)
@@ -305,5 +305,7 @@ async def test_search_service_passes_the_callers_roles(
         "report", _user(*roles, organization_id=None if is_government else 17)
     )
 
-    assert seen[0].is_government is is_government
-    assert seen[0].is_analyst is is_analyst
+    context, passed_roles = seen[0]
+    assert passed_roles == list(roles)
+    assert context.is_government is is_government
+    assert context.is_analyst is is_analyst

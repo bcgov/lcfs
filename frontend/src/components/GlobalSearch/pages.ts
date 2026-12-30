@@ -231,12 +231,14 @@ const PAGES: PageDefinition[] = [
 ]
 
 type RoleCheck = (...roleNames: RoleName[]) => boolean
+type RouteAccessCheck = (route: string) => boolean
 
 export const findPages = (
   query: string,
   isGov: boolean,
   hasAnyRole: RoleCheck,
-  limit = 5
+  limit = 5,
+  canAccessRoute: RouteAccessCheck = () => true
 ): PageLink[] => {
   const tokens = query
     .toLowerCase()
@@ -247,7 +249,8 @@ export const findPages = (
   const scored = PAGES.filter((page) => {
     if (page.audience === 'gov' && !isGov) return false
     if (page.audience === 'org' && isGov) return false
-    return !page.anyRole || hasAnyRole(...page.anyRole)
+    if (page.anyRole && !hasAnyRole(...page.anyRole)) return false
+    return canAccessRoute(page.route)
   })
     .map((page) => {
       const label = page.label.toLowerCase()

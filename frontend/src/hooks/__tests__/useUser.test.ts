@@ -3,6 +3,7 @@ import { describe, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
 import { test } from '@/tests/utils/fixtures'
 import {
   useUser,
+  useUserActivities,
   useUsers,
   useCreateUser,
   useUpdateUser,
@@ -95,6 +96,52 @@ describe('useUser', () => {
       })
 
       expect(result.current.error).toEqual(mockError)
+    })
+  })
+
+  describe('useUserActivities', () => {
+    const paginationOptions = {
+      page: 1,
+      size: 20,
+      sortOrders: [],
+      filters: []
+    }
+
+    test('does not fetch when activity access is disabled', ({
+      renderHook,
+      query
+    }) => {
+      const { result } = renderHook(
+        () =>
+          useUserActivities(undefined, paginationOptions, {
+            enabled: false
+          }),
+        [query]
+      )
+
+      expect(result.current.fetchStatus).toBe('idle')
+      expect(mockPost).not.toHaveBeenCalled()
+    })
+
+    test('fetches activity for an existing user when enabled', async ({
+      renderHook,
+      query
+    }) => {
+      mockPost.mockResolvedValue({ data: { activities: [] } })
+
+      const { result } = renderHook(
+        () => useUserActivities(123, paginationOptions, { enabled: true }),
+        [query]
+      )
+
+      await waitFor(() => {
+        expect(result.current.isSuccess).toBe(true)
+      })
+
+      expect(mockPost).toHaveBeenCalledWith(
+        '/users/123/activity',
+        paginationOptions
+      )
     })
   })
 

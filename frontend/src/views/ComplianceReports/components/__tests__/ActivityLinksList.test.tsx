@@ -1,10 +1,13 @@
 import 'react'
-import { describe, expect, vi, beforeEach } from 'vite-plus/test'
+import { describe, expect, vi, beforeEach, afterEach } from 'vite-plus/test'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ActivityLinksList } from '../ActivityLinksList'
 import { test } from '@/tests/utils/fixtures'
 import '@/constants/statuses'
+import { CONFIG } from '@/constants/config'
+import { roles } from '@/constants/roles'
+import { ROUTES } from '@/routes/routes'
 
 const { mockNavigate, mockParams, mockApiService, mockCurrentUser } =
   vi.hoisted(() => ({
@@ -82,6 +85,7 @@ vi.mock('@/components/Documents/DocumentUploadDialog', () => ({
 
 describe('ActivityLinksList', () => {
   let mockDownload: ReturnType<typeof vi.fn>
+  const originalManageChargingSites = CONFIG.feature_flags.manageChargingSites
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -97,9 +101,14 @@ describe('ActivityLinksList', () => {
     })
     mockCurrentUser.mockReturnValue({
       data: {
-        organization: { name: 'Test Org' }
+        organization: { name: 'Test Org' },
+        roles: [{ name: roles.analyst }]
       }
     })
+  })
+
+  afterEach(() => {
+    CONFIG.feature_flags.manageChargingSites = originalManageChargingSites
   })
 
   describe('Component Rendering', () => {
@@ -313,6 +322,85 @@ describe('ActivityLinksList', () => {
       expect(
         screen.getByText('report:activityLists.finalSupplyEquipment')
       ).toBeInTheDocument()
+    })
+
+    describe('FSE link route access', () => {
+      test('updates the link when the current user loads', ({
+        render,
+        query,
+        theme,
+        localization,
+        router
+      }) => {
+        CONFIG.feature_flags.manageChargingSites = true
+        mockCurrentUser.mockReturnValue({ data: undefined })
+        const { rerender } = render(<ActivityLinksList />, [
+          query,
+          theme,
+          localization,
+          router
+        ])
+        expect(
+          screen.queryByText('report:activityLists.finalSupplyEquipment')
+        ).not.toBeInTheDocument()
+
+        mockCurrentUser.mockReturnValue({
+          data: { roles: [{ name: roles.compliance_reporting }] }
+        })
+        rerender(<ActivityLinksList />)
+        expect(
+          screen.getByText('report:activityLists.finalSupplyEquipment')
+        ).toBeInTheDocument()
+      })
+
+      for (const isQuarterlyReport of [false, true]) {
+        for (const { role, enabled, visible } of [
+          { role: roles.compliance_reporting, enabled: false, visible: false },
+          { role: roles.compliance_reporting, enabled: true, visible: true },
+          { role: roles.signing_authority, enabled: true, visible: false },
+          { role: roles.analyst, enabled: false, visible: true }
+        ]) {
+          test(`${isQuarterlyReport ? 'quarterly' : 'annual'}: ${role}, feature ${enabled}`, async ({
+            render,
+            query,
+            theme,
+            localization,
+            router
+          }) => {
+            CONFIG.feature_flags.manageChargingSites = enabled
+            mockCurrentUser.mockReturnValue({
+              data: {
+                organization: { name: 'Test Org' },
+                roles: [{ name: role }]
+              }
+            })
+
+            render(
+              <ActivityLinksList
+                isQuarterlyReport={isQuarterlyReport}
+                reportQuarter={1}
+              />,
+              [query, theme, localization, router]
+            )
+
+            const link = screen.queryByText(
+              'report:activityLists.finalSupplyEquipment'
+            )
+            if (visible) {
+              expect(link).toBeInTheDocument()
+              await userEvent.setup().click(link!)
+              expect(mockNavigate).toHaveBeenCalledWith(
+                ROUTES.REPORTS.CHARGING_SITE.INDEX
+              )
+            } else {
+              expect(link).not.toBeInTheDocument()
+            }
+            expect(
+              screen.getByText('report:activityLists.allocationAgreements')
+            ).toBeInTheDocument()
+          })
+        }
+      }
     })
 
     test('hides FSE link when compliance period is before 2024', ({

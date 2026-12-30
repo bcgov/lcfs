@@ -55,7 +55,7 @@ const InitiativeAgreementsBase = () => {
 
   const { hasAnyRole } = useCurrentUser()
   const isProponent =
-    hasAnyRole?.(roles.ia_proponent) &&
+    hasAnyRole?.(roles.ia_proponent, roles.ia_signer) &&
     !hasAnyRole?.(roles.ia_analyst, roles.ia_manager, roles.director)
   const columnDefs = useMemo(
     () =>

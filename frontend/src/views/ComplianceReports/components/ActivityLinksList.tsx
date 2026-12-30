@@ -19,6 +19,7 @@ import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { getQuarterDateRange } from '@/utils/dateQuarterUtils'
 import { dateToLongString } from '@/utils/formatters'
 import { LEGISLATION_TRANSITION_YEAR } from '@/constants/common'
+import { canAccessApplicationRoute } from '@/routes/routeAccess'
 
 interface ActivityLinksListProps {
   currentStatus?: string
@@ -117,7 +118,9 @@ export const ActivityLinksList = ({
 
   const secondaryList = useMemo(
     () => [
-      ...(parseInt(String(compliancePeriod)) >= LEGISLATION_TRANSITION_YEAR
+      ...(parseInt(String(compliancePeriod)) >= LEGISLATION_TRANSITION_YEAR &&
+      currentUser &&
+      canAccessApplicationRoute(ROUTES.REPORTS.CHARGING_SITE.INDEX, currentUser)
         ? [
             createActivity(
               'report:activityLists.finalSupplyEquipment',
@@ -142,7 +145,7 @@ export const ActivityLinksList = ({
         enableForQuarterly: true
       }
     ],
-    [createActivity, compliancePeriod, t]
+    [createActivity, compliancePeriod, currentUser, t]
   )
 
   const quarterAsStr = `Q${reportQuarter}`

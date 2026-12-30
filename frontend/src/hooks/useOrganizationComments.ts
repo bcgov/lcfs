@@ -31,6 +31,7 @@ export interface OrganizationCommentRecord {
   plainTextComment: string | null
   entityType: string | null
   entityId: number | null
+  entityRecordKind?: string | null
   category: string | null
   complianceYear: number | null
   organizationId: number | null

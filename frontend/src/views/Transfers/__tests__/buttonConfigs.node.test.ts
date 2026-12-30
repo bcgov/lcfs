@@ -1321,6 +1321,7 @@ describe('buttonConfigs', () => {
       })
 
       it('should call saveComment handler correctly', () => {
+        mockParams.currentUser.isGovernmentUser = true
         mockParams.isGovernmentUser = true
         mockParams.transferData.currentStatus.status =
           TRANSFER_STATUSES.SUBMITTED
@@ -1966,11 +1967,11 @@ describe('buttonConfigs', () => {
           signingAuthorityDeclaration: true
         })
 
-        // saveComment should be disabled for non-government users
+        // Portal users cannot save government transfer comments.
         const saveCommentBtn = config.Submitted.find(
           (btn) => btn.id === 'save-comment-btn'
         )
-        expect(saveCommentBtn?.disabled).toBe(true)
+        expect(saveCommentBtn).toBeUndefined()
       })
     })
 
