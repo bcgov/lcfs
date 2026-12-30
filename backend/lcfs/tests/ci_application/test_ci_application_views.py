@@ -359,6 +359,25 @@ async def test_create_application_capacity_must_be_positive(
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
 
+@pytest.mark.anyio
+async def test_create_application_past_effective_date_is_a_field_error(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_user_role,
+):
+    set_user_role(RoleEnum.CI_APPLICANT)
+    payload = _step1_payload()
+    payload["proposedFuelCodeEffectiveDate"] = "2020-01-01"
+    response = await client.post("/api/ci-applications", json=payload)
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert response.json()["errors"] == [
+        {
+            "fields": ["proposedFuelCodeEffectiveDate"],
+            "message": "The effective date cannot be earlier than today's date.",
+        }
+    ]
+
+
 # ---------------------------------------------------------------------------
 # PUT /{id}/step1
 # ---------------------------------------------------------------------------

@@ -33,6 +33,7 @@ import {
 import { ProposedFuelPathwaysStep } from './ProposedFuelPathwaysStep'
 import { CIApplicationAssignmentHistory } from './CIApplicationAssignmentHistory'
 import { CIApplicationStatusDisplayRenderer } from './CIApplicationListRenderers'
+import { toPacificDate } from '@/utils/calendarDate'
 import { constructAddress } from '@/utils/constructAddress'
 import { exportRowsToXlsx } from './pathwayExport'
 import { getDocumentDisplayName, isDocumentLocked } from '@/utils/documents'
@@ -816,7 +817,11 @@ const ApplicationSummaryDetails = ({
       <Stack spacing={0.5} sx={{ mb: 2 }} data-test="ci-summary-signing">
         <Labelled
           label={t('carbonIntensity:summary.signedLabel')}
-          value={formatDate(ciApplication.signatureDateTime)}
+          value={
+            ciApplication.signatureDateTime
+              ? toPacificDate(ciApplication.signatureDateTime)
+              : ''
+          }
         />
         <Labelled
           label={t('carbonIntensity:summary.signingAuthorityLabel')}

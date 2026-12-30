@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test'
-import { formatCalendarDate } from '../calendarDate'
+import { formatCalendarDate, toPacificDate } from '../calendarDate'
 
 // CI runs in UTC, where local and UTC midnight coincide and toISOString()
 // looks correct. Pin zones on both sides of UTC so a regression shows.
@@ -41,4 +41,19 @@ describe('formatCalendarDate', () => {
     expect(formatCalendarDate(undefined)).toBeUndefined()
     expect(formatCalendarDate(new Date('not a date'))).toBeNull()
   })
+})
+
+describe('toPacificDate', () => {
+  for (const timeZone of ['UTC', 'Europe/Paris', 'America/Vancouver']) {
+    withTimeZone(timeZone, () => {
+      it('changes date at midnight in B.C.', () => {
+        // 5 PM Pacific is midnight UTC in summer
+        expect(toPacificDate('2026-05-16T00:00:00Z')).toBe('2026-05-15')
+        expect(toPacificDate('2026-05-16T06:59:59Z')).toBe('2026-05-15')
+        expect(toPacificDate(new Date('2026-05-16T07:00:00Z'))).toBe(
+          '2026-05-16'
+        )
+      })
+    })
+  }
 })

@@ -66,7 +66,8 @@
       "uomRequired": "Unit of measure is required.",
       "contactNameRequired": "Contact name is required.",
       "contactEmailRequired": "Contact email address is required.",
-      "contactEmailInvalid": "Enter a valid contact email address."
+      "contactEmailInvalid": "Enter a valid contact email address.",
+      "effectiveDatePast": "The effective date cannot be earlier than today's date."
     }
   },
   "step2": {
