@@ -51,6 +51,20 @@ FROM base as prod
 # Set the APP_ENVIRONMENT variable to 'production'
 ENV APP_ENVIRONMENT=prod
 
+# Immutable server/client toolchain for migration evidence (also used by the verifier).
+FROM postgres:17.12-trixie@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a as inventory-postgres
+
+FROM base as migration-tools
+ENV APP_ENVIRONMENT=dev
+RUN poetry install
+RUN apt-get update && apt-get install -y --no-install-recommends \
+  libpq5=17.12-0+deb13u1 \
+  libzstd1=1.5.7+dfsg-1+deb13u1 \
+  liblz4-1=1.10.0-4 \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=inventory-postgres /usr/lib/postgresql/17/bin/pg_dump /usr/local/bin/pg_dump
+CMD ["python", "-m", "lcfs.db.migrations.inventory", "--help"]
+
 # Development stage
 FROM base as dev
 # Set the APP_ENVIRONMENT variable to 'development'

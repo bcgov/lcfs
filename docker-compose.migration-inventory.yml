@@ -1,0 +1,26 @@
+# Use a unique --project-name; never point these test fixtures at an existing database.
+services:
+  inventory-db:
+    image: postgres:17.12-trixie@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    environment:
+      POSTGRES_USER: lcfs
+      POSTGRES_PASSWORD: inventory_test_only
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lcfs -d postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  inventory-tests:
+    build:
+      context: ./backend
+      target: migration-tools
+    environment:
+      LCFS_INVENTORY_TEST_HOST: inventory-db
+    volumes:
+      - ./scripts:/repo/scripts:ro
+    depends_on:
+      inventory-db:
+        condition: service_healthy
+    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "lcfs/tests/db/test_migration_inventory.py", "/repo/scripts/tests/test_migration_baseline.py"]
