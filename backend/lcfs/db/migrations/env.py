@@ -1,5 +1,7 @@
 import asyncio
 import alembic_postgresql_enum
+from alembic_postgresql_enum import Config as PostgresqlEnumConfig
+from alembic_postgresql_enum import set_configuration as set_postgresql_enum_configuration
 from logging.config import fileConfig
 
 from alembic import context
@@ -11,6 +13,10 @@ from lcfs.db.meta import meta
 from lcfs.db.models import load_all_models
 from lcfs.settings import settings
 from lcfs.db.base import Base
+from lcfs.db.migrations.autogenerate import (
+    include_enum,
+    include_object as include_owned_object,
+)
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -26,6 +32,7 @@ if config.config_file_name is not None:
 # Add your model's MetaData object here
 # for 'autogenerate' support
 target_metadata = Base.metadata
+set_postgresql_enum_configuration(PostgresqlEnumConfig(include_name=include_enum))
 
 # Exclude specific tables (views and materialized views) from autogenerate
 exclude_tables = [
@@ -41,10 +48,8 @@ exclude_tables = [
 
 def include_object(object, name, type_, reflected, compare_to):
     if type_ == "table" and name in exclude_tables:
-        # Exclude these tables from autogenerate
         return False
-    else:
-        return True
+    return include_owned_object(object, name, type_, reflected, compare_to)
 
 
 async def run_migrations_offline() -> None:

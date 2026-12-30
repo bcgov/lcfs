@@ -11,8 +11,7 @@ class AdditionalAttribute(BaseModel, Auditable, DisplayOrder):
         Integer,
         primary_key=True,
         autoincrement=True,
-        comment="Unique additional attribute identifier",
     )
-    key = Column(String(100), nullable=False, unique=True, comment="Stable attribute key")
-    name = Column(String(255), nullable=False, unique=True, comment="Display label")
-    active = Column(Boolean, nullable=False, server_default="true", comment="Whether the attribute is selectable")
+    key = Column(String(100), nullable=False, unique=True)
+    name = Column(String(255), nullable=False, unique=True)
+    active = Column(Boolean, nullable=False, server_default="true")

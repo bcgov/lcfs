@@ -13,6 +13,7 @@ from sqlalchemy import (
     Boolean,
     Enum,
     text,
+    Index,
 )
 from sqlalchemy.orm import relationship
 from datetime import datetime
@@ -27,6 +28,8 @@ class ComplianceReportChargingEquipment(BaseModel, Auditable):
 
     __tablename__ = "compliance_report_charging_equipment"
     __table_args__ = (
+        Index("idx_crce_org_report_active_equipment_version", "organization_id", "compliance_report_id", "is_active", "charging_equipment_id", "charging_equipment_version"),
+        Index("ix_crce_reporting_revision_key", "compliance_report_group_uuid", "charging_equipment_id", "charging_equipment_version", "organization_id", text("version DESC")),
         UniqueConstraint(
             "compliance_report_group_uuid",
             "charging_equipment_id",
@@ -139,7 +142,7 @@ class ComplianceReportChargingEquipment(BaseModel, Auditable):
         nullable=False,
         default=True,
         server_default="true",
-        comment="Indicates whether the association is active for reporting",
+        comment="Indicates whether the reporting row is active for compliance",
     )
 
     # Relationships

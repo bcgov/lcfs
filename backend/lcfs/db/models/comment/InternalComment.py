@@ -5,6 +5,7 @@ from sqlalchemy import (
     Integer,
     Table,
     Text,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ENUM, TSVECTOR
 from sqlalchemy.orm import relationship
@@ -59,8 +60,7 @@ class InternalComment(BaseModel, Auditable):
             "compliance_year",
             "comment_category_id",
             "visibility",
-            "create_date",
-            postgresql_ops={"create_date": "DESC"},
+            text("create_date DESC"),
         ),
         Index(
             "idx_internal_comment_search_vector",

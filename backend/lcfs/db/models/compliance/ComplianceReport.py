@@ -10,10 +10,13 @@ from sqlalchemy import (
     Table,
     ForeignKey,
     Boolean,
+    Index,
+    text,
 )
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable
+from lcfs.db.models.enum_catalog import catalog_enum
 
 
 class ReportingFrequency(enum.Enum):
@@ -42,6 +45,15 @@ class QuantityUnitsEnum(enum.Enum):
     Cubic_metres = "m³ (15°C and 1 atm)"
 
 
+QUANTITY_UNITS_VALUES = [
+    "Litres",
+    "Kilograms",
+    "Kilowatt_hour",
+    "Cubic_metres",
+    "Gigajoules",
+]
+
+
 # Association table for
 compliance_report_document_association = Table(
     "compliance_report_document_association",
@@ -63,9 +75,17 @@ compliance_report_document_association = Table(
 
 class ComplianceReport(BaseModel, Auditable):
     __tablename__ = "compliance_report"
-    __table_args__ = {
-        "comment": "Main tracking table for all the sub-tables associated with a supplier's compliance report"
-    }
+    __table_args__ = (
+        Index("idx_compliance_report_group_uuid_version_id", "compliance_report_group_uuid", "version", "compliance_report_id"),
+        Index("idx_compliance_report_org_period_version", "organization_id", "compliance_period_id", text("version DESC")),
+        Index("idx_compliance_report_assigned_analyst_id", "assigned_analyst_id"),
+        Index("ix_compliance_report_compliance_report_group_uuid", "compliance_report_group_uuid"),
+        Index("ix_compliance_report_organization_id", "organization_id"),
+        Index("ix_compliance_report_compliance_period_id", "compliance_period_id"),
+        Index("ix_compliance_report_current_status_id", "current_status_id"),
+        Index("ix_compliance_report_transaction_id", "transaction_id"),
+        {"comment": "Main tracking table for all the sub-tables associated with a supplier's compliance report"},
+    )
 
     compliance_report_id = Column(
         Integer,

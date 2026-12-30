@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import TIMESTAMP, Column, Enum, Integer, String
+from sqlalchemy import TIMESTAMP, Column, Enum, Integer, String, Index, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
@@ -50,6 +50,7 @@ class DocumentScanStatusEnum(enum.Enum):
 class Document(BaseModel, Auditable):
     __tablename__ = "document"
     __table_args__ = (
+        Index("ix_document_live", "document_id", postgresql_where=text("deleted_date IS NULL")),
         {"comment": "Main document table for storing base document information"},
     )
 
@@ -64,7 +65,11 @@ class Document(BaseModel, Auditable):
     file_name = Column(String, nullable=False)
     file_size = Column(Integer, nullable=False)
     mime_type = Column(String, nullable=False)
-    display_name = Column(String, nullable=True)
+    display_name = Column(
+        String,
+        nullable=True,
+        comment="User-editable display name shown in place of file_name; original file_name/extension are preserved",
+    )
 
     # --- Macro review ---------------------------------------------------
     scan_status = Column(
@@ -104,13 +109,13 @@ class Document(BaseModel, Auditable):
         TIMESTAMP(timezone=True),
         nullable=True,
         comment=(
-            "When the document was removed from its parent's tree; NULL " "means live"
+            "When the document was removed from its parent's tree. NULL means it is live; documents are never hard-deleted for folder-enabled parents."
         ),
     )
     deleted_by = Column(
         String(500),
         nullable=True,
-        comment="Username of whoever removed it",
+        comment="Username of whoever removed it, matching create_user",
     )
     deleted_group_uuid = Column(
         String(36),

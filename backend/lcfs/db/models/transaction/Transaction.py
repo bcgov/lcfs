@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import Column, Integer, BigInteger, ForeignKey, Enum
+from sqlalchemy import Column, Integer, BigInteger, ForeignKey, Enum, Index
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable, EffectiveDates
@@ -15,6 +15,7 @@ class TransactionActionEnum(enum.Enum):
 class Transaction(BaseModel, Auditable, EffectiveDates):
     __tablename__ = "transaction"
     __table_args__ = (
+        Index("ix_transaction_organization_id", "organization_id"),
         {
             "comment": "Contains a list of all of the government to organization and Organization to Organization transaction."
         },

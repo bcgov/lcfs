@@ -9,6 +9,7 @@ from sqlalchemy import (
     Enum,
     Numeric,
     BigInteger,
+    Index,
 )
 from sqlalchemy.orm import relationship
 
@@ -23,6 +24,11 @@ class TransferRecommendationEnum(enum.Enum):
 class Transfer(BaseModel, Auditable):
     __tablename__ = "transfer"
     __table_args__ = (
+        Index("ix_transfer_from_organization_id", "from_organization_id"),
+        Index("ix_transfer_to_organization_id", "to_organization_id"),
+        Index("ix_transfer_from_transaction_id", "from_transaction_id"),
+        Index("ix_transfer_to_transaction_id", "to_transaction_id"),
+        Index("ix_transfer_current_status_id", "current_status_id"),
         {"comment": "Records of tranfer from Organization to Organization"},
     )
 

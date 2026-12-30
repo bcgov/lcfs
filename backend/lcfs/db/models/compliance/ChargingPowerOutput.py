@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, Integer, Numeric, UniqueConstraint
+from sqlalchemy import Column, ForeignKey, Integer, Numeric, UniqueConstraint, Index
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import Auditable, BaseModel
@@ -11,6 +11,7 @@ class ChargingPowerOutput(BaseModel, Auditable):
 
     __tablename__ = "charging_power_output"
     __table_args__ = (
+        Index("idx_cpo_level_user_use_lookup", "level_of_equipment_id", "end_user_type_id", "end_use_type_id"),
         UniqueConstraint(
             "end_use_type_id",
             "end_user_type_id",

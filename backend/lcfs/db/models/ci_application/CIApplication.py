@@ -9,12 +9,14 @@ from sqlalchemy import (
     ForeignKey,
     Table,
     TIMESTAMP,
+    Index,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel, Auditable, Versioning
-from lcfs.db.models.fuel.FuelType import QuantityUnitsEnum
+from lcfs.db.models.enum_catalog import catalog_enum
+from lcfs.db.models.fuel.FuelType import QUANTITY_UNITS_VALUES, QuantityUnitsEnum
 
 # Association table linking CI applications to uploaded documents
 ci_application_document_association = Table(
@@ -39,8 +41,8 @@ ci_application_document_association = Table(
         String(50),
         nullable=False,
         comment=(
-            "Step 3 categorisation: 'technical_report', 'ghgenius_model', "
-            "or 'supporting'."
+            "Category of the upload in the context of the parent CI application: "
+            "'technical_report', 'ghgenius_model', or 'supporting'."
         ),
     ),
 )
@@ -59,12 +61,15 @@ CI_DOC_CATEGORIES = {
 
 class CIApplication(BaseModel, Auditable, Versioning):
     __tablename__ = "ci_application"
-    __table_args__ = {
-        "comment": (
+    __table_args__ = (
+        Index("ix_ci_application_assigned_analyst_id", "assigned_analyst_id"),
+        Index("ix_ci_application_organization_id", "organization_id"),
+        Index("ix_ci_application_status_id", "status_id"),
+        {"comment": (
             "Carbon Intensity application submitted by an organization, "
             "containing facility details, consultant contact, and signature."
-        )
-    }
+        )},
+    )
 
     ci_application_id = Column(
         Integer,
@@ -78,7 +83,7 @@ class CIApplication(BaseModel, Auditable, Versioning):
         Integer,
         ForeignKey("ci_application_status.ci_application_status_id"),
         nullable=False,
-        comment="Current workflow status of the CI application",
+        comment="Current workflow status of the CI application (Draft, Submitted, Completed, Withdrawn)",
     )
 
     # ---------- Organization ----------
@@ -96,7 +101,6 @@ class CIApplication(BaseModel, Auditable, Versioning):
         ),
         nullable=True,
         index=True,
-        comment="Facility selected for this CI application",
     )
 
     # ---------- Assigned IDIR analyst ----------
@@ -140,7 +144,7 @@ class CIApplication(BaseModel, Auditable, Versioning):
         comment="Annual nameplate capacity of the fuel production facility",
     )
     facility_nameplate_capacity_unit = Column(
-        Enum(QuantityUnitsEnum),
+        catalog_enum(QuantityUnitsEnum, QUANTITY_UNITS_VALUES),
         nullable=True,
         comment="Unit of measure for the facility nameplate capacity",
     )
@@ -178,7 +182,7 @@ class CIApplication(BaseModel, Auditable, Versioning):
     pathway_changes_requested_at = Column(
         TIMESTAMP(timezone=True),
         nullable=True,
-        comment="UTC date and time supplemental pathway editing was requested.",
+        comment="UTC date and time supplemental pathway editing was enabled.",
     )
     pathway_changes_requested_by = Column(
         String(500),
@@ -248,7 +252,7 @@ class CIApplication(BaseModel, Auditable, Versioning):
         Integer,
         ForeignKey("user_profile.user_profile_id"),
         nullable=True,
-        comment="Optional analyst assignment for internal queue display",
+        comment="IDIR Analyst assigned to review this CI application.",
     )
     preliminary_risk_assessment = Column(
         String(20),
@@ -258,7 +262,7 @@ class CIApplication(BaseModel, Auditable, Versioning):
     priority_score = Column(
         Integer,
         nullable=True,
-        comment="Internal workflow priority score assigned during verification",
+        comment="Analyst-facing triage score for the IDIR CI applications inbox.",
     )
     verification_1_user_id = Column(
         Integer,

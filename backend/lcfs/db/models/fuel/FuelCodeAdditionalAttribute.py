@@ -15,19 +15,16 @@ class FuelCodeAdditionalAttribute(BaseModel, Auditable):
         Integer,
         primary_key=True,
         autoincrement=True,
-        comment="Unique fuel-code attribute association identifier",
     )
     fuel_code_id = Column(
         Integer,
         ForeignKey("fuel_code.fuel_code_id", ondelete="CASCADE"),
         nullable=False,
-        comment="Fuel code identifier",
     )
     additional_attribute_id = Column(
         Integer,
         ForeignKey("additional_attribute.additional_attribute_id", ondelete="CASCADE"),
         nullable=False,
-        comment="Additional attribute identifier",
     )
 
     fuel_code = relationship("FuelCode", back_populates="additional_attributes")

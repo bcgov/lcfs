@@ -5,11 +5,13 @@ from sqlalchemy import (
     Boolean,
     Text,
     Index,
+    func,
     text,
 )
 from sqlalchemy.orm import relationship
 
 from lcfs.db.base import BaseModel
+from lcfs.db.models.catalog_timestamp import CatalogTimestamp
 
 
 class Form(BaseModel):
@@ -28,6 +30,19 @@ class Form(BaseModel):
         primary_key=True,
         autoincrement=True,
         comment="Unique identifier for the form",
+    )
+    create_date = Column(
+        CatalogTimestamp(),
+        nullable=False,
+        server_default=text("now()"),
+        comment="Date and time the record was created",
+    )
+    update_date = Column(
+        CatalogTimestamp(),
+        nullable=False,
+        server_default=text("now()"),
+        onupdate=func.now(),
+        comment="Date and time the record was last updated",
     )
 
     name = Column(String(100), nullable=False, comment="Name of the form")

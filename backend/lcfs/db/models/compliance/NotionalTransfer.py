@@ -1,5 +1,5 @@
 from sqlalchemy import Boolean, Column, Integer, String, ForeignKey, Enum, BigInteger, text
-from sqlalchemy import CheckConstraint, UniqueConstraint
+from sqlalchemy import CheckConstraint, UniqueConstraint, Index
 from sqlalchemy.orm import relationship
 from lcfs.db.base import BaseModel, Auditable, Versioning
 import enum
@@ -13,6 +13,9 @@ class ReceivedOrTransferredEnum(enum.Enum):
 class NotionalTransfer(BaseModel, Auditable, Versioning):
     __tablename__ = "notional_transfer"
     __table_args__ = (
+        Index("idx_notional_transfer_report_group_version_action", "compliance_report_id", "group_uuid", text("version DESC"), "action_type"),
+        Index("ix_notional_transfer_group_uuid", "group_uuid"),
+        Index("ix_notional_transfer_compliance_report_id", "compliance_report_id"),
         UniqueConstraint(
             "group_uuid", "version", name="uq_notional_transfer_group_uuid_version"
         ),

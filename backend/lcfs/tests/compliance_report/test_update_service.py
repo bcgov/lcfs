@@ -160,6 +160,27 @@ async def test_update_compliance_report_no_status_change(
 
 
 @pytest.mark.anyio
+async def test_historical_reassessed_status_is_not_a_new_transition(
+    compliance_report_update_service, mock_repo
+):
+    report = MagicMock(spec=ComplianceReport)
+    report.current_status = ComplianceReportStatus(
+        status=ComplianceReportStatusEnum.Draft
+    )
+    mock_repo.get_compliance_report_by_id.return_value = report
+
+    with pytest.raises(HTTPException) as exc:
+        await compliance_report_update_service.update_compliance_report(
+            1,
+            ComplianceReportUpdateSchema(status="Reassessed"),
+            DIRECTOR,
+        )
+
+    assert exc.value.status_code == 403
+    mock_repo.get_compliance_report_status_by_desc.assert_not_called()
+
+
+@pytest.mark.anyio
 async def test_handle_submitted_status_blocks_duplicate_when_reserved_exists(
     compliance_report_update_service,
     mock_user_has_roles,

@@ -58,7 +58,6 @@ class DaEocSubmission(BaseModel, Auditable):
     evidence_responses = Column(
         JSON().with_variant(JSONB(), "postgresql"),
         nullable=True,
-        comment="Per-evidence-requirement applicant responses for this submission.",
     )
     summary_of_work_completed = Column(Text)
     how_evidence_meets_agreement_requirements = Column(Text)

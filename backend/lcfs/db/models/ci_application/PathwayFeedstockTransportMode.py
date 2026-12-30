@@ -30,8 +30,7 @@ class PathwayFeedstockTransportMode(BaseModel, Auditable):
         Integer,
         nullable=False,
         comment=(
-            "Distance in kilometres for this feedstock transport mode. CI pathway "
-            "applications require mode-level distances."
+            "Distance in kilometres for this feedstock transport mode"
         ),
     )
 

@@ -1,11 +1,14 @@
-from sqlalchemy import Boolean, Column, Integer, ForeignKey, String, false
+from sqlalchemy import Boolean, Column, Integer, ForeignKey, String, false, Index
 from sqlalchemy.orm import relationship
 from lcfs.db.base import BaseModel, Auditable
 
 
 class ComplianceReportHistory(BaseModel, Auditable):
     __tablename__ = "compliance_report_history"
-    __table_args__ = {"comment": "Tracks status changes of compliance reports"}
+    __table_args__ = (
+        Index("ix_compliance_report_history_compliance_report_id", "compliance_report_id"),
+        {"comment": "Tracks status changes of compliance reports"},
+    )
 
     compliance_report_history_id = Column(
         Integer,

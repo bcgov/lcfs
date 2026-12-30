@@ -30,8 +30,7 @@ class ComplianceReportInternalComment(BaseModel):
         String(length=36),
         nullable=True,
         comment=(
-            "Denormalized compliance_report.compliance_report_group_uuid so "
-            "comments stay grouped across supplemental/versioned reports."
+            "Denormalized for grouping comments across report versions."
         ),
     )
 

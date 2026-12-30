@@ -32,8 +32,7 @@ class PathwayFinishedFuelTransportMode(BaseModel, Auditable):
         Integer,
         nullable=False,
         comment=(
-            "Distance in kilometres for this finished fuel transport mode. CI pathway "
-            "applications require mode-level distances."
+            "Distance in kilometres for this finished fuel transport mode"
         ),
     )
 

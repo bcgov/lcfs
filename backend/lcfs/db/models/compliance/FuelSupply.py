@@ -1,13 +1,22 @@
 from sqlalchemy import Boolean, Column, Integer, ForeignKey, Enum, String, Numeric, BigInteger, text
-from sqlalchemy import CheckConstraint, UniqueConstraint
+from sqlalchemy import CheckConstraint, UniqueConstraint, Index
 from sqlalchemy.orm import relationship
 from lcfs.db.base import BaseModel, Auditable, Versioning
-from lcfs.db.models.compliance.ComplianceReport import QuantityUnitsEnum
+from lcfs.db.models.compliance.ComplianceReport import (
+    QUANTITY_UNITS_VALUES,
+    QuantityUnitsEnum,
+)
+from lcfs.db.models.enum_catalog import catalog_enum
 
 
 class FuelSupply(BaseModel, Auditable, Versioning):
     __tablename__ = "fuel_supply"
     __table_args__ = (
+        Index("idx_fuel_supply_report_group_version_action", "compliance_report_id", "group_uuid", text("version DESC"), "action_type"),
+        Index("ix_fuel_supply_group_uuid", "group_uuid"),
+        Index("ix_fuel_supply_compliance_report_id", "compliance_report_id"),
+        Index("ix_fuel_supply_fuel_code_id", "fuel_code_id"),
+        Index("ix_fuel_supply_fuel_type_id", "fuel_type_id"),
         UniqueConstraint(
             "group_uuid", "version", name="uq_fuel_supply_group_uuid_version"
         ),
@@ -59,7 +68,9 @@ class FuelSupply(BaseModel, Auditable, Versioning):
         comment="Quantity of fuel supplied in Q4 (early issuance only)",
     )
     units = Column(
-        Enum(QuantityUnitsEnum), nullable=False, comment="Units of fuel quantity"
+        catalog_enum(QuantityUnitsEnum, QUANTITY_UNITS_VALUES),
+        nullable=False,
+        comment="Units of fuel quantity",
     )
     compliance_units = Column(Numeric(13, 5), nullable=True, comment="Compliance units")
     target_ci = Column(Numeric(13, 5), nullable=True, comment="Target Carbon Intensity")

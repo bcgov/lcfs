@@ -4,6 +4,7 @@ from sqlalchemy import (
     Column,
     Double,
     Integer,
+    Index,
     String,
     Text,
     ForeignKey,
@@ -11,6 +12,7 @@ from sqlalchemy import (
     Enum,
     select,
     event,
+    text,
 )
 from sqlalchemy.orm import foreign, relationship, Session
 import enum
@@ -35,6 +37,7 @@ charging_equipment_intended_use_association = Table(
         Integer,
         primary_key=True,
         nullable=False,
+        comment="Version of the referenced charging equipment",
     ),
     Column(
         "end_use_type_id",
@@ -42,6 +45,7 @@ charging_equipment_intended_use_association = Table(
         ForeignKey("end_use_type.end_use_type_id"),
         primary_key=True,
     ),
+    Index("ix_ce_intended_use_equipment_version", "charging_equipment_id", "charging_equipment_version"),
 )
 
 charging_equipment_intended_user_association = Table(
@@ -58,13 +62,17 @@ charging_equipment_intended_user_association = Table(
         Integer,
         primary_key=True,
         nullable=False,
+        comment="Version of the referenced charging equipment",
     ),
     Column(
         "end_user_type_id",
         Integer,
-        ForeignKey("end_user_type.end_user_type_id"),
+        ForeignKey("end_user_type.end_user_type_id", ondelete="CASCADE"),
         primary_key=True,
     ),
+    Index("ix_ce_intended_user_equipment_id", "charging_equipment_id"),
+    Index("ix_ce_intended_user_equipment_version", "charging_equipment_id", "charging_equipment_version"),
+    Index("ix_ce_intended_user_user_type_id", "end_user_type_id"),
 )
 
 
@@ -74,7 +82,13 @@ class ChargingEquipment(BaseModel, Auditable, Versioning):
     """
 
     __tablename__ = "charging_equipment"
-    __table_args__ = {"comment": "Charging equipment"}
+    __table_args__ = (
+        Index("idx_charging_equipment_group_uuid_version_id", "group_uuid", text("version DESC"), text("charging_equipment_id DESC")),
+        Index("idx_charging_equipment_status_id", "status_id"),
+        Index("idx_charging_equipment_equipment_number", "equipment_number"),
+        Index("idx_charging_equipment_level_of_equipment_id", "level_of_equipment_id"),
+        {"comment": "Charging equipment"},
+    )
 
     charging_equipment_id = Column(
         Integer,
@@ -88,7 +102,8 @@ class ChargingEquipment(BaseModel, Auditable, Versioning):
         ForeignKey("charging_site.charging_site_id"),
         nullable=False,
         comment="Associated charging site",
-        index=True,
+        # Revision 84d7cf6d1940 dropped this historical database index; keep
+        # ORM metadata from recreating it during a future create-all operation.
     )
 
     status_id = Column(
@@ -96,14 +111,12 @@ class ChargingEquipment(BaseModel, Auditable, Versioning):
         ForeignKey("charging_equipment_status.charging_equipment_status_id"),
         nullable=False,
         comment="Current status of the charging equipment",
-        index=True,
     )
 
     equipment_number = Column(
         String(3),
         nullable=False,
         comment="Auto-generated 3-digit equipment number (suffix for registration)",
-        index=True,
     )
 
     serial_number = Column(
@@ -129,7 +142,6 @@ class ChargingEquipment(BaseModel, Auditable, Versioning):
         ForeignKey("level_of_equipment.level_of_equipment_id"),
         nullable=False,
         comment="Level/type of equipment",
-        index=True,
     )
 
     ports = Column(

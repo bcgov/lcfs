@@ -49,3 +49,7 @@ from .release_note import *
 from .transaction import *
 from .transfer import *
 from .user import *
+
+from .schema_comments import align_schema_comments
+
+align_schema_comments()

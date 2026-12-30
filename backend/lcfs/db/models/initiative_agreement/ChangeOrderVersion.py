@@ -126,7 +126,7 @@ class InitiativeAgreementVersion(ChangeOrderVersionMixin, BaseModel, Auditable):
         ForeignKey("initiative_agreement.initiative_agreement_id"),
         nullable=False,
         index=True,
-        comment="Agreement this is a version of",
+        comment="Record this is a version of",
     )
     ia_code = Column(String(50), nullable=True, comment="Agreement code")
     title = Column(String(500), nullable=True, comment="Project title")
@@ -181,7 +181,7 @@ class InitiativeAgreementNoteVersion(ChangeOrderVersionMixin, BaseModel, Auditab
         ),
         nullable=False,
         index=True,
-        comment="Note this is a version of",
+        comment="Record this is a version of",
     )
     note_number = Column(Numeric(8, 2), nullable=False, comment="Note number")
     note_text = Column(Text, nullable=False, comment="Sanitized rich-text body")
@@ -227,7 +227,7 @@ class DesignatedActionVersion(ChangeOrderVersionMixin, BaseModel, Auditable):
         ForeignKey("designated_action.designated_action_id"),
         nullable=False,
         index=True,
-        comment="Designated action this is a version of",
+        comment="Record this is a version of",
     )
     name = Column(String(500), nullable=False, comment="Designated action name")
     description = Column(Text, nullable=True, comment="Description")
@@ -277,7 +277,7 @@ class EvidenceRequirementVersion(ChangeOrderVersionMixin, BaseModel, Auditable):
         ForeignKey("evidence_requirement.evidence_requirement_id"),
         nullable=False,
         index=True,
-        comment="Evidence requirement this is a version of",
+        comment="Record this is a version of",
     )
     requirement_number = Column(Integer, nullable=False, comment="Requirement number")
     title = Column(String(500), nullable=True, comment="Requirement title")

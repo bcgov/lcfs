@@ -18,7 +18,10 @@ class GovernmentNotification(BaseModel, Auditable):
         "comment": "Stores government notifications displayed on dashboards for all users"
     }
 
-    government_notification_id = Column(Integer, primary_key=True, autoincrement=True)
+    government_notification_id = Column(
+        Integer, primary_key=True, autoincrement=True,
+        comment="Unique identifier for the government notification",
+    )
 
     notification_title = Column(
         String(200), nullable=False, comment="Title of the notification"

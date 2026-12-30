@@ -27,7 +27,7 @@ class InitiativeAgreementLifecycleStatus(BaseModel, Auditable, DisplayOrder):
         Integer,
         primary_key=True,
         autoincrement=True,
-        comment="Unique identifier for the lifecycle status",
+        comment="Unique identifier for the initiative agreement lifecycle status",
     )
     status = Column(
         String(100),

@@ -28,9 +28,7 @@ class FinishedFuelTransportMode(BaseModel, Auditable):
         Integer,
         nullable=True,
         comment=(
-            "Distance in kilometres for this finished fuel transport mode. "
-            "Nullable for legacy fuel code records that do not have mode-level "
-            "distance data."
+            "Distance in kilometres for this finished fuel transport mode"
         ),
     )
     # Define relationships

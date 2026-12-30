@@ -124,6 +124,32 @@ Both views exclude Draft applications and leave out contact details. Timestamps 
 -   Index creation statements are included for performance optimization
 -   Complex versioning logic is centralized in base views and reused by dependent views
 
+Alembic excludes the ORM mapping for `mv_credit_ledger`, which represents a
+materialized view rather than a table. It also excludes the three
+`idx_allocation_agreement_addr_norm`, `idx_fse_full_address_norm`, and
+`idx_fse_organization_name_norm` indexes when reflected without matching ORM
+metadata: their definitions are maintained in `metabase.sql`. SQL-owned
+rollback snapshots (`charging_equipment_snapshot_c7e4d9a1b2f6` and
+`organization_company_overview_backup`) and raw-SQL operational tables
+(`fse_reporting_mv_refresh_state` and `scheduled_job_lease`) are likewise
+excluded when they have no ORM mapping. Review their migration and SQL
+definitions and compare database catalogs separately; autogenerate does not
+verify these objects.
+
+`location` has an inert ORM declaration matching its original migration. It
+has no runtime consumer, so the model only prevents autogenerate from treating
+an existing approved table as pending removal.
+
+The unused `usertypeenum` is the exact legacy enum excluded from enum
+autogeneration. Migration `594e7a7af9f1` removed its five column uses while
+leaving the type in existing databases; no ORM column or runtime reference
+uses it. Other enums remain fully compared.
+
+The ORM-only `charging_site_id` index declaration is absent from current
+metadata because revision `84d7cf6d1940` dropped the historical database
+index `idx_charging_equipment_charging_site_id`. This is metadata convergence
+with the existing database, not removal of an index from an existing database.
+
 ### DA/EOC submission reporting
 
 `da_eoc_submission` is independent of IA, DA and evidence-submission workflow

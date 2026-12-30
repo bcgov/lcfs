@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, ForeignKey, Boolean, Text
+from sqlalchemy import Column, Integer, ForeignKey, Boolean, Text, Index
 from sqlalchemy.orm import relationship
 from lcfs.db.base import BaseModel, Auditable
 
@@ -10,9 +10,10 @@ from lcfs.db.models.organization.Organization import (
 
 class NotificationMessage(BaseModel, Auditable):
     __tablename__ = "notification_message"
-    __table_args__ = {
-        "comment": "Represents a notification message sent to an application user"
-    }
+    __table_args__ = (
+        Index("ix_notification_message_related_user_profile_id", "related_user_profile_id"),
+        {"comment": "Represents a notification message sent to an application user"},
+    )
 
     notification_message_id = Column(Integer, primary_key=True, autoincrement=True)
 
