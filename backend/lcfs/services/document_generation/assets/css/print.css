@@ -1,0 +1,473 @@
+/*
+ * Print styles for generated documents (WeasyPrint, CSS Paged Media).
+ *
+ * The body classes below (.document-section, .facts, .data-table, .callout,
+ * .signature) are shared with the portal, which shows the same body fragment
+ * with screen styles, so keep their names stable.
+ *
+ * Colours follow the BC Design System tokens.
+ */
+
+@page {
+  size: Letter;
+  margin: 22mm 20mm 24mm 20mm;
+
+  @top-left {
+    content: string(document-title);
+    font: 8pt "BC Sans", "DejaVu Sans", sans-serif;
+    color: #474543;
+  }
+  @top-right {
+    content: string(document-reference);
+    font: 8pt "BC Sans", "DejaVu Sans", sans-serif;
+    color: #474543;
+  }
+  @bottom-left {
+    content: string(document-stamp);
+    font: 7.5pt "BC Sans", "DejaVu Sans", sans-serif;
+    color: #474543;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font: 7.5pt "BC Sans", "DejaVu Sans", sans-serif;
+    color: #474543;
+  }
+}
+
+/* The letterhead carries the title and reference on page 1. */
+@page :first {
+  @top-left { content: none; }
+  @top-right { content: none; }
+}
+
+html {
+  font-family: "BC Sans", "DejaVu Sans", sans-serif;
+  font-size: 10pt;
+  line-height: 1.45;
+  color: #2d2d2d;
+}
+
+body {
+  margin: 0;
+}
+
+/* --- Letterhead (layout only, not part of the portal fragment) ---------- */
+
+.letterhead {
+  border-bottom: 3px solid #fcba19;
+  padding-bottom: 6mm;
+  margin-bottom: 8mm;
+}
+
+.letterhead-government {
+  margin: 0;
+  font-size: 9pt;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #013366;
+}
+
+.letterhead-program {
+  margin: 0;
+  font-size: 9pt;
+  color: #474543;
+}
+
+.document-title {
+  string-set: document-title content();
+  margin: 0 0 1mm;
+  font-size: 17pt;
+  line-height: 1.2;
+  color: #013366;
+}
+
+.document-meta {
+  margin: 0 0 7mm;
+  color: #474543;
+}
+
+.document-reference {
+  string-set: document-reference content();
+}
+
+.document-stamp {
+  string-set: document-stamp content();
+}
+
+/* --- Shared body classes -------------------------------------------------- */
+
+h2,
+.document-section > h2 {
+  margin: 8mm 0 3mm;
+  padding-bottom: 1.5mm;
+  border-bottom: 1px solid #d8d8d8;
+  font-size: 11pt;
+  color: #013366;
+  break-after: avoid;
+}
+
+h3 {
+  margin: 5mm 0 2mm;
+  font-size: 10pt;
+  color: #013366;
+  break-after: avoid;
+}
+
+p {
+  margin: 0 0 2.5mm;
+  orphans: 3;
+  widows: 3;
+}
+
+dl.facts {
+  display: grid;
+  grid-template-columns: 48mm 1fr;
+  gap: 1.6mm 4mm;
+  margin: 0;
+}
+
+dl.facts dt {
+  font-weight: 700;
+  color: #474543;
+}
+
+dl.facts dd {
+  margin: 0;
+}
+
+table.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.8pt;
+}
+
+table.data-table thead {
+  display: table-header-group;
+}
+
+table.data-table th {
+  white-space: nowrap;
+  padding: 2mm;
+  border-bottom: 1.5px solid #013366;
+  background: #f3f2f1;
+  text-align: left;
+  font-weight: 700;
+}
+
+table.data-table td {
+  padding: 1.8mm 2mm;
+  border-bottom: 1px solid #e3e3e3;
+  vertical-align: top;
+}
+
+table.data-table .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+table.data-table tr {
+  break-inside: avoid;
+}
+
+.callout {
+  padding: 4mm 5mm;
+  border-left: 3px solid #013366;
+  background: #f7f9fc;
+}
+
+.callout p:last-child {
+  margin-bottom: 0;
+}
+
+.signature {
+  margin-top: 10mm;
+  break-inside: avoid;
+}
+
+.signature-name {
+  font-weight: 700;
+}
+
+/* --- Readouts and report components (templates/shared/components.html.j2) -- */
+
+.lede {
+  margin: -4mm 0 6mm;
+  font-size: 10.5pt;
+  color: #474543;
+}
+
+.section-heading {
+  display: block;
+}
+
+.section-number {
+  display: inline-block;
+  width: 5.5mm;
+  height: 5.5mm;
+  margin-right: 2.5mm;
+  border-radius: 1mm;
+  background: #013366;
+  color: #ffffff;
+  font-size: 8pt;
+  line-height: 5.5mm;
+  text-align: center;
+  vertical-align: 0.4mm;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8mm;
+}
+
+.keep-together {
+  break-inside: avoid;
+}
+
+.page-break-before {
+  break-before: page;
+}
+
+.page-break-before > h2:first-child {
+  margin-top: 0;
+}
+
+dl.facts.facts--compact {
+  grid-template-columns: 30mm 1fr;
+  gap: 1.2mm 3mm;
+  font-size: 9pt;
+}
+
+/* Readout tiles: the headline numbers of a document. */
+.readouts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3mm;
+  margin: 0 0 6mm;
+}
+
+.readout {
+  break-inside: avoid;
+  padding: 3mm 3.5mm 3.2mm;
+  border: 1px solid #d8d8d8;
+  border-top: 3px solid #013366;
+  border-radius: 1.2mm;
+  background: #faf9f8;
+}
+
+.readout-label {
+  margin: 0 0 1.6mm;
+  font-size: 6.8pt;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #474543;
+}
+
+.readout-value {
+  margin: 0;
+  font-size: 17pt;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #013366;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout-unit {
+  margin-left: 1mm;
+  font-size: 8pt;
+  font-weight: 400;
+  color: #474543;
+}
+
+.readout-note {
+  margin: 1.6mm 0 0;
+  font-size: 7.5pt;
+  line-height: 1.3;
+  color: #474543;
+}
+
+.readout--positive { border-top-color: #42814a; }
+.readout--positive .readout-value { color: #2e5e34; }
+.readout--negative { border-top-color: #ce3e39; }
+.readout--negative .readout-value { color: #a12622; }
+.readout--warning { border-top-color: #f8bb47; }
+.readout--warning .readout-value { color: #6c4a00; }
+
+/* Status badges */
+.badge {
+  display: inline-block;
+  padding: 0.3mm 2.2mm;
+  border-radius: 3mm;
+  background: #d8eafd;
+  color: #013366;
+  font-size: 7.5pt;
+  font-weight: 700;
+}
+
+.badge--positive { background: #e1efe2; color: #2e5e34; }
+.badge--negative { background: #f8e0df; color: #a12622; }
+.badge--warning { background: #fef1d8; color: #6c4a00; }
+
+/* Meters: progress toward a requirement, with the percentage as text. */
+.meter-row {
+  display: grid;
+  grid-template-columns: 20mm 1fr 13mm;
+  gap: 3mm;
+  align-items: center;
+  margin: 0 0 1mm;
+  font-size: 9pt;
+}
+
+.meter-track,
+.bar-track {
+  display: block;
+  height: 2.2mm;
+  border-radius: 1.1mm;
+  background: #e8e8e8;
+}
+
+.meter-fill,
+.bar-fill {
+  display: block;
+  height: 2.2mm;
+  border-radius: 1.1mm;
+  background: #42814a;
+}
+
+.meter-fill--short,
+.bar-fill--negative { background: #ce3e39; }
+.bar-fill--positive { background: #013366; }
+
+.meter-value,
+.bar-value {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter-detail {
+  margin: 0 0 2.5mm 23mm;
+  font-size: 7.5pt;
+  color: #474543;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 26mm 1fr 24mm;
+  gap: 3mm;
+  align-items: center;
+  margin: 0 0 2mm;
+  font-size: 9pt;
+}
+
+/* Timeline of workflow steps */
+ol.timeline {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+  margin: 2mm 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-step {
+  display: table-cell;
+  position: relative;
+  padding: 4mm 3mm 0 0;
+  border-top: 2px solid #d8d8d8;
+  font-size: 8pt;
+}
+
+.timeline-step::before {
+  content: "";
+  position: absolute;
+  top: -1.9mm;
+  left: 0;
+  width: 3.2mm;
+  height: 3.2mm;
+  border: 2px solid #d8d8d8;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.timeline-step.is-done {
+  border-top-color: #013366;
+}
+
+.timeline-step.is-done::before {
+  border-color: #013366;
+  background: #013366;
+}
+
+.timeline-label {
+  display: block;
+  font-weight: 700;
+  color: #2d2d2d;
+}
+
+.timeline-date {
+  display: block;
+  color: #474543;
+}
+
+/* Small counts */
+.mini-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2mm;
+}
+
+.mini-stat {
+  padding: 1.6mm 2.2mm;
+  border: 1px solid #e3e3e3;
+  border-radius: 1mm;
+}
+
+.mini-stat-value {
+  display: block;
+  font-size: 12pt;
+  font-weight: 700;
+  color: #013366;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-stat-label {
+  display: block;
+  font-size: 7.5pt;
+  color: #474543;
+}
+
+/* Numbered summary lines */
+table.data-table td.line {
+  width: 9mm;
+  color: #474543;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+table.data-table tr.is-key td {
+  background: #f1f8fe;
+  font-weight: 700;
+}
+
+table.data-table tr.is-total td {
+  border-top: 1.5px solid #013366;
+  border-bottom: none;
+  font-weight: 700;
+}
+
+table.data-table.data-table--compact {
+  font-size: 8.2pt;
+}
+
+table.data-table.data-table--compact td {
+  padding: 1.5mm 1.8mm;
+}
+
+.table-note {
+  margin: 1.5mm 0 0;
+  font-size: 7.5pt;
+  color: #474543;
+}

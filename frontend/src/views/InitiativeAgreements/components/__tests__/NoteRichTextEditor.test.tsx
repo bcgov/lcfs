@@ -6,7 +6,7 @@ import { NoteRichTextEditor } from '../NoteRichTextEditor'
 import { test } from '@/tests/utils/fixtures'
 
 const setAttribute = vi.fn()
-vi.mock('react-quill', async () => {
+vi.mock('react-quill-new', async () => {
   const React = await import('react')
   const MockQuill = React.forwardRef(function MockQuill(
     {
@@ -57,7 +57,7 @@ describe('NoteRichTextEditor', () => {
     ])
     expect(
       JSON.parse(screen.getByTestId('quill').dataset.formats ?? '[]')
-    ).toEqual(['bold', 'italic', 'list', 'bullet', 'indent', 'link'])
+    ).toEqual(['bold', 'italic', 'list', 'indent', 'link'])
   })
 
   test('labels the editable area and reports changes unchanged', ({
@@ -79,5 +79,23 @@ describe('NoteRichTextEditor', () => {
     )
 
     expect(screen.getByTestId('quill')).toHaveAttribute('readonly')
+  })
+
+  test('normalizes exported spaces without changing rich text markup', ({
+    render
+  }) => {
+    const onChange = vi.fn()
+    render(<NoteRichTextEditor value="" onChange={onChange} />)
+
+    fireEvent.change(screen.getByTestId('quill'), {
+      target: {
+        value:
+          '<p>A&nbsp;<strong>formatted\u00a0note</strong>&nbsp;&nbsp;&amp; text</p>'
+      }
+    })
+
+    expect(onChange).toHaveBeenCalledWith(
+      '<p>A <strong>formatted note</strong>  &amp; text</p>'
+    )
   })
 })

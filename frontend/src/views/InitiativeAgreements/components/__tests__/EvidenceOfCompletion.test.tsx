@@ -16,7 +16,7 @@ import { evidencePlainText } from '../evidenceRichText'
 import { roles } from '@/constants/roles'
 import { test } from '@/tests/utils/fixtures'
 
-vi.mock('react-quill', async () => {
+vi.mock('react-quill-new', async () => {
   const React = await import('react')
   interface MockQuillProps {
     value: string
@@ -36,6 +36,7 @@ vi.mock('react-quill', async () => {
       getModule: () => null
       getSelection: () => { index: number; length: number }
       getLength: () => number
+      getSemanticHTML: () => string
       insertText: (
         index: number,
         text: string,
@@ -60,6 +61,9 @@ vi.mock('react-quill', async () => {
           root: {
             get innerHTML() {
               return html.current
+                .replace(/<ul>/g, '<ol>')
+                .replace(/<\/ul>/g, '</ol>')
+                .replace(/<li>/g, '<li data-list="bullet">')
             },
             setAttribute: (name, value) =>
               input.current?.setAttribute(name, value)
@@ -67,6 +71,7 @@ vi.mock('react-quill', async () => {
           getModule: () => null,
           getSelection: () => ({ index: 0, length: 0 }),
           getLength: () => evidencePlainText(html.current).length + 1,
+          getSemanticHTML: () => html.current,
           insertText: (
             _index: number,
             text: string,
@@ -516,6 +521,40 @@ describe('EvidenceOfCompletion', () => {
     })
   })
 
+  test('preserves bullet lists when attaching a file and autosaving an answer', async ({
+    render,
+    app
+  }) => {
+    render(<EvidenceOfCompletion designatedActionId="9" />, app)
+    openEoc()
+    const field = screen.getByTestId('eoc-review-1')
+    fireEvent.focus(field)
+    fireEvent.change(field, {
+      target: { value: '<ul><li>Permits verified</li></ul>' }
+    })
+    const file = new File(['evidence'], 'permit.pdf', {
+      type: 'application/pdf'
+    })
+    fireEvent.change(screen.getByTestId('eoc-review-1-attach-input'), {
+      target: { files: [file] }
+    })
+    await waitFor(() =>
+      expect(field).toHaveValue('Permits verified\npermit.pdf')
+    )
+    await act(async () => {
+      fireEvent.blur(field)
+    })
+
+    expect(mockUpdate).toHaveBeenCalledWith(
+      {
+        evidenceRequirementId: 1,
+        analystReview:
+          '<ul><li>Permits verified</li></ul><a href="#eoc-document-42">permit.pdf</a> '
+      },
+      expect.any(Object)
+    )
+  })
+
   test('rejects invalid files without uploading and reports upload failures', async ({
     render,
     app
@@ -675,7 +714,7 @@ describe('EvidenceOfCompletion', () => {
     })
   }
 
-  test('autosaves rich HTML on blur and acknowledges a successful save', async ({
+  test('autosaves rich HTML with ordinary spaces on blur and acknowledges a successful save', async ({
     render,
     app
   }) => {
@@ -684,7 +723,7 @@ describe('EvidenceOfCompletion', () => {
     editField('review')
     const field = screen.getByTestId('eoc-review-1')
     fireEvent.change(field, {
-      target: { value: '<p><strong>Permits</strong> verified.</p>' }
+      target: { value: '<p><strong>Permits</strong>&nbsp;verified.</p>' }
     })
     expect(mockUpdate).not.toHaveBeenCalled()
     await saveField('review')
@@ -822,16 +861,7 @@ describe('EvidenceOfCompletion', () => {
         screen.getByTestId('eoc-description-1').getAttribute('data-formats') ??
           ''
       )
-    ).toEqual([
-      'size',
-      'bold',
-      'italic',
-      'align',
-      'list',
-      'bullet',
-      'indent',
-      'link'
-    ])
+    ).toEqual(['size', 'bold', 'italic', 'align', 'list', 'indent', 'link'])
     expect(
       JSON.parse(
         screen.getByTestId('eoc-description-1').getAttribute('data-toolbar') ??

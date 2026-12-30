@@ -180,7 +180,12 @@ exit "$EXIT_STATUS"
         dump = SCRIPT.split("excluded_tables=$(psql", 1)[1].split('")', 1)[0]
         for kept in ("fuel_code", "allocation_agreement", "pathway%", "lcjfip_%"):
             self.assertNotIn(f"\\$\\${kept}\\$\\$", dump)
-        for omitted in ("user_login_history", "ci_application", "lcjfip_application"):
+        for omitted in (
+            "user_login_history",
+            "ci_application",
+            "lcjfip_application",
+            "generated_document",
+        ):
             self.assertIn(f"\\$\\${omitted}\\$\\$", dump)
 
     def test_completed_import_does_not_reset_schema(self):

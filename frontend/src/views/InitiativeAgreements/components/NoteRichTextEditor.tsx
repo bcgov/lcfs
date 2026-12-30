@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
-import ReactQuill from 'react-quill'
-import 'react-quill/dist/quill.snow.css'
+import type ReactQuill from 'react-quill-new'
+import 'quill-next/dist/quill.snow.css'
 
 import BCBox from '@/components/BCBox'
+import BCQuill from '@/components/BCQuill'
 
 interface NoteRichTextEditorProps {
   value: string
@@ -22,10 +23,8 @@ const NOTE_MODULES: Record<string, unknown> = {
   keyboard: { bindings: { tab: false } }
 }
 
-const NOTE_FORMATS = ['bold', 'italic', 'list', 'bullet', 'indent', 'link']
+const NOTE_FORMATS = ['bold', 'italic', 'list', 'indent', 'link']
 
-// Emits the editor's HTML unchanged: rewriting it on every keystroke would
-// reset the cursor. The form sanitizes on save and the server again on store.
 export const NoteRichTextEditor = ({
   value,
   onChange,
@@ -55,7 +54,7 @@ export const NoteRichTextEditor = ({
         }
       }}
     >
-      <ReactQuill
+      <BCQuill
         ref={quillRef}
         theme="snow"
         value={value}
