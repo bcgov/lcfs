@@ -443,20 +443,22 @@ export const GlobalSearch = () => {
   }, [debouncedQuery, data, sectionFilter])
   const hasQuery = debouncedQuery.length >= 2
   const pageItems: SearchResultItem[] = hasQuery
-    ? findPages(debouncedQuery, isGov, hasAnyRole)
-        .filter(
-          (page) =>
-            PUBLIC_SEARCH_ROUTES.has(page.route) ||
-            canAccessApplicationRoute(page.route, currentUser ?? {})
-        )
-        .map((page, index) => ({
-          entityType: 'page',
-          entityId: index,
-          title: page.label,
-          subtitle: page.section,
-          details: [{ label: 'Section', value: page.section }],
-          route: page.route
-        }))
+    ? findPages(
+        debouncedQuery,
+        isGov,
+        hasAnyRole,
+        5,
+        (route) =>
+          PUBLIC_SEARCH_ROUTES.has(route) ||
+          canAccessApplicationRoute(route, currentUser ?? {})
+      ).map((page, index) => ({
+        entityType: 'page',
+        entityId: index,
+        title: page.label,
+        subtitle: page.section,
+        details: [{ label: 'Section', value: page.section }],
+        route: page.route
+      }))
     : []
   const pageGroups: SearchGroup[] = pageItems.length
     ? [{ entityType: 'page', label: 'Pages', items: pageItems }]
