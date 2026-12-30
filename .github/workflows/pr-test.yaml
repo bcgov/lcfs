@@ -22,6 +22,18 @@ permissions:
   issues: write
 
 jobs:
+  workflow-scripts:
+    name: "Workflow Script Tests"
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Test the workflow scripts
+        run: node --test .github/scripts/ticket-preview-links.test.js
+
   alembic-heads:
     name: "Alembic Single Head"
     if: ${{ !github.event.pull_request.draft }}
