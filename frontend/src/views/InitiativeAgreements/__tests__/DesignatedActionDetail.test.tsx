@@ -319,6 +319,45 @@ describe('DesignatedActionDetail', () => {
     ).toHaveLength(0)
   })
 
+  for (const [submissionStatus, submissionSubStatus, shown, milestones] of [
+    ['Submitted', 'Under Review', 'Cancelled', 0],
+    ['Recommended by manager', null, 'Cancelled', 0],
+    ['Approved', null, 'Approved', 3]
+  ] as const) {
+    test(`a canceled package shows ${submissionStatus} as ${shown} (#5758)`, ({
+      render,
+      app
+    }) => {
+      mockProfile.mockReturnValue({
+        data: {
+          ...action,
+          currentStatus: { status: 'Cancelled', displayOrder: 100 },
+          submissionStatus,
+          submissionSubStatus,
+          agreementLifecycleStatus: 'Canceled',
+          packageEditable: false,
+          canEditPackage: false,
+          daActivityOpen: false,
+          availableActions: []
+        },
+        isLoading: false,
+        isError: false,
+        error: null
+      })
+      render(<DesignatedActionDetail />, app)
+
+      expect(screen.getByTestId('action-status-chip')).toHaveTextContent(shown)
+      expect(
+        screen.queryByTestId('action-sub-status-chip')
+      ).not.toBeInTheDocument()
+      expect(
+        screen
+          .getByTestId('designated-action-stepper')
+          .querySelectorAll('.MuiStepLabel-label.Mui-completed')
+      ).toHaveLength(milestones)
+    })
+  }
+
   test('navigates between sibling actions and disables the edges', ({
     render,
     app

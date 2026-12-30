@@ -153,6 +153,7 @@ from lcfs.web.api.initiative_agreement.workflow import (
     has_any_role,
     hidden_lifecycle_statuses,
     initial_lifecycle_status,
+    is_canceled_undecided,
     is_government,
     is_hidden_from,
     is_package_closed,
@@ -417,22 +418,31 @@ class InitiativeAgreementServices:
         organization_submission_status; before that, the action's own status
         reads through organization_da_status. The recommendation, the
         analyst working on it and the sub-status are left out.
+
+        Once the package is canceled, an undecided submission no longer
+        speaks for the action: everyone reads Cancelled, and no sub-status or
+        pending recommendation (#5758).
         """
         submission_status = review_state["status"] if review_state else None
+        status = action.current_status.status
+        canceled_undecided = is_canceled_undecided(status, submission_status)
         if user is None or user_has_roles(user, [RoleEnum.GOVERNMENT]):
             return action.model_copy(
                 update={
                     "submission_status": submission_status,
                     "submission_sub_status": (
-                        review_state["sub_status"] if review_state else None
+                        review_state["sub_status"]
+                        if review_state and not canceled_undecided
+                        else None
                     ),
                     "submission_recommended": (
-                        review_state["recommended"] if review_state else None
+                        review_state["recommended"]
+                        if review_state and not canceled_undecided
+                        else None
                     ),
                 }
             )
-        status = action.current_status.status
-        if review_state:
+        if review_state and not canceled_undecided:
             shown = organization_submission_status(submission_status)
         else:
             shown = organization_da_status(status, submitted=status != "Not started")
@@ -3198,8 +3208,13 @@ class InitiativeAgreementServices:
     def _organization_eoc_da_status(action, latest):
         """The action's status as an organization sees it on the EOC page:
         once something is submitted, the submission's masked status (#5755);
-        before, the action's own status through organization_da_status."""
-        if latest is not None and latest.status != SUBMISSION_STATUS_DRAFT:
+        before, or if the package was canceled before a decision (#5758), the
+        action's own status through organization_da_status."""
+        if (
+            latest is not None
+            and latest.status != SUBMISSION_STATUS_DRAFT
+            and not is_canceled_undecided(action.current_status.status, latest.status)
+        ):
             return organization_submission_status(latest.status)
         return organization_da_status(action.current_status.status, submitted=False)
 
@@ -3241,6 +3256,9 @@ class InitiativeAgreementServices:
                 ),
             )
         ]
+        canceled_undecided = latest is not None and is_canceled_undecided(
+            action.current_status.status, latest.status
+        )
         requirement_snapshot = self._eoc_requirement_snapshot(requirements)
         review_actors = (
             await self.repo.get_history_users(
@@ -3387,7 +3405,11 @@ class InitiativeAgreementServices:
             ),
             sibling_action_ids=sibling_action_ids,
             da_status=(
-                (latest.status if latest else action.current_status.status)
+                (
+                    latest.status
+                    if latest and not canceled_undecided
+                    else action.current_status.status
+                )
                 if government
                 else self._organization_eoc_da_status(action, latest)
             ),
@@ -3395,6 +3417,7 @@ class InitiativeAgreementServices:
                 self._submission_sub_status(latest)
                 if government
                 and latest is not None
+                and not canceled_undecided
                 and latest.status in SUBMISSION_STATUSES_WITH_SUB_STATUS
                 else None
             ),

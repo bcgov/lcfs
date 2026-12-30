@@ -21,7 +21,11 @@ from lcfs.db.models.initiative_agreement import (
     InitiativeAgreement,
     InitiativeAgreementLifecycleHistory,
 )
-from lcfs.db.models.initiative_agreement.DaEocSubmission import DaEocSubmission
+from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+    EVENT_SUB_STATUS_CHANGE,
+    DaEocSubmission,
+    DaEocSubmissionHistory,
+)
 from lcfs.db.models.initiative_agreement.DesignatedAction import DesignatedAction
 from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     EVENT_STATUS_CHANGE,
@@ -786,6 +790,144 @@ async def test_the_dashboard_counts_and_the_grid_follow(
     after = await counts()
     assert after["underway"] == before["underway"] - 1
     assert after["completed"] == before["completed"] + (1 if step == COMPLETE else 0)
+
+
+@pytest.mark.anyio
+async def test_cancel_takes_undecided_submissions_off_the_directors_list(
+    client, fastapi_app, set_mock_user, dbsession
+):
+    """Nobody can act on them any more, so they read Cancelled in the list,
+    its filter and sort, the dashboard count and every API row. Decided ones
+    keep their status."""
+    statuses = (
+        "Submitted",
+        "Recommended by analyst",
+        "Recommended by manager",
+        "Approved",
+        "Rejected",
+        None,
+    )
+    package = await _seed(dbsession, "IA-5758-UNDECIDED", submissions=statuses)
+    submitted = await dbsession.scalar(
+        select(DaEocSubmission).where(
+            DaEocSubmission.designated_action_id == package.action_ids[0]
+        )
+    )
+    dbsession.add(
+        DaEocSubmissionHistory(
+            da_eoc_submission_id=submitted.da_eoc_submission_id,
+            event=EVENT_SUB_STATUS_CHANGE,
+            sub_status="Under Review",
+        )
+    )
+    await dbsession.flush()
+
+    def as_user(roles, details=None):
+        fastapi_app.middleware_stack = None
+        set_mock_user(fastapi_app, roles, details)
+
+    async def count():
+        response = await client.get(
+            fastapi_app.url_path_for("get_director_review_counts")
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["designatedActions"]
+
+    async def listed(status=None, module_wide=False):
+        response = await client.post(
+            (
+                fastapi_app.url_path_for("get_all_designated_actions")
+                if module_wide
+                else fastapi_app.url_path_for(
+                    "get_designated_actions", initiative_agreement_id=package.id
+                )
+            ),
+            json={
+                "page": 1,
+                "size": 200,
+                "sortOrders": [{"field": "currentStatus", "direction": "asc"}],
+                "filters": (
+                    [
+                        {
+                            "field": "currentStatus",
+                            "filterType": "text",
+                            "type": "equals",
+                            "filter": status,
+                        }
+                    ]
+                    if status
+                    else []
+                ),
+            },
+        )
+        assert response.status_code == 200, response.text
+        return [
+            row
+            for row in response.json()["designatedActions"]
+            if row["designatedActionId"] in package.action_ids
+        ]
+
+    def numbers(rows):
+        return [row["actionNumber"] for row in rows]
+
+    async def evidence(number):
+        response = await client.get(
+            fastapi_app.url_path_for(
+                "get_eoc", designated_action_id=package.action_ids[number - 1]
+            )
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    as_user(IDIR_DIRECTOR)
+    before = await count()
+    for module_wide in (False, True):
+        assert numbers(await listed("Recommended by manager", module_wide)) == [3]
+    assert numbers(await listed("Submitted - Under Review")) == [1]
+    assert (await evidence(1))["subStatus"] == "Under Review"
+
+    assert (await _close(client, fastapi_app, package.id, CANCEL)).status_code == 200
+
+    assert await count() == before - 1
+    for module_wide in (False, True):
+        for gone in (
+            "Submitted - Under Review",
+            "Recommended by analyst",
+            "Recommended by manager",
+        ):
+            assert await listed(gone, module_wide) == []
+        assert sorted(numbers(await listed("Cancelled", module_wide))) == [1, 2, 3, 6]
+        assert numbers(await listed("Approved", module_wide)) == [4]
+        assert numbers(await listed("Rejected", module_wide)) == [5]
+    # Sorted by the status shown: decided ones first, then the Cancelled.
+    rows = await listed()
+    assert numbers(rows)[:2] == [4, 5]
+
+    # The rows carry what the list filters on.
+    for row in rows:
+        assert row["currentStatus"]["status"] == "Cancelled"
+        assert row["submissionStatus"] == statuses[row["actionNumber"] - 1]
+        assert row["submissionSubStatus"] is None
+        assert row["submissionRecommended"] is None
+    shown = ["Cancelled"] * 3 + ["Approved", "Rejected", "Cancelled"]
+    for number, status in enumerate(shown, start=1):
+        page = await evidence(number)
+        assert (page["daStatus"], page["subStatus"]) == (status, None)
+
+    # The organization reads the same.
+    as_user(BCEID_SIGNER, {"organization_id": package.org_id})
+    profile = await client.get(
+        fastapi_app.url_path_for(
+            "get_initiative_agreement_profile", initiative_agreement_id=package.id
+        )
+    )
+    assert profile.status_code == 200, profile.text
+    assert {
+        row["actionNumber"]: row["currentStatus"]["status"]
+        for row in profile.json()["designatedActions"]
+    } == dict(enumerate(shown, start=1))
+    for number, status in enumerate(shown, start=1):
+        assert (await evidence(number))["daStatus"] == status
 
 
 def _run_migration(connection, direction):

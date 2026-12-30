@@ -225,7 +225,9 @@ async def test_only_the_submission_status_shows_once_submitted(eoc, da_status):
     await eoc.submit()
     await eoc.set_da_status(da_status)
     eoc.as_bceid()
-    assert (await eoc.get())["daStatus"] == "Submitted"
+    # Except Cancelled: the package closed before a decision (#5758).
+    shown = "Cancelled" if da_status == "Cancelled" else "Submitted"
+    assert (await eoc.get())["daStatus"] == shown
 
 
 @pytest.mark.anyio

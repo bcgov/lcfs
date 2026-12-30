@@ -568,6 +568,19 @@ SUBMISSION_STATUS_REJECTED = "Rejected"
 # Approved and Rejected are final: the submission is locked for every role.
 SUBMISSION_FINAL_STATUSES = (SUBMISSION_STATUS_APPROVED, SUBMISSION_STATUS_REJECTED)
 
+
+def is_canceled_undecided(da_status, submission_status) -> bool:
+    """Whether the package was canceled before this submission was decided
+    (#5758). Nobody can act on it any more, so the designated action shows
+    its own status, Cancelled, instead of the submission's. Approved and
+    Rejected stay. _shown_da_status applies the same rule in SQL."""
+    return (
+        da_status == STATUS_CANCELLED
+        and submission_status is not None
+        and submission_status not in SUBMISSION_FINAL_STATUSES
+    )
+
+
 # Sub-statuses (Assigned, Under Review, Information requested, Information
 # updated) are internal workflow tracking that exists only while a
 # submission is Submitted (#5757).

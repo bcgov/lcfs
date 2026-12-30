@@ -135,6 +135,15 @@ describe('designatedActionColDefs', () => {
       })
     ).toBe('Underway')
     expect(invokeGridCallback(column.valueGetter, { data: undefined })).toBe('')
+    // Canceled before a decision (#5758): the action's own status.
+    expect(
+      invokeGridCallback(column.valueGetter, {
+        data: {
+          currentStatus: { status: 'Cancelled' },
+          submissionStatus: 'Recommended by manager'
+        }
+      })
+    ).toBe('Cancelled')
     // Sorting stays on (server-side, by workflow order).
     expect(column.sortable).not.toBe(false)
   })

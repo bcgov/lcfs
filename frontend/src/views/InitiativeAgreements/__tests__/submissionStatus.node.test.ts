@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test'
-import { isPackageClosed, reviewProgress } from '../submissionStatus'
+import {
+  isPackageClosed,
+  reviewOpen,
+  reviewProgress,
+  reviewStatus,
+  reviewStatusLabel,
+  reviewSubStatus
+} from '../submissionStatus'
 
 describe('reviewProgress', () => {
   test("uses the action's own status before anything is submitted", () => {
@@ -33,6 +40,51 @@ describe('reviewProgress', () => {
         submissionSubStatus: sub
       })
     ).toBe(progress)
+  })
+})
+
+describe('a submission whose package was canceled (#5758)', () => {
+  const canceled = (submissionStatus: string | null, sub?: string) => ({
+    currentStatus: { status: 'Cancelled', displayOrder: 100 },
+    submissionStatus,
+    submissionSubStatus: sub
+  })
+
+  test.each([
+    [null, undefined],
+    ['Submitted', undefined],
+    ['Submitted', 'Under Review'],
+    ['Recommended by analyst', undefined],
+    ['Recommended by manager', undefined]
+  ])('undecided reads Cancelled: %s, %s', (status, sub) => {
+    const row = canceled(status, sub)
+    expect(reviewStatus(row)).toBe('Cancelled')
+    expect(reviewStatusLabel(row)).toBe('Cancelled')
+    expect(reviewSubStatus(row)).toBeNull()
+    expect(reviewOpen(row)).toBe(false)
+    expect(reviewProgress(row)).toBe(0)
+  })
+
+  test.each([
+    ['Approved', 70],
+    ['Rejected', 50]
+  ])('%s keeps its status', (status, progress) => {
+    const row = canceled(status)
+    expect(reviewStatus(row)).toBe(status)
+    expect(reviewStatusLabel(row)).toBe(status)
+    expect(reviewOpen(row)).toBe(false)
+    expect(reviewProgress(row)).toBe(progress)
+  })
+
+  test('an open package still shows the submission', () => {
+    const row = {
+      currentStatus: { status: 'Underway' },
+      submissionStatus: 'Submitted',
+      submissionSubStatus: 'Under Review'
+    }
+    expect(reviewStatusLabel(row)).toBe('Submitted - Under Review')
+    expect(reviewSubStatus(row)).toBe('Under Review')
+    expect(reviewOpen(row)).toBe(true)
   })
 })
 

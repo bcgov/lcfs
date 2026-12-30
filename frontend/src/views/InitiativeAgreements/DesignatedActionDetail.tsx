@@ -55,6 +55,7 @@ import {
   reviewOpen,
   reviewProgress,
   reviewStatus,
+  reviewSubStatus,
   visuallyHidden
 } from './submissionStatus'
 import { RemoveDesignatedAction } from './components/RemoveDesignatedAction'
@@ -383,7 +384,7 @@ const DesignatedActionDetailIDIR = () => {
                     {reviewStatus(action)}
                   </BCBox>
                 )}
-                {action.submissionSubStatus && (
+                {reviewSubStatus(action) && (
                   <BCBox
                     component="span"
                     data-test="action-sub-status-chip"
@@ -398,7 +399,7 @@ const DesignatedActionDetailIDIR = () => {
                     }}
                   >
                     {t('initiativeAgreement:submissionReview.subStatus', {
-                      subStatus: action.submissionSubStatus
+                      subStatus: reviewSubStatus(action)
                     })}
                   </BCBox>
                 )}
