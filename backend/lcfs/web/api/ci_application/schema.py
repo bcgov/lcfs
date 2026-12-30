@@ -341,6 +341,59 @@ class CIApplicationStep1Schema(BaseSchema):
 # ---------------------------------------------------------------------------
 
 
+class PathwayDataTypeEnum(str, Enum):
+    """Type of data a pathway is based on (#5664). One or more per pathway."""
+
+    Operational = "Operational"
+    Design = "Design"
+    Trial = "Trial"
+
+
+# Display / storage order for a pathway's data types.
+PATHWAY_DATA_TYPE_ORDER = [member.value for member in PathwayDataTypeEnum]
+
+
+def normalize_pathway_data_types(values: Any) -> List[str]:
+    """De-duplicate and order data types; unknown values raise ValueError."""
+    if values is None:
+        return []
+    if isinstance(values, (str, PathwayDataTypeEnum)):
+        values = [values]
+    selected = set()
+    for value in values:
+        raw = value.value if isinstance(value, PathwayDataTypeEnum) else value
+        selected.add(PathwayDataTypeEnum(raw).value)
+    return [value for value in PATHWAY_DATA_TYPE_ORDER if value in selected]
+
+
+def pathway_requires_operating_dates(data_types: Optional[List[str]]) -> bool:
+    """Dates are optional only when Design is the sole data type."""
+    return normalize_pathway_data_types(data_types) != [
+        PathwayDataTypeEnum.Design.value
+    ]
+
+
+def operating_dates_cover_full_year(
+    operating_data_from: Optional[date], operating_data_to: Optional[date]
+) -> bool:
+    """True when the inclusive range spans at least one full year.
+
+    2025-01-01 to 2025-12-31 is a full year; 2025-01-01 to 2025-12-30 is not.
+    A start of Feb 29 is measured to Feb 28 of the next year.
+    """
+    if not operating_data_from or not operating_data_to:
+        return False
+    try:
+        anniversary = operating_data_from.replace(year=operating_data_from.year + 1)
+    except ValueError:
+        anniversary = operating_data_from.replace(
+            year=operating_data_from.year + 1, month=3, day=1
+        )
+    return (operating_data_to - operating_data_from).days + 1 >= (
+        anniversary - operating_data_from
+    ).days
+
+
 class PathwayInputSchema(BaseSchema):
     """
     Single row submitted from the Step 2 AG Grid.
@@ -354,7 +407,7 @@ class PathwayInputSchema(BaseSchema):
     pathway_id: Optional[int] = None
     application_type_id: int
     fuel_code_type_id: int
-    design_data: bool
+    data_types: List[str] = Field(..., min_length=1)
     operating_data_from: Optional[date] = None
     operating_data_to: Optional[date] = None
     fuel_code_id: Optional[int] = None
@@ -372,14 +425,32 @@ class PathwayInputSchema(BaseSchema):
     )
     additional_attribute_ids: List[int] = Field(default_factory=list)
 
+    @field_validator("data_types", mode="before")
+    @classmethod
+    def _normalize_data_types(cls, value: Any) -> List[str]:
+        try:
+            normalized = normalize_pathway_data_types(value)
+        except ValueError:
+            raise ValueError(
+                "Data type must be one or more of: "
+                + ", ".join(PATHWAY_DATA_TYPE_ORDER)
+                + "."
+            )
+        if not normalized:
+            raise ValueError("At least one data type is required.")
+        return normalized
+
     @model_validator(mode="after")
     def _validate_dates(self):
-        if not self.design_data and (
+        if pathway_requires_operating_dates(self.data_types) and (
             self.operating_data_from is None or self.operating_data_to is None
         ):
             raise RequestValidationError([{
                 "loc": ("operatingDataFrom",),
-                "msg": "Operating data collection date range is required when design data is No.",
+                "msg": (
+                    "Operating data collection date range is required when "
+                    "data type includes Operational or Trial."
+                ),
                 "type": "value_error",
             }])
         if (
@@ -422,7 +493,7 @@ class PathwaySchema(BaseSchema):
     application_type: Optional[PathwayApplicationTypeSchema] = None
     fuel_code_type_id: int
     fuel_code_type: Optional[PathwayFuelCodeTypeSchema] = None
-    design_data: bool
+    data_types: List[str] = Field(default_factory=list)
     operating_data_from: Optional[date] = None
     operating_data_to: Optional[date] = None
     fuel_code_id: Optional[int] = None

@@ -5,7 +5,9 @@ import {
   buildPathwayColDefs,
   ciApplicationPathwaySummaryColDefs,
   isRenewalRow,
+  normalizeDataTypes,
   normalizeTransportModeDistances,
+  operatingDatesCoverFullYear,
   rowToApiPayload,
   validatePathwayRow
 } from '@/views/CarbonIntensity/components/_step2Schema'
@@ -15,12 +17,17 @@ const APPLICATION_TYPES = [
   { pathwayApplicationTypeId: 2, type: 'Renewal' }
 ]
 
+const FUEL_CODE_TYPES = [
+  { pathwayFuelCodeTypeId: 1, type: '1-year provisional' },
+  { pathwayFuelCodeTypeId: 2, type: '3-year' }
+]
+
 const validRow = {
   id: 'r1',
   pathwayId: null,
   applicationTypeId: 1,
   fuelCodeTypeId: 1,
-  designData: false,
+  dataTypes: ['Operational'],
   operatingDataFrom: '2025-01-01',
   operatingDataTo: '2025-12-31',
   fuelCodeId: null,
@@ -107,7 +114,7 @@ describe('validatePathwayRow', () => {
       APPLICATION_TYPES
     )
     expect(errs).toContain('fuelCodeTypeId')
-    expect(errs).toContain('designData')
+    expect(errs).toContain('dataTypes')
     expect(errs).not.toContain('operatingDataFrom')
     expect(errs).not.toContain('operatingDataTo')
     expect(errs).toContain('proposedCi')
@@ -142,12 +149,12 @@ describe('validatePathwayRow', () => {
     )
   })
 
-  it('does not require operating dates for design data rows', () => {
+  it('does not require operating dates when Design is the only data type', () => {
     expect(
       validatePathwayRow(
         {
           ...validRow,
-          designData: true,
+          dataTypes: ['Design'],
           operatingDataFrom: '',
           operatingDataTo: ''
         },
@@ -156,11 +163,17 @@ describe('validatePathwayRow', () => {
     ).toEqual([])
   })
 
-  it('requires operating dates for operational data rows', () => {
+  it.each([
+    [['Operational']],
+    [['Trial']],
+    [['Design', 'Operational']],
+    [['Design', 'Trial']],
+    [['Operational', 'Design', 'Trial']]
+  ])('requires operating dates for data types %j', (dataTypes) => {
     const errs = validatePathwayRow(
       {
         ...validRow,
-        designData: false,
+        dataTypes,
         operatingDataFrom: '',
         operatingDataTo: ''
       },
@@ -169,6 +182,67 @@ describe('validatePathwayRow', () => {
     expect(errs).toContain('operatingDataFrom')
     expect(errs).toContain('operatingDataTo')
   })
+
+  it('flags an empty data type selection', () => {
+    expect(
+      validatePathwayRow({ ...validRow, dataTypes: [] }, APPLICATION_TYPES)
+    ).toContain('dataTypes')
+  })
+
+  it.each([
+    [['Operational']],
+    [['Operational', 'Design']],
+    [['Operational', 'Trial']]
+  ])(
+    'requires a full year of dates for %j on a 3-year fuel code',
+    (dataTypes) => {
+      const errs = validatePathwayRow(
+        {
+          ...validRow,
+          fuelCodeTypeId: 2,
+          dataTypes,
+          operatingDataFrom: '2025-01-01',
+          operatingDataTo: '2025-06-30'
+        },
+        APPLICATION_TYPES,
+        FUEL_CODE_TYPES
+      )
+      expect(errs).toContain('operatingDataFrom')
+      expect(errs).toContain('operatingDataTo')
+    }
+  )
+
+  it('accepts a full year of Operational dates on a 3-year fuel code', () => {
+    expect(
+      validatePathwayRow(
+        { ...validRow, fuelCodeTypeId: 2 },
+        APPLICATION_TYPES,
+        FUEL_CODE_TYPES
+      )
+    ).toEqual([])
+  })
+
+  it.each([
+    ['Trial on a 3-year fuel code', 2, ['Trial']],
+    ['Operational on a 1-year fuel code', 1, ['Operational']]
+  ])(
+    'does not require a full year for %s',
+    (_label, fuelCodeTypeId, dataTypes) => {
+      expect(
+        validatePathwayRow(
+          {
+            ...validRow,
+            fuelCodeTypeId,
+            dataTypes,
+            operatingDataFrom: '2025-01-01',
+            operatingDataTo: '2025-06-30'
+          },
+          APPLICATION_TYPES,
+          FUEL_CODE_TYPES
+        )
+      ).toEqual([])
+    }
+  )
 
   it('accepts Adjacent transport modes because their distance defaults to zero', () => {
     const errs = validatePathwayRow(
@@ -209,7 +283,7 @@ describe('rowToApiPayload', () => {
       coproducts: '   '
     })
     expect(payload.proposedCi).toBe(5.61)
-    expect(payload.designData).toBe(false)
+    expect(payload.dataTypes).toEqual(['Operational'])
     expect(payload.feedstockTransportMode).toEqual([
       { transportMode: 'Truck', distance: '100' }
     ])
@@ -251,7 +325,7 @@ describe('apiToRow', () => {
       pathwayId: 7,
       applicationTypeId: 2,
       fuelCodeTypeId: 1,
-      designData: true,
+      dataTypes: ['Trial', 'Design'],
       operatingDataFrom: '2025-01-01',
       operatingDataTo: '2025-12-31',
       fuelCodeId: 42,
@@ -266,14 +340,38 @@ describe('apiToRow', () => {
       finishedFuelTransportDistance: 75
     })
     expect(row.pathwayId).toBe(7)
-    expect(row.designData).toBe(true)
+    expect(row.dataTypes).toEqual(['Design', 'Trial'])
     expect(row.proposedCi).toBe(23.23)
     expect(row.id).toBe('pathway-7')
   })
 })
 
-describe('buildPathwayColDefs — design data column', () => {
-  it('places Design data immediately after Proposed fuel code type', () => {
+describe('normalizeDataTypes', () => {
+  it('orders, de-duplicates and drops unknown values', () => {
+    expect(
+      normalizeDataTypes(['Trial', 'Operational', 'Trial', 'Bogus'])
+    ).toEqual(['Operational', 'Trial'])
+    expect(normalizeDataTypes('Design, Trial')).toEqual(['Design', 'Trial'])
+    expect(normalizeDataTypes(null)).toEqual([])
+  })
+})
+
+describe('operatingDatesCoverFullYear', () => {
+  it.each([
+    ['2025-01-01', '2025-12-31', true],
+    ['2025-01-01', '2025-12-30', false],
+    ['2025-03-15', '2026-03-14', true],
+    ['2025-01-01', '2026-06-30', true],
+    ['2024-02-29', '2025-02-28', true],
+    ['2024-02-29', '2025-02-27', false],
+    ['', '2025-12-31', false]
+  ])('%s to %s -> %s', (from, to, expected) => {
+    expect(operatingDatesCoverFullYear(from, to)).toBe(expected)
+  })
+})
+
+describe('buildPathwayColDefs — data type column', () => {
+  it('places Data type immediately after Proposed fuel code type', () => {
     const cols = buildPathwayColDefs({
       optionsData: {},
       canEdit: true
@@ -281,7 +379,22 @@ describe('buildPathwayColDefs — design data column', () => {
     const fuelCodeTypeIndex = cols.findIndex(
       (c) => c.field === 'fuelCodeTypeId'
     )
-    expect(cols[fuelCodeTypeIndex + 1].field).toBe('designData')
+    expect(cols[fuelCodeTypeIndex + 1].field).toBe('dataTypes')
+    expect(cols[fuelCodeTypeIndex + 1].headerName).toBe('Data type')
+  })
+
+  it('is a multi-select of Operational, Design and Trial', () => {
+    const column = getColumn(
+      buildPathwayColDefs({ optionsData: {}, canEdit: true }),
+      'dataTypes'
+    )
+    expect(column.cellEditorParams).toMatchObject({
+      options: ['Operational', 'Design', 'Trial'],
+      multiple: true
+    })
+    const data = { dataTypes: [] as string[] }
+    invoke(column.valueSetter, { data, newValue: ['Trial', 'Design'] })
+    expect(data.dataTypes).toEqual(['Design', 'Trial'])
   })
 })
 

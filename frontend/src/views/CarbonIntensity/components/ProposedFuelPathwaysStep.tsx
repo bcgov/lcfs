@@ -26,6 +26,8 @@ import {
   buildPathwayColDefs,
   defaultColDef,
   fieldLabels,
+  hasPartialYearOperatingData,
+  requiresOperatingDates,
   rowToApiPayload,
   validatePathwayRow
 } from './_step2Schema'
@@ -53,7 +55,7 @@ const createEmptyRow = (): PathwayRow => ({
   pathwayId: null,
   applicationTypeId: null,
   fuelCodeTypeId: null,
-  designData: null,
+  dataTypes: [],
   operatingDataFrom: '',
   operatingDataTo: '',
   fuelCodeId: null,
@@ -136,7 +138,11 @@ export const ProposedFuelPathwaysStep = ({
       setErrors((prev) => {
         if (!prev[row.id]) return prev
         const applicationTypes = optionsData?.pathwayApplicationTypes || []
-        const remaining = validatePathwayRow(row, applicationTypes)
+        const remaining = validatePathwayRow(
+          row,
+          applicationTypes,
+          optionsData?.pathwayFuelCodeTypes || []
+        )
         const next = { ...prev }
         if (remaining.length) {
           next[row.id] = remaining
@@ -222,6 +228,7 @@ export const ProposedFuelPathwaysStep = ({
 
     const rows = collectGridRows()
     const applicationTypes = optionsData?.pathwayApplicationTypes || []
+    const fuelCodeTypes = optionsData?.pathwayFuelCodeTypes || []
 
     if (!rows.length) {
       const message = t('carbonIntensity:step2.validation.atLeastOneRow')
@@ -233,16 +240,23 @@ export const ProposedFuelPathwaysStep = ({
     const newErrors: Record<string, string[]> = {}
     let hasDateOrderIssue = false
     let hasOperationalDateRangeIssue = false
+    let hasFullYearIssue = false
     rows.forEach((row) => {
-      const fieldErrors = validatePathwayRow(row, applicationTypes)
+      const fieldErrors = validatePathwayRow(
+        row,
+        applicationTypes,
+        fuelCodeTypes
+      )
       if (fieldErrors.length) {
         newErrors[row.id] = fieldErrors
         if (
-          row.designData === false &&
-          (fieldErrors.includes('operatingDataFrom') ||
-            fieldErrors.includes('operatingDataTo'))
+          requiresOperatingDates(row.dataTypes) &&
+          (!row.operatingDataFrom || !row.operatingDataTo)
         ) {
           hasOperationalDateRangeIssue = true
+        }
+        if (hasPartialYearOperatingData(row, fuelCodeTypes)) {
+          hasFullYearIssue = true
         }
         if (
           row.operatingDataFrom &&
@@ -272,6 +286,10 @@ export const ProposedFuelPathwaysStep = ({
       let message
       if (hasDateOrderIssue) {
         message = t('carbonIntensity:step2.validation.dateOrder')
+      } else if (hasFullYearIssue) {
+        message = t(
+          'carbonIntensity:step2.validation.operationalFullYearRequired'
+        )
       } else if (hasOperationalDateRangeIssue) {
         message = t(
           'carbonIntensity:step2.validation.operatingDateRangeRequired'
