@@ -293,6 +293,47 @@ IN_REVIEW_STATUSES = (
     STATUS_RETURNED,
 )
 
+# What an organization (BCeID) sees of the DA/EOC review (#5754, #5503).
+# Internal review steps read as Submitted: the designated action's review
+# statuses, the submission statuses Recommended by analyst and Recommended by
+# manager, and every sub-status. Only these pass through unchanged. Every
+# API response that carries a DA or submission status to an organization
+# goes through organization_da_status or organization_submission_status.
+ORGANIZATION_SUBMITTED = "Submitted"
+DA_STATUSES_SHOWN_TO_ORGANIZATIONS = (
+    STATUS_NOT_STARTED,
+    STATUS_INFORMATION_REQUESTED,
+    STATUS_APPROVED,
+    STATUS_REJECTED,
+    STATUS_CANCELLED,
+)
+SUBMISSION_STATUSES_SHOWN_TO_ORGANIZATIONS = (
+    "Draft",
+    ORGANIZATION_SUBMITTED,
+    "Approved",
+    "Rejected",
+)
+
+
+def organization_submission_status(status):
+    """A DA/EOC submission status as an organization sees it."""
+    if status is None or status in SUBMISSION_STATUSES_SHOWN_TO_ORGANIZATIONS:
+        return status
+    return ORGANIZATION_SUBMITTED
+
+
+def organization_da_status(status, *, submitted: bool = True):
+    """A designated action's status as an organization sees it.
+
+    Every internal review step reads as Submitted once evidence has been
+    submitted, and as Not started before. Information requested passes
+    through: it is the organization's cue to respond (#5545).
+    """
+    if status in DA_STATUSES_SHOWN_TO_ORGANIZATIONS:
+        return status
+    return ORGANIZATION_SUBMITTED if submitted else STATUS_NOT_STARTED
+
+
 ACTION_ACCEPT_EVIDENCE = "accept_evidence"
 ACTION_REQUEST_INFORMATION = "request_information"
 ACTION_RECOMMEND_TO_MANAGER = "recommend_to_manager"
