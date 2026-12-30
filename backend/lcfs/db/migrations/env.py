@@ -27,27 +27,81 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 target_metadata = Base.metadata
 
-# Exclude specific tables (views and materialized views) from autogenerate
-exclude_tables = [
+# Only relations owned by the frozen SQL assets, not arbitrary unmapped tables.
+exclude_tables = {
     "mv_transaction_aggregate",
     "mv_transaction_count",
     "mv_director_review_transaction_count",
     "mv_org_compliance_report_count",
-    "transaction_status_view",
     "mv_compliance_report_count",
     "mv_fuel_code_count",
-]
+    "mv_credit_ledger",
+    "mv_fse_reporting_base_pref",
+    "transaction_status_view",
+    "v_compliance_report",
+    "v_fse_reporting_base",
+    "vw_allocation_agreement_analytics_base",
+    "vw_allocation_agreement_base",
+    "vw_allocation_agreement_chained",
+    "vw_allocation_agreement_duplicate_check",
+    "vw_allocation_agreement_extended_base",
+    "vw_bceid_daily_login_summary",
+    "vw_bceid_user_statistics",
+    "vw_compliance_report_analytics_base",
+    "vw_compliance_report_assignee_breakdown",
+    "vw_compliance_report_base",
+    "vw_compliance_report_chained",
+    "vw_compliance_report_flow_metrics",
+    "vw_compliance_report_fuel_supply_base",
+    "vw_compliance_report_fuel_volume_history",
+    "vw_compliance_report_fuel_volume_visualisation",
+    "vw_compliance_report_queue_flow",
+    "vw_compliance_report_service_levels",
+    "vw_compliance_report_status_medians",
+    "vw_compliance_report_status_timeline",
+    "vw_compliance_report_throughput",
+    "vw_compliance_report_versions",
+    "vw_compliance_report_wip_summary",
+    "vw_compliance_reports_time_per_status",
+    "vw_electricity_allocation_fse_match",
+    "vw_fse_base",
+    "vw_fse_duplicate_check",
+    "vw_fuel_category_yoy",
+    "vw_fuel_code_base",
+    "vw_fuel_export_analytics_base",
+    "vw_fuel_supply_analytics_base",
+    "vw_fuel_supply_annual",
+    "vw_fuel_supply_base",
+    "vw_fuel_supply_fuel_code_base",
+    "vw_fuel_supply_map",
+    "vw_fuel_supply_yoy",
+    "vw_fuel_type_composition",
+    "vw_fuels_other_use_base",
+    "vw_lcjfip_application_base",
+    "vw_lcjfip_purchase_detail_base",
+    "vw_login_failures_analysis",
+    "vw_notional_transfer_base",
+    "vw_reports_waiting_review",
+    "vw_transaction_base",
+    "vw_transfer_base",
+    "vw_user_login_analytics_base",
+}
 
 
 def include_object(object, name, type_, reflected, compare_to):
-    if type_ == "table" and name in exclude_tables:
-        # Exclude these tables from autogenerate
+    if type_ == "table" and (
+        name in exclude_tables
+        or (
+            name in {"fse_reporting_mv_refresh_state", "scheduled_job_lease"}
+            and reflected
+            and compare_to is None
+        )
+    ):
         return False
-    else:
-        return True
+    return True
 
 
-async def run_migrations_offline() -> None:
+def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode.
 
     This configures the context with just a URL

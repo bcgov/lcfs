@@ -20,6 +20,7 @@ services:
       LCFS_INVENTORY_TEST_HOST: inventory-db
     volumes:
       - ./scripts:/repo/scripts:ro
+      - ./backend/migrate.sh:/app/migrate.sh:ro
     depends_on:
       inventory-db:
         condition: service_healthy
