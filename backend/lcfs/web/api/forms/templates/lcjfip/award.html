@@ -1,0 +1,75 @@
+{% extends "lcjfip/letter.html" %}
+{% from "lcjfip/_macros.html" import v %}
+{% block subject %}Re: {{ data.program_name }} ({{ data.program_abbreviation }}) &ndash; Incentive Award, Application {{ data.application_number }}{% endblock %}
+{% block body %}
+  <p>
+    Thank you for submitting an application to the {{ data.program_name }}
+    ({{ data.program_abbreviation }}) for the
+    {{ v(data.application_period, "Application Period") }} application period.
+    I am pleased to inform you that application {{ data.application_number }},
+    submitted by {{ v(data.airline_name, "Airline Name") }}, has been approved.
+  </p>
+  <p>
+    Based on the information provided in the application and on overall
+    program demand in the
+    {{ v(data.application_period, "Application Period") }} application period,
+    {{ v(data.airline_name, "Airline Name") }} has been awarded an estimated
+    incentive of up to
+    <strong>{{ v(data.incentive_amount, "Incentive amount") }}</strong>
+    under application {{ data.application_number }}.
+  </p>
+  <p>
+    This is an estimated award. The final incentive will be calculated based
+    on the verified delivery details submitted in the
+    {{ data.program_abbreviation }} Delivery Verification Form, and will not
+    exceed the amount set out in this letter.
+  </p>
+  <p>To receive the incentive, {{ v(data.airline_name, "Airline Name") }} must:</p>
+  <ul>
+    <li>
+      once the low carbon jet fuel has been delivered, submit the
+      {{ data.program_abbreviation }} Delivery Verification Form to the
+      {{ data.branch }} at {{ data.program_email }}, quoting application
+      {{ data.application_number }}, with copies of the invoices and delivery
+      receipts for the fuel and evidence that the fuel delivered has a valid
+      BC-LCFS Fuel Code;
+    </li>
+    <li>
+      submit the Delivery Verification Form and supporting documentation by
+      December 31 of the year of application, and contact the
+      {{ data.branch }} before that date if delivery will be delayed; and
+    </li>
+    {%- if data.incentive_type == "Credit" %}
+    <li>
+      ensure that the organization that will receive the Low Carbon Fuel
+      Standard (LCFS) credits is registered in the LCFS Portal, through which
+      the credits are transferred, and that its LCFS Portal name is confirmed
+      on the Delivery Verification Form;
+    </li>
+    {%- endif %}
+    <li>
+      provide any additional documentation that program staff request to
+      verify the purchase and delivery, such as contracts with fuel producers
+      or suppliers.
+    </li>
+  </ul>
+  <p>
+    As set out in the application declaration, in any public announcement
+    about the fuel purchase described in the application,
+    {{ v(data.airline_name, "Airline Name") }} must recognize the support of
+    the Vancouver Airport Authority and the Province of British Columbia
+    through the {{ data.program_name }}, established under the
+    <em>Low Carbon Fuels Act</em>. Providing false or misleading information
+    may result in the withdrawal of the incentive.
+  </p>
+  <p>
+    Information provided to the program is collected under the authority of
+    the <em>Low Carbon Fuels Act</em> and is used to administer and report on
+    the {{ data.program_abbreviation }}. Its collection, use and disclosure are
+    subject to the <em>Freedom of Information and Protection of Privacy Act</em>.
+  </p>
+  <p>
+    Thank you for your commitment to reducing greenhouse gas emissions from
+    aviation in British Columbia.
+  </p>
+{% endblock %}

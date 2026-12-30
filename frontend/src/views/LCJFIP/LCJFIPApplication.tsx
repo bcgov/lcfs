@@ -16,7 +16,7 @@ import BCModal from '@/components/BCModal'
 import BCTypography from '@/components/BCTypography'
 import Comments from '@/components/Comments'
 import Loading from '@/components/Loading'
-import { lcjfipBceidRoles, lcjfipIdirRoles } from '@/constants/roles'
+import { lcjfipBceidRoles, lcjfipIdirRoles, roles } from '@/constants/roles'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
 import {
   useDeleteLCJFIPApplication,
@@ -40,6 +40,7 @@ import {
   IncentiveSection,
   type SupplierOrganization
 } from './components/IncentiveSection'
+import { LettersSection } from './components/LettersSection'
 import { PurchaseDetails } from './components/PurchaseDetails'
 import { SigningSection } from './components/SigningSection'
 import {
@@ -103,7 +104,7 @@ export const LCJFIPApplicationBase = () => {
   const alertRef = useRef<AlertHandle | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
-  const { data: currentUser } = useCurrentUser()
+  const { data: currentUser, hasRoles } = useCurrentUser()
   const isGovernment = !!currentUser?.isGovernmentUser
   const referenceQuery = useLCJFIPReferenceData()
   const applicationQuery = useLCJFIPApplication(applicationId)
@@ -115,6 +116,10 @@ export const LCJFIPApplicationBase = () => {
 
   const referenceData = referenceQuery.data
   const application = applicationQuery.data
+  // Letters (#5284, #5285, #5286) are generated from approved applications;
+  // program staff preview them and the IA analyst issues them.
+  const showLetters =
+    isGovernment && !!application && application.status === 'Approved'
   const readOnly =
     isGovernment || (!!application && application.status !== 'Draft')
   const busy =
@@ -409,6 +414,15 @@ export const LCJFIPApplicationBase = () => {
           </Paper>
         )}
       </form>
+
+      {showLetters && application && (
+        <Paper variant="outlined" sx={cardSx}>
+          <LettersSection
+            application={application}
+            canIssue={hasRoles(roles.ia_analyst)}
+          />
+        </Paper>
+      )}
 
       <Accordion defaultExpanded sx={{ mb: 3 }} data-test="lcjfip-comments">
         <AccordionSummary

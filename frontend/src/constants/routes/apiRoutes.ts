@@ -177,6 +177,9 @@ export const apiRoutes = {
   lcjfipStatuses: '/lcjfip/statuses',
   lcjfipApplication: '/lcjfip/applications/:applicationId',
   submitLcjfipApplication: '/lcjfip/applications/:applicationId/submit',
+  lcjfipLetters: '/lcjfip/applications/:applicationId/letters',
+  lcjfipLetterPreview: '/lcjfip/applications/:applicationId/letters/preview',
+  lcjfipLetterPdf: '/lcjfip/letters/:letterId/pdf',
 
   // ci-applications (Carbon Intensity)
   ciApplicationOptions: '/ci-applications/table-options',

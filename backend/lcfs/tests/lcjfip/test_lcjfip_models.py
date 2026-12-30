@@ -873,6 +873,9 @@ BASE_TABLES = (
     "lcjfip_application_history",
     "lcjfip_application_internal_comment",
     "lcjfip_application_document_association",
+    # Issued letters (#5284, #5285, #5286).
+    "lcjfip_letter",
+    "lcjfip_letter_application",
 )
 VIEWS = ("vw_lcjfip_application_base", "vw_lcjfip_purchase_detail_base")
 

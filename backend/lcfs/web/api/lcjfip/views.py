@@ -4,15 +4,22 @@ from typing import List
 
 from botocore.client import BaseClient
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, Request, status
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lcfs.db import dependencies
 from lcfs.services.s3.dependency import get_s3_client
 from lcfs.web.api.base import PaginationRequestSchema
+from lcfs.web.api.lcjfip.letters.schema import (
+    LCJFIPLetterPreviewSchema,
+    LCJFIPLetterRequestSchema,
+    LCJFIPLetterSchema,
+)
+from lcfs.web.api.lcjfip.letters.service import LCJFIPLetterService
 from lcfs.web.api.lcjfip.schema import (
-    LCJFIPApplicationsListSchema,
     LCJFIPApplicationSaveSchema,
     LCJFIPApplicationSchema,
+    LCJFIPApplicationsListSchema,
     LCJFIPFuelCodeOptionSchema,
     LCJFIPReferenceDataSchema,
     LCJFIPSubmitSchema,
@@ -20,6 +27,8 @@ from lcfs.web.api.lcjfip.schema import (
 from lcfs.web.api.lcjfip.services import LCJFIPServices
 from lcfs.web.api.lcjfip.validation import (
     APPLICANT_ROLES,
+    GOVERNMENT_ROLES,
+    LETTER_ISSUE_ROLES,
     READ_ROLES,
     LCJFIPValidation,
 )
@@ -189,3 +198,86 @@ async def submit_lcjfip_application(
     """Sign and submit a saved Draft once every required field is complete."""
     application = await validate.get_application(application_id, write=True)
     return await service.submit_application(application, data, request.user)
+
+
+# ---------------------------------------------------------------------------
+# Letters (#5284, #5285, #5286). Government only: an analyst previews a letter,
+# then issues it; an issued letter downloads as a PDF.
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/applications/{application_id}/letters",
+    response_model=List[LCJFIPLetterSchema],
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(GOVERNMENT_ROLES)
+async def list_lcjfip_letters(
+    request: Request,
+    application_id: int,
+    service: LCJFIPLetterService = Depends(),
+    validate: LCJFIPValidation = Depends(),
+) -> List[LCJFIPLetterSchema]:
+    """Letters issued for the application, newest first."""
+    application = await validate.get_application(application_id)
+    return await service.list_letters(application)
+
+
+@router.post(
+    "/applications/{application_id}/letters/preview",
+    response_model=LCJFIPLetterPreviewSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(GOVERNMENT_ROLES)
+async def preview_lcjfip_letter(
+    request: Request,
+    application_id: int,
+    data: LCJFIPLetterRequestSchema = Body(...),
+    service: LCJFIPLetterService = Depends(),
+    validate: LCJFIPValidation = Depends(),
+) -> LCJFIPLetterPreviewSchema:
+    """The letter with its unresolved fields marked. Stores nothing."""
+    application = await validate.get_application(application_id)
+    return await service.preview(application, data)
+
+
+@router.post(
+    "/applications/{application_id}/letters",
+    response_model=LCJFIPLetterSchema,
+    status_code=status.HTTP_201_CREATED,
+)
+@view_handler(LETTER_ISSUE_ROLES)
+async def issue_lcjfip_letter(
+    request: Request,
+    application_id: int,
+    data: LCJFIPLetterRequestSchema = Body(...),
+    service: LCJFIPLetterService = Depends(),
+    validate: LCJFIPValidation = Depends(),
+) -> LCJFIPLetterSchema:
+    """Issue the letter. Refused while any required field is unresolved."""
+    application = await validate.get_application(application_id)
+    return await service.issue(application, data)
+
+
+@router.get(
+    "/letters/{letter_id}/pdf",
+    status_code=status.HTTP_200_OK,
+    response_class=Response,
+)
+@view_handler(GOVERNMENT_ROLES)
+async def download_lcjfip_letter(
+    request: Request,
+    letter_id: int,
+    service: LCJFIPLetterService = Depends(),
+    validate: LCJFIPValidation = Depends(),
+) -> Response:
+    """An issued letter as a PDF, rendered from the values it was issued with."""
+    letter = await service.get_letter(letter_id)
+    # The same visibility as the application the letter is addressed to.
+    await validate.get_application(letter.lcjfip_application_id)
+    pdf, filename = await service.letter_pdf(letter)
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

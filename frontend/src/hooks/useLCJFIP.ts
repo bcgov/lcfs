@@ -99,7 +99,8 @@ export type LCJFIPApplicationListItem = {
   contactName: string | null
   submittedDate: string | null
   incentiveType: 'Cash' | 'Credit' | null
-  // Empty until the award (#5284) and disbursement (#5285, #5286) stories.
+  // From issued letters: the latest award letter's date (#5284) and the total
+  // authorized in disbursement letters (#5285, #5286). Null until issued.
   incentiveAwardDate: string | null
   authorizedDisbursement: number | null
   updateDate: string | null
@@ -143,7 +144,8 @@ export const LCJFIP_QUERY_KEYS = {
   list: ['lcjfip-applications'],
   page: (pagination: PaginationParams) => ['lcjfip-applications', pagination],
   statuses: ['lcjfip-statuses'],
-  detail: (id: number | string) => ['lcjfip-application', String(id)]
+  detail: (id: number | string) => ['lcjfip-application', String(id)],
+  letters: (id: number | string) => ['lcjfip-letters', String(id)]
 }
 
 const applicationUrl = (route: string, id: number | string) =>
@@ -308,5 +310,119 @@ export const useDeleteLCJFIPApplication = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: LCJFIP_QUERY_KEYS.list })
     }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Letters (#5284, #5285, #5286)
+// ---------------------------------------------------------------------------
+
+export type LCJFIPLetterType =
+  | 'Award'
+  | 'CashDisbursement'
+  | 'CreditDisbursement'
+
+export type LCJFIPLetterLine = {
+  lcjfipApplicationId: number
+  amount: number | null
+}
+
+export type LCJFIPLetterRequest = {
+  letterType: LCJFIPLetterType
+  reference: string | null
+  letterDate: string | null
+  lines: LCJFIPLetterLine[]
+}
+
+export type LCJFIPLetterPreview = {
+  html: string
+  missingFields: string[]
+  canIssue: boolean
+}
+
+export type LCJFIPLetter = {
+  lcjfipLetterId: number
+  letterType: LCJFIPLetterType
+  title: string
+  reference: string | null
+  letterDate: string
+  applicationNumbers: string[]
+  templateVersion: string
+  issuedBy: string | null
+  issuedDate: string | null
+}
+
+/** Letters issued for an application, newest first. Government only. */
+export const useLCJFIPLetters = (
+  applicationId: number | string | undefined | null,
+  options: QueryOptions<LCJFIPLetter[]> = {}
+) => {
+  const client = useApiService()
+  return useQuery({
+    enabled: !!applicationId,
+    queryKey: LCJFIP_QUERY_KEYS.letters(applicationId ?? ''),
+    queryFn: async () =>
+      (
+        await client.get(
+          applicationUrl(apiRoutes.lcjfipLetters, applicationId ?? '')
+        )
+      ).data as LCJFIPLetter[],
+    ...options
+  })
+}
+
+/** The letter with its unresolved fields marked. Stores nothing. */
+export const usePreviewLCJFIPLetter = () => {
+  const client = useApiService()
+  return useMutation({
+    mutationFn: async ({
+      applicationId,
+      request
+    }: {
+      applicationId: number | string
+      request: LCJFIPLetterRequest
+    }) =>
+      (
+        await client.post(
+          applicationUrl(apiRoutes.lcjfipLetterPreview, applicationId),
+          request
+        )
+      ).data as LCJFIPLetterPreview
+  })
+}
+
+export const useIssueLCJFIPLetter = () => {
+  const client = useApiService()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      applicationId,
+      request
+    }: {
+      applicationId: number | string
+      request: LCJFIPLetterRequest
+    }) =>
+      (
+        await client.post(
+          applicationUrl(apiRoutes.lcjfipLetters, applicationId),
+          request
+        )
+      ).data as LCJFIPLetter,
+    // A disbursement letter can cover several applications, so every
+    // application's letter list may have changed.
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['lcjfip-letters'] })
+      queryClient.invalidateQueries({ queryKey: LCJFIP_QUERY_KEYS.list })
+    }
+  })
+}
+
+export const useDownloadLCJFIPLetter = () => {
+  const client = useApiService()
+  return useMutation({
+    mutationFn: async (letterId: number) =>
+      client.download({
+        url: apiRoutes.lcjfipLetterPdf.replace(':letterId', String(letterId))
+      })
   })
 }

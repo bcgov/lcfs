@@ -18,6 +18,8 @@ APPLICANT_ROLES = [RoleEnum.LCJFIP_APPLICANT, RoleEnum.LCJFIP_ADMINISTRATOR]
 # IDIR roles that see the program area (#5488).
 GOVERNMENT_ROLES = [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER, RoleEnum.DIRECTOR]
 READ_ROLES = APPLICANT_ROLES + GOVERNMENT_ROLES
+# Award and disbursement letters are issued by the program analyst (#5284).
+LETTER_ISSUE_ROLES = [RoleEnum.IA_ANALYST]
 
 NOT_FOUND = "LCJFIP application not found."
 

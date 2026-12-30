@@ -74,6 +74,11 @@ class Settings(BaseSettings):
     # Concurrent WeasyPrint renders per worker process (CPU-bound).
     pdf_render_concurrency: int = Field(2, ge=1)
 
+    # Who signs LCJFIP letters (#5284, #5285, #5286). Until both are set, a
+    # letter shows them as unresolved fields and cannot be issued.
+    lcjfip_letter_signatory_name: Optional[str] = None
+    lcjfip_letter_signatory_title: Optional[str] = None
+
     compliance_reindex_enabled: bool = True
     compliance_reindex_months: str = "1,4,7,10"
     compliance_reindex_day: int = 1

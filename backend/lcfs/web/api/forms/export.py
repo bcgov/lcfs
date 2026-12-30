@@ -54,6 +54,30 @@ def _render_pdf(html_str: str) -> bytes:
     return HTML(string=html_str, url_fetcher=_pdf_url_fetcher()).write_pdf()
 
 
+def render_template(template_name: str, **context) -> str:
+    """Render one of this engine's templates (autoescaped) to an HTML string."""
+    return _JINJA_ENV.get_template(template_name).render(**context)
+
+
+async def render_pdf_bytes(html_str: str) -> bytes:
+    """
+    Render HTML to PDF bytes without blocking the event loop.
+
+    WeasyPrint is CPU-bound and synchronous: run it off the event loop and
+    bound how long a request waits for it. The worker thread cannot be
+    cancelled, so a timed-out render finishes in the background.
+    """
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(_render_pdf, html_str),
+            timeout=settings.pdf_render_timeout_seconds,
+        )
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(
+            status_code=504, detail="PDF generation timed out."
+        ) from exc
+
+
 class BasePdfExporter:
     """Renders a Jinja2 template via WeasyPrint. Subclasses supply the template and context."""
 
@@ -69,20 +93,8 @@ class BasePdfExporter:
         self, payload: BaseModel, form_name: Optional[str] = None
     ) -> StreamingResponse:
         ctx      = self.build_context(payload, form_name)
-        html_str = _JINJA_ENV.get_template(self.template_file).render(**ctx)
-
-        # WeasyPrint is CPU-bound and synchronous: run it off the event loop and
-        # bound how long a request waits for it. The worker thread cannot be
-        # cancelled, so a timed-out render finishes in the background.
-        try:
-            pdf = await asyncio.wait_for(
-                asyncio.to_thread(_render_pdf, html_str),
-                timeout=settings.pdf_render_timeout_seconds,
-            )
-        except asyncio.TimeoutError as exc:
-            raise HTTPException(
-                status_code=504, detail="PDF generation timed out."
-            ) from exc
+        html_str = render_template(self.template_file, **ctx)
+        pdf      = await render_pdf_bytes(html_str)
         filename = self.safe_filename(payload, "pdf")
 
         return StreamingResponse(
