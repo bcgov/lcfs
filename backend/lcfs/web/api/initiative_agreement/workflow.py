@@ -239,6 +239,40 @@ def ensure_package_editable(agreement, user=None) -> None:
         )
 
 
+# DA/EOC activity runs only while the package is in effect (#5753): review
+# transitions, assessments, recommended credits, analyst assignment, and the
+# BCeID evidence of completion save and submit. A Draft package has not been
+# released to the proponent, and a Completed or Canceled one is closed and
+# read-only for every role. A change order draft keeps the package Underway
+# for the organization, so the review carries on beside it.
+LIFECYCLE_STATUSES_OPEN_TO_DA_ACTIVITY = LIFECYCLE_STATUSES_IN_EFFECT
+
+
+def is_open_to_da_activity(agreement) -> bool:
+    """Whether DA/EOC activity may happen on this agreement's package. The
+    agreement's lifecycle_status must already be loaded."""
+    return (
+        agreement is not None
+        and _lifecycle(agreement) in LIFECYCLE_STATUSES_OPEN_TO_DA_ACTIVITY
+    )
+
+
+def ensure_open_to_da_activity(agreement) -> None:
+    """Refuse DA/EOC activity on a package that is not Underway. 409, like
+    ensure_package_editable: the caller may take the action, but the
+    agreement's state refuses it."""
+    if not is_open_to_da_activity(agreement):
+        lifecycle = _lifecycle(agreement) if agreement is not None else None
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"This initiative agreement is {lifecycle or 'not set'}. "
+                "Designated actions and evidence of completion can be worked "
+                "on only while it is Underway."
+            ),
+        )
+
+
 def is_eoc_evidence_write(
     parent_type: str, user, *, new_file: bool = False, file_owner=None
 ) -> bool:

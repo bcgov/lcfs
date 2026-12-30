@@ -20,7 +20,7 @@ from lcfs.web.api.initiative_agreement.services import InitiativeAgreementServic
 def service():
     agreement = NS(
         to_organization_id=4,
-        lifecycle_status=None,
+        lifecycle_status=NS(status="Underway"),
         ia_code="IA-1",
         to_organization=NS(name="Example"),
     )

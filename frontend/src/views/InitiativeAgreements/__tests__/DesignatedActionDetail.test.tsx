@@ -205,10 +205,12 @@ const action = {
   missingInformation: 'The signed stage two permit.',
   availableActions: ['accept_evidence', 'recommend_to_manager'],
   // The agreement's package is still open to edits (#5554), and the
-  // caller's role may edit it at this stage (#5552).
+  // caller's role may edit it at this stage (#5552): a change order draft,
+  // which keeps the package Underway, so the review is open too (#5753).
   packageEditable: true,
-  agreementLifecycleStatus: 'Draft',
-  canEditPackage: true
+  agreementLifecycleStatus: 'Change order draft',
+  canEditPackage: true,
+  daActivityOpen: true
 }
 
 describe('DesignatedActionDetail', () => {
@@ -659,6 +661,36 @@ describe('DesignatedActionDetail', () => {
       expect(screen.getByTestId('comments-component')).toBeInTheDocument()
     })
   })
+
+  describe.each(['Draft', 'Completed', 'Terminated'])(
+    'while the package is %s (#5753)',
+    (lifecycle) => {
+      beforeEach(() => {
+        mockProfile.mockReturnValue({
+          data: {
+            ...action,
+            packageEditable: lifecycle === 'Draft',
+            agreementLifecycleStatus: lifecycle,
+            daActivityOpen: false,
+            availableActions: []
+          },
+          isLoading: false,
+          isError: false,
+          error: null
+        })
+      })
+
+      test('offers no review, credits or opening', ({ render, app }) => {
+        render(<DesignatedActionDetail />, app)
+        const eoc = screen.getByTestId('evidence-of-completion')
+        expect(eoc).toHaveAttribute('data-can-edit', 'false')
+        expect(
+          screen.queryByTestId('recommended-credits-input')
+        ).not.toBeInTheDocument()
+        expect(mockMarkUnderReview).not.toHaveBeenCalled()
+      })
+    }
+  )
 
   test('shows no notice while the package is editable', ({ render, app }) => {
     render(<DesignatedActionDetail />, app)
