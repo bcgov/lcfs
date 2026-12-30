@@ -39,6 +39,7 @@ There are two common styles:
 
 ## 4. Handling unfinished or large work
 - **Feature flags:** merge unfinished code but keep it turned off for users. This separates *deploy* (the code is in production) from *release* (users can see it). Flags also allow gradual rollouts, A/B tests and an instant "off switch."
+- **LCFS flag overrides:** System Admins can turn most frontend flags on or off under Administration → Feature flags, without a deploy. An override wins over the environment's `FEATURE_FLAGS` and stays in place across deploys, so a flag changed in `FEATURE_FLAGS` won't take effect while it has an override. Use "Reset to default" on that page to remove the override. `macroEnabledUploads`, `roleSwitcher` and flags nothing reads yet are set by the deployment only.
 - **Branch by abstraction:** for big rewrites (like replacing a database layer), add an abstraction layer, build the new version behind it step by step, switch over, then delete the old code. All of it happens on the trunk, without a long-lived branch.
 - **Clean up flags:** once a feature is fully released, remove the flag and the old code path. Old flags pile up as technical debt.
 

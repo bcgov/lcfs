@@ -1,17 +1,5 @@
 import { Buffer } from 'buffer'
-import { KeycloakProvider } from '@/components/KeycloakProvider'
-import { AuthorizationProvider } from '@/contexts/AuthorizationContext'
-import { ErrorOverlay } from '@/components/ErrorOverlay/ErrorOverlay'
-import theme from '@/themes'
-import CssBaseline from '@mui/material/CssBaseline'
-import ThemeProvider from '@mui/material/styles/ThemeProvider'
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV3'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { SnackbarProvider } from 'notistack'
-import { createRoot } from 'react-dom/client'
-import App from './App'
-import './i18n'
+import { loadFeatureFlagOverrides } from '@/utils/featureFlagOverrides'
 
 declare global {
   interface Window {
@@ -21,27 +9,16 @@ declare global {
 
 if (!window.Buffer) window.Buffer = Buffer
 
-export const queryClient = new QueryClient()
 const root = document.getElementById('root')
 
+// Apply System Admin feature flag overrides before the app's modules load:
+// route tables and other module-level code read flags as they are imported.
+const start = async (container: HTMLElement) => {
+  await loadFeatureFlagOverrides()
+  const { renderApp } = await import('./root')
+  renderApp(container)
+}
+
 if (root) {
-  createRoot(root).render(
-    <main>
-      <KeycloakProvider>
-        <AuthorizationProvider>
-          <QueryClientProvider client={queryClient}>
-            <ThemeProvider theme={theme}>
-              <LocalizationProvider dateAdapter={AdapterDateFns}>
-                <SnackbarProvider>
-                  <CssBaseline />
-                  <ErrorOverlay />
-                  <App />
-                </SnackbarProvider>
-              </LocalizationProvider>
-            </ThemeProvider>
-          </QueryClientProvider>
-        </AuthorizationProvider>
-      </KeycloakProvider>
-    </main>
-  )
+  void start(root)
 }

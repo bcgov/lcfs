@@ -132,7 +132,8 @@ export const ROUTES = {
       VIEW: '/admin/audit-log/:auditLogId'
     },
     LOGIN_SCREEN_BACKGROUND: '/admin/login-screen-background',
-    RELEASE_NOTES: '/admin/release-notes'
+    RELEASE_NOTES: '/admin/release-notes',
+    FEATURE_FLAGS: '/admin/feature-flags'
   },
 
   FUEL_CODES: {

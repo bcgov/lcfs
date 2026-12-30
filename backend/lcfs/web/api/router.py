@@ -42,6 +42,7 @@ from lcfs.web.api import (
     charging_site,
     login_bg_image,
     release_notes,
+    feature_flag,
     search,
 )
 
@@ -161,5 +162,8 @@ api_router.include_router(
 )
 api_router.include_router(
     release_notes.router, prefix="/release-notes", tags=["release_notes"]
+)
+api_router.include_router(
+    feature_flag.router, prefix="/feature-flags", tags=["feature_flag"]
 )
 api_router.include_router(search.router, prefix="/search", tags=["search"])

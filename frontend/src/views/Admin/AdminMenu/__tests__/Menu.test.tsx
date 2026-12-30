@@ -26,6 +26,7 @@ vi.mock('@/routes/routes', () => ({
       AUDIT_LOG: { LIST: '/admin/audit-log' },
       LOGIN_SCREEN_BACKGROUND: '/admin/login-screen-background',
       RELEASE_NOTES: '/admin/release-notes',
+      FEATURE_FLAGS: '/admin/feature-flags',
       SEEDED_USER_ASSOCIATION: '/admin/seeded-user-association'
     }
   }
@@ -108,6 +109,9 @@ vi.mock('@/views/Admin/AdminMenu', () => ({
   ReleaseNotesAdmin: vi.fn(() => (
     <div data-test="release-notes-admin">ReleaseNotesAdmin Component</div>
   )),
+  FeatureFlags: vi.fn(() => (
+    <div data-test="feature-flags">FeatureFlags Component</div>
+  )),
   SeededUserAssociation: vi.fn(() => (
     <div data-test="seeded-user-association">
       SeededUserAssociation Component
@@ -174,14 +178,14 @@ describe('AdminMenu Component', () => {
       const { container } = render(<AdminMenu />)
 
       const tabs = container.querySelectorAll('[data-test="tab"]')
-      expect(tabs).toHaveLength(6)
+      expect(tabs).toHaveLength(7)
     })
 
     it('renders a tab panel for each visible tab', () => {
       const { container } = render(<AdminMenu />)
 
       const panels = container.querySelectorAll('[data-test="admin-tab-panel"]')
-      expect(panels).toHaveLength(6)
+      expect(panels).toHaveLength(7)
     })
 
     it('returns nothing when the user has no admin-related roles', () => {
@@ -226,6 +230,7 @@ describe('AdminMenu Component', () => {
       expect(
         container.querySelector('[data-test="login-screen-background"]')
       ).toBeNull()
+      expect(container.querySelector('[data-test="feature-flags"]')).toBeNull()
     })
 
     it('shows only the system admin tabs for system admins', () => {
@@ -234,13 +239,16 @@ describe('AdminMenu Component', () => {
       const { container } = render(<AdminMenu />)
 
       const tabs = container.querySelectorAll('[data-test="tab"]')
-      expect(tabs).toHaveLength(2)
+      expect(tabs).toHaveLength(3)
 
       expect(
         container.querySelector('[data-test="login-screen-background"]')
       ).toBeTruthy()
       expect(
         container.querySelector('[data-test="release-notes-admin"]')
+      ).toBeTruthy()
+      expect(
+        container.querySelector('[data-test="feature-flags"]')
       ).toBeTruthy()
       expect(container.querySelector('[data-test="users"]')).toBeNull()
     })
@@ -323,6 +331,7 @@ describe('AdminMenu Component', () => {
       expect(mockT).toHaveBeenCalledWith('AuditLog')
       expect(mockT).toHaveBeenCalledWith('LoginScreenBackground')
       expect(mockT).toHaveBeenCalledWith('ReleaseNotesAdmin')
+      expect(mockT).toHaveBeenCalledWith('FeatureFlags')
     })
   })
 })

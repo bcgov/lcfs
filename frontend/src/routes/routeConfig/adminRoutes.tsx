@@ -70,5 +70,10 @@ export const adminRoutes: AppRouteObject[] = [
     path: ROUTES.ADMIN.RELEASE_NOTES,
     element: <AdminMenu />,
     handle: { title: 'Release notes' }
+  },
+  {
+    path: ROUTES.ADMIN.FEATURE_FLAGS,
+    element: <AdminMenu />,
+    handle: { title: 'Feature flags' }
   }
 ]

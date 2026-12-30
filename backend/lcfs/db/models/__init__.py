@@ -38,6 +38,7 @@ from .ci_application import *
 from .comment import *
 from .compliance import *
 from .document import *
+from .feature_flag import *
 from .form import *
 from .fuel import *
 from .initiative_agreement import *

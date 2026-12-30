@@ -1,5 +1,6 @@
 import Keycloak from 'keycloak-js'
 import { CONFIG } from '@/constants/config'
+import { queryClient } from '@/queryClient'
 
 const keycloak = new Keycloak({
   clientId: CONFIG.KEYCLOAK.CLIENT_ID,
@@ -17,14 +18,7 @@ export const logout = (): void => {
   localStorage.clear()
 
   // Clear React Query cache
-  // Import the queryClient dynamically to avoid circular dependencies
-  import('@/main')
-    .then(({ queryClient }) => {
-      queryClient.clear()
-    })
-    .catch((error) => {
-      console.error('Failed to clear query cache:', error)
-    })
+  queryClient.clear()
 
   if (CONFIG.KEYCLOAK.LOCAL_AUTH) {
     keycloak
