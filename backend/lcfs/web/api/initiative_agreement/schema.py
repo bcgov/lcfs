@@ -254,12 +254,6 @@ class EvidenceRequirementUpdateSchema(BaseSchema):
     clear_review_outcome: bool = False
 
 
-class DesignatedActionWorkflowSchema(BaseSchema):
-    action: str
-    comment: Optional[str] = None
-    recommended_credits: Optional[int] = None
-
-
 class SubmissionReviewSchema(BaseSchema):
     """A review step on the latest DA/EOC submission (#5755)."""
 
@@ -308,9 +302,9 @@ class DesignatedActionUpdateSchema(BaseSchema):
 class DesignatedActionProfileSchema(DesignatedActionSchema):
     initiative_agreement_id: int
     ia_code: Optional[str] = None
-    # Which workflow actions this caller may take right now. Derived from
-    # the transition table so the page and the API cannot disagree.
-    available_actions: List[str] = []
+    # Whether this caller may ask the organization to revise the evidence as a
+    # whole right now (#5516).
+    can_request_information: bool = False
     # The open change order's number, for IDIR, while the agreement is in a
     # change order draft (#5555).
     change_order_number: Optional[int] = None

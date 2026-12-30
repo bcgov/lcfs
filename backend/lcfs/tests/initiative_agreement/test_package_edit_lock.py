@@ -1012,17 +1012,19 @@ async def test_an_analyst_is_assigned_while_underway(
 
 
 @pytest.mark.anyio
-async def test_a_review_transition_goes_through_while_underway(
+async def test_information_can_be_requested_while_underway(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
     pkg = await _package(dbsession, UNDERWAY, "IA-26LCKW")
-    pkg.requirement.review_outcome = "Satisfactory"
+    pkg.requirement.review_outcome = "Information requested"
+    pkg.requirement.missing_information = "Send the permit."
     await dbsession.flush()
     set_mock_user(fastapi_app, IDIR_IA_ANALYST)
 
     response = await client.put(
-        fastapi_app.url_path_for("perform_designated_action_workflow", **_action(pkg)),
-        json={"action": workflow.ACTION_ACCEPT_EVIDENCE},
+        fastapi_app.url_path_for(
+            "request_designated_action_information", **_action(pkg)
+        )
     )
 
     assert response.status_code == status.HTTP_200_OK, response.text

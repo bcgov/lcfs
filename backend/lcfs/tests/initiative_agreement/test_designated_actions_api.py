@@ -21,8 +21,6 @@ from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     EVENT_ANALYST_REASSIGNED,
     EVENT_ANALYST_UNASSIGNED,
     EVENT_RETURNED_TO_ANALYST,
-    EVENT_RETURNED_TO_MANAGER,
-    EVENT_UNDER_REVIEW,
     DesignatedActionHistory,
 )
 from lcfs.db.models.initiative_agreement.EvidenceRequirement import EvidenceRequirement
@@ -44,13 +42,14 @@ IDIR_DIRECTOR = [RoleEnum.DIRECTOR, RoleEnum.GOVERNMENT]
 
 
 async def _seed_action(dbsession, agreement, number, name, credits=1000, **overrides):
-    # Overrides win over the defaults, so a test can seed any status.
+    # Underway, as the actions of a released package are (#5758). Overrides
+    # win over the defaults, so a test can seed any status.
     fields = {
         "initiative_agreement_id": agreement.initiative_agreement_id,
         "action_number": number,
         "name": name,
         "credit_allocation": credits,
-        "current_status_id": await _action_status_id(dbsession, "Not started"),
+        "current_status_id": await _action_status_id(dbsession, "Underway"),
     }
     fields.update(overrides)
     action = DesignatedAction(**fields)
@@ -385,36 +384,23 @@ async def test_history_preserves_usernames_and_resolves_legacy_entries(
 
 
 @pytest.mark.anyio
-async def test_under_review_openings_reset_after_returns_and_reassignment(
+async def test_opening_an_action_with_nothing_submitted_records_no_review(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
+    """Under review is the submission's sub-status (#5757), so there is none
+    before evidence is submitted, whatever the action's history holds."""
     org_id, _ = await _two_org_ids(dbsession)
     agreement = await _seed_agreement(dbsession, org_id, "IA-26UNDER")
     action = await _seed_action(dbsession, agreement, 1, "Commission station")
-    action.current_status_id = await _action_status_id(dbsession, "Submission received")
-    previous_analyst = await _seed_ia_analyst(dbsession, "under1", "Under", "Review")
     analyst = await _seed_ia_analyst(dbsession, "under2", "Second", "Analyst")
     action.assigned_analyst_id = analyst.user_profile_id
-    dbsession.add_all(
-        [
-            DesignatedActionHistory(
-                designated_action_id=action.designated_action_id,
-                designated_action_group_uuid=action.group_uuid,
-                event=EVENT_UNDER_REVIEW,
-                user_profile_id=previous_analyst.user_profile_id,
-                status_id=action.current_status_id,
-                snapshot={"status_id": action.current_status_id},
-            ),
-            DesignatedActionHistory(
-                designated_action_id=action.designated_action_id,
-                designated_action_group_uuid=action.group_uuid,
-                event=EVENT_ANALYST_REASSIGNED,
-                snapshot={
-                    "from_analyst_id": previous_analyst.user_profile_id,
-                    "to_analyst_id": analyst.user_profile_id,
-                },
-            ),
-        ]
+    dbsession.add(
+        DesignatedActionHistory(
+            designated_action_id=action.designated_action_id,
+            designated_action_group_uuid=action.group_uuid,
+            event=EVENT_RETURNED_TO_ANALYST,
+            status_id=action.current_status_id,
+        )
     )
     await dbsession.flush()
     set_mock_user(
@@ -423,93 +409,26 @@ async def test_under_review_openings_reset_after_returns_and_reassignment(
         {
             "user_profile_id": analyst.user_profile_id,
             "keycloak_username": analyst.keycloak_username,
-            "first_name": analyst.first_name,
-            "last_name": analyst.last_name,
         },
     )
-    under_review_url = fastapi_app.url_path_for(
-        "mark_designated_action_under_review",
-        designated_action_id=action.designated_action_id,
+
+    opened = await client.put(
+        fastapi_app.url_path_for(
+            "mark_designated_action_under_review",
+            designated_action_id=action.designated_action_id,
+        )
     )
-    first_open = await client.put(under_review_url)
-    second_open = await client.put(under_review_url)
-    assert first_open.status_code == status.HTTP_200_OK
-    assert second_open.status_code == status.HTTP_200_OK
 
-    action.current_status_id = await _action_status_id(dbsession, "Underway")
-    await dbsession.flush()
-    assert (await client.put(under_review_url)).status_code == status.HTTP_200_OK
-    action.current_status_id = await _action_status_id(
-        dbsession, "Information requested"
-    )
-    await dbsession.flush()
-    assert (await client.put(under_review_url)).status_code == status.HTTP_200_OK
-    action.current_status_id = await _action_status_id(dbsession, "Not started")
-    await dbsession.flush()
-    assert (await client.put(under_review_url)).status_code == status.HTTP_200_OK
-    action.current_status_id = await _action_status_id(dbsession, "Returned")
-    await dbsession.flush()
-
-    for return_event, return_count in (
-        (EVENT_RETURNED_TO_ANALYST, 3),
-        (EVENT_RETURNED_TO_MANAGER, 4),
-    ):
-        dbsession.add(
-            DesignatedActionHistory(
-                designated_action_id=action.designated_action_id,
-                designated_action_group_uuid=action.group_uuid,
-                event=return_event,
-                status_id=action.current_status_id,
-            )
-        )
-        await dbsession.flush()
-        returned_open = await client.put(under_review_url)
-        repeated_open = await client.put(under_review_url)
-        assert returned_open.status_code == status.HTTP_200_OK
-        assert repeated_open.status_code == status.HTTP_200_OK
-
-        current_events = (
-            (
-                await dbsession.execute(
-                    select(DesignatedActionHistory).where(
-                        DesignatedActionHistory.designated_action_id
-                        == action.designated_action_id
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
-        assert (
-            sum(e.event == EVENT_UNDER_REVIEW for e in current_events) == return_count
-        )
-
+    assert opened.status_code == status.HTTP_200_OK
     events = (
-        (
-            await dbsession.execute(
-                select(DesignatedActionHistory)
-                .where(
-                    DesignatedActionHistory.designated_action_id
-                    == action.designated_action_id
-                )
-                .order_by(DesignatedActionHistory.designated_action_history_id)
+        await dbsession.scalars(
+            select(DesignatedActionHistory.event).where(
+                DesignatedActionHistory.designated_action_id
+                == action.designated_action_id
             )
         )
-        .scalars()
-        .all()
-    )
-    under_review_events = [e for e in events if e.event == EVENT_UNDER_REVIEW]
-    assert [e.user_profile_id for e in under_review_events] == [
-        previous_analyst.user_profile_id,
-        analyst.user_profile_id,
-        analyst.user_profile_id,
-        analyst.user_profile_id,
-    ]
-
-    # The version must not move: assignment is operational state, not a
-    # change order.
-    await dbsession.refresh(action)
-    assert action.version == 0
+    ).all()
+    assert events == [EVENT_RETURNED_TO_ANALYST]
 
 
 @pytest.mark.parametrize(
@@ -632,8 +551,8 @@ async def test_action_profile_carries_the_agreement_and_siblings(
     assert data["initiativeAgreementId"] == agreement.initiative_agreement_id
     assert data["actionNumber"] == 2
     assert data["creditAllocation"] == 27309
-    assert data["currentStatus"]["status"] == "Not started"
-    assert data["currentStatus"]["displayOrder"] == 10
+    assert data["currentStatus"]["status"] == "Underway"
+    assert data["currentStatus"]["displayOrder"] == 30
     assert data["siblingActionIds"] == [
         first.designated_action_id,
         second.designated_action_id,
@@ -1090,7 +1009,13 @@ async def test_grid_carries_and_sorts_the_current_status(
         "Already approved",
         current_status_id=await _action_status_id(dbsession, "Approved"),
     )
-    await _seed_action(dbsession, agreement, 2, "Still not started")
+    await _seed_action(
+        dbsession,
+        agreement,
+        2,
+        "Still not started",
+        current_status_id=await _action_status_id(dbsession, "Not started"),
+    )
     set_mock_user(fastapi_app, IDIR_IA_ANALYST)
 
     response = await client.post(
@@ -1511,10 +1436,10 @@ _REQUIREMENT = "requirement"
             IDIR_IA_ANALYST,
         ),
         (
-            "perform_designated_action_workflow",
+            "request_designated_action_information",
             "PUT",
             _ACTION,
-            {"action": "request_information", "comment": "Send the permits."},
+            None,
             IDIR_IA_ANALYST,
         ),
         (

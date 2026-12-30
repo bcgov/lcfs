@@ -9,13 +9,13 @@ import {
 } from '../submissionStatus'
 
 describe('reviewProgress', () => {
-  test("uses the action's own status before anything is submitted", () => {
-    expect(reviewProgress({ currentStatus: { displayOrder: 30 } })).toBe(30)
+  test('keeps an approval from before review moved to submissions', () => {
+    expect(reviewProgress({ currentStatus: { status: 'Approved' } })).toBe(70)
     expect(reviewProgress(undefined)).toBe(0)
   })
 
-  test.each(['Underway', 'Completed', 'Cancelled'])(
-    'counts no progress for %s, which the action takes from its package',
+  test.each(['Not started', 'Underway', 'Completed', 'Cancelled'])(
+    'counts no progress for %s before anything is submitted',
     (status) => {
       expect(
         reviewProgress({ currentStatus: { status, displayOrder: 95 } })

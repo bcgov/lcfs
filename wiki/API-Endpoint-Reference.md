@@ -140,7 +140,8 @@ for write operations. Exact per-endpoint roles are declared in each module's
 | `/ci-applications` | Carbon-intensity applications | Supplier (CI Applicant/Signing) & Government |
 | `/admin-adjustments` | Government-initiated credit adjustments | Government (Analyst/Director) |
 | `/initiative-agreements` | Initiative agreements | Government |
-| `/initiative-agreements/designated-actions/{id}/workflow` | Designated-action review transitions | IA Analyst / IA Manager / Director (transition-specific) |
+| `/initiative-agreements/designated-actions/{id}/information-request` | Request a revision of a designated action's evidence | IA Analyst / IA Manager |
+| `/initiative-agreements/designated-actions/{id}/submission/review` | Review steps on a designated action's evidence submission | IA Analyst / IA Manager / Director (step-specific) |
 | `/organizations` | Organization management (IDIR view) | Government (Analyst/Administrator/Director) |
 | `/organization` | Organization self-service (BCeID view) | Supplier (Manage Users / Compliance Reporting / Signing) |
 | `/organizations/{id}/comments`, `/internal_comments` | Internal comments on records | Supplier & Government (visibility-scoped) |
@@ -161,14 +162,19 @@ for write operations. Exact per-endpoint roles are declared in each module's
 | `/login-bg-images` | Login-page background image management | System Admin |
 | `/echo` | Diagnostic echo (development) | Authenticated |
 
-The designated-action **Accept & recommend to manager** button sends one
-`PUT` workflow request with `action: "recommend_to_manager"` and the saved
-`recommendedCredits` amount. All active evidence requirements must be
-satisfactory and the recommended amount must satisfy the existing credit
-validation. The transition moves the action to **Recommended to manager**
-and records both the credit amount and accepted evidence snapshot in the
-same recommendation history event. The legacy `accept_evidence` action
-remains available to API clients but is no longer a separate UI button.
+Designated-action evidence is reviewed on its submission:
+`PUT .../submission/review` takes one review step (`recommend`,
+`not_recommend`, `recommend_to_director`, `return_to_analyst`,
+`return_to_manager`, `approve`, `reject`) and returns 409 when nothing has
+been submitted. Only approving a submission issues credits. The designated
+action's own status is not a review status; it follows the agreement
+(Not started, Underway, Completed, Cancelled).
+
+`PUT .../information-request` asks for the whole action's evidence to be
+revised. It takes no body: the request is built from the **Missing
+information** of the evidence requirements marked "Information requested".
+It is recorded in the action's history and changes no status. Whether
+per-requirement requests replace it is still to be confirmed (#5760).
 
 EOC rich-text editors can attach files using the paperclip toolbar control.
 Uploads use the existing designated-action document API and appear at the

@@ -1,6 +1,6 @@
 """Live persistence and authorization for #5499-backed portal submissions."""
 
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from io import BytesIO
 from unittest.mock import MagicMock
 import pytest
@@ -14,12 +14,7 @@ from lcfs.db.models.initiative_agreement.DaEocSubmission import (
 )
 from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     EVENT_INFORMATION_REQUESTED,
-    EVENT_RETURNED_TO_ANALYST,
-    EVENT_STATUS_CHANGE,
     DesignatedActionHistory,
-)
-from lcfs.db.models.initiative_agreement.DesignatedActionStatus import (
-    DesignatedActionStatus,
 )
 from lcfs.db.models.initiative_agreement.EvidenceRequirement import EvidenceRequirement
 from lcfs.db.models.document.Document import DocumentScanStatusEnum
@@ -27,7 +22,6 @@ from lcfs.db.models.initiative_agreement.EvidenceRequirement import (
     REVIEW_OUTCOME_INFORMATION_REQUESTED,
 )
 from lcfs.tests.initiative_agreement.test_designated_actions_api import (
-    IDIR_IA_MANAGER,
     _seed_action,
     _action_status_id,
 )
@@ -43,9 +37,8 @@ from lcfs.tests.document_folder.test_document_folder_view import _seed_document
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("revision_reason", ["Information requested", "Returned"])
 async def test_portal_draft_submission_revision_and_document_retention(
-    client, fastapi_app, set_mock_user, dbsession, revision_reason
+    client, fastapi_app, set_mock_user, dbsession
 ):
     def authenticate(roles, details):
         fastapi_app.middleware_stack = None
@@ -120,26 +113,14 @@ async def test_portal_draft_submission_revision_and_document_retention(
         analyst_review="Previous",
     )
     dbsession.add(req)
-    if revision_reason == "Information requested":
-        dbsession.add(
-            DaEocSubmissionHistory(
-                da_eoc_submission_id=original_id,
-                event="SUB_STATUS_CHANGE",
-                sub_status=revision_reason,
-                user_profile_id=signer.user_profile_id,
-            )
+    dbsession.add(
+        DaEocSubmissionHistory(
+            da_eoc_submission_id=original_id,
+            event="SUB_STATUS_CHANGE",
+            sub_status="Information requested",
+            user_profile_id=signer.user_profile_id,
         )
-    else:
-        action.current_status_id = await _action_status_id(dbsession, "Returned")
-        action.update_date = datetime.now(timezone.utc) + timedelta(seconds=1)
-        dbsession.add(
-            DesignatedActionHistory(
-                designated_action_id=action.designated_action_id,
-                designated_action_group_uuid=action.group_uuid,
-                event=EVENT_STATUS_CHANGE,
-                status_id=action.current_status_id,
-            )
-        )
+    )
     await dbsession.flush()
     assert (await client.get(url)).json()["canEdit"]
     assert (
@@ -424,8 +405,8 @@ async def test_idir_request_information_authorizes_one_portal_revision(
             "get_eoc", designated_action_id=action.designated_action_id
         )
     )
-    workflow_url = fastapi_app.url_path_for(
-        "perform_designated_action_workflow",
+    request_url = fastapi_app.url_path_for(
+        "request_designated_action_information",
         designated_action_id=action.designated_action_id,
     )
     payload = {
@@ -455,7 +436,7 @@ async def test_idir_request_information_authorizes_one_portal_revision(
     await dbsession.flush()
 
     authenticate(IDIR_IA_ANALYST)
-    requested = await client.put(workflow_url, json={"action": "request_information"})
+    requested = await client.put(request_url)
     assert requested.status_code == 200, requested.text
     info_event = (
         (
@@ -536,15 +517,14 @@ async def test_idir_request_information_authorizes_one_portal_revision(
 @pytest.mark.parametrize(
     "initial_status,allowed",
     [
-        ("Not started", True),
-        ("Information requested", True),
-        ("Returned", True),
-        # The package's status (#5758), not a review step.
         ("Underway", True),
-        ("Submission received", False),
+        ("Not started", False),
+        ("Information requested", False),
+        ("Returned", False),
+        ("Approved", False),
     ],
 )
-async def test_initial_portal_submission_respects_review_state(
+async def test_initial_portal_submission_needs_an_underway_action(
     client, fastapi_app, set_mock_user, dbsession, initial_status, allowed
 ):
     org, _ = await _two_org_ids(dbsession)

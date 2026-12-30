@@ -10,6 +10,10 @@ from sqlalchemy import delete, func, select
 
 from lcfs.db.dependencies import get_async_db_session
 from lcfs.db.models.initiative_agreement import DesignatedAction, InitiativeAgreement
+from lcfs.db.models.initiative_agreement.DaEocSubmission import (
+    DaEocSubmission,
+    DaEocSubmissionHistory,
+)
 from lcfs.db.models.initiative_agreement.DesignatedActionHistory import (
     EVENT_CREDITS_ISSUED,
     DesignatedActionHistory,
@@ -27,14 +31,13 @@ from lcfs.db.models.user.Role import RoleEnum
 from lcfs.tests.initiative_agreement.test_designated_action_workflow import (
     IDIR_DIRECTOR,
     _history,
+    _review_url,
     _seed_da,
     _seed_requirement,
-    _status_of,
-    _workflow_url,
+    _seed_submission,
 )
 from lcfs.tests.initiative_agreement.test_designated_actions_api import (
     IDIR_IA_MANAGER,
-    _action_status_id,
     _seed_action,
 )
 from lcfs.tests.initiative_agreement.test_initiative_agreement_api import (
@@ -72,6 +75,22 @@ async def _award(dbsession, transaction_id):
     ).scalar_one()
 
 
+async def _seed_recommended(dbsession, code, credits):
+    """An action whose submission the manager sent to the Director."""
+    action = await _seed_da(dbsession, code)
+    action.recommended_credits = credits
+    submission = await _seed_submission(dbsession, action, "Recommended by manager")
+    return action, submission
+
+
+async def _submission_status(dbsession, action_id):
+    return await dbsession.scalar(
+        select(DaEocSubmission.status).where(
+            DaEocSubmission.designated_action_id == action_id
+        )
+    )
+
+
 async def _count(dbsession, model):
     return await dbsession.scalar(select(func.count()).select_from(model))
 
@@ -91,6 +110,7 @@ async def test_review_through_approval_issues_the_saved_amount(
     if credits:
         action.determination_date = date(2026, 1, 15)
     await _seed_requirement(dbsession, action)
+    await _seed_submission(dbsession, action)
     parent = await dbsession.get(InitiativeAgreement, action.initiative_agreement_id)
     org_id = parent.to_organization_id
     _, other_org_id = await _two_org_ids(dbsession)
@@ -101,25 +121,26 @@ async def test_review_through_approval_issues_the_saved_amount(
     for roles, payload in (
         (
             IDIR_IA_ANALYST,
-            {"action": "recommend_to_manager", "recommendedCredits": credits},
+            {"action": "recommend", "recommendedCredits": credits},
         ),
         (IDIR_IA_MANAGER, {"action": "recommend_to_director"}),
     ):
         _set_actor(fastapi_app, set_mock_user, roles)
-        response = await client.put(_workflow_url(fastapi_app, action), json=payload)
+        response = await client.put(_review_url(fastapi_app, action), json=payload)
         assert response.status_code == status.HTTP_200_OK, response.text
         assert response.json()["transactionId"] is None
 
     _set_actor(fastapi_app, set_mock_user, IDIR_DIRECTOR)
     response = await client.put(
-        _workflow_url(fastapi_app, action),
+        _review_url(fastapi_app, action),
         # Approval must use the saved amount.
         json={"action": "approve", "recommendedCredits": 1700},
     )
     assert response.status_code == status.HTTP_200_OK, response.text
     transaction_id = response.json()["transactionId"]
     assert transaction_id is not None
-    assert await _status_of(dbsession, action) == "Approved"
+    assert response.json()["submissionStatus"] == "Approved"
+    assert response.json()["currentStatus"]["status"] == "Underway"
 
     transaction = await dbsession.get(Transaction, transaction_id)
     assert transaction.compliance_units == credits
@@ -240,26 +261,23 @@ async def test_review_through_approval_issues_the_saved_amount(
 async def test_repeated_approval_and_status_reexecution_do_not_issue_again(
     client, fastapi_app, set_mock_user, dbsession
 ):
-    action = await _seed_da(dbsession, "IA-ISSUE2", "Recommended to director")
-    action.recommended_credits = 100
+    action, submission = await _seed_recommended(dbsession, "IA-ISSUE2", 100)
     set_mock_user(fastapi_app, IDIR_DIRECTOR)
     approved = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "approve"}
+        _review_url(fastapi_app, action), json={"action": "approve"}
     )
     transaction_id = approved.json()["transactionId"]
     transaction_count = await _count(dbsession, Transaction)
     award_count = await _count(dbsession, InitiativeAgreement)
 
     repeated = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "approve"}
+        _review_url(fastapi_app, action), json={"action": "approve"}
     )
-    assert repeated.status_code == status.HTTP_400_BAD_REQUEST
-    action.current_status_id = await _action_status_id(
-        dbsession, "Recommended to director"
-    )
+    assert repeated.status_code == status.HTTP_409_CONFLICT
+    submission.status = "Recommended by manager"
     await dbsession.flush()
     repeated = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "approve"}
+        _review_url(fastapi_app, action), json={"action": "approve"}
     )
     assert repeated.status_code == status.HTTP_200_OK, repeated.text
     assert repeated.json()["transactionId"] == transaction_id
@@ -277,18 +295,17 @@ async def test_repeated_approval_and_status_reexecution_do_not_issue_again(
 async def test_invalid_saved_amount_does_not_finalize_approval(
     client, fastapi_app, set_mock_user, dbsession, transactional_requests, credits
 ):
-    action = await _seed_da(dbsession, "IA-ISSUE3", "Recommended to director")
-    action.recommended_credits = credits
+    action, submission = await _seed_recommended(dbsession, "IA-ISSUE3", credits)
     await dbsession.flush()
     action_id = action.designated_action_id
     before = await _count(dbsession, Transaction)
     set_mock_user(fastapi_app, IDIR_DIRECTOR)
     response = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "approve"}
+        _review_url(fastapi_app, action), json={"action": "approve"}
     )
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     action = await dbsession.get(DesignatedAction, action_id)
-    assert await _status_of(dbsession, action) == "Recommended to director"
+    assert await _submission_status(dbsession, action_id) == "Recommended by manager"
     assert action.transaction_id is None
     assert await _count(dbsession, Transaction) == before
     assert not await _history(dbsession, action)
@@ -298,8 +315,7 @@ async def test_invalid_saved_amount_does_not_finalize_approval(
 async def test_missing_receiving_organization_does_not_finalize_approval(
     client, fastapi_app, set_mock_user, dbsession, transactional_requests
 ):
-    action = await _seed_da(dbsession, "IA-ISSUE-NO-ORG", "Recommended to director")
-    action.recommended_credits = 100
+    action, submission = await _seed_recommended(dbsession, "IA-ISSUE-NO-ORG", 100)
     parent = await dbsession.get(InitiativeAgreement, action.initiative_agreement_id)
     parent.to_organization_id = None
     await dbsession.flush()
@@ -308,35 +324,34 @@ async def test_missing_receiving_organization_does_not_finalize_approval(
     set_mock_user(fastapi_app, IDIR_DIRECTOR)
 
     response = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "approve"}
+        _review_url(fastapi_app, action), json={"action": "approve"}
     )
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     action = await dbsession.get(DesignatedAction, action_id)
-    assert await _status_of(dbsession, action) == "Recommended to director"
+    assert await _submission_status(dbsession, action_id) == "Recommended by manager"
     assert action.transaction_id is None
     assert await _count(dbsession, Transaction) == before
     assert not await _history(dbsession, action)
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("decision", ["return", "reject", "cancelled"])
-async def test_unfinalized_or_cancelled_approval_does_not_issue(
+@pytest.mark.parametrize("decision", ["return_to_manager", "reject", "no submission"])
+async def test_a_step_that_is_not_an_approval_does_not_issue(
     client, fastapi_app, set_mock_user, dbsession, decision
 ):
-    action = await _seed_da(dbsession, "IA-ISSUE4", "Recommended to director")
-    action.recommended_credits = 100
+    action, submission = await _seed_recommended(dbsession, "IA-ISSUE4", 100)
     before = await _count(dbsession, Transaction)
     set_mock_user(fastapi_app, IDIR_DIRECTOR)
-    if decision == "cancelled":
-        action.current_status_id = await _action_status_id(dbsession, "Cancelled")
+    if decision == "no submission":
+        await dbsession.delete(submission)
         await dbsession.flush()
         payload = {"action": "approve"}
-        expected = status.HTTP_400_BAD_REQUEST
+        expected = status.HTTP_409_CONFLICT
     else:
         payload = {"action": decision, "comment": "Do not issue credits."}
         expected = status.HTTP_200_OK
-    response = await client.put(_workflow_url(fastapi_app, action), json=payload)
+    response = await client.put(_review_url(fastapi_app, action), json=payload)
     assert response.status_code == expected, response.text
     await dbsession.refresh(action)
     assert action.transaction_id is None
@@ -347,8 +362,7 @@ async def test_unfinalized_or_cancelled_approval_does_not_issue(
 async def test_failure_after_ledger_creation_rolls_back_the_entire_approval(
     client, fastapi_app, set_mock_user, dbsession, transactional_requests, monkeypatch
 ):
-    action = await _seed_da(dbsession, "IA-ISSUE5", "Recommended to director")
-    action.recommended_credits = 100
+    action, submission = await _seed_recommended(dbsession, "IA-ISSUE5", 100)
     await dbsession.flush()
     action_id = action.designated_action_id
     parent_id = action.initiative_agreement_id
@@ -361,11 +375,11 @@ async def test_failure_after_ledger_creation_rolls_back_the_entire_approval(
     )
     set_mock_user(fastapi_app, IDIR_DIRECTOR)
     response = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "approve"}
+        _review_url(fastapi_app, action), json={"action": "approve"}
     )
     assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
     action = await dbsession.get(DesignatedAction, action_id)
-    assert await _status_of(dbsession, action) == "Recommended to director"
+    assert await _submission_status(dbsession, action_id) == "Recommended by manager"
     assert action.transaction_id is None
     assert await _count(dbsession, Transaction) == before
     assert await _count(dbsession, InitiativeAgreement) == awards_before
@@ -384,13 +398,10 @@ async def test_issuances_for_multiple_actions_add_to_the_correct_agreement(
     set_mock_user(fastapi_app, IDIR_DIRECTOR)
     for number, credits in enumerate([100, 250], start=1):
         action = await _seed_action(dbsession, parent, number, "Station", 500)
-        action.current_status_id = await _action_status_id(
-            dbsession, "Recommended to director"
-        )
         action.recommended_credits = credits
-        await dbsession.flush()
+        await _seed_submission(dbsession, action, "Recommended by manager")
         response = await client.put(
-            _workflow_url(fastapi_app, action), json={"action": "approve"}
+            _review_url(fastapi_app, action), json={"action": "approve"}
         )
         assert response.status_code == status.HTTP_200_OK, response.text
     await dbsession.refresh(parent)
@@ -414,11 +425,10 @@ async def test_issuances_for_multiple_actions_add_to_the_correct_agreement(
 async def test_issued_recommendation_cannot_be_changed(
     client, fastapi_app, set_mock_user, dbsession
 ):
-    action = await _seed_da(dbsession, "IA-ISSUE8", "Recommended to director")
-    action.recommended_credits = 100
+    action, submission = await _seed_recommended(dbsession, "IA-ISSUE8", 100)
     set_mock_user(fastapi_app, IDIR_DIRECTOR)
     approved = await client.put(
-        _workflow_url(fastapi_app, action), json={"action": "approve"}
+        _review_url(fastapi_app, action), json={"action": "approve"}
     )
     assert approved.status_code == status.HTTP_200_OK, approved.text
     _set_actor(fastapi_app, set_mock_user, IDIR_IA_ANALYST)
@@ -456,8 +466,7 @@ async def test_concurrent_requests_issue_once_per_action(
     # Use separate transactions to exercise PostgreSQL row locks.
     async with dbsession_factory() as setup:
         async with setup.begin():
-            action = await _seed_da(setup, "IA-ISSUE-RACE", "Recommended to director")
-            action.recommended_credits = 100
+            action, _ = await _seed_recommended(setup, "IA-ISSUE-RACE", 100)
             action_id = action.designated_action_id
             parent_id = action.initiative_agreement_id
             action_ids = [action_id]
@@ -473,6 +482,7 @@ async def test_concurrent_requests_issue_once_per_action(
                     current_status_id=action.current_status_id,
                     recommended_credits=250,
                 )
+                await _seed_submission(setup, second, "Recommended by manager")
                 action_ids.append(second.designated_action_id)
                 amounts.append(250)
 
@@ -543,7 +553,7 @@ async def test_concurrent_requests_issue_once_per_action(
     )
     urls = [
         fastapi_app.url_path_for(
-            "perform_designated_action_workflow", designated_action_id=value
+            "perform_submission_review", designated_action_id=value
         )
         for value in (action_ids if different_actions else [action_id, action_id])
     ]
@@ -561,7 +571,7 @@ async def test_concurrent_requests_issue_once_per_action(
             timeout=30,
         )
         assert sorted(r.status_code for r in responses) == (
-            [200, 200] if different_actions or edit_agreement else [200, 400]
+            [200, 200] if different_actions or edit_agreement else [200, 409]
         ), [r.text for r in responses]
         async with dbsession_factory() as session:
             for saved_id, amount in zip(action_ids, amounts):
@@ -600,6 +610,17 @@ async def test_concurrent_requests_issue_once_per_action(
                             )
                         )
                     )
+                submissions = DaEocSubmission.designated_action_id.in_(action_ids)
+                await session.execute(
+                    delete(DaEocSubmissionHistory).where(
+                        DaEocSubmissionHistory.da_eoc_submission_id.in_(
+                            select(DaEocSubmission.da_eoc_submission_id).where(
+                                submissions
+                            )
+                        )
+                    )
+                )
+                await session.execute(delete(DaEocSubmission).where(submissions))
                 await session.execute(
                     delete(DesignatedActionHistory).where(
                         DesignatedActionHistory.designated_action_id.in_(action_ids)

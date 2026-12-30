@@ -41,7 +41,6 @@ from lcfs.tests.initiative_agreement.test_designated_actions_api import (
 )
 from lcfs.tests.initiative_agreement.test_initiative_agreement_api import (
     IDIR_IA_ANALYST,
-    _action_status_id,
     _lifecycle_status_id,
     _seed_agreement,
     _two_org_ids,
@@ -425,7 +424,7 @@ async def test_request_validation_and_review_state(scenario):
     ).status_code == 201
 
     # Once the action leaves analyst review, no request can be raised.
-    s.action.current_status_id = await _action_status_id(s.db, "Recommended to manager")
+    (await s.submission()).status = "Recommended by analyst"
     await s.db.flush()
     s.eoc2.is_active = True
     await s.db.flush()
@@ -498,7 +497,7 @@ async def test_proponent_writes_are_scoped_to_the_open_request(scenario):
     assert "javascript" not in row.response["summary_of_work_completed"]
 
     # Leaving analyst review closes the request to the proponent.
-    s.action.current_status_id = await _action_status_id(s.db, "Recommended to manager")
+    (await s.submission()).status = "Recommended by analyst"
     await s.db.flush()
     assert (
         await s.client.put(s.response_url(request_id), json=_response("x"))

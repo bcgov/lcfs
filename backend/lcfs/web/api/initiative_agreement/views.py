@@ -32,7 +32,6 @@ from lcfs.web.api.initiative_agreement.schema import (
     DesignatedActionSchema,
     DesignatedActionsListSchema,
     DesignatedActionUpdateSchema,
-    DesignatedActionWorkflowSchema,
     EvidenceRequirementCreateSchema,
     EvidenceRequirementSchema,
     EvidenceRequirementUpdateSchema,
@@ -263,24 +262,21 @@ async def get_all_designated_actions(
 
 
 @router.put(
-    "/designated-actions/{designated_action_id}/workflow",
+    "/designated-actions/{designated_action_id}/information-request",
     response_model=DesignatedActionSchema,
     status_code=status.HTTP_200_OK,
 )
 @view_handler(IA_IDIR_ROLES)
-async def perform_designated_action_workflow(
+async def request_designated_action_information(
     request: Request,
     designated_action_id: int,
-    data: DesignatedActionWorkflowSchema = Body(...),
     service: InitiativeAgreementServices = Depends(),
 ):
-    """Advance a designated action through its review workflow.
-
-    Gated to the Initiative Agreement roles at the door; which specific
-    action each role may take is enforced against the transition table.
-    """
-    return await service.perform_workflow_action(
-        designated_action_id, data, request.user
+    """Ask the organization to revise a designated action's evidence as a
+    whole (#5516). The message is the missing information on every EOC marked
+    Request information."""
+    return await service.request_designated_action_information(
+        designated_action_id, request.user
     )
 
 

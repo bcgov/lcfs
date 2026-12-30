@@ -10,8 +10,6 @@ from .DesignatedAction import DesignatedAction
 from .DesignatedActionHistory import DesignatedActionHistory
 from .DesignatedActionStatus import DesignatedActionStatus
 from .EvidenceRequirement import EvidenceRequirement
-from .EvidenceSubmission import EvidenceSubmission
-from .EvidenceSubmissionStatus import EvidenceSubmissionStatus
 from .InitiativeAgreement import InitiativeAgreement
 from .InitiativeAgreementChangeOrder import InitiativeAgreementChangeOrder
 from .InitiativeAgreementHistory import InitiativeAgreementHistory
@@ -34,8 +32,6 @@ __all__ = [
     "DesignatedActionVersion",
     "EvidenceRequirement",
     "EvidenceRequirementVersion",
-    "EvidenceSubmission",
-    "EvidenceSubmissionStatus",
     "InitiativeAgreement",
     "InitiativeAgreementChangeOrder",
     "InitiativeAgreementHistory",

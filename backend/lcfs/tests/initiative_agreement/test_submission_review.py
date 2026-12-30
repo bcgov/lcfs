@@ -453,26 +453,6 @@ async def test_final_submissions_are_locked_for_every_role(review, final):
 
 
 @pytest.mark.anyio
-async def test_old_review_steps_are_refused_once_submitted(review):
-    s = review
-    workflow_url = str(
-        s.app.url_path_for(
-            "perform_designated_action_workflow",
-            designated_action_id=s.action.designated_action_id,
-        )
-    )
-    await s.make_reviewable()
-    s.as_role("analyst")
-    refused = await s.client.put(
-        workflow_url, json={"action": "recommend_to_manager", "recommendedCredits": 5}
-    )
-    assert refused.status_code == 409, refused.text
-    profile = await s.profile()
-    assert "recommend_to_manager" not in profile["availableActions"]
-    assert profile["submissionActions"] == ["recommend", "not_recommend"]
-
-
-@pytest.mark.anyio
 async def test_manager_return_stays_internal(review):
     s = review
     await s.make_reviewable()
@@ -897,11 +877,10 @@ async def test_information_can_be_requested_on_a_returned_backfilled_review(revi
     response = await s.client.put(
         str(
             s.app.url_path_for(
-                "perform_designated_action_workflow",
+                "request_designated_action_information",
                 designated_action_id=s.action.designated_action_id,
             )
-        ),
-        json={"action": "request_information"},
+        )
     )
     assert response.status_code == 200, response.text
 
