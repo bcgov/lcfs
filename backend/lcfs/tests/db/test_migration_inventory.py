@@ -15,7 +15,18 @@ from lcfs.db.migrations import inventory
 def snapshot(path, *, rows=True, definition="SELECT 1"):
     path.mkdir()
     (path / "metadata.json").write_text(
-        inventory.canonical_json({"rows_captured": rows})
+        inventory.canonical_json(
+            {
+                "phase": "migrations" if rows else "production-copy",
+                "rows_captured": rows,
+                "selected_tables": [],
+                "source_commit": "test-commit",
+                "database": "test-database",
+                "server_version": "17",
+                "dump_version": "pg_dump 17",
+                "alembic_revisions": [],
+            }
+        )
     )
     (path / "inventory.json").write_text(
         inventory.canonical_json(
@@ -90,6 +101,25 @@ def test_production_evidence_requires_schema_only_comparison(tmp_path):
     )
     with pytest.raises(ValueError, match="requires row evidence"):
         inventory.compare_snapshots(tmp_path / "old", tmp_path / "new")
+
+
+def test_schema_only_comparison_rejects_missing_capture_metadata(tmp_path):
+    snapshot(tmp_path / "old", rows=False)
+    snapshot(tmp_path / "new", rows=False)
+    (tmp_path / "new" / "metadata.json").unlink()
+
+    with pytest.raises(ValueError, match="capture metadata"):
+        inventory.compare_snapshots(
+            tmp_path / "old", tmp_path / "new", schema_only=True
+        )
+
+    (tmp_path / "new" / "metadata.json").write_text(
+        inventory.canonical_json({"rows_captured": False})
+    )
+    with pytest.raises(ValueError, match="incomplete capture metadata"):
+        inventory.compare_snapshots(
+            tmp_path / "old", tmp_path / "new", schema_only=True
+        )
 
 
 def test_cli_comparison_exits_nonzero_with_diff(tmp_path):
@@ -220,6 +250,9 @@ async def test_real_catalog_precision_permissions_mvs_and_repeatability(
     connection, reader, reporting = isolated_catalog
     catalog = await capture(tmp_path / "first")
     await capture(tmp_path / "second")
+    metadata = json.loads((tmp_path / "first" / "metadata.json").read_text())
+    assert metadata["rows_captured"] is True
+    assert metadata["phase"] == "migrations"
     assert inventory.compare_snapshots(tmp_path / "first", tmp_path / "second")
     rows = json.loads((tmp_path / "first" / "rows.json").read_text())
     assert "0.123456789012345678901234567890" in rows["public.lookup"][0]

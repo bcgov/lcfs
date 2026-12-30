@@ -198,11 +198,30 @@ def normalize_schema_dump(source: str) -> str:
 def compare_snapshots(left: Path, right: Path, schema_only: bool = False) -> bool:
     """Print every difference; provenance is retained but not database state."""
     filenames: tuple[str, ...] = ("inventory.json", "schema.sql")
-    if not schema_only:
-        for path in (left, right):
+    metadata_fields = {
+        "phase",
+        "rows_captured",
+        "selected_tables",
+        "source_commit",
+        "database",
+        "server_version",
+        "dump_version",
+        "alembic_revisions",
+    }
+    for path in (left, right):
+        try:
             metadata = json.loads((path / "metadata.json").read_text(encoding="utf-8"))
-            if not metadata["rows_captured"]:
-                raise ValueError(f"Full comparison requires row evidence: {path}")
+        except FileNotFoundError as error:
+            raise ValueError(f"Missing capture metadata: {path}") from error
+        if (
+            not isinstance(metadata, dict)
+            or not metadata_fields.issubset(metadata)
+            or not isinstance(metadata["rows_captured"], bool)
+        ):
+            raise ValueError(f"Invalid or incomplete capture metadata: {path}")
+        if not schema_only and not metadata["rows_captured"]:
+            raise ValueError(f"Full comparison requires row evidence: {path}")
+    if not schema_only:
         filenames += ("rows.json", "sequence-state.json")
     equal = True
     for filename in filenames:

@@ -158,7 +158,7 @@ about today's checkout. Capture both states and report their differences rather
 than concealing the initialization delta.
 
 For this tooling change, the refreshed reference is commit
-`c9d2d13d18e36f84ffad46199098362bca984878`, head `5454e0c00002`.
+`607307423f32d8ab462dac344a4089cc195b0bde`, head `54225e1186e5`.
 Its unseeded initialized state still has 48 ordinary views and 8 MVs.
 
 Capture uses a read-only repeatable-read transaction and passes its exported
@@ -186,7 +186,9 @@ sorted without deduplication. Catalog identities are sorted, but semantic arrays
 (enum labels, ACLs, role settings) and dump ordering remain intact. The only dump
 normalization removes the random outer `psql` restriction keys. Comparison prints
 all differences and exits nonzero on drift or missing evidence; retain both stdout
-and stderr. Provenance metadata is retained for review, not treated as schema.
+and stderr. Capture writes `metadata.json` last; comparisons require complete
+capture metadata, including in schema-only mode. Provenance metadata is retained
+for review, not treated as schema.
 Production evidence requires `--schema-only`; it cannot pass a full equivalence check.
 
 Run focused tests against a separate pinned, ephemeral PostgreSQL service with a
