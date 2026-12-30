@@ -13,6 +13,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 
 import { roles } from '@/constants/roles'
 import { ROUTES } from '@/routes/routes'
+import { useSubmitCIApplication } from '@/hooks/useCIApplication'
 
 // Import AFTER mocks
 import { EditViewCIApplication } from '@/views/CarbonIntensity/EditViewCIApplication'
@@ -21,6 +22,19 @@ import { EditViewCIApplication } from '@/views/CarbonIntensity/EditViewCIApplica
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key })
+}))
+
+// The global setup stubs FloatingAlert with an inert triggerAlert; expose a
+// spy so the tests can assert what the user is told.
+const mockTriggerAlert = vi.fn()
+vi.mock('@/components/BCAlert', () => ({
+  default: ({ children }: { children?: React.ReactNode }) => (
+    <div>{children}</div>
+  ),
+  FloatingAlert: React.forwardRef(function FloatingAlertMock(_props, ref) {
+    React.useImperativeHandle(ref, () => ({ triggerAlert: mockTriggerAlert }))
+    return null
+  })
 }))
 
 vi.mock('@react-keycloak/web', () => ({
@@ -161,14 +175,18 @@ vi.mock('@/views/CarbonIntensity/components/DocumentsModellingStep', () => ({
 
 vi.mock('@/views/CarbonIntensity/components/SignAndSubmitStep', () => ({
   SignAndSubmitStep: ({
-    hasSigningAuthority
+    hasSigningAuthority,
+    onSave
   }: {
     hasSigningAuthority?: boolean
+    onSave?: (payload: object) => void
   }) => (
     <div
       data-test="step4-stub"
       data-has-signing-authority={String(hasSigningAuthority)}
-    />
+    >
+      <button data-test="step4-submit-trigger" onClick={() => onSave?.({})} />
+    </div>
   )
 }))
 
@@ -550,6 +568,46 @@ describe('EditViewCIApplication', () => {
       })
     })
     expect(window.scrollTo).not.toHaveBeenCalled()
+  })
+
+  test('shows why a submission was refused and does not move on (#5792)', async ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    const detail =
+      'The proposed fuel code effective date cannot be earlier than the application date. Update it in step 1 before submitting.'
+    vi.mocked(useSubmitCIApplication, { partial: true }).mockReturnValue({
+      mutateAsync: vi.fn().mockRejectedValue({
+        message: 'Request failed with status code 400',
+        response: { data: { detail } }
+      }),
+      isPending: false
+    })
+    mockParams = { ciApplicationId: '10' }
+    mockGetCIApplication = {
+      data: {
+        ciApplicationId: 10,
+        organization: { name: 'Acme Corp' },
+        status: { status: 'Draft' }
+      },
+      isLoading: false
+    }
+
+    render(<EditViewCIApplication />, [query, theme, localization, router])
+    fireEvent.click(await screen.findByTestId('step4-submit-trigger'))
+
+    await waitFor(() =>
+      expect(mockTriggerAlert).toHaveBeenCalledWith({
+        message: detail,
+        severity: 'error'
+      })
+    )
+    expect(screen.getByTestId('ci-step-accordion-step5')).not.toHaveClass(
+      'Mui-expanded'
+    )
   })
 
   test('shows the loader while options are loading', async ({

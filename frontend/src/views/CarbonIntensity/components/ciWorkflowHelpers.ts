@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import { toPacificDate } from '@/utils/calendarDate'
 
 type WorkflowUser = {
   fullName?: string | null
@@ -126,7 +127,9 @@ export const buildCIWorkflowSteps = (
     {
       key: 'submitted',
       label: 'Submitted',
-      date: ciApplication.signatureDateTime,
+      date:
+        ciApplication.signatureDateTime &&
+        toPacificDate(ciApplication.signatureDateTime),
       state: isSubmitted ? 'completed' : 'pending',
       initials: getInitials(submitterName),
       tooltip: submitterName

@@ -364,6 +364,22 @@ def mock_user():
     return user
 
 
+# 6:30 PM Pacific on May 15, when it is already May 16 in UTC.
+MAY_15_EVENING_PACIFIC = datetime(2026, 5, 16, 1, 30, tzinfo=timezone.utc)
+
+
+@pytest.fixture
+def may_15_evening_pacific(monkeypatch):
+    """Fix the service's clock at MAY_15_EVENING_PACIFIC."""
+
+    class _FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return MAY_15_EVENING_PACIFIC.astimezone(tz)
+
+    monkeypatch.setattr("lcfs.web.api.ci_application.services.datetime", _FixedDatetime)
+
+
 def _grant_signing_authority(user):
     user.role_names = {RoleEnum.SIGNING_AUTHORITY}
     return user
@@ -397,6 +413,11 @@ def _organization(org_id=1, name="Fuel Producer Ltd."):
     )
 
 
+# Saving Step 1 and submitting refuse a past date, so the default stays ahead of
+# the real clock.
+FUTURE_EFFECTIVE_DATE = date(2099, 6, 1)
+
+
 def _ci_application(
     ci_application_id=10,
     status=None,
@@ -418,7 +439,7 @@ def _ci_application(
         facility_iso="AR",
         facility_nameplate_capacity=1000,
         facility_nameplate_capacity_unit=unit,
-        proposed_fuel_code_effective_date=date(2026, 6, 1),
+        proposed_fuel_code_effective_date=FUTURE_EFFECTIVE_DATE,
         pathway_description=None,
         pathway_supplemental_edit_enabled=False,
         supporting_document_other=None,
@@ -460,7 +481,7 @@ def _step1_payload(**overrides):
         facility_iso="AR",
         facility_nameplate_capacity=1000,
         facility_nameplate_capacity_unit="L",
-        proposed_fuel_code_effective_date=date(2026, 6, 1),
+        proposed_fuel_code_effective_date=FUTURE_EFFECTIVE_DATE,
     )
     base.update(overrides)
     return CIApplicationStep1Schema(**base)
@@ -964,7 +985,6 @@ async def test_update_step1_writes_fields_and_marks_update(service, repo, mock_u
         facility_iso="CA",
         facility_nameplate_capacity=2500,
         facility_nameplate_capacity_unit="kg",
-        proposed_fuel_code_effective_date=date(2027, 1, 1),
     )
 
     result = await service.update_step1(ci, payload, mock_user)
@@ -1035,6 +1055,59 @@ async def test_update_step1_writes_facility_name_and_contact(service, repo, mock
     assert fuel_code.facility_nameplate_capacity == 500
     assert fuel_code.facility_nameplate_capacity_unit == QuantityUnitsEnum.Kilograms
     assert ci.fuel_production_facility_id == 4
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("is_new", [True, False], ids=["create", "update"])
+async def test_step1_refuses_effective_date_before_today(
+    service, repo, mock_user, may_15_evening_pacific, is_new
+):
+    ci = _ci_application()
+    payload = _step1_payload(proposed_fuel_code_effective_date=date(2026, 5, 14))
+
+    with pytest.raises(RequestValidationError) as exc:
+        if is_new:
+            await service.create_draft(1, payload, mock_user)
+        else:
+            await service.update_step1(ci, payload, mock_user)
+
+    assert [error["loc"] for error in exc.value.errors()] == [
+        ("proposedFuelCodeEffectiveDate",)
+    ]
+    # Refused before anything is written, the inline facility included.
+    repo.create_facility.assert_not_awaited()
+    repo.create.assert_not_awaited()
+    repo.update.assert_not_awaited()
+    assert ci.proposed_fuel_code_effective_date == FUTURE_EFFECTIVE_DATE
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("is_new", [True, False], ids=["create", "update"])
+@pytest.mark.parametrize(
+    "effective_date",
+    [None, date(2026, 5, 15), date(2026, 5, 16)],
+    ids=["blank", "today", "tomorrow"],
+)
+async def test_step1_accepts_blank_current_and_future_effective_dates(
+    service, repo, mock_user, may_15_evening_pacific, is_new, effective_date
+):
+    ci = _ci_application()
+    ci.pathways = []
+    repo.get_status_by_name.return_value = _status("Draft", 1)
+    repo.create.side_effect = lambda obj: obj
+    repo.update.side_effect = lambda obj: obj
+    repo.get_by_id.return_value = ci
+    repo.create_facility = AsyncMock(side_effect=_persist_facility)
+    payload = _step1_payload(proposed_fuel_code_effective_date=effective_date)
+
+    if is_new:
+        await service.create_draft(1, payload, mock_user)
+        saved = repo.create.await_args.args[0]
+    else:
+        await service.update_step1(ci, payload, mock_user)
+        saved = repo.update.await_args.args[0]
+
+    assert saved.proposed_fuel_code_effective_date == effective_date
 
 
 def test_step1_schema_blank_contact_email_is_null():
@@ -2299,7 +2372,7 @@ def _generation_pathway(**overrides):
 def _submitted_ci_for_generation(risk="Medium"):
     ci = _ci_application(status=_status("Submitted", 2))
     ci.signature_user = "signing-user"
-    ci.signature_date_time = datetime(2026, 5, 1, tzinfo=timezone.utc)
+    ci.signature_date_time = datetime(2026, 5, 1, 19, tzinfo=timezone.utc)
     ci.preliminary_risk_assessment = risk
     ci.priority_score = 10
     ci.verification_1_date = datetime(2026, 5, 2, tzinfo=timezone.utc)
@@ -2529,6 +2602,33 @@ async def test_generate_fuel_codes_defaults_effective_date_to_application_date(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    "proposed_date, effective_date",
+    [
+        (None, date(2026, 5, 15)),
+        (date(2026, 5, 15), date(2026, 5, 15)),
+        # Submitted before the date was checked: kept for the analyst to review.
+        (date(2026, 5, 1), date(2026, 5, 1)),
+    ],
+    ids=["blank", "application date", "earlier"],
+)
+async def test_generate_fuel_codes_dates_an_evening_submission_in_pacific_time(
+    service, repo, mock_user, proposed_date, effective_date
+):
+    mock_user.role_names = {RoleEnum.ANALYST}
+    ci = _submitted_ci_for_generation("Low")
+    ci.signature_date_time = MAY_15_EVENING_PACIFIC
+    ci.proposed_fuel_code_effective_date = proposed_date
+    _stub_generation_dependencies(service, repo, ci)
+
+    await service.generate_fuel_codes(ci, mock_user)
+
+    created_fuel_code = ci.generated_fuel_code_associations[0].fuel_code
+    assert created_fuel_code.application_date == date(2026, 5, 15)
+    assert created_fuel_code.effective_date == effective_date
+
+
+@pytest.mark.anyio
 async def test_step4_draft_save_persists_consultant_without_submitting(
     service, repo, mock_user
 ):
@@ -2698,6 +2798,49 @@ async def test_step4_submit_succeeds_and_transitions_status(service, repo, mock_
     assert ci.action_type == ActionTypeEnum.UPDATE
     repo.add_history.assert_awaited_once()
     assert isinstance(result, CIApplicationSchema)
+
+
+@pytest.mark.anyio
+async def test_step4_submit_refuses_effective_date_before_submission_date(
+    service, repo, mock_user, may_15_evening_pacific
+):
+    _grant_signing_authority(mock_user)
+    ci = _draft_ci_with_pathways()
+    ci.proposed_fuel_code_effective_date = date(2026, 5, 14)
+    original_status_id = ci.status_id
+
+    with pytest.raises(HTTPException) as exc:
+        await service.submit_application(ci, _step4_payload(), mock_user)
+
+    assert exc.value.status_code == status.HTTP_400_BAD_REQUEST
+    assert "Update it in step 1" in exc.value.detail
+    assert ci.status_id == original_status_id
+    assert ci.signature_date_time is None
+    repo.update.assert_not_awaited()
+    repo.add_history.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "effective_date",
+    [None, date(2026, 5, 15), date(2026, 5, 16)],
+    ids=["blank", "today", "tomorrow"],
+)
+async def test_step4_submit_accepts_blank_current_and_future_effective_dates(
+    service, repo, mock_user, may_15_evening_pacific, effective_date
+):
+    _grant_signing_authority(mock_user)
+    ci = _draft_ci_with_pathways()
+    ci.proposed_fuel_code_effective_date = effective_date
+    submitted = _status("Submitted", 2)
+    repo.get_status_by_name.return_value = submitted
+    repo.get_by_id.return_value = _reloaded_ci(ci)
+
+    await service.submit_application(ci, _step4_payload(), mock_user)
+
+    assert ci.status_id == submitted.ci_application_status_id
+    assert ci.signature_date_time == MAY_15_EVENING_PACIFIC
+    assert ci.proposed_fuel_code_effective_date == effective_date
 
 
 @pytest.mark.anyio

@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import structlog
 from fastapi import Depends, HTTPException, status
+from fastapi.exceptions import RequestValidationError
 from pydantic.alias_generators import to_camel
 
 from lcfs.db.base import ActionTypeEnum
@@ -57,6 +58,7 @@ from lcfs.services.geocoder.client import Address, BCGeocoderService
 from lcfs.services.geocoder.dependency import get_geocoder_service_async
 from lcfs.services.fuel_production_facility import sync_fuel_code_contacts
 from lcfs.services.s3.schema import FileResponseSchema
+from lcfs.utils.dates import to_pacific_date
 from lcfs.web.api.base import PaginationRequestSchema, PaginationResponseSchema
 from lcfs.web.api.ci_application.approval_summary import APPROVAL_SUMMARY
 from lcfs.web.api.ci_application.repo import CIApplicationRepository
@@ -685,6 +687,17 @@ def _validate_generated_fuel_code_row_values(row: Dict[str, Any]) -> Dict[str, A
     row["validation_errors"] = validation_errors or None
     row["validation_msg"] = _generated_validation_message(validation_errors)
     return row
+
+
+def _is_before_application_date(
+    effective_date: Optional[date], applied_at: datetime
+) -> bool:
+    """
+    Whether a proposed effective date is earlier than the application date,
+    the Pacific calendar date of ``applied_at``. A blank date never is: the
+    application date is used in its place.
+    """
+    return effective_date is not None and effective_date < to_pacific_date(applied_at)
 
 
 def _add_years(value: date, years: int) -> date:
@@ -1398,10 +1411,8 @@ class CIApplicationServices:
             FuelCodeStatusEnum.Draft
         )
         transport_modes = await self.fuel_repo.get_transport_modes()
-        application_date = (
-            ci_application.signature_date_time.date()
-            if ci_application.signature_date_time
-            else date.today()
+        application_date = to_pacific_date(
+            ci_application.signature_date_time or datetime.now(timezone.utc)
         )
         effective_date = (
             ci_application.proposed_fuel_code_effective_date or application_date
@@ -2367,6 +2378,22 @@ class CIApplicationServices:
     # Step 1 — create / update / delete draft
     # ------------------------------------------------------------------
 
+    def _require_current_effective_date(self, data: CIApplicationStep1Schema) -> None:
+        """A draft is submitted today at the earliest, so a proposed effective
+        date before today could never be on or after its application date."""
+        if _is_before_application_date(
+            data.proposed_fuel_code_effective_date, datetime.now(timezone.utc)
+        ):
+            raise RequestValidationError(
+                [
+                    {
+                        "loc": ("proposedFuelCodeEffectiveDate",),
+                        "msg": "The effective date cannot be earlier than today's date.",
+                        "type": "value_error",
+                    }
+                ]
+            )
+
     async def _resolve_step1_facility(
         self,
         organization_id: int,
@@ -2422,6 +2449,7 @@ class CIApplicationServices:
         data: CIApplicationStep1Schema,
         user: UserProfile,
     ) -> CIApplicationSchema:
+        self._require_current_effective_date(data)
         draft_status = await self.repo.get_status_by_name(
             CIApplicationStatusEnum.Draft.value
         )
@@ -2474,6 +2502,7 @@ class CIApplicationServices:
         user: UserProfile,
     ) -> CIApplicationSchema:
         self._require_draft(ci_application, "edited")
+        self._require_current_effective_date(data)
         facility = await self._resolve_step1_facility(
             ci_application.organization_id, data, user
         )
@@ -3115,6 +3144,21 @@ class CIApplicationServices:
                 detail="At least one fuel pathway is required before submission.",
             )
 
+        # The date was valid when Step 1 was saved, but may have passed since.
+        # The same timestamp is recorded as the signature below, so the check
+        # and the stored application date cannot fall on different days.
+        submitted_at = datetime.now(timezone.utc)
+        if _is_before_application_date(
+            ci_application.proposed_fuel_code_effective_date, submitted_at
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "The proposed fuel code effective date cannot be earlier than "
+                    "the application date. Update it in step 1 before submitting."
+                ),
+            )
+
         # Step 3 mandatory-upload validation (technical report + GHGenius) is
         # disabled for the simplified flow (#4669) and retained behind
         # CI_STEP3_REQUIRE_DOCUMENTS so it can be re-enabled without redevelopment.
@@ -3164,7 +3208,7 @@ class CIApplicationServices:
             f"{user.first_name or ''} {user.last_name or ''}".strip()
             or user.keycloak_username
         )
-        ci_application.signature_date_time = datetime.now(timezone.utc)
+        ci_application.signature_date_time = submitted_at
         ci_application.status_id = submitted_status.ci_application_status_id
         ci_application.update_user = user.keycloak_username
         ci_application.action_type = ActionTypeEnum.UPDATE

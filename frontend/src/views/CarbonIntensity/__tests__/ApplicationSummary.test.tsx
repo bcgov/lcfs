@@ -115,6 +115,28 @@ describe('ApplicationSummary', () => {
     ).not.toBeInTheDocument()
   })
 
+  test('shows the Pacific date an evening application was signed (#5792)', ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    render(
+      <ApplicationSummary
+        ciApplication={{
+          ...baseApplication,
+          signatureDateTime: '2026-05-16T01:30:00Z'
+        }}
+      />,
+      [query, theme, localization, router]
+    )
+
+    expect(screen.getByTestId('ci-summary-signing')).toHaveTextContent(
+      '2026-05-15'
+    )
+  })
+
   test('displays the facility name and contacts separately from organization contacts', ({
     render,
     query,

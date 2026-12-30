@@ -74,6 +74,14 @@ describe('CIApplicationProgress', () => {
     expect(screen.getByText('2')).toBeInTheDocument()
   })
 
+  it('dates an evening submission in Pacific time (#5792)', () => {
+    const [submitted] = buildCIWorkflowSteps({
+      status: { status: 'Submitted' },
+      signatureDateTime: '2026-05-16T01:30:00Z'
+    })
+    expect(submitted).toMatchObject({ key: 'submitted', date: '2026-05-15' })
+  })
+
   it('builds low risk workflow without verification 2', () => {
     const steps = buildCIWorkflowSteps({
       status: { status: 'Submitted' },

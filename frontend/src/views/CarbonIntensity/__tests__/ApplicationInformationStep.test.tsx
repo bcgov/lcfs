@@ -1,7 +1,13 @@
 import { test } from '@/tests/utils/fixtures'
 import 'react'
 import { afterEach, beforeEach, describe, expect, vi } from 'vite-plus/test'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ApplicationInformationStep } from '@/views/CarbonIntensity/components/ApplicationInformationStep'
@@ -182,6 +188,8 @@ const fillContact = async (user: ReturnType<typeof userEvent.setup>) => {
 describe('ApplicationInformationStep', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    // 6:30 PM Pacific on May 15, when it is already May 16 in UTC
+    vi.setSystemTime(new Date('2026-05-16T01:30:00Z'))
     createFacility.mockReset()
     vi.mocked(useCreateCIApplicationFacility, {
       partial: true
@@ -197,7 +205,10 @@ describe('ApplicationInformationStep', () => {
       }
     )
   })
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+  })
 
   test('preserves dirty form fields across document-only application refetches', ({
     render,
@@ -1536,6 +1547,141 @@ describe('ApplicationInformationStep', () => {
       router
     ])
     expect(screen.getByTestId('ci-step1-save-btn')).toBeDisabled()
+  })
+
+  describe('proposed effective date validation (#5792)', () => {
+    const pastDateError = 'carbonIntensity:step1.validation.effectiveDatePast'
+    const dateInput = () =>
+      document.getElementById('proposedFuelCodeEffectiveDate')!
+
+    test('shows an error on the field and does not save a typed past date', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      const onSave = vi.fn(async () => true)
+      render(
+        <ApplicationInformationStep
+          {...baseProps}
+          ciApplication={savedFacilityApplication}
+          onSave={onSave}
+        />,
+        [query, theme, localization, router]
+      )
+
+      fireEvent.change(dateInput(), { target: { value: '2026-05-14' } })
+      fireEvent.click(screen.getByTestId('ci-step1-save-btn'))
+
+      expect(await screen.findByText(pastDateError)).toBeInTheDocument()
+      expect(dateInput()).toHaveAccessibleDescription(pastDateError)
+      expect(onSave).not.toHaveBeenCalled()
+      // The facility has no error, so it is not opened for editing.
+      expect(
+        screen.getByTestId('ci-step1-facility-summary')
+      ).toBeInTheDocument()
+    })
+
+    test('does not re-save a draft whose date has passed', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      const onSave = vi.fn(async () => true)
+      render(
+        <ApplicationInformationStep
+          {...baseProps}
+          ciApplication={{
+            ...savedFacilityApplication,
+            proposedFuelCodeEffectiveDate: '2026-05-01'
+          }}
+          onSave={onSave}
+        />,
+        [query, theme, localization, router]
+      )
+
+      fireEvent.click(screen.getByTestId('ci-step1-save-btn'))
+      expect(await screen.findByText(pastDateError)).toBeInTheDocument()
+      expect(onSave).not.toHaveBeenCalled()
+
+      // The error moved focus to the date. fireEvent.change only sets a whole
+      // date on a picker that is not focused.
+      act(() => dateInput().blur())
+      fireEvent.change(dateInput(), { target: { value: '2026-05-15' } })
+      fireEvent.click(screen.getByTestId('ci-step1-save-btn'))
+      await waitFor(() => expect(onSave).toHaveBeenCalled())
+      expect(screen.queryByText(pastDateError)).not.toBeInTheDocument()
+    })
+
+    for (const [name, value] of [
+      ["today's Pacific date", '2026-05-15'],
+      ['a blank date', null]
+    ] as const) {
+      test(`saves ${name}`, async ({
+        render,
+        query,
+        theme,
+        localization,
+        router
+      }) => {
+        const onSave = vi.fn(async () => true)
+        render(
+          <ApplicationInformationStep
+            {...baseProps}
+            ciApplication={{
+              ...savedFacilityApplication,
+              proposedFuelCodeEffectiveDate: value
+            }}
+            onSave={onSave}
+          />,
+          [query, theme, localization, router]
+        )
+
+        fireEvent.click(screen.getByTestId('ci-step1-save-btn'))
+        await waitFor(() =>
+          expect(onSave).toHaveBeenCalledWith(
+            expect.objectContaining({ proposedFuelCodeEffectiveDate: value })
+          )
+        )
+      })
+    }
+
+    test('does not hold up a facility document upload', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      vi.mocked(useGetCIApplicationFacilities, {
+        partial: true
+      }).mockReturnValue({ data: [], isLoading: false })
+      createFacility.mockImplementationOnce((_payload, { onSuccess }) =>
+        onSuccess({ fuelProductionFacilityId: 99 })
+      )
+      render(
+        <ApplicationInformationStep
+          {...baseProps}
+          ciApplication={{
+            ...savedFacilityApplication,
+            fuelProductionFacilityId: null,
+            fuelProductionFacility: null,
+            facilityName: 'New facility',
+            facilityContactName: 'Pat Example',
+            facilityContactEmail: 'pat@example.com',
+            proposedFuelCodeEffectiveDate: '2026-05-01'
+          }}
+        />,
+        [query, theme, localization, router]
+      )
+
+      fireEvent.click(screen.getByTestId('ci-step1-process-flow-upload'))
+      await screen.findByTestId('facility-upload-dialog')
+      expect(createFacility).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('proposed effective date notice (#5225)', () => {

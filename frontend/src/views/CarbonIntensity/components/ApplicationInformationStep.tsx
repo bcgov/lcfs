@@ -8,7 +8,7 @@ import {
   useState
 } from 'react'
 import type { FocusEvent, FocusEventHandler, ReactNode, Ref } from 'react'
-import type { Resolver } from 'react-hook-form'
+import type { FieldErrors, Resolver } from 'react-hook-form'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import Autocomplete from '@mui/material/Autocomplete'
@@ -45,6 +45,7 @@ import {
   useGetCIApplicationFacilities
 } from '@/hooks/useCIApplication'
 import colors from '@/themes/base/colors'
+import { toPacificDate } from '@/utils/calendarDate'
 import { getDocumentDisplayName } from '@/utils/documents'
 import type { CIFuelProductionFacility } from '@/hooks/useCIApplication'
 import type {
@@ -257,6 +258,9 @@ const dateToString = (value: string | Date | null | undefined) => {
   return isValidDate(value) ? formatDate(value, DATE_FORMAT) : ''
 }
 
+const hasFacilityErrors = (errors: FieldErrors<FacilityFormValues>) =>
+  FACILITY_FIELDS.some((name) => errors[name])
+
 const splitLocationParts = (value: string | null | undefined) =>
   String(value ?? '')
     .split(',')
@@ -292,7 +296,14 @@ const buildValidationSchema = (t: (key: string) => string) =>
       .trim()
       .required(t('carbonIntensity:step1.validation.contactEmailRequired'))
       .email(t('carbonIntensity:step1.validation.contactEmailInvalid')),
-    proposedFuelCodeEffectiveDate: Yup.string().nullable()
+    // Both sides are YYYY-MM-DD, so they compare as strings.
+    proposedFuelCodeEffectiveDate: Yup.string()
+      .nullable()
+      .test(
+        'not-before-today',
+        t('carbonIntensity:step1.validation.effectiveDatePast'),
+        (value) => !value || value >= toPacificDate(new Date())
+      )
   })
 
 const toFormValues = (data?: CIApplication | null): FacilityFormValues => {
@@ -389,7 +400,15 @@ export const ApplicationInformationStep = forwardRef<
       defaultValues: toFormValues(ciApplication)
     })
 
-    const { control, handleSubmit, reset, setValue, watch, formState } = form
+    const {
+      control,
+      getValues,
+      handleSubmit,
+      reset,
+      setValue,
+      watch,
+      formState
+    } = form
     const previousSeed = useRef<{
       id?: number
       values: FacilityFormValues
@@ -564,13 +583,46 @@ export const ApplicationInformationStep = forwardRef<
       ) : null
 
     // Validation errors on hidden fields: prompt for a selection in select
-    // mode, otherwise open the form so the errors are visible.
-    const onInvalid = () => {
+    // mode, otherwise open the form so the errors are visible. The effective
+    // date is always visible, so an error there leaves the facility alone.
+    const onInvalid = (errors: FieldErrors<FacilityFormValues>) => {
+      if (!hasFacilityErrors(errors)) return
       if (facilityMode === 'select' && !selectedFacilityId) {
         setSelectError(t('carbonIntensity:step1.validation.facilityRequired'))
         return
       }
       setModeOverride('form')
+    }
+
+    const createFacilityForUpload = (values: FacilityFormValues) => {
+      const payload = toApiPayload(values)
+      createFacility(
+        {
+          name: payload.facilityName,
+          city: payload.facilityCity,
+          provinceState: payload.facilityProvinceState,
+          country: payload.facilityCountry,
+          nameplateCapacity: payload.facilityNameplateCapacity,
+          nameplateCapacityUnit: payload.facilityNameplateCapacityUnit,
+          contactName: payload.facilityContactName,
+          contactEmail: payload.facilityContactEmail
+        },
+        {
+          onSuccess: (facility) => {
+            facilityUploadInProgress.current = false
+            setValue(
+              'fuelProductionFacilityId',
+              facility.fuelProductionFacilityId,
+              FILL_OPTIONS
+            )
+            setDocumentDialogOpen(true)
+          },
+          onError: () => {
+            facilityUploadInProgress.current = false
+            setFacilityUploadError(true)
+          }
+        }
+      )
     }
 
     const handleUpload = () => {
@@ -588,42 +640,16 @@ export const ApplicationInformationStep = forwardRef<
       }
       facilityUploadInProgress.current = true
       setModeOverride('form')
-      handleSubmit(
-        (values) => {
-          const payload = toApiPayload(values)
-          createFacility(
-            {
-              name: payload.facilityName,
-              city: payload.facilityCity,
-              provinceState: payload.facilityProvinceState,
-              country: payload.facilityCountry,
-              nameplateCapacity: payload.facilityNameplateCapacity,
-              nameplateCapacityUnit: payload.facilityNameplateCapacityUnit,
-              contactName: payload.facilityContactName,
-              contactEmail: payload.facilityContactEmail
-            },
-            {
-              onSuccess: (facility) => {
-                facilityUploadInProgress.current = false
-                setValue(
-                  'fuelProductionFacilityId',
-                  facility.fuelProductionFacilityId,
-                  FILL_OPTIONS
-                )
-                setDocumentDialogOpen(true)
-              },
-              onError: () => {
-                facilityUploadInProgress.current = false
-                setFacilityUploadError(true)
-              }
-            }
-          )
-        },
-        () => {
-          facilityUploadInProgress.current = false
-          onInvalid()
+      handleSubmit(createFacilityForUpload, (errors) => {
+        // The facility is saved without the effective date, so an error there
+        // does not hold up the upload.
+        if (!hasFacilityErrors(errors)) {
+          createFacilityForUpload(getValues())
+          return
         }
-      )()
+        facilityUploadInProgress.current = false
+        onInvalid(errors)
+      })()
     }
 
     useImperativeHandle(ref, () => ({
@@ -632,7 +658,7 @@ export const ApplicationInformationStep = forwardRef<
           handleSubmit(
             (values) => resolve(toApiPayload(values)),
             (errors) => {
-              onInvalid()
+              onInvalid(errors)
               reject(errors)
             }
           )()
@@ -1285,7 +1311,7 @@ export const ApplicationInformationStep = forwardRef<
                     onClose={field.onBlur}
                     format={DATE_FORMAT}
                     disabled={readOnly}
-                    disablePast
+                    minDate={parseISO(toPacificDate(new Date()))}
                     slotProps={{
                       textField: {
                         id: 'proposedFuelCodeEffectiveDate',

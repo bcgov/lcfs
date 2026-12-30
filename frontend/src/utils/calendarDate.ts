@@ -27,3 +27,10 @@ export const formatCalendarDate = (
   const day = isUtcMidnight ? date.getUTCDate() : date.getDate()
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
+
+/**
+ * The calendar date (YYYY-MM-DD) in B.C. at a moment in time, whatever the
+ * browser's time zone. For timestamps, not for dates without a time.
+ */
+export const toPacificDate = (value: string | Date): string =>
+  new Date(value).toLocaleDateString('en-CA', { timeZone: 'America/Vancouver' })
