@@ -421,6 +421,34 @@ async def test_the_manager_cannot_advance_without_a_recommendation(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("credits", [-1, 1851], ids=["negative", "over-allocation"])
+async def test_the_manager_cannot_advance_with_out_of_bounds_credits(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession, credits
+):
+    action = await _seed_da(
+        dbsession, "IA-26WFBOUNDS", status_name="Recommended to manager", credits=1850
+    )
+    action.recommended_credits = credits
+    await dbsession.flush()
+    before = [
+        entry.designated_action_history_id for entry in await _history(dbsession, action)
+    ]
+    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
+
+    response = await client.put(
+        _workflow_url(fastapi_app, action),
+        json={"action": "recommend_to_director"},
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert await _status_of(dbsession, action) == "Recommended to manager"
+    assert action.recommended_credits == credits
+    assert [
+        entry.designated_action_history_id for entry in await _history(dbsession, action)
+    ] == before
+
+
+@pytest.mark.anyio
 async def test_the_manager_cannot_overwrite_recommended_credits(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
