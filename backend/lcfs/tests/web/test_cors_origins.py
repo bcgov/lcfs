@@ -6,8 +6,9 @@ from httpx import ASGITransport, AsyncClient
 from lcfs.settings import settings
 from lcfs.web.application import get_app
 
+# PR previews run their backend as dev; per-environment origins are covered
+# in test_cors.py.
 ALLOWED_ORIGINS = [
-    "https://lcfs-test.apps.silver.devops.gov.bc.ca",
     # Helm PR previews (pr-build.yaml)
     "https://lcfs-dev-3006.apps.silver.devops.gov.bc.ca",
     # Quickstart PR previews (pr-open.yml)
@@ -25,7 +26,8 @@ DISALLOWED_ORIGINS = [
 
 
 @pytest.fixture
-async def cors_client(anyio_backend):
+async def cors_client(anyio_backend, monkeypatch):
+    monkeypatch.setattr(settings, "environment", "dev")
     application = get_app()
     # Only the 401 path reaches the auth backend, which reads these but
     # rejects a request with no Authorization header before using them.
