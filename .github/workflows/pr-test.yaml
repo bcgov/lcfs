@@ -75,6 +75,21 @@ jobs:
               sys.exit(1)
           PY
 
+  protected-import-tests:
+    name: "Protected Import Tests"
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          sparse-checkout: |
+            etl
+            scripts/tests
+
+      - name: Run protected import tests
+        run: python3 -m unittest scripts/tests/test_data_transfer_enhanced.py
+
   backend-setup:
     name: "Backend Setup"
     if: ${{ !github.event.pull_request.draft }}

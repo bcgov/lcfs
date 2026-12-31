@@ -176,6 +176,49 @@ exit "$EXIT_STATUS"
             self.assertIn(statement, sql)
             self.assertLess(sql.index(statement), commit, statement)
 
+    def test_generated_anonymizer_masks_remaining_personal_data(self):
+        generator = SCRIPT.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+        source = (
+            Path(__file__).resolve().parents[2] / "etl" / "anonymize_nonprod.sql"
+        )
+        output = self.root / "anonymize_nonprod.sql"
+        result = subprocess.run(
+            [sys.executable, "-", str(source), str(output)],
+            input=generator,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sql = output.read_text()
+
+        for statement in (
+            "mask_audit_username",
+            "UPDATE internal_comment",
+            "UPDATE transfer_comment",
+            "UPDATE admin_adjustment",
+            "UPDATE aggregator_issuance",
+            "UPDATE charging_site",
+            "UPDATE final_supply_equipment",
+            "UPDATE charging_equipment",
+            "UPDATE compliance_report_charging_equipment",
+            "UPDATE penalty_log",
+            "UPDATE document",
+            "comment_search_vector",
+            "bceid_business_guid = NULL",
+            "DO $verify_masks$",
+        ):
+            self.assertIn(statement, sql)
+
+        self.assertIn("MASKED_USER_", sql)
+        self.assertIn("Comment removed for non-production use.", sql)
+        self.assertIn("Notes removed for non-production use.", sql)
+        self.assertIn("V0V 0V0", sql)
+        self.assertIn("document-' || document_id", sql)
+
+    def test_protected_dump_cache_uses_sanitized_v5(self):
+        self.assertIn('file_suffix="${file_suffix}_sanitized_v5"', SCRIPT)
+
     def test_protected_dump_keeps_fuel_codes_and_lookups(self):
         dump = SCRIPT.split("excluded_tables=$(psql", 1)[1].split('")', 1)[0]
         for kept in ("fuel_code", "allocation_agreement", "pathway%", "lcjfip_%"):
