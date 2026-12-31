@@ -14,7 +14,7 @@ echo -e
 seed_database() {
     echo "🌱  Seeding the database..."
 
-    # Note: Calling seed_database will default to using 'dev' seeds for the development environment.
+    # With no argument the seeder follows APP_ENVIRONMENT (dev, test or prod; default dev).
     if poetry run python /app/lcfs/db/seeders/seed_database.py; then
         echo "✅  Database successfully seeded."
     else
