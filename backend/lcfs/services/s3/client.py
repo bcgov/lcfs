@@ -32,6 +32,9 @@ from lcfs.db.models.initiative_agreement.DesignatedAction import (
 from lcfs.db.models.initiative_agreement.DaEocSubmission import (
     da_eoc_submission_document_association,
 )
+from lcfs.db.models.initiative_agreement.DaEocInformationRequest import (
+    da_eoc_information_request_document_association,
+)
 from lcfs.db.models.user.Role import RoleEnum
 from lcfs.web.api.admin_adjustment.services import AdminAdjustmentServices
 from lcfs.web.api.compliance_report.repo import ComplianceReportRepository
@@ -130,6 +133,13 @@ DOCUMENT_PARENT_ASSOCIATIONS = {
     "daEocSubmission": (
         da_eoc_submission_document_association,
         "da_eoc_submission_id",
+    ),
+    # Files a proponent added answering a request for additional
+    # information on one EOC (#5545). Not a route parent: counted here so a
+    # file a submitted request still holds is never removed for good.
+    "daEocInformationRequest": (
+        da_eoc_information_request_document_association,
+        "da_eoc_information_request_id",
     ),
     "charging_site": (
         charging_site_document_association,

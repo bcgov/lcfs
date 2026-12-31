@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within
+} from '@testing-library/react'
 import { describe, expect, vi, beforeEach } from 'vite-plus/test'
 import userEvent from '@testing-library/user-event'
 import { SnackbarProvider } from 'notistack'
@@ -49,7 +55,7 @@ type NotificationMutationCallbacks = {
 }
 
 // Mock ReactQuill
-vi.mock('react-quill', () => ({
+vi.mock('react-quill-new', () => ({
   default: ({
     value,
     onChange,
@@ -60,7 +66,7 @@ vi.mock('react-quill', () => ({
     placeholder?: string
   }) => (
     <textarea
-      data-test="react-quill"
+      data-test="react-quill-new"
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
@@ -565,7 +571,7 @@ describe('GovernmentNotificationsCard', () => {
       ).toBeInTheDocument()
     })
 
-    test('should call mutate with form data when "Post and send email" is clicked', async () => {
+    test('should save normalized editor HTML when "Post and send email" is clicked', async () => {
       const user = userEvent.setup()
       mockUseCurrentGovernmentNotification.mockReturnValue({
         data: null,
@@ -581,9 +587,9 @@ describe('GovernmentNotificationsCard', () => {
         screen.getByPlaceholderText('Enter notification title'),
         'Test Title'
       )
-      await user.type(
+      fireEvent.change(
         screen.getByPlaceholderText('Enter notification message'),
-        'Test message'
+        { target: { value: '<p>Test&nbsp;<strong>message</strong></p>' } }
       )
 
       const saveButton = screen.getByRole('button', { name: 'Post' })
@@ -596,7 +602,7 @@ describe('GovernmentNotificationsCard', () => {
 
       expect(mockMutate).toHaveBeenCalledWith({
         notification_title: 'Test Title',
-        notification_text: 'Test message',
+        notification_text: '<p>Test <strong>message</strong></p>',
         link_url: '',
         notification_type: 'General',
         send_email: true

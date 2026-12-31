@@ -8,22 +8,87 @@ import { useTranslation } from 'react-i18next'
 import BCTypography from '@/components/BCTypography'
 import BCBox from '@/components/BCBox'
 import EOCRequirementSection from './EOCRequirementSection'
-import type { EOCSubmission, EOCSubmissionDownload } from './eocTypes'
+import EOCInformationRequestHistory from './EOCInformationRequestHistory'
+import type { EocInformationRequest } from '@/hooks/useInitiativeAgreements'
+import type {
+  EOCInformationRequestsBySubmission,
+  EOCRequirement,
+  EOCSubmission,
+  EOCSubmissionDownload
+} from './eocTypes'
 
 interface EOCSubmissionHistoryProps {
   submissions?: EOCSubmission[]
   onDownload: EOCSubmissionDownload
+  designatedActionId: number | string
+  // Requests for additional information by submission ID (#5545).
+  informationRequests?: EOCInformationRequestsBySubmission
+}
+
+const sectionKey = (submissionKey: string, requirementId: string) =>
+  `${submissionKey}:${requirementId}`
+
+const requirementKey = (requirement: EOCRequirement) =>
+  String(requirement.id ?? requirement.evidenceRequirementId)
+
+/**
+ * The submission's EOCs as it froze them, then any EOC asked about later
+ * that it does not hold: one a change order added and the Director
+ * accepted after the submission. Its cycles have nowhere else to show.
+ */
+const sectionsFor = (
+  requirements: EOCRequirement[],
+  requests: EocInformationRequest[]
+): EOCRequirement[] => {
+  const shown = new Set(requirements.map(requirementKey))
+  const added: EOCRequirement[] = []
+  for (const request of requests) {
+    const id = String(request.evidenceRequirementId)
+    if (shown.has(id)) continue
+    shown.add(id)
+    added.push({
+      id,
+      requirementNumber: request.requirementNumber ?? null,
+      title: request.requirementTitle ?? null,
+      description: null
+    })
+  }
+  return [...requirements, ...added]
 }
 
 export const EOCSubmissionHistory = ({
   submissions = [],
-  onDownload
+  onDownload,
+  designatedActionId,
+  informationRequests = {}
 }: EOCSubmissionHistoryProps) => {
   const { t } = useTranslation(['initiativeAgreement'])
   const [expanded, setExpanded] = useState(() =>
     submissions.length ? [String(submissions[0].id ?? 0)] : []
   )
+  // Each EOC of each submission opens on its own; the first EOC of the
+  // latest submission starts open.
+  const [expandedSections, setExpandedSections] = useState<string[]>(() => {
+    const first = submissions[0]
+    const requirement = first?.requirements?.[0]
+    if (!first || !requirement) return []
+    return [
+      sectionKey(
+        String(first.id ?? 0),
+        String(requirement.id ?? requirement.evidenceRequirementId)
+      )
+    ]
+  })
   if (!submissions.length) return null
+
+  const toggleSection = (key: string, open: boolean) =>
+    setExpandedSections((previous) =>
+      open
+        ? previous.includes(key)
+          ? previous
+          : [...previous, key]
+        : previous.filter((item) => item !== key)
+    )
 
   return (
     <BCBox mt={3} data-test="eoc-submission-history">
@@ -32,8 +97,12 @@ export const EOCSubmissionHistory = ({
       </BCTypography>
       {submissions.map((submission, submissionIndex) => {
         const submissionKey = String(submission.id ?? submissionIndex)
-        const requirements = submission.requirements || []
         const evidenceResponses = submission.evidenceResponses || {}
+        const requests = informationRequests[String(submission.id)] || []
+        const requirements = sectionsFor(
+          submission.requirements || [],
+          requests
+        )
         return (
           <Accordion
             key={submissionKey}
@@ -69,8 +138,13 @@ export const EOCSubmissionHistory = ({
                 sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}
               >
                 {requirements.map((requirement, index) => {
-                  const id = String(
-                    requirement.id ?? requirement.evidenceRequirementId
+                  const id = requirementKey(requirement)
+                  const key = sectionKey(submissionKey, id)
+                  const eocRequests = requests.filter(
+                    (request) => String(request.evidenceRequirementId) === id
+                  )
+                  const open = eocRequests.some(
+                    (request) => request.status === 'Requested'
                   )
                   return (
                     <EOCRequirementSection
@@ -79,9 +153,22 @@ export const EOCSubmissionHistory = ({
                       index={index}
                       response={evidenceResponses[id] || {}}
                       readOnly
-                      expanded={submissionIndex === 0 && index === 0}
-                      setExpanded={() => {}}
-                    />
+                      expanded={expandedSections.includes(key)}
+                      setExpanded={(isOpen) => toggleSection(key, isOpen)}
+                      statusLabel={
+                        open
+                          ? t(
+                              'initiativeAgreement:informationRequest.requested'
+                            )
+                          : null
+                      }
+                    >
+                      <EOCInformationRequestHistory
+                        designatedActionId={designatedActionId}
+                        requests={eocRequests}
+                        requirementId={key}
+                      />
+                    </EOCRequirementSection>
                   )
                 })}
               </BCBox>

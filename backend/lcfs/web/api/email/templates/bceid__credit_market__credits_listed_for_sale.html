@@ -6,6 +6,7 @@
     {# Default to production #}
     {% set base_url = "https://lowcarbonfuels.gov.bc.ca" %}
 {% endif %}
+{% set message = message if message is mapping else {} %}
 <!DOCTYPE html>
 <html>
     <head>

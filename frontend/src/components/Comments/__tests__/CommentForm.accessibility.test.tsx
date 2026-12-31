@@ -1,5 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import ReactQuill from 'react-quill-new'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, vi } from 'vite-plus/test'
 import { test } from '@/tests/utils/fixtures'
@@ -35,9 +36,9 @@ interface TestQuill {
 }
 
 const getQuill = (container: HTMLElement): TestQuill => {
-  const quill = container.querySelector<HTMLElement & { __quill?: TestQuill }>(
-    '.ql-container'
-  )?.__quill
+  const quill = ReactQuill.Quill.find(
+    container.querySelector('.ql-container') as HTMLElement
+  ) as TestQuill | null
   if (!quill) throw new Error('Expected the mounted Quill editor')
   return quill
 }
