@@ -318,16 +318,20 @@ class InternalCommentService:
             raise HTTPException(status_code=403, detail="Forbidden resource")
 
     async def _require_visible_initiative_agreement(
-        self, entity_type: EntityTypeEnum, entity_id: int
+        self, entity_type: EntityTypeEnum, entity_id: int, *, write: bool = False
     ) -> None:
         """
         A draft agreement that government is still preparing is hidden from
         the organization (#5553). Its comment thread, and those of its
-        designated actions, read as missing, like the agreement itself.
+        designated actions, read as missing, like the agreement itself. With
+        write, a Completed or Canceled agreement refuses the change (#5758).
         """
         # Imported here: the initiative agreement package imports this
         # service, so a module-level import would be circular.
-        from lcfs.web.api.initiative_agreement.workflow import is_hidden_from
+        from lcfs.web.api.initiative_agreement.workflow import (
+            ensure_package_open_to_comments,
+            is_hidden_from,
+        )
 
         if entity_type not in (
             EntityTypeEnum.INITIATIVE_AGREEMENT,
@@ -339,6 +343,8 @@ class InternalCommentService:
         )
         if agreement is None or is_hidden_from(agreement, self.request.user):
             raise HTTPException(status_code=404, detail="Not found")
+        if write:
+            ensure_package_open_to_comments(agreement)
 
     async def _require_visible_lcjfip_application(
         self, entity_type: EntityTypeEnum, entity_id: int
@@ -355,12 +361,18 @@ class InternalCommentService:
         if await self.repo.is_draft_lcjfip_application(entity_id):
             raise HTTPException(status_code=404, detail="Not found")
 
-    async def require_visible_comment(self, internal_comment_id: int) -> None:
+    async def require_visible_comment(
+        self, internal_comment_id: int, *, write: bool = False
+    ) -> None:
         """
         A comment on a draft agreement, or on one of its designated actions,
-        reads as missing outside government (#5553), like its thread.
+        reads as missing outside government (#5553), like its thread. With
+        write, a Completed or Canceled agreement refuses the change (#5758).
         """
-        from lcfs.web.api.initiative_agreement.workflow import is_hidden_from
+        from lcfs.web.api.initiative_agreement.workflow import (
+            ensure_package_open_to_comments,
+            is_hidden_from,
+        )
 
         agreement = await self.repo.get_parent_initiative_agreement_of_comment(
             internal_comment_id
@@ -383,6 +395,8 @@ class InternalCommentService:
                     raise HTTPException(status_code=403, detail="Forbidden resource")
         if agreement is not None and is_hidden_from(agreement, self.request.user):
             raise HTTPException(status_code=404, detail="Internal comment not found.")
+        if write and agreement is not None:
+            ensure_package_open_to_comments(agreement)
         if self._is_government_user():
             entity = await self.repo.get_comment_entity(internal_comment_id)
             if entity is not None:
@@ -665,7 +679,7 @@ class InternalCommentService:
                     detail="audience_scope is required for internal comments.",
                 )
         await self._require_visible_initiative_agreement(
-            data.entity_type, data.entity_id
+            data.entity_type, data.entity_id, write=True
         )
         await self._require_visible_lcjfip_application(data.entity_type, data.entity_id)
 

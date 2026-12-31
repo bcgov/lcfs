@@ -47,7 +47,7 @@ describe('SetUnderwayButton', () => {
     )
   })
 
-  test.for(['Underway', 'Completed', 'Terminated'])(
+  test.for(['Underway', 'Completed', 'Canceled'])(
     'is not offered once the agreement is %s',
     (status, { render, app }) => {
       render(

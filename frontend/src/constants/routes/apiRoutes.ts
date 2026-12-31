@@ -79,6 +79,10 @@ export const apiRoutes = {
   updateAgreement: '/initiative-agreements/agreements/:initiativeAgreementId',
   setAgreementUnderway:
     '/initiative-agreements/agreements/:initiativeAgreementId/underway',
+  completeAgreement:
+    '/initiative-agreements/agreements/:initiativeAgreementId/complete',
+  cancelAgreement:
+    '/initiative-agreements/agreements/:initiativeAgreementId/cancel',
   getInitiativeAgreementStatuses: '/initiative-agreements/statuses',
   getInitiativeAgreement:
     '/initiative-agreements/:initiativeAgreementId/profile',

@@ -781,7 +781,7 @@ async def test_action_numbers_continue_from_what_is_there(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("lifecycle", ["Completed", "Terminated"])
+@pytest.mark.parametrize("lifecycle", ["Completed", "Canceled"])
 async def test_actions_cannot_be_added_once_the_agreement_is_closed(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession, lifecycle
 ):

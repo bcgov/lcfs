@@ -453,6 +453,15 @@ class InitiativeAgreementProfileSchema(InitiativeAgreementListItemSchema):
     change_order_state: Optional[str] = None
     change_order: Optional["ChangeOrderSchema"] = None
     change_order_actions: List[str] = []
+    # How this caller can close the package: complete, cancel (#5758).
+    package_actions: List[str] = []
+
+
+class CancelAgreementSchema(BaseSchema):
+    """Canceling a package (#5758). The service requires the reason, so a
+    blank one and a missing one get the same message."""
+
+    reason: Optional[str] = None
 
 
 class AgreementCreateSchema(BaseSchema):
@@ -583,6 +592,9 @@ class EOCInformationRequestSchema(BaseSchema):
 class EOCSchema(BaseSchema):
     submissions: List[dict] = Field(default_factory=list)
     can_edit: bool = False
+    # Whether the comments on this action take new ones: not once the package
+    # is Completed or Canceled (#5758).
+    comments_open: bool = True
     revision_request: Optional[EOCRevisionRequestSchema] = None
     applicant: Optional[EOCApplicantSchema] = None
     organization_details: Optional[EOCOrganizationDetailsSchema] = None

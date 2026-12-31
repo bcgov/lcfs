@@ -113,7 +113,7 @@ export const INITIATIVE_AGREEMENT_LIFECYCLE_STATUSES = {
   // Changes to an underway agreement are being prepared (#5555).
   CHANGE_ORDER_DRAFT: 'Change order draft',
   COMPLETED: 'Completed',
-  TERMINATED: 'Terminated'
+  CANCELED: 'Canceled'
 } as const
 
 export const TRANSACTION_TYPES = {

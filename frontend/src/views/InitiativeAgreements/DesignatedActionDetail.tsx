@@ -51,9 +51,11 @@ import { PackageLockNotice } from './components/PackageLockNotice'
 import { ChangeOrderStateChip } from './components/ChangeOrderStateChip'
 import { SubmissionReviewActions } from './components/SubmissionReviewActions'
 import {
+  isPackageClosed,
   reviewOpen,
   reviewProgress,
   reviewStatus,
+  reviewSubStatus,
   visuallyHidden
 } from './submissionStatus'
 import { RemoveDesignatedAction } from './components/RemoveDesignatedAction'
@@ -382,7 +384,7 @@ const DesignatedActionDetailIDIR = () => {
                     {reviewStatus(action)}
                   </BCBox>
                 )}
-                {action.submissionSubStatus && (
+                {reviewSubStatus(action) && (
                   <BCBox
                     component="span"
                     data-test="action-sub-status-chip"
@@ -397,7 +399,7 @@ const DesignatedActionDetailIDIR = () => {
                     }}
                   >
                     {t('initiativeAgreement:submissionReview.subStatus', {
-                      subStatus: action.submissionSubStatus
+                      subStatus: reviewSubStatus(action)
                     })}
                   </BCBox>
                 )}
@@ -603,6 +605,7 @@ const DesignatedActionDetailIDIR = () => {
           entityType="designatedAction"
           entityId={Number(designatedActionId)}
           commentMode="dual"
+          readOnly={isPackageClosed(action.agreementLifecycleStatus)}
         />
       </BCBox>
     </BCBox>

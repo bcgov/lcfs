@@ -184,11 +184,9 @@ async def test_a_director_sets_a_draft_package_underway(
 
 @pytest.mark.anyio
 async def test_the_whole_package_moves_with_the_agreement(dbsession):
-    """Notes, designated actions and evidence requirements have no
-    lifecycle of their own: every route to them checks the agreement's. So
-    the one update moves all of them, and none can be left behind as a
-    Draft. Their own records, and the action's review status, are
-    untouched."""
+    """Notes and evidence requirements have no status of their own: every
+    route to them checks the agreement's, so none can be left behind as a
+    Draft. A designated action's status follows the package's (#5758)."""
     from lcfs.web.api.initiative_agreement.workflow import is_hidden_from
 
     package = await _seed_draft_package(dbsession, "IA-26UW02")
@@ -214,7 +212,7 @@ async def test_the_whole_package_moves_with_the_agreement(dbsession):
     ]
     action = await repo.get_designated_action_by_id(package.action.designated_action_id)
     assert action.initiative_agreement_id == agreement_id
-    assert action.current_status.status == "Not started"
+    assert action.current_status.status == "Underway"
     requirement = await repo.get_evidence_requirement(
         package.requirement.evidence_requirement_id
     )
@@ -300,7 +298,7 @@ async def test_the_service_refuses_anyone_but_a_director(dbsession):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("lifecycle", ["Underway", "Completed", "Terminated"])
+@pytest.mark.parametrize("lifecycle", ["Underway", "Completed", "Canceled"])
 async def test_only_a_draft_can_be_set_underway(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession, lifecycle
 ):

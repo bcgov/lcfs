@@ -32,7 +32,7 @@ class InitiativeAgreementLifecycleStatus(BaseModel, Auditable, DisplayOrder):
     status = Column(
         String(100),
         nullable=False,
-        comment="Status value (e.g. Draft, Underway, Completed, Terminated)",
+        comment="Status value (e.g. Draft, Underway, Completed, Canceled)",
     )
     description = Column(
         String(500),

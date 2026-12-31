@@ -156,6 +156,21 @@ describe('CommentList comment filters', () => {
     expect(screen.getByText('Public comment body')).toBeInTheDocument()
   })
 
+  test('read-only shows the thread with nothing to add or edit', ({
+    render,
+    theme
+  }) => {
+    mockUserState.username = 'other-user'
+    const { rerender } = render(<CommentList {...baseProps} />, [theme])
+    expect(screen.getAllByTestId('comment-edit-link')).toHaveLength(2)
+    expect(screen.getByLabelText('Comment editor')).toBeInTheDocument()
+
+    rerender(<CommentList {...baseProps} readOnly canCreateComment={false} />)
+    expect(screen.getByText('Internal comment body')).toBeInTheDocument()
+    expect(screen.queryByTestId('comment-edit-link')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Comment editor')).not.toBeInTheDocument()
+  })
+
   test('identifies IDIR comment visibility with labelled lock and globe badges', ({
     render,
     theme

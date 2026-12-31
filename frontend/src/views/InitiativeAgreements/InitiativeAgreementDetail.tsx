@@ -43,7 +43,9 @@ import { DeletedItems } from '@/components/Documents/DeletedItems'
 import { NotesAccordion } from './components/NotesAccordion'
 import { DocumentTree } from './components/DocumentTree'
 import { PackageLockNotice } from './components/PackageLockNotice'
+import { ClosePackageActions } from './components/ClosePackageActions'
 import { SetUnderwayButton } from './components/SetUnderwayButton'
+import { isPackageClosed } from './submissionStatus'
 import {
   ChangeOrderPanel,
   StartChangeOrderButton
@@ -526,9 +528,23 @@ const InitiativeAgreementDetailBase = () => {
             entityType={PARENT_TYPE}
             entityId={Number(initiativeAgreementId)}
             commentMode="dual"
+            readOnly={isPackageClosed(agreement.lifecycleStatus?.status)}
           />
         </BCBox>
       </Role>
+
+      {/* Completes or cancels an Underway package (#5758). */}
+      <ClosePackageActions
+        agreement={agreement}
+        onSuccess={(action) =>
+          alertRef.current?.triggerAlert({
+            severity: 'success',
+            message: t(`initiativeAgreement:closePackage.${action}.success`, {
+              code: agreement.iaCode || referenceNumber
+            })
+          })
+        }
+      />
 
       {/* Releases a completed draft package to its organization (#5553). */}
       <SetUnderwayButton

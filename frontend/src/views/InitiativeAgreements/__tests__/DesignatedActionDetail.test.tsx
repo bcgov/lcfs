@@ -189,7 +189,9 @@ vi.mock('../components/DesignatedActionWorkflow', () => ({
 }))
 
 vi.mock('@/components/Comments', () => ({
-  default: () => <div data-test="comments-component" />
+  default: ({ readOnly }: { readOnly?: boolean }) => (
+    <div data-test="comments-component" data-read-only={String(readOnly)} />
+  )
 }))
 
 const action = {
@@ -285,16 +287,76 @@ describe('DesignatedActionDetail', () => {
     render,
     app
   }) => {
+    mockProfile.mockReturnValue({
+      data: {
+        ...action,
+        submissionStatus: 'Submitted',
+        submissionSubStatus: 'Under Review'
+      },
+      isLoading: false,
+      isError: false,
+      error: null
+    })
     render(<DesignatedActionDetail />, app)
 
     const stepper = screen.getByTestId('designated-action-stepper')
-    const completed = stepper.querySelectorAll('.Mui-completed')
-    // Underway (display order 30) completes the first two milestones.
-    expect(completed.length).toBeGreaterThanOrEqual(2)
+    // Under review completes the first two milestones.
+    expect(stepper.querySelectorAll('.Mui-completed').length).toBeGreaterThan(1)
     expect(
       screen.getByText('initiativeAgreement:actionDetail.steps.approved')
     ).toBeInTheDocument()
   })
+
+  test('an Underway package alone completes no review milestone (#5758)', ({
+    render,
+    app
+  }) => {
+    render(<DesignatedActionDetail />, app)
+    expect(
+      screen
+        .getByTestId('designated-action-stepper')
+        .querySelectorAll('.Mui-completed')
+    ).toHaveLength(0)
+  })
+
+  for (const [submissionStatus, submissionSubStatus, shown, milestones] of [
+    ['Submitted', 'Under Review', 'Cancelled', 0],
+    ['Recommended by manager', null, 'Cancelled', 0],
+    ['Approved', null, 'Approved', 3]
+  ] as const) {
+    test(`a canceled package shows ${submissionStatus} as ${shown} (#5758)`, ({
+      render,
+      app
+    }) => {
+      mockProfile.mockReturnValue({
+        data: {
+          ...action,
+          currentStatus: { status: 'Cancelled', displayOrder: 100 },
+          submissionStatus,
+          submissionSubStatus,
+          agreementLifecycleStatus: 'Canceled',
+          packageEditable: false,
+          canEditPackage: false,
+          daActivityOpen: false,
+          availableActions: []
+        },
+        isLoading: false,
+        isError: false,
+        error: null
+      })
+      render(<DesignatedActionDetail />, app)
+
+      expect(screen.getByTestId('action-status-chip')).toHaveTextContent(shown)
+      expect(
+        screen.queryByTestId('action-sub-status-chip')
+      ).not.toBeInTheDocument()
+      expect(
+        screen
+          .getByTestId('designated-action-stepper')
+          .querySelectorAll('.MuiStepLabel-label.Mui-completed')
+      ).toHaveLength(milestones)
+    })
+  }
 
   test('navigates between sibling actions and disables the edges', ({
     render,
@@ -663,7 +725,7 @@ describe('DesignatedActionDetail', () => {
     })
   })
 
-  describe.each(['Draft', 'Completed', 'Terminated'])(
+  describe.each(['Draft', 'Completed', 'Canceled'])(
     'while the package is %s (#5753)',
     (lifecycle) => {
       beforeEach(() => {
@@ -689,6 +751,11 @@ describe('DesignatedActionDetail', () => {
           screen.queryByTestId('recommended-credits-input')
         ).not.toBeInTheDocument()
         expect(mockMarkUnderReview).not.toHaveBeenCalled()
+        // Comments close only with the package (#5758).
+        expect(screen.getByTestId('comments-component')).toHaveAttribute(
+          'data-read-only',
+          String(lifecycle !== 'Draft')
+        )
       })
     }
   )

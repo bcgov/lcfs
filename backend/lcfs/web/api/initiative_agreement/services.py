@@ -73,6 +73,9 @@ from lcfs.web.api.initiative_agreement.change_order import (
     check_issued_credits,
     is_removed,
 )
+from lcfs.web.api.initiative_agreement.package_status import (
+    move_actions_with_package,
+)
 from lcfs.web.api.initiative_agreement.repo import InitiativeAgreementRepository
 from lcfs.web.api.initiative_agreement.rich_text import sanitize_eoc_rich_text
 from lcfs.web.api.initiative_agreement.schema import (
@@ -113,8 +116,12 @@ from lcfs.web.api.initiative_agreement.workflow import (
     ACTION_APPROVE,
     ACTION_RECOMMEND_TO_DIRECTOR,
     ACTION_RETURN,
+    CLOSE_PACKAGE_ROLES,
     IN_REVIEW_STATUSES,
+    LIFECYCLE_STATUS_CANCELED,
+    LIFECYCLE_STATUS_COMPLETED,
     LIFECYCLE_STATUS_UNDERWAY,
+    LIFECYCLE_STATUSES_CLOSABLE,
     LIFECYCLE_STATUSES_SETTABLE_UNDERWAY,
     ORG_TYPE_INITIATIVE_AGREEMENT_HOLDER,
     PACKAGE_EDITOR_ROLES,
@@ -127,6 +134,7 @@ from lcfs.web.api.initiative_agreement.workflow import (
     STATUS_SUBMISSION_RECEIVED,
     STATUS_UNDERWAY,
     SUBMISSION_ACTIONS,
+    SUBMISSION_FINAL_STATUSES,
     SUBMISSION_STATUS_DRAFT,
     SUBMISSION_STATUS_RECOMMENDED_BY_ANALYST,
     SUBMISSION_STATUS_SUBMITTED,
@@ -145,11 +153,14 @@ from lcfs.web.api.initiative_agreement.workflow import (
     has_any_role,
     hidden_lifecycle_statuses,
     initial_lifecycle_status,
+    is_canceled_undecided,
     is_government,
     is_hidden_from,
+    is_package_closed,
     is_package_editable,
     lifecycle_status_aliases,
     may_edit_package,
+    package_actions,
 )
 from lcfs.web.api.internal_comment.schema import (
     AudienceScopeEnum,
@@ -407,22 +418,31 @@ class InitiativeAgreementServices:
         organization_submission_status; before that, the action's own status
         reads through organization_da_status. The recommendation, the
         analyst working on it and the sub-status are left out.
+
+        Once the package is canceled, an undecided submission no longer
+        speaks for the action: everyone reads Cancelled, and no sub-status or
+        pending recommendation (#5758).
         """
         submission_status = review_state["status"] if review_state else None
+        status = action.current_status.status
+        canceled_undecided = is_canceled_undecided(status, submission_status)
         if user is None or user_has_roles(user, [RoleEnum.GOVERNMENT]):
             return action.model_copy(
                 update={
                     "submission_status": submission_status,
                     "submission_sub_status": (
-                        review_state["sub_status"] if review_state else None
+                        review_state["sub_status"]
+                        if review_state and not canceled_undecided
+                        else None
                     ),
                     "submission_recommended": (
-                        review_state["recommended"] if review_state else None
+                        review_state["recommended"]
+                        if review_state and not canceled_undecided
+                        else None
                     ),
                 }
             )
-        status = action.current_status.status
-        if review_state:
+        if review_state and not canceled_undecided:
             shown = organization_submission_status(submission_status)
         else:
             shown = organization_da_status(status, submitted=status != "Not started")
@@ -495,6 +515,14 @@ class InitiativeAgreementServices:
                 else None
             ),
             change_order_actions=change_order_actions(
+                (
+                    agreement.lifecycle_status.status
+                    if agreement.lifecycle_status
+                    else None
+                ),
+                user,
+            ),
+            package_actions=package_actions(
                 (
                     agreement.lifecycle_status.status
                     if agreement.lifecycle_status
@@ -626,9 +654,11 @@ class InitiativeAgreementServices:
                 detail="You are not permitted to edit this initiative agreement.",
             )
 
-    async def _record_lifecycle_status(self, agreement, lifecycle_status, user):
-        """Append the status the agreement just entered, and who put it
-        there, to its lifecycle history."""
+    async def _record_lifecycle_status(
+        self, agreement, lifecycle_status, user, reason: Optional[str] = None
+    ):
+        """Append the status the agreement just entered, who put it there,
+        and the reason they gave, to its lifecycle history."""
         username = getattr(user, "keycloak_username", None)
         display_name = " ".join(
             p
@@ -643,32 +673,16 @@ class InitiativeAgreementServices:
                 ),
                 user_profile_id=getattr(user, "user_profile_id", None),
                 display_name=display_name or None,
+                reason=reason,
                 create_user=username,
                 update_user=username,
             )
         )
 
-    @service_handler
-    async def set_agreement_underway(
-        self, initiative_agreement_id: int, user
-    ) -> InitiativeAgreementProfileSchema:
-        """Release a completed draft package to its organization (#5553).
-
-        Only a Director may do it, and only from Draft. The package (the
-        agreement, its notes, designated actions and evidence requirements)
-        has one lifecycle, the agreement's, so this single update moves all
-        of it and can never leave part of it behind. The history row records
-        who did it and when, in the same transaction.
-
-        The agreement's row is locked first, so two Directors confirming at
-        once cannot both move it and record the change twice.
-        """
-        if not any(user_has_roles(user, [role]) for role in SET_UNDERWAY_ROLES):
-            raise HTTPException(
-                status_code=403,
-                detail="Only a Director can set an initiative agreement to Underway.",
-            )
-
+    async def _agreement_for_lifecycle_change(self, initiative_agreement_id, user):
+        """The agreement, its row locked until the transaction ends, so two
+        Directors confirming at once cannot both move it and record the
+        change twice. One this caller cannot see reads as missing."""
         agreement = await self.repo.get_initiative_agreement_by_id(
             initiative_agreement_id, for_update=True
         )
@@ -680,7 +694,55 @@ class InitiativeAgreementServices:
             raise DataNotFoundException(
                 f"Initiative Agreement with id {initiative_agreement_id} not found"
             )
+        return agreement
 
+    async def _move_package(
+        self, agreement, lifecycle: str, user, reason: Optional[str] = None
+    ) -> None:
+        """Move a locked agreement's whole package to a lifecycle status: the
+        agreement, its designated actions and the history of each, in the
+        caller's transaction (#5758)."""
+        lifecycle_status = await self.repo.get_lifecycle_status_by_name(lifecycle)
+        if lifecycle_status is None:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Lifecycle status '{lifecycle}' is not configured.",
+            )
+        agreement.lifecycle_status = lifecycle_status
+        agreement.update_user = getattr(user, "keycloak_username", None)
+        await self.repo.db.flush()
+        await self._record_lifecycle_status(agreement, lifecycle_status, user, reason)
+        await move_actions_with_package(
+            self.repo.db,
+            await self.repo.get_current_designated_actions(
+                agreement.initiative_agreement_id
+            ),
+            lifecycle,
+            user,
+            display_name=self._display_name(user),
+        )
+
+    @service_handler
+    async def set_agreement_underway(
+        self, initiative_agreement_id: int, user
+    ) -> InitiativeAgreementProfileSchema:
+        """Release a completed draft package to its organization (#5553).
+
+        Only a Director may do it, and only from Draft. The package (the
+        agreement, its notes, designated actions and evidence requirements)
+        has one lifecycle, the agreement's. Its designated actions' status
+        follows it to Underway (#5758), and the history rows record who did
+        it and when, all in the same transaction.
+        """
+        if not any(user_has_roles(user, [role]) for role in SET_UNDERWAY_ROLES):
+            raise HTTPException(
+                status_code=403,
+                detail="Only a Director can set an initiative agreement to Underway.",
+            )
+
+        agreement = await self._agreement_for_lifecycle_change(
+            initiative_agreement_id, user
+        )
         lifecycle = (
             agreement.lifecycle_status.status if agreement.lifecycle_status else None
         )
@@ -702,20 +764,93 @@ class InitiativeAgreementServices:
                 ),
             )
 
-        underway = await self.repo.get_lifecycle_status_by_name(
-            LIFECYCLE_STATUS_UNDERWAY
-        )
-        if underway is None:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Lifecycle status '{LIFECYCLE_STATUS_UNDERWAY}' is not configured.",
-            )
-
-        agreement.lifecycle_status = underway
-        agreement.update_user = getattr(user, "keycloak_username", None)
-        await self.repo.db.flush()
-        await self._record_lifecycle_status(agreement, underway, user)
+        await self.change_orders.lock_package_actions_or_409(initiative_agreement_id)
+        await self._move_package(agreement, LIFECYCLE_STATUS_UNDERWAY, user)
         return await self.get_initiative_agreement_profile(initiative_agreement_id)
+
+    @service_handler
+    async def complete_agreement(
+        self, initiative_agreement_id: int, user
+    ) -> InitiativeAgreementProfileSchema:
+        """Complete an Underway package (#5758). Every designated action's
+        latest submission must be Approved or Rejected; one with nothing
+        submitted has no decision, so it holds the package open too."""
+        agreement = await self._lock_closable_package(initiative_agreement_id, user)
+        actions = await self.repo.get_current_designated_actions(
+            initiative_agreement_id
+        )
+        review_states = await self.repo.get_submission_review_states(
+            [action.designated_action_id for action in actions]
+        )
+        undecided = [
+            str(action.action_number)
+            for action in actions
+            if review_states.get(action.designated_action_id, {}).get("status")
+            not in SUBMISSION_FINAL_STATUSES
+        ]
+        if undecided:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Every designated action's latest submission must be "
+                    "Approved or Rejected before the agreement can be "
+                    "completed. Still open: designated action "
+                    f"{', '.join(undecided)}."
+                ),
+            )
+        await self._move_package(agreement, LIFECYCLE_STATUS_COMPLETED, user)
+        return await self.get_initiative_agreement_profile(initiative_agreement_id)
+
+    @service_handler
+    async def cancel_agreement(
+        self, initiative_agreement_id: int, reason: Optional[str], user
+    ) -> InitiativeAgreementProfileSchema:
+        """Cancel an Underway package (#5758), whatever state its submissions
+        are in. The reason is required and kept in the lifecycle history."""
+        agreement = await self._lock_closable_package(initiative_agreement_id, user)
+        reason = unescape(sanitize_comment_text(reason or "")).strip()
+        if not reason:
+            raise HTTPException(
+                status_code=400,
+                detail="A reason is required to cancel an initiative agreement.",
+            )
+        await self._move_package(agreement, LIFECYCLE_STATUS_CANCELED, user, reason)
+        return await self.get_initiative_agreement_profile(initiative_agreement_id)
+
+    async def _lock_closable_package(self, initiative_agreement_id: int, user):
+        """The agreement, if this caller may close its package now, with the
+        rows of the agreement and its designated actions locked so no review
+        step or evidence can land while it closes."""
+        if not has_any_role(user, CLOSE_PACKAGE_ROLES):
+            raise HTTPException(
+                status_code=403,
+                detail="Only a Director can complete or cancel an initiative agreement.",
+            )
+        agreement = await self._agreement_for_lifecycle_change(
+            initiative_agreement_id, user
+        )
+        # The status says so too; the row is checked in case they disagree.
+        if await self.change_orders.get_open_change_order(initiative_agreement_id):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "This agreement has an open change order. Accept or "
+                    "discard it first."
+                ),
+            )
+        lifecycle = (
+            agreement.lifecycle_status.status if agreement.lifecycle_status else None
+        )
+        if lifecycle not in LIFECYCLE_STATUSES_CLOSABLE:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Only an Underway agreement can be completed or canceled; "
+                    f"this one is '{lifecycle or 'not set'}'."
+                ),
+            )
+        await self.change_orders.lock_package_actions_or_409(initiative_agreement_id)
+        return agreement
 
     @service_handler
     async def update_agreement(
@@ -2417,11 +2552,9 @@ class InitiativeAgreementServices:
             return DesignatedActionSchema.model_validate(refreshed)
 
         current = action.current_status.status if action.current_status else None
-        if current not in (
-            STATUS_SUBMISSION_RECEIVED,
-            STATUS_UNDERWAY,
-            STATUS_RETURNED,
-        ):
+        # Underway is the package's status (#5758): nothing has been
+        # submitted, so there is nothing under review yet.
+        if current not in (STATUS_SUBMISSION_RECEIVED, STATUS_RETURNED):
             return DesignatedActionSchema.model_validate(action)
 
         history = await self.repo.get_designated_action_history(designated_action_id)
@@ -2526,7 +2659,10 @@ class InitiativeAgreementServices:
         designated_action_history — assignment is operational state, not a
         change order, so it must never append a version row (#4896).
         """
-        action = await self._get_action_or_404(designated_action_id, user)
+        # Locked, so an assignment cannot land on a package being closed.
+        action = await self._get_action_or_404(
+            designated_action_id, user, for_update=True
+        )
         ensure_open_to_da_activity(action.initiative_agreement)
 
         new_analyst_id = data.assigned_analyst_id
@@ -2931,6 +3067,7 @@ class InitiativeAgreementServices:
         if action.transaction_id is not None or status in (
             "Approved",
             "Rejected",
+            "Completed",
             "Cancelled",
             "Recommended to manager",
             "Recommended to director",
@@ -2970,7 +3107,12 @@ class InitiativeAgreementServices:
             # Permit the first portal response for a DA that has not yet had a
             # portal submission, including legacy evidence returned/requested
             # through the existing DA workflow.
-            return status in ("Not started", "Information requested", "Returned")
+            return status in (
+                "Not started",
+                "Underway",
+                "Information requested",
+                "Returned",
+            )
         return requested or returned
 
     @staticmethod
@@ -3066,8 +3208,13 @@ class InitiativeAgreementServices:
     def _organization_eoc_da_status(action, latest):
         """The action's status as an organization sees it on the EOC page:
         once something is submitted, the submission's masked status (#5755);
-        before, the action's own status through organization_da_status."""
-        if latest is not None and latest.status != SUBMISSION_STATUS_DRAFT:
+        before, or if the package was canceled before a decision (#5758), the
+        action's own status through organization_da_status."""
+        if (
+            latest is not None
+            and latest.status != SUBMISSION_STATUS_DRAFT
+            and not is_canceled_undecided(action.current_status.status, latest.status)
+        ):
             return organization_submission_status(latest.status)
         return organization_da_status(action.current_status.status, submitted=False)
 
@@ -3109,6 +3256,9 @@ class InitiativeAgreementServices:
                 ),
             )
         ]
+        canceled_undecided = latest is not None and is_canceled_undecided(
+            action.current_status.status, latest.status
+        )
         requirement_snapshot = self._eoc_requirement_snapshot(requirements)
         review_actors = (
             await self.repo.get_history_users(
@@ -3255,7 +3405,11 @@ class InitiativeAgreementServices:
             ),
             sibling_action_ids=sibling_action_ids,
             da_status=(
-                (latest.status if latest else action.current_status.status)
+                (
+                    latest.status
+                    if latest and not canceled_undecided
+                    else action.current_status.status
+                )
                 if government
                 else self._organization_eoc_da_status(action, latest)
             ),
@@ -3263,6 +3417,7 @@ class InitiativeAgreementServices:
                 self._submission_sub_status(latest)
                 if government
                 and latest is not None
+                and not canceled_undecided
                 and latest.status in SUBMISSION_STATUSES_WITH_SUB_STATUS
                 else None
             ),
@@ -3278,6 +3433,7 @@ class InitiativeAgreementServices:
                 )
             ),
             can_edit=editable,
+            comments_open=not is_package_closed(action.initiative_agreement),
             content=legacy_content,
             evidence_responses=current_responses,
             submitted_at=latest_event.create_date if latest_event else None,

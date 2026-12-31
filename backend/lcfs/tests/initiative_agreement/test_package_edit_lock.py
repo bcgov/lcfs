@@ -562,7 +562,7 @@ async def test_idir_cannot_edit_an_underway_package(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("lifecycle", ["Completed", "Terminated"])
+@pytest.mark.parametrize("lifecycle", ["Completed", "Canceled"])
 @pytest.mark.parametrize(
     "case", PACKAGE_ROUTES, ids=[_case_id(c) for c in PACKAGE_ROUTES]
 )
@@ -1074,7 +1074,7 @@ async def test_comments_stay_open_while_underway(
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     "lifecycle, editable",
-    [(DRAFT, True), (UNDERWAY, False), ("Completed", False), ("Terminated", False)],
+    [(DRAFT, True), (UNDERWAY, False), ("Completed", False), ("Canceled", False)],
 )
 async def test_the_profiles_say_whether_the_package_is_editable(
     client: AsyncClient,
@@ -1115,7 +1115,7 @@ def _agreement_in(lifecycle):
         (DRAFT, True),
         (UNDERWAY, False),
         ("Completed", False),
-        ("Terminated", False),
+        ("Canceled", False),
         (None, False),
         ("A status nobody listed", False),
     ],

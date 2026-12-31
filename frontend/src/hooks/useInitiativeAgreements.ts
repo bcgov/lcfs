@@ -69,6 +69,8 @@ export interface InitiativeAgreementChangeOrder {
 export interface InitiativeAgreementProfile {
   changeOrder?: InitiativeAgreementChangeOrder | null
   changeOrderActions?: string[]
+  // How this caller can close the package now: complete, cancel (#5758).
+  packageActions?: string[]
   initiativeAgreementId: number
   packageEditable?: boolean
   // Whether the caller's role may edit the package in its lifecycle status
@@ -729,6 +731,47 @@ export const useSetAgreementUnderway = (
         QUERY_KEYS.detail(initiativeAgreementId),
         agreement
       )
+      queryClient.invalidateQueries({ queryKey: ['initiative-agreements'] })
+      queryClient.invalidateQueries({
+        queryKey: ['initiative-agreement-counts']
+      })
+    }
+  })
+}
+
+/** Complete an Underway agreement, or cancel it with a reason, closing the
+ * whole package (#5758). Directors only. */
+export const useCloseAgreement = (initiativeAgreementId: number | string) => {
+  const client = useApiService()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      action,
+      reason
+    }: {
+      action: 'complete' | 'cancel'
+      reason?: string
+    }) => {
+      const route =
+        action === 'complete'
+          ? apiRoutes.completeAgreement
+          : apiRoutes.cancelAgreement
+      return (
+        await client.put(
+          route.replace(
+            ':initiativeAgreementId',
+            String(initiativeAgreementId)
+          ),
+          action === 'cancel' ? { reason } : undefined
+        )
+      ).data
+    },
+    onSuccess: (agreement) => {
+      queryClient.setQueryData(
+        QUERY_KEYS.detail(initiativeAgreementId),
+        agreement
+      )
+      // Its designated actions changed status with it.
       queryClient.invalidateQueries({ queryKey: ['initiative-agreements'] })
       queryClient.invalidateQueries({
         queryKey: ['initiative-agreement-counts']

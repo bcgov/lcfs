@@ -225,14 +225,25 @@ async def test_only_the_submission_status_shows_once_submitted(eoc, da_status):
     await eoc.submit()
     await eoc.set_da_status(da_status)
     eoc.as_bceid()
-    assert (await eoc.get())["daStatus"] == "Submitted"
+    # Except Cancelled: the package closed before a decision (#5758).
+    shown = "Cancelled" if da_status == "Cancelled" else "Submitted"
+    assert (await eoc.get())["daStatus"] == shown
 
 
 @pytest.mark.anyio
-async def test_bceid_sees_not_started_before_anything_is_submitted(eoc):
-    await eoc.set_da_status("Underway")
+async def test_bceid_sees_no_review_step_before_anything_is_submitted(eoc):
+    await eoc.set_da_status("Submission received")
     eoc.as_bceid()
     assert (await eoc.get())["daStatus"] == "Not started"
+
+
+@pytest.mark.anyio
+async def test_bceid_sees_the_package_status_before_anything_is_submitted(eoc):
+    """Underway is the package's status (#5758), which the organization
+    already sees on the agreement."""
+    await eoc.set_da_status("Underway")
+    eoc.as_bceid()
+    assert (await eoc.get())["daStatus"] == "Underway"
 
 
 @pytest.mark.anyio
@@ -325,8 +336,10 @@ def test_organization_submission_status(status, shown):
     "status, submitted, shown",
     [
         ("Not started", False, "Not started"),
-        ("Underway", False, "Not started"),
-        ("Underway", True, "Submitted"),
+        ("Submission received", False, "Not started"),
+        ("Submission received", True, "Submitted"),
+        ("Underway", False, "Underway"),
+        ("Completed", False, "Completed"),
         ("Recommended to director", True, "Submitted"),
         ("Returned", True, "Submitted"),
         ("Information requested", True, "Information requested"),

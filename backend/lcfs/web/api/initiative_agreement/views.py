@@ -14,6 +14,7 @@ from lcfs.services.s3.dependency import get_s3_client
 from lcfs.services.s3.schema import DocumentRenameSchema, FileResponseSchema
 from lcfs.web.api.base import PaginationRequestSchema
 from lcfs.web.api.initiative_agreement.schema import (
+    CancelAgreementSchema,
     EOCInformationRequestCreateSchema,
     EOCInformationRequestResponseSchema,
     EOCSaveSchema,
@@ -54,7 +55,10 @@ from lcfs.web.api.initiative_agreement.eoc_information_request import (
 )
 from lcfs.web.api.initiative_agreement.services import InitiativeAgreementServices
 from lcfs.web.api.initiative_agreement.validation import InitiativeAgreementValidation
-from lcfs.web.api.initiative_agreement.workflow import SET_UNDERWAY_ROLES
+from lcfs.web.api.initiative_agreement.workflow import (
+    CLOSE_PACKAGE_ROLES,
+    SET_UNDERWAY_ROLES,
+)
 from lcfs.web.core.decorators import view_handler
 
 # Agreement-management endpoints are scoped to the Initiative Agreement roles.
@@ -153,6 +157,40 @@ async def set_agreement_underway(
     """Set a draft agreement Underway, releasing the package to its
     organization (#5553). Directors only."""
     return await service.set_agreement_underway(initiative_agreement_id, request.user)
+
+
+@router.put(
+    "/agreements/{initiative_agreement_id}/complete",
+    response_model=InitiativeAgreementProfileSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(list(CLOSE_PACKAGE_ROLES))
+async def complete_agreement(
+    request: Request,
+    initiative_agreement_id: int,
+    service: InitiativeAgreementServices = Depends(),
+):
+    """Complete an Underway agreement whose submissions are all decided
+    (#5758). Directors only."""
+    return await service.complete_agreement(initiative_agreement_id, request.user)
+
+
+@router.put(
+    "/agreements/{initiative_agreement_id}/cancel",
+    response_model=InitiativeAgreementProfileSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(list(CLOSE_PACKAGE_ROLES))
+async def cancel_agreement(
+    request: Request,
+    initiative_agreement_id: int,
+    data: CancelAgreementSchema = Body(...),
+    service: InitiativeAgreementServices = Depends(),
+):
+    """Cancel an Underway agreement, with a reason (#5758). Directors only."""
+    return await service.cancel_agreement(
+        initiative_agreement_id, data.reason, request.user
+    )
 
 
 @router.put(

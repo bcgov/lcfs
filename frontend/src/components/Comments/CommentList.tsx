@@ -59,6 +59,7 @@ interface CommentListProps {
   showTitle?: boolean
   placeholder?: string
   canCreateComment?: boolean
+  readOnly?: boolean
   showAddCommentBtn?: boolean
   isAddingComment?: boolean
   isEditingComment?: boolean
@@ -94,6 +95,7 @@ const CommentList = ({
   showTitle = true,
   placeholder,
   canCreateComment,
+  readOnly = false,
   showAddCommentBtn = true,
   isAddingComment,
   isEditingComment,
@@ -641,27 +643,28 @@ const CommentList = ({
                           createUser={comment.createUser}
                         />
                       </BCTypography>
-                      {(currentUser?.keycloakUsername === comment.createUser ||
-                        isAdmin) && (
-                        <CommentActionButton
-                          disabled={
-                            isEditingComment ||
-                            isDeletingComment ||
-                            comment.isOptimistic
-                          }
-                          onClick={() =>
-                            startEditing(
-                              comment.internalCommentId,
-                              comment.comment,
-                              comment.visibility || 'Internal'
-                            )
-                          }
-                          aria-label={t('internalComment:edit')}
-                          data-test="comment-edit-link"
-                        >
-                          {t('internalComment:edit')}
-                        </CommentActionButton>
-                      )}
+                      {!readOnly &&
+                        (currentUser?.keycloakUsername === comment.createUser ||
+                          isAdmin) && (
+                          <CommentActionButton
+                            disabled={
+                              isEditingComment ||
+                              isDeletingComment ||
+                              comment.isOptimistic
+                            }
+                            onClick={() =>
+                              startEditing(
+                                comment.internalCommentId,
+                                comment.comment,
+                                comment.visibility || 'Internal'
+                              )
+                            }
+                            aria-label={t('internalComment:edit')}
+                            data-test="comment-edit-link"
+                          >
+                            {t('internalComment:edit')}
+                          </CommentActionButton>
+                        )}
                       {onDeleteComment &&
                         isGov &&
                         (currentUser?.keycloakUsername === comment.createUser ||
