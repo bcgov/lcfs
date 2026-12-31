@@ -421,12 +421,44 @@ async def test_the_manager_cannot_advance_without_a_recommendation(
 
 
 @pytest.mark.anyio
+async def test_the_manager_cannot_overwrite_recommended_credits(
+    client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
+):
+    action = await _seed_da(
+        dbsession, "IA-26WFCREDITS", status_name="Returned"
+    )
+    action.recommended_credits = 1200
+    await _seed_requirement(dbsession, action)
+    await dbsession.flush()
+    set_mock_user(fastapi_app, IDIR_IA_MANAGER)
+
+    changed = await client.put(
+        fastapi_app.url_path_for(
+            "set_designated_action_recommended_credits",
+            designated_action_id=action.designated_action_id,
+        ),
+        json={"recommendedCredits": 1000},
+    )
+    assert changed.status_code == status.HTTP_403_FORBIDDEN
+
+    resubmitted = await client.put(
+        _workflow_url(fastapi_app, action),
+        json={"action": "recommend_to_manager", "recommendedCredits": 1000},
+    )
+    assert resubmitted.status_code == status.HTTP_403_FORBIDDEN
+    await dbsession.refresh(action)
+    assert action.recommended_credits == 1200
+
+
+@pytest.mark.anyio
 async def test_director_returns_recommendation_to_manager(
     client: AsyncClient, fastapi_app: FastAPI, set_mock_user, dbsession
 ):
     action = await _seed_da(
         dbsession, "IA-26WFRETURN", status_name="Recommended to director"
     )
+    action.recommended_credits = 1200
+    await dbsession.flush()
     set_mock_user(fastapi_app, IDIR_DIRECTOR)
     response = await client.put(
         _workflow_url(fastapi_app, action),

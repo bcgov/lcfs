@@ -1275,6 +1275,11 @@ class InitiativeAgreementServices:
         No history event: this is a working value until a recommendation is
         actually made, and that event records the figure that counted.
         """
+        if not user_has_roles(user, [RoleEnum.IA_ANALYST]):
+            raise HTTPException(
+                status_code=403,
+                detail="Only an IA analyst can change recommended credits.",
+            )
         action = await self._get_action_or_404(
             designated_action_id, user, for_update=True
         )
@@ -1422,8 +1427,18 @@ class InitiativeAgreementServices:
                     status_code=400,
                     detail="A recommended credit amount is required.",
                 )
-            await self.set_recommended_credits(designated_action_id, credits, user)
-            action = await self.repo.get_designated_action_by_id(designated_action_id)
+            if user_has_roles(user, [RoleEnum.IA_ANALYST]):
+                await self.set_recommended_credits(
+                    designated_action_id, credits, user
+                )
+                action = await self.repo.get_designated_action_by_id(
+                    designated_action_id
+                )
+            elif credits != action.recommended_credits:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Only an IA analyst can change recommended credits.",
+                )
 
         snapshot = {}
         if comment:
