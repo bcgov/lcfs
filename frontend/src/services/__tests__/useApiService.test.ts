@@ -391,6 +391,20 @@ describe('useApiService', () => {
         expect(mockEnqueueSnackbar).not.toHaveBeenCalled()
       })
 
+      it('should not set forbidden state when the request handles its own 403', async () => {
+        useApiService()
+
+        const responseErrorHandler =
+          mockAxiosInstance.interceptors.response.use.mock.calls[0][1]
+        const error = {
+          config: { skipForbiddenRedirect: true },
+          response: { status: 403, data: { message: 'Forbidden' } }
+        }
+
+        await expect(responseErrorHandler(error)).rejects.toBe(error)
+        expect(mockSetForbidden).not.toHaveBeenCalled()
+      })
+
       it('should handle 500 errors by setting error status', async () => {
         // useMemo is mocked globally
 

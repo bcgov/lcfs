@@ -220,6 +220,8 @@ export const UserDetailsCard = ({
           content={
             isEditMode ? (
               <AddEditUser
+                // A save error belongs to one user, so start over for another.
+                key={userID}
                 handleSaveSuccess={handleSaveSuccess}
                 handleCancelEdit={handleCancelEdit}
                 userType={userType}

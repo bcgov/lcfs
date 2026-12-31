@@ -383,6 +383,81 @@ describe('RoleSwitcher', () => {
     })
   }
 
+  // UserProfileActions passes open={false} and a new onClose on every render.
+  test('keeps the menu open with the saved role when the save is refused', async ({
+    render,
+    query,
+    theme,
+    router
+  }) => {
+    const anchor = createAnchor()
+    const switcher = () => (
+      <RoleSwitcher
+        currentUser={defaultUser}
+        hasRoles={(role: string) => role === 'Administrator'}
+        open={false}
+        anchorEl={anchor}
+        onClose={() => {}}
+      />
+    )
+
+    const { rerender } = render(switcher(), [query, theme, router])
+
+    fireEvent.click(screen.getByText('roleSwitcher.title'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Director' }))
+    expect(screen.getByRole('radio', { name: 'Director' })).toBeChecked()
+
+    act(() => {
+      hookOptions?.onError?.(
+        new AxiosError('Request failed', '403', undefined, null, {
+          status: 403
+        } as AxiosResponse)
+      )
+    })
+    rerender(switcher())
+
+    expect(
+      await screen.findByText('admin:ownRoleChangeBlocked')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Analyst' })).toBeChecked()
+
+    // The refused role can be tried again.
+    fireEvent.click(screen.getByRole('radio', { name: 'Director' }))
+    expect(mutateMock).toHaveBeenCalledTimes(2)
+
+    anchor.remove()
+  })
+
+  test('collapses the menu after a successful role update', ({
+    render,
+    query,
+    theme,
+    router
+  }) => {
+    const anchor = createAnchor()
+
+    render(
+      <RoleSwitcher
+        currentUser={defaultUser}
+        hasRoles={(role: string) => role === 'Administrator'}
+        open={false}
+        anchorEl={anchor}
+        onClose={vi.fn()}
+      />,
+      [query, theme, router]
+    )
+
+    fireEvent.click(screen.getByText('roleSwitcher.title'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Director' }))
+    act(() => {
+      hookOptions?.onSuccess?.({}, { meta: { admin: true, role: 'director' } })
+    })
+
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+
+    anchor.remove()
+  })
+
   test('invokes onClose after a successful role update', ({
     render,
     query,

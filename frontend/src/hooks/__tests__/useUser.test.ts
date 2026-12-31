@@ -156,7 +156,34 @@ describe('useUser', () => {
         expect(result.current.isSuccess).toBe(true)
       })
 
-      expect(mockPut).toHaveBeenCalledWith('/users/123', updateData)
+      expect(mockPut).toHaveBeenCalledWith('/users/123', updateData, {
+        skipForbiddenRedirect: true
+      })
+    })
+
+    test('should keep a supplier on the page when the update is refused', async ({
+      renderHook,
+      query
+    }) => {
+      const updateData = { firstName: 'Updated Name' }
+      mockPut.mockResolvedValue({ data: { success: true } })
+
+      const { result } = renderHook(
+        () => useUpdateUser({ isSupplier: true, organizationId: 5 }),
+        [query]
+      )
+
+      result.current.mutate({ userID: 123, payload: updateData })
+
+      await waitFor(() => {
+        expect(result.current.isSuccess).toBe(true)
+      })
+
+      expect(mockPut).toHaveBeenCalledWith(
+        '/organization/5/users/123',
+        updateData,
+        { skipForbiddenRedirect: true }
+      )
     })
 
     test('should handle API errors during update', async ({

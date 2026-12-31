@@ -82,39 +82,38 @@ const RoleSwitcherComponent = ({
   const idirOptions = useMemo<RoleOption[]>(() => idirRoleOptions(t), [t])
   const optionsContainerId = 'role-switcher-options'
 
-  useEffect(() => {
-    if (!currentUser?.roles) {
-      setSelectedRole('')
-      setIsAdministratorSelected(false)
-      return
-    }
-
-    const normalizedRoles = currentUser.roles
-      .map(({ name }) => name?.toLowerCase())
-      .filter(Boolean)
-
-    const hasAdminRole = normalizedRoles.includes(
-      roles.administrator.toLowerCase()
+  const { savedRole, isSavedAdministrator } = useMemo(() => {
+    const normalizedRoles = (currentUser?.roles || []).map(({ name }) =>
+      name?.toLowerCase()
     )
-
-    const idirSelection =
-      idirOptions.find((option) => normalizedRoles.includes(option.value)) ||
-      null
-
-    const nextRole = idirSelection?.value || ''
-
-    setIsAdministratorSelected(hasAdminRole)
-    setSelectedRole(nextRole)
+    return {
+      savedRole:
+        idirOptions.find((option) => normalizedRoles.includes(option.value))
+          ?.value || '',
+      isSavedAdministrator: normalizedRoles.includes(
+        roles.administrator.toLowerCase()
+      )
+    }
   }, [currentUser?.roles, idirOptions])
+
+  useEffect(() => {
+    setIsAdministratorSelected(isSavedAdministrator)
+    setSelectedRole(savedRole)
+  }, [currentUser?.roles, savedRole, isSavedAdministrator])
 
   useEffect(() => {
     if (!isGovernmentAdmin && open) {
       onClose()
     }
+  }, [isGovernmentAdmin, open, onClose])
+
+  // Kept apart from the effect above: onClose changes on every render of the
+  // header, and collapsing then would hide the error of a refused change.
+  useEffect(() => {
     if (!open) {
       setAreOptionsVisible(false)
     }
-  }, [isGovernmentAdmin, open, onClose])
+  }, [open])
 
   const { mutate: updateCurrentUserRoles, isPending: isUpdatingRoles } =
     useUpdateUser({
@@ -130,10 +129,12 @@ const RoleSwitcherComponent = ({
           setSelectedRole(meta.role)
         }
         setRoleUpdateError(null)
+        setAreOptionsVisible(false)
         onClose()
       },
       onError: (error: Error) => {
         console.error('Error updating current user roles:', error)
+        setSelectedRole(savedRole)
         // A 403 means the API refused a change to your own roles, which it
         // allows only outside production. It hides the reason, so give it here.
         setRoleUpdateError(

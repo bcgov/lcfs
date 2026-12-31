@@ -229,13 +229,17 @@ export const useUpdateUser = ({
       payload: Record<string, unknown>
       meta?: { admin?: boolean; role?: string }
     }) => {
+      // The API refuses some role changes with a 403. The screens that save
+      // users show that error in place, so keep the user there.
+      const config = { skipForbiddenRedirect: true }
       if (isSupplier) {
         return await apiService.put(
           `/organization/${organizationId}/users/${userID}`,
-          payload
+          payload,
+          config
         )
       }
-      return await apiService.put(`/users/${userID}`, payload)
+      return await apiService.put(`/users/${userID}`, payload, config)
     },
     onSuccess: (data, variables) => {
       // Invalidate relevant queries after successful update

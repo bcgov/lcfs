@@ -1024,6 +1024,57 @@ async def test_own_switch_to_director_may_drop_ia_role_outside_production(
     fake_repo.update_user.assert_awaited_once()
 
 
+_OWN_IA_ROLE_CHANGES = [
+    # From Director to an IA role; the user form drops Director
+    ([RoleEnum.DIRECTOR], [RoleEnum.IA_ANALYST]),
+    ([RoleEnum.DIRECTOR], [RoleEnum.IA_MANAGER]),
+    # From Director back to Analyst with an IA role
+    ([RoleEnum.DIRECTOR], [RoleEnum.ANALYST, RoleEnum.IA_ANALYST]),
+    # Adding, swapping and removing an IA role next to Analyst
+    ([RoleEnum.ANALYST], [RoleEnum.ANALYST, RoleEnum.IA_MANAGER]),
+    (
+        [RoleEnum.ANALYST, RoleEnum.IA_ANALYST],
+        [RoleEnum.ANALYST, RoleEnum.IA_MANAGER],
+    ),
+    ([RoleEnum.ANALYST, RoleEnum.IA_ANALYST], [RoleEnum.ANALYST]),
+]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("environment", ["dev", "staging"])
+@pytest.mark.parametrize("stored, submitted", _OWN_IA_ROLE_CHANGES)
+async def test_own_ia_role_change_allowed_outside_production(
+    monkeypatch, environment, stored, submitted
+):
+    """IA Analyst and IA Manager follow the same rule as the other work roles."""
+    monkeypatch.setattr(settings, "environment", environment)
+    target = _target_user([*_IDIR_ADMIN_ROLES, *stored], government=True)
+    service, fake_repo = _make_guard_service(target, government_caller=True, own=True)
+    payload = _guard_payload([*_IDIR_ADMIN_ROLES, *submitted])
+
+    with patch("lcfs.web.api.user.services.FastAPICache.clear", AsyncMock()):
+        await service.update_user(payload, _TARGET_ID)
+
+    fake_repo.update_user.assert_awaited_once()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("stored, submitted", _OWN_IA_ROLE_CHANGES)
+async def test_own_ia_role_change_forbidden_in_production(
+    monkeypatch, stored, submitted
+):
+    monkeypatch.setattr(settings, "environment", "prod")
+    target = _target_user([*_IDIR_ADMIN_ROLES, *stored], government=True)
+    service, fake_repo = _make_guard_service(target, government_caller=True, own=True)
+    payload = _guard_payload([*_IDIR_ADMIN_ROLES, *submitted])
+
+    with pytest.raises(HTTPException) as exc_info:
+        await service.update_user(payload, _TARGET_ID)
+
+    assert exc_info.value.status_code == 403
+    fake_repo.update_user.assert_not_awaited()
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize("environment", ["prod", "pytest"])
 async def test_own_idir_work_role_switch_forbidden_in_production(
@@ -1069,10 +1120,10 @@ async def test_own_idir_work_role_switch_forbidden_in_production(
             [*_IDIR_ADMIN_ROLES, RoleEnum.DIRECTOR],
             False,
         ),
-        # Granting yourself an IA role; IA roles may only be dropped
+        # Granting yourself System Admin alongside an IA role
         (
             _IDIR_ADMIN_ANALYST_ROLES,
-            [*_IDIR_ADMIN_ANALYST_ROLES, RoleEnum.IA_MANAGER],
+            [*_IDIR_SYSTEM_ADMIN_ROLES, RoleEnum.ANALYST, RoleEnum.IA_MANAGER],
             True,
         ),
     ],

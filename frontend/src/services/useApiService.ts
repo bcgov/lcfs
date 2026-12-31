@@ -10,6 +10,16 @@ import { CONFIG } from '@/constants/config'
 import { useSnackbar } from 'notistack'
 import { useAuthorization } from '@/contexts/AuthorizationContext'
 
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    /**
+     * Set when the caller shows a 403 itself. Otherwise a 403 sends the user
+     * to the Unauthorized page.
+     */
+    skipForbiddenRedirect?: boolean
+  }
+}
+
 export interface DownloadOptions {
   url: string
   method?: 'get' | 'post' | 'put' | 'delete'
@@ -30,6 +40,7 @@ export interface ApiServiceInstance extends AxiosInstance {
 const DEFAULT_TIMEOUT_MS = 90_000
 
 type ErrorResponse = {
+  config?: AxiosRequestConfig
   response?: {
     status: number
     data?: unknown
@@ -108,7 +119,7 @@ export const useApiService = (
         if (status) {
           console.error('API Error:', status, error.response?.data)
           if (status === 403) {
-            setForbidden(true)
+            if (!error.config?.skipForbiddenRedirect) setForbidden(true)
           } else if (status === 500) {
             setErrorStatus(500)
           } else if (CONFIG.ENVIRONMENT === 'development') {

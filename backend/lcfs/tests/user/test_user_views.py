@@ -816,6 +816,39 @@ async def test_update_own_idir_work_role_allowed_on_test(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("ia_role", [RoleEnum.IA_ANALYST, RoleEnum.IA_MANAGER])
+async def test_update_own_role_from_director_to_ia_role_on_test(
+    client: AsyncClient,
+    fastapi_app: FastAPI,
+    set_mock_user,
+    add_models,
+    dbsession,
+    no_commit,
+    monkeypatch,
+    ia_role,
+):
+    """On TEST, a Director can go back to an IA role from their own profile."""
+    monkeypatch.setattr(settings, "environment", "staging")
+    stored = [*_ADMIN_ROLES, RoleEnum.DIRECTOR]
+    user = await _profile_with_roles(dbsession, add_models, "self.ia", stored)
+    set_mock_user(
+        fastapi_app,
+        stored,
+        {"user_profile_id": user.user_profile_id},
+    )
+
+    url = fastapi_app.url_path_for("update_user", user_id=user.user_profile_id)
+    payload = _user_payload(user, [*_ADMIN_ROLES, ia_role])
+    response = await client.put(url, json=payload)
+
+    assert response.status_code == status.HTTP_200_OK
+    assert await _stored_roles(dbsession, user.user_profile_id) == {
+        *_ADMIN_ROLES,
+        ia_role,
+    }
+
+
+@pytest.mark.anyio
 async def test_update_own_active_status_forbidden(
     client: AsyncClient,
     fastapi_app: FastAPI,
