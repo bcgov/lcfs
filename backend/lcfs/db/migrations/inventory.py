@@ -225,8 +225,11 @@ def compare_snapshots(left: Path, right: Path, schema_only: bool = False) -> boo
         filenames += ("rows.json", "sequence-state.json")
     equal = True
     for filename in filenames:
-        old = (left / filename).read_text(encoding="utf-8")
-        new = (right / filename).read_text(encoding="utf-8")
+        newline = "" if filename == "schema.sql" else None
+        with (left / filename).open(encoding="utf-8", newline=newline) as stream:
+            old = stream.read()
+        with (right / filename).open(encoding="utf-8", newline=newline) as stream:
+            new = stream.read()
         if filename == "schema.sql":
             old, new = normalize_schema_dump(old), normalize_schema_dump(new)
         if old != new:
@@ -338,8 +341,8 @@ async def capture_snapshot(
                 env=environment,
                 check=True,
                 capture_output=True,
-                text=True,
             )
+            schema_dump = dump.stdout.decode("utf-8")
             metadata = {
                 "phase": phase,
                 "rows_captured": not production,
@@ -375,10 +378,13 @@ async def capture_snapshot(
                 ("inventory.json", inventory),
                 ("rows.json", rows),
                 ("sequence-state.json", sequence_state),
-                ("schema.sql", dump.stdout),
+                ("schema.sql", schema_dump),
                 ("metadata.json", canonical_json(metadata)),
             ):
-                with (output / filename).open("x", encoding="utf-8") as stream:
+                newline = "" if filename == "schema.sql" else None
+                with (output / filename).open(
+                    "x", encoding="utf-8", newline=newline
+                ) as stream:
                     stream.write(
                         value if isinstance(value, str) else canonical_json(value)
                     )
@@ -419,8 +425,18 @@ def main() -> None:
                 )
             )
         except subprocess.CalledProcessError as error:
-            print(error.stdout or "", end="", file=sys.stderr)
-            print(error.stderr or "", end="", file=sys.stderr)
+            stdout = (
+                error.stdout.decode("utf-8")
+                if isinstance(error.stdout, bytes)
+                else error.stdout
+            )
+            stderr = (
+                error.stderr.decode("utf-8")
+                if isinstance(error.stderr, bytes)
+                else error.stderr
+            )
+            print(stdout or "", end="", file=sys.stderr)
+            print(stderr or "", end="", file=sys.stderr)
             raise SystemExit(error.returncode) from error
     elif not compare_snapshots(args.left, args.right, args.schema_only):
         raise SystemExit(1)

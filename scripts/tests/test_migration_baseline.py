@@ -24,9 +24,17 @@ class MigrationBaselineTests(unittest.TestCase):
             """
 import os, sys
 if sys.argv[-2:] == ['rev-parse', 'HEAD']:
-    print('a' * 40)
-elif 'status' in sys.argv and os.environ.get('TEST_DIRTY'):
-    print(' M backend/lcfs/db/migrations/example.py')
+    revision_file = os.environ.get('TEST_GIT_REVISION_FILE')
+    if revision_file:
+        print(open(revision_file).read().strip())
+    else:
+        print('a' * 40)
+elif 'status' in sys.argv:
+    status_file = os.environ.get('TEST_GIT_STATUS_FILE')
+    if status_file:
+        print(open(status_file).read().strip())
+    elif os.environ.get('TEST_DIRTY'):
+        print(' M backend/lcfs/db/migrations/example.py')
 """,
         )
         self.install_stub(
@@ -37,6 +45,14 @@ from pathlib import Path
 args = sys.argv[1:]
 with open(os.environ['TEST_DOCKER_LOG'], 'a') as stream:
     stream.write(json.dumps(args) + '\\n')
+if 'build' in args and os.environ.get('TEST_CHANGE_GIT_REVISION'):
+    Path(os.environ['TEST_GIT_REVISION_FILE']).write_text(
+        os.environ['TEST_CHANGE_GIT_REVISION']
+    )
+if 'build' in args and os.environ.get('TEST_CHANGE_GIT_STATUS'):
+    Path(os.environ['TEST_GIT_STATUS_FILE']).write_text(
+        os.environ['TEST_CHANGE_GIT_STATUS']
+    )
 failure = os.environ.get('TEST_FAIL')
 if failure and failure in args:
     print('complete failure output: ' + failure, file=sys.stderr)
@@ -142,6 +158,45 @@ if 'compare' in args:
         self.assertIn("migrations", capture)
         self.assertIn("/evidence/after", capture)
         self.assertIn("down", calls[-1])
+
+    def test_build_aborts_if_source_revision_changes(self):
+        revision_file = self.root / "revision"
+        revision_file.write_text("a" * 40)
+        result = self.run_wrapper(
+            "before",
+            TEST_GIT_REVISION_FILE=str(revision_file),
+            TEST_CHANGE_GIT_REVISION="b" * 40,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Source changed while building", result.stderr)
+        calls = self.docker_calls()
+        self.assertTrue(any("build" in call for call in calls))
+        self.assertFalse(any("createdb" in call for call in calls))
+        self.assertFalse(any("capture" in call for call in calls))
+        self.assertIn("down", calls[-1])
+
+    def test_build_aborts_if_worktree_status_changes(self):
+        status_file = self.root / "status"
+        status_file.write_text("")
+        result = self.run_wrapper(
+            "after",
+            TEST_GIT_STATUS_FILE=str(status_file),
+            TEST_CHANGE_GIT_STATUS=" M backend/lcfs/db/migrations/example.py",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Source changed while building", result.stderr)
+        calls = self.docker_calls()
+        self.assertFalse(any("createdb" in call for call in calls))
+        self.assertFalse(any("capture" in call for call in calls))
+        self.assertIn("down", calls[-1])
+
+    def test_database_healthcheck_requires_tcp_readiness(self):
+        compose_file = LAUNCHER.parents[1] / "docker-compose.migration-inventory.yml"
+        compose_source = compose_file.read_text()
+        self.assertIn(
+            "pg_isready -h 127.0.0.1 -U lcfs -d postgres",
+            compose_source,
+        )
 
     def test_projects_are_unique_between_captures(self):
         self.assertEqual(self.run_wrapper("before").returncode, 0)

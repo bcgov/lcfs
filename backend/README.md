@@ -85,7 +85,9 @@ the second argument to all three commands (also needed across different worktree
 Existing captures are refused, not overwritten; use a new directory for another run.
 Full build/migration/capture/comparison logs are retained under its `logs` directory,
 even on failure. Uncommitted checkouts are explicitly marked dirty in provenance;
-use committed source revisions for reviewable reference evidence.
+the wrapper records revision and worktree status before its image build and aborts
+if either changes before capture. Use committed source revisions for reviewable
+reference evidence.
 
 Do not commit the full `before`/`after` capture directories. Keep them in approved
 storage through comparison and cutover; updating `main` does not remove them.
@@ -184,11 +186,12 @@ approved storage; never commit application data or production copies. JSON rows
 are stored as PostgreSQL JSON text to retain numeric precision; row multisets are
 sorted without deduplication. Catalog identities are sorted, but semantic arrays
 (enum labels, ACLs, role settings) and dump ordering remain intact. The only dump
-normalization removes the random outer `psql` restriction keys. Comparison prints
-all differences and exits nonzero on drift or missing evidence; retain both stdout
-and stderr. Capture writes `metadata.json` last; comparisons require complete
-capture metadata, including in schema-only mode. Provenance metadata is retained
-for review, not treated as schema.
+normalization removes the random outer `psql` restriction keys. SQL dump line
+endings are preserved, including carriage returns inside literals. Comparison
+prints all differences and exits nonzero on drift or missing evidence; retain
+both stdout and stderr. Capture writes `metadata.json` last; comparisons require
+complete capture metadata, including in schema-only mode. Provenance metadata is
+retained for review, not treated as schema.
 Production evidence requires `--schema-only`; it cannot pass a full equivalence check.
 
 Run focused tests against a separate pinned, ephemeral PostgreSQL service with a

@@ -117,6 +117,19 @@ tools() {
     inventory-tests "$@"
 }
 
+source_revision=""
+source_status=""
+source_commit=""
+if [[ "${action}" != "compare" ]]; then
+  source_revision="$(git -C "${repo_root}" rev-parse HEAD)"
+  source_status="$(git -C "${repo_root}" status --porcelain)"
+  source_commit="${source_revision}"
+  if [[ -n "${source_status}" ]]; then
+    source_commit="${source_commit}-dirty"
+    printf 'Warning: capturing an uncommitted checkout; provenance is marked dirty.\n' >&2
+  fi
+fi
+
 run_logged "Building tooling" "${logs}/build.log" compose build --quiet inventory-tests
 
 if [[ "${action}" == "compare" ]]; then
@@ -133,10 +146,12 @@ if [[ "${action}" == "compare" ]]; then
   exit 0
 fi
 
-source_commit="$(git -C "${repo_root}" rev-parse HEAD)"
-if [[ -n "$(git -C "${repo_root}" status --porcelain)" ]]; then
-  source_commit="${source_commit}-dirty"
-  printf 'Warning: capturing an uncommitted checkout; provenance is marked dirty.\n' >&2
+current_revision="$(git -C "${repo_root}" rev-parse HEAD)"
+current_status="$(git -C "${repo_root}" status --porcelain)"
+if [[ "${current_revision}" != "${source_revision}" ||
+      "${current_status}" != "${source_status}" ]]; then
+  printf 'Source changed while building migration tools; refusing to capture.\n' >&2
+  exit 1
 fi
 
 run_logged "Starting disposable PostgreSQL" "${logs}/database.log" \

@@ -60,6 +60,23 @@ def test_compare_ignores_only_outer_random_restriction_keys(tmp_path):
     assert "GRANT EXECUTE" in normalized
 
 
+def test_compare_distinguishes_crlf_inside_schema_literals(tmp_path):
+    snapshot(tmp_path / "old")
+    snapshot(tmp_path / "new")
+    old_dump = (
+        b"-- PostgreSQL database dump\n\n\\restrict old-key\n"
+        b"CREATE TABLE example (value text DEFAULT 'first\r\nsecond');\n"
+        b"\\unrestrict old-key\n"
+    )
+    new_dump = old_dump.replace(b"old-key", b"new-key")
+    (tmp_path / "old" / "schema.sql").write_bytes(old_dump)
+    (tmp_path / "new" / "schema.sql").write_bytes(new_dump)
+    assert inventory.compare_snapshots(tmp_path / "old", tmp_path / "new")
+
+    (tmp_path / "new" / "schema.sql").write_bytes(new_dump.replace(b"\r\n", b"\n"))
+    assert not inventory.compare_snapshots(tmp_path / "old", tmp_path / "new")
+
+
 @pytest.mark.parametrize(
     "filename", ["inventory.json", "rows.json", "sequence-state.json", "schema.sql"]
 )
@@ -291,6 +308,27 @@ async def test_real_catalog_precision_permissions_mvs_and_repeatability(
     await connection.execute("REFRESH MATERIALIZED VIEW public.cached")
     await capture(tmp_path / "refreshed")
     assert not inventory.compare_snapshots(tmp_path / "stale", tmp_path / "refreshed")
+
+
+@pytest.mark.anyio
+async def test_real_capture_preserves_crlf_in_sql_defaults(isolated_catalog, tmp_path):
+    connection, _, _ = isolated_catalog
+    await connection.execute("CREATE TABLE public.crlf_default (value text)")
+    await connection.execute(
+        r"ALTER TABLE public.crlf_default ALTER COLUMN value SET DEFAULT E'first\r\nsecond'"
+    )
+    await capture(tmp_path / "crlf")
+    await capture(tmp_path / "same-crlf")
+    schema = (tmp_path / "crlf" / "schema.sql").read_bytes()
+    position = schema.index(b"crlf_default")
+    assert b"first\r\nsecond" in schema, repr(schema[position : position + 200])
+    assert inventory.compare_snapshots(tmp_path / "crlf", tmp_path / "same-crlf")
+
+    await connection.execute(
+        r"ALTER TABLE public.crlf_default ALTER COLUMN value SET DEFAULT E'first\nsecond'"
+    )
+    await capture(tmp_path / "lf")
+    assert not inventory.compare_snapshots(tmp_path / "crlf", tmp_path / "lf")
 
 
 @pytest.mark.anyio
