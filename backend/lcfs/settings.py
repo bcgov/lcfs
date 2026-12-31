@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     # Anonymous form link keys
     link_key_ttl_days: int = Field(90, ge=1)
     pdf_render_timeout_seconds: float = Field(30.0, gt=0)
+    # Concurrent WeasyPrint renders per worker process (CPU-bound).
+    pdf_render_concurrency: int = Field(2, ge=1)
 
     compliance_reindex_enabled: bool = True
     compliance_reindex_months: str = "1,4,7,10"
@@ -80,6 +82,11 @@ class Settings(BaseSettings):
     compliance_reindex_run_on_startup: bool = False
     fse_reporting_mv_refresh_enabled: bool = True
     fse_reporting_mv_refresh_interval_seconds: int = 30
+
+    # Local development only (set in docker-compose.yml): lets users change
+    # their own roles, System Admin included, and active status. Never enable
+    # in a deployed environment.
+    allow_any_self_role_change: bool = False
 
     credit_market_report_enabled: bool = False
     credit_market_report_day: int = 1
