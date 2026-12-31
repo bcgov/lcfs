@@ -77,16 +77,12 @@ GOV_NOTIFICATION_BY_ROLE = {
 BCEID_GOV_NOTIFICATION = NotificationTypeEnum.BCEID__GOVERNMENT_NOTIFICATION
 
 # Outside production (PR zones and TEST, where the Role switcher is on), a
-# government user may switch their own IDIR work role. Every other own role or
-# status change stays blocked.
-SELF_ADDABLE_IDIR_ROLES = {
+# government user may add or remove these IDIR work roles on their own profile.
+# Every other own role or status change stays blocked.
+SELF_CHANGEABLE_IDIR_ROLES = {
     RoleEnum.ANALYST,
     RoleEnum.COMPLIANCE_MANAGER,
     RoleEnum.DIRECTOR,
-}
-# IA roles may only be removed: the user form drops them when Director is chosen.
-SELF_REMOVABLE_IDIR_ROLES = {
-    *SELF_ADDABLE_IDIR_ROLES,
     RoleEnum.IA_ANALYST,
     RoleEnum.IA_MANAGER,
 }
@@ -306,8 +302,7 @@ class UserServices:
             and not user.organization
             and RoleEnum.GOVERNMENT in existing_roles
             and requested_is_active == user.is_active
-            and requested_roles - existing_roles <= SELF_ADDABLE_IDIR_ROLES
-            and existing_roles - requested_roles <= SELF_REMOVABLE_IDIR_ROLES
+            and requested_roles ^ existing_roles <= SELF_CHANGEABLE_IDIR_ROLES
         )
 
     def _check_system_admin_change(

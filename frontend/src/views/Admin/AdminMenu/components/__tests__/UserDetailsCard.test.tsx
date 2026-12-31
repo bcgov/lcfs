@@ -522,6 +522,28 @@ describe('UserDetailsCard Component', () => {
       })
     })
 
+    test('starts a new form when the edited user changes', async ({
+      render,
+      query,
+      theme,
+      localization,
+      router
+    }) => {
+      const { rerender } = render(<UserDetailsCard />, [
+        query,
+        theme,
+        localization,
+        router
+      ])
+      fireEvent.click(getByDataTest('edit-button'))
+      const firstForm = await waitFor(() => getByDataTest('add-edit-user'))
+
+      vi.mocked(useParams).mockReturnValue({ userID: '999' })
+      rerender(<UserDetailsCard />)
+
+      expect(getByDataTest('add-edit-user')).not.toBe(firstForm)
+    })
+
     test('shows correct title in edit mode', async ({
       render,
       query,
