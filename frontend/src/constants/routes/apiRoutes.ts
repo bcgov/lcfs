@@ -112,6 +112,19 @@ export const apiRoutes = {
     '/initiative-agreements/designated-actions/:designatedActionId/recommended-credits',
   designatedActionHistory:
     '/initiative-agreements/designated-actions/:designatedActionId/history',
+  // Requests for additional information on one EOC (#5545)
+  designatedActionEoc:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc',
+  eocInformationRequests:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc/requirements/:evidenceRequirementId/information-requests',
+  eocInformationRequest:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc/information-requests/:requestId',
+  eocInformationRequestSubmit:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc/information-requests/:requestId/submit',
+  eocInformationRequestDocuments:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc/information-requests/:requestId/documents',
+  eocInformationRequestDocument:
+    '/initiative-agreements/designated-actions/:designatedActionId/eoc/information-requests/:requestId/documents/:documentId',
   designatedActionUnderReview:
     '/initiative-agreements/designated-actions/:designatedActionId/under-review',
   // Change orders on an underway agreement (#5555).
@@ -180,6 +193,12 @@ export const apiRoutes = {
   updateCIApplicationStep4: '/ci-applications/:ciApplicationId/step4',
   submitCIApplication: '/ci-applications/:ciApplicationId/submit',
   ciApplicationDecision: '/ci-applications/:ciApplicationId/decision',
+  ciApplicationApprovalSummary:
+    '/ci-applications/:ciApplicationId/approval-summary',
+  ciApplicationApprovalSummaryPdf:
+    '/ci-applications/:ciApplicationId/approval-summary/pdf',
+  ciApplicationApprovalSummaryPreview:
+    '/ci-applications/:ciApplicationId/approval-summary/preview',
   ciApplicationAnalysts: '/ci-applications/analysts',
   assignCIApplicationAnalyst: '/ci-applications/:ciApplicationId/assign',
   updateCIApplicationRiskAssessment:
@@ -216,6 +235,7 @@ export const apiRoutes = {
   updateComplianceReportPenaltyStatus:
     '/reports/:reportID/summary/penalty-status',
   exportComplianceReport: '/reports/:reportID/export',
+  exportComplianceReportSummaryPdf: '/reports/:reportID/summary-pdf',
   createSupplementalReport: '/reports/:reportID/supplemental',
   createAnalystAdjustment: '/reports/:reportID/adjustment',
   createIdirSupplementalReport: '/reports/:reportID/idir-supplemental',

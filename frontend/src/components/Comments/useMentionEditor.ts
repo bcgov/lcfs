@@ -5,9 +5,13 @@ import {
   parseMentionTrigger
 } from './mentionUtils'
 import { mentionBlotRegistered } from './quillExtensions'
-import type ReactQuill from 'react-quill'
+import type ReactQuill from 'react-quill-new'
 import type { RefObject } from 'react'
 import type { MentionableUser } from '@/hooks/useMentionableUsers'
+
+type UnprivilegedEditor = Parameters<
+  NonNullable<ReactQuill['props']['onChange']>
+>[3]
 
 interface QuillEditor {
   getSelection: () => { index: number; length: number } | null
@@ -144,10 +148,7 @@ export const useMentionEditor = ({
 
   // Call from the editor's onChange to open, update or close the dropdown.
   const handleEditorChange = useCallback(
-    (editor: {
-      getSelection: () => { index: number; length: number } | null
-      getContents: QuillEditor['getContents']
-    }) => {
+    (editor: UnprivilegedEditor) => {
       if (!enabled) return
       const selection = editor.getSelection()
       if (!selection || selection.length > 0) {
@@ -172,12 +173,10 @@ export const useMentionEditor = ({
   )
 
   // Caret moved or the editor lost focus: re-evaluate, or close the dropdown.
-  const handleSelectionChange = useCallback(
-    (
-      range: unknown,
-      _source: string,
-      editor: Parameters<typeof handleEditorChange>[0]
-    ) => {
+  const handleSelectionChange: NonNullable<
+    ReactQuill['props']['onChangeSelection']
+  > = useCallback(
+    (range, _source, editor) => {
       if (range) handleEditorChange(editor)
       else closeMention()
     },

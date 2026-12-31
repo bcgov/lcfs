@@ -6,6 +6,19 @@
     {# Default to production #}
     {% set base_url = "https://lowcarbonfuels.gov.bc.ca" %}
 {% endif %}
+{# A missing or partial message still renders: link as deep as the context allows. #}
+{% set message = message if message is mapping else {} %}
+{% set details_url = base_url %}
+{% if url_slug %}
+    {% set details_url = base_url ~ "/" ~ url_slug %}
+    {% if url_slug == 'compliance-reporting' %}
+        {% if message.compliancePeriod and message.id %}
+            {% set details_url = details_url ~ "/" ~ message.compliancePeriod ~ "/" ~ message.id %}
+        {% endif %}
+    {% elif message.id %}
+        {% set details_url = details_url ~ "/" ~ message.id %}
+    {% endif %}
+{% endif %}
 <!DOCTYPE html>
 <html>
     <head>
@@ -88,15 +101,9 @@
                                     Fuel Standard Portal: {{ notification_type }} {{ message.status }}
                                 </span><br />
                                 For more details, please go to: 
-                                {% if url_slug == 'compliance-reporting' %}
-                                    <a href="{{ base_url }}/{{ url_slug }}/{{ message.compliancePeriod }}/{{ message.id }}">
-                                        {{ base_url }}/{{ url_slug }}/{{ message.compliancePeriod }}/{{ message.id }}
-                                    </a>
-                                {% else %}
-                                    <a href="{{ base_url }}/{{ url_slug }}/{{ message.id }}">
-                                        {{ base_url }}/{{ url_slug }}/{{ message.id }}
-                                    </a>
-                                {% endif %}
+                                <a href="{{ details_url }}">
+                                    {{ details_url }}
+                                </a>
                             </p>
 
                             {% block additional_content %}

@@ -1,7 +1,7 @@
 import structlog
 from fastapi import APIRouter, Body, status, Request, Depends, HTTPException
-from starlette.responses import StreamingResponse
-from typing import List, Literal
+from starlette.responses import Response, StreamingResponse
+from typing import List, Literal, Union
 
 from lcfs.db.dependencies import extended_statement_timeout
 from lcfs.db.models.user.Role import RoleEnum
@@ -26,7 +26,11 @@ from lcfs.web.api.compliance_report.schema import (
     AssignedAnalystSchema,
     MissingReportOrganizationsSchema,
 )
+from lcfs.services.document_generation import DocumentRenderTimeoutError
 from lcfs.web.api.compliance_report.services import ComplianceReportServices
+from lcfs.web.api.compliance_report.summary_pdf import (
+    ComplianceReportSummaryPdfService,
+)
 from lcfs.web.api.compliance_report.summary_service import (
     ComplianceReportSummaryService,
 )
@@ -453,6 +457,44 @@ async def export_compliance_report(
     return await export_service.export(report_id, request.user.is_government)
 
 
+@router.get(
+    "/{report_id}/summary-pdf",
+    response_class=Response,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(extended_statement_timeout)],
+)
+@view_handler(
+    [RoleEnum.COMPLIANCE_REPORTING, RoleEnum.SIGNING_AUTHORITY, RoleEnum.GOVERNMENT]
+)
+async def export_compliance_report_summary_pdf(
+    request: Request,
+    report_id: int,
+    pdf_service: ComplianceReportSummaryPdfService = Depends(),
+    validate: ComplianceReportValidation = Depends(),
+) -> Response:
+    """
+    The report's summary as a styled PDF, from current data (nothing is
+    stored). Same access rules as the summary page.
+    """
+    compliance_report = await validate.validate_organization_access(report_id)
+    await validate.validate_compliance_report_access(compliance_report)
+    try:
+        rendered = await pdf_service.export(report_id, request.user)
+    except DocumentRenderTimeoutError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Generating the PDF took too long. Please try again.",
+        ) from exc
+    return Response(
+        content=rendered.content,
+        media_type=rendered.media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{rendered.filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @router.delete("/{report_id}", status_code=status.HTTP_204_NO_CONTENT)
 @view_handler([RoleEnum.ANALYST, RoleEnum.DIRECTOR])
 async def delete_compliance_report(
@@ -466,8 +508,20 @@ async def delete_compliance_report(
     await service.delete_compliance_report(report_id, request.user)
 
 
+# Every changelog data type, declared once: the route's response model stays
+# fixed instead of being swapped per request.
+ChangelogResponseDTO = Union[
+    ChangelogFuelSuppliesDTO,
+    ChangelogFuelExportsDTO,
+    ChangelogNotionalTransfersDTO,
+    ChangelogOtherUsesDTO,
+    ChangelogAllocationAgreementsDTO,
+]
+
+
 @router.get(
     "/{compliance_report_group_uuid}/changelog/{data_type}",
+    response_model=List[ChangelogResponseDTO],
     status_code=status.HTTP_200_OK,
 )
 @view_handler([RoleEnum.SUPPLIER, RoleEnum.GOVERNMENT])
@@ -488,17 +542,8 @@ async def get_changelog(
         compliance_report_group_uuid
     )
 
-    response_model_map = {
-        "fuel_supplies": ChangelogFuelSuppliesDTO,
-        "fuel_exports": ChangelogFuelExportsDTO,
-        "notional_transfers": ChangelogNotionalTransfersDTO,
-        "other_uses": ChangelogOtherUsesDTO,
-        "allocation_agreements": ChangelogAllocationAgreementsDTO,
-    }
-
     # Convert kebab-case to snake_case for database mapping
     data_type_snake = data_type.replace("-", "_")
-    router.routes[-1].response_model = List[response_model_map[data_type_snake]]
 
     return await service.get_changelog_data(
         compliance_report_group_uuid, data_type_snake, request.user

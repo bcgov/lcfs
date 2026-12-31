@@ -14,8 +14,8 @@ import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
 import CloseIcon from '@mui/icons-material/Close'
 import { GlobalStyles } from '@mui/system'
-import ReactQuill from 'react-quill'
-import 'react-quill/dist/quill.snow.css'
+import BCQuill from '@/components/BCQuill'
+import 'quill-next/dist/quill.snow.css'
 import DOMPurify from 'dompurify'
 import BCTypography from '@/components/BCTypography'
 import BCWidgetCard from '@/components/BCWidgetCard/BCWidgetCard'
@@ -388,7 +388,7 @@ const GovernmentNotificationsCard = () => {
             <BCTypography variant="body2" sx={{ mb: 1, fontWeight: 500 }}>
               {t('dashboard:governmentNotifications.messageLabel')}
             </BCTypography>
-            <ReactQuill
+            <BCQuill
               value={formData.notification_text}
               onChange={(value) => handleFormChange('notification_text', value)}
               theme="snow"
@@ -402,7 +402,7 @@ const GovernmentNotificationsCard = () => {
                   bindings: { tab: false }
                 }
               }}
-              formats={['bold', 'italic', 'list', 'bullet', 'link']}
+              formats={['bold', 'italic', 'list', 'link']}
               placeholder={t(
                 'dashboard:governmentNotifications.messagePlaceholder'
               )}

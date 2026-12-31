@@ -7,6 +7,7 @@ import {
 } from 'react'
 import PropTypes from 'prop-types'
 import { useTranslation } from 'react-i18next'
+import { isAxiosError } from 'axios'
 import BCBox from '@/components/BCBox'
 import BCTypography from '@/components/BCTypography'
 import ClickAwayListener from '@mui/material/ClickAwayListener'
@@ -23,6 +24,10 @@ import { roles } from '@/constants/roles'
 import { idirRoleOptions } from '@/views/Users/AddEditUser/_schema'
 import withFeatureFlag from '@/utils/withFeatureFlag'
 import { FEATURE_FLAGS } from '@/constants/config'
+
+const IDIR_IA_ROLES = [roles.ia_analyst, roles.ia_manager].map((role) =>
+  role.toLowerCase()
+)
 
 type RoleOption = {
   label?: string
@@ -129,7 +134,13 @@ const RoleSwitcherComponent = ({
       },
       onError: (error: Error) => {
         console.error('Error updating current user roles:', error)
-        setRoleUpdateError(t('common:submitError'))
+        // A 403 means the API refused a change to your own roles, which it
+        // allows only outside production. It hides the reason, so give it here.
+        setRoleUpdateError(
+          isAxiosError(error) && error.response?.status === 403
+            ? t('admin:ownRoleChangeBlocked')
+            : t('common:submitError')
+        )
       }
     })
 
@@ -150,8 +161,22 @@ const RoleSwitcherComponent = ({
       return
     }
 
+    // Keep every role the switcher does not manage, such as System Admin or
+    // an IA role, so the save changes only the IDIR work role. Director
+    // replaces an IA role, as it does in the user form.
+    const switchedRoles = new Set([
+      ...idirOptions.map((option) => option.value),
+      roles.administrator.toLowerCase(),
+      roles.government.toLowerCase(),
+      ...(nextRole === roles.director.toLowerCase() ? IDIR_IA_ROLES : [])
+    ])
+    const keptRoles = (currentUser.roles || [])
+      .map(({ name }) => name?.toLowerCase())
+      .filter((name): name is string => !!name && !switchedRoles.has(name))
+
     const nextRoles = [
       ...(nextAdmin ? [roles.administrator.toLowerCase()] : []),
+      ...keptRoles,
       nextRole,
       roles.government.toLowerCase()
     ]
