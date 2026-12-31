@@ -12,6 +12,7 @@ import { roles } from '@/constants/roles'
 import { ROUTES } from '@/routes/routes'
 import { useDirectorReviewCounts } from '@/hooks/useDashboard'
 import { FILTER_KEYS } from '@/constants/common'
+import { presetAwaitingDirector } from '@/views/InitiativeAgreements/directorReview'
 import {
   COMPLIANCE_REPORT_STATUSES,
   TRANSACTION_STATUSES,
@@ -31,7 +32,7 @@ interface ReviewItem {
   key: string
   text: string
   count: number
-  config: FilterConfig
+  open: () => void
 }
 
 // Constants for filter configurations
@@ -147,6 +148,7 @@ const DirectorReviewCard = () => {
     rawCounts?.transfers,
     rawCounts?.complianceReports,
     rawCounts?.initiativeAgreements,
+    rawCounts?.designatedActions,
     rawCounts?.adminAdjustments,
     rawCounts?.fuelCodes
   )
@@ -174,34 +176,43 @@ const DirectorReviewCard = () => {
         key: 'transfers',
         text: t('dashboard:directorReview.transfersForReview'),
         count: rawCounts?.transfers || 0,
-        config: FILTER_CONFIGS.transfers
+        open: () => handleNavigation(FILTER_CONFIGS.transfers)
       },
       {
         key: 'complianceReports',
         text: t('dashboard:directorReview.complianceReportsForReview'),
         count: rawCounts?.complianceReports || 0,
-        config: FILTER_CONFIGS.complianceReports
+        open: () => handleNavigation(FILTER_CONFIGS.complianceReports)
       },
       {
         key: 'initiativeAgreements',
         text: t('dashboard:directorReview.initiativeAgreementsForReview'),
         count: rawCounts?.initiativeAgreements || 0,
-        config: FILTER_CONFIGS.initiativeAgreements
+        open: () => handleNavigation(FILTER_CONFIGS.initiativeAgreements)
+      },
+      {
+        key: 'designatedActions',
+        text: t('dashboard:directorReview.designatedActionsForReview'),
+        count: rawCounts?.designatedActions || 0,
+        open: () => {
+          presetAwaitingDirector()
+          navigate(ROUTES.INITIATIVE_AGREEMENTS.ACTIONS_LIST)
+        }
       },
       {
         key: 'adminAdjustments',
         text: t('dashboard:directorReview.adminAdjustmentsForReview'),
         count: rawCounts?.adminAdjustments || 0,
-        config: FILTER_CONFIGS.adminAdjustments
+        open: () => handleNavigation(FILTER_CONFIGS.adminAdjustments)
       },
       {
         key: 'fuelCodes',
         text: t('dashboard:directorReview.fuelCodesForReview'),
         count: rawCounts?.fuelCodes || 0,
-        config: FILTER_CONFIGS.fuelCodes
+        open: () => handleNavigation(FILTER_CONFIGS.fuelCodes)
       }
     ],
-    [t, rawCounts]
+    [t, rawCounts, handleNavigation, navigate]
   )
 
   if (isLoading) {
@@ -228,15 +239,9 @@ const DirectorReviewCard = () => {
             {t('dashboard:directorReview.thereAre')}
           </BCTypography>
           <List component="div" sx={styles.list}>
-            {reviewItems.map(({ key, text, count, config }) => (
-              <ListItemButton
-                key={key}
-                component="a"
-                onClick={() => handleNavigation(config)}
-              >
-                {renderLinkWithCount(text, count, () =>
-                  handleNavigation(config)
-                )}
+            {reviewItems.map(({ key, text, count, open }) => (
+              <ListItemButton key={key} component="a" onClick={open}>
+                {renderLinkWithCount(text, count, open)}
               </ListItemButton>
             ))}
           </List>

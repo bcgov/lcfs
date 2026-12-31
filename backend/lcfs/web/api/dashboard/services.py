@@ -31,6 +31,7 @@ class DashboardServices:
             transfers=counts.get("transfers", 0),
             compliance_reports=counts.get("compliance_reports", 0),
             initiative_agreements=counts.get("initiative_agreements", 0),
+            designated_actions=counts.get("designated_actions", 0),
             admin_adjustments=counts.get("admin_adjustments", 0),
             fuel_codes=counts.get("fuel_codes", 0),
         )

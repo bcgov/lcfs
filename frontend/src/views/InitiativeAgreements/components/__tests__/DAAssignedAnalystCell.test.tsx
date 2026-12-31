@@ -97,4 +97,23 @@ describe('DAAssignedAnalystCell', () => {
     expect(screen.queryByTestId('da-analyst-select')).not.toBeInTheDocument()
     expect(screen.getByText('EF')).toBeInTheDocument()
   })
+
+  test('shows a read-only chip outside an Underway package (#5753)', ({
+    render,
+    app
+  }) => {
+    render(
+      <DAAssignedAnalystCell
+        data={{
+          ...row,
+          assignedAnalyst: { firstName: 'Erin', lastName: 'Fong' },
+          daActivityOpen: false
+        }}
+      />,
+      app
+    )
+
+    expect(screen.getByTestId('da-analyst-readonly')).toBeInTheDocument()
+    expect(screen.queryByTestId('da-analyst-select')).not.toBeInTheDocument()
+  })
 })

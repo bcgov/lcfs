@@ -26,6 +26,13 @@ const QUERY_KEYS = {
 export interface DesignatedActionGridRow extends Record<string, unknown> {
   designatedActionId: number
   initiativeAgreementId?: number
+  actionNumber?: number
+  name?: string
+  creditAllocation?: number | null
+  recommendedCredits?: number | null
+  // Null unless a decision on the analyst's position is pending (#5017).
+  submissionRecommended?: boolean | null
+  assignedAnalyst?: { fullName?: string | null } | null
 }
 
 export interface DesignatedActionsQueryResponse extends Record<
@@ -101,6 +108,9 @@ export interface DesignatedActionProfile {
   packageEditable?: boolean
   // See InitiativeAgreementProfile.canEditPackage.
   canEditPackage?: boolean
+  // Whether review, assessments, credits and assignment are open: only
+  // while the package is Underway (#5753). The API enforces it.
+  daActivityOpen?: boolean
   changeOrderState?: string | null
   iaCode?: string | null
   creditAllocation?: number | null
@@ -115,6 +125,15 @@ export interface DesignatedActionProfile {
   } | null
   availableActions: string[]
   siblingActionIds?: number[]
+  // Review runs on the latest submission (#5755): its status, its internal
+  // sub-status for IDIR (#5757), and the review steps this caller may take
+  // now, from the same table the API enforces.
+  submissionId?: number | null
+  submissionStatus?: string | null
+  submissionSubStatus?: string | null
+  // False when the analyst did not recommend it: it can't be approved.
+  submissionRecommended?: boolean | null
+  submissionActions?: string[]
 }
 
 export interface InitiativeAgreementRestoreTarget {
@@ -479,6 +498,56 @@ export const useDesignatedActionWorkflow = (
           'transaction-counts',
           'org-transaction-counts'
         ]) {
+          queryClient.invalidateQueries({ queryKey: [key] })
+        }
+      }
+    }
+  })
+}
+
+// The queries an approval changes, beyond the action itself: credits are
+// issued in the same transaction.
+const APPROVAL_QUERY_KEYS = [
+  'initiative-agreements',
+  'transactions-list',
+  'credit-ledger',
+  'period-credit-ledger',
+  'credit-ledger-years',
+  'organization',
+  'organization-balance',
+  'current-org-balance',
+  'transaction-counts',
+  'org-transaction-counts'
+]
+
+export const useSubmissionReview = (designatedActionId: number | string) => {
+  const client = useApiService()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: {
+      action: string
+      comment?: string
+      recommendedCredits?: number | null
+    }) =>
+      (
+        await client.put(
+          actionPath(
+            apiRoutes.designatedActionSubmissionReview,
+            designatedActionId
+          ),
+          payload
+        )
+      ).data as DesignatedActionProfile,
+    onSuccess: (_data, payload) => {
+      queryClient.invalidateQueries({ queryKey: ['designated-actions'] })
+      queryClient.invalidateQueries({
+        queryKey: ['designated-action-history', String(designatedActionId)]
+      })
+      queryClient.invalidateQueries({
+        queryKey: ['designated-action-eoc', String(designatedActionId)]
+      })
+      if (payload.action === 'approve') {
+        for (const key of APPROVAL_QUERY_KEYS) {
           queryClient.invalidateQueries({ queryKey: [key] })
         }
       }

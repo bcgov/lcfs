@@ -18,8 +18,7 @@ import { getSessionPagination } from '@/utils/grid/sessionGridCache'
 import { allDesignatedActionColDefs } from './_schema'
 import InitiativeAgreementTabs from './components/InitiativeAgreementTabs'
 import { defaultActionsSortModel } from './designatedActionsConfig'
-
-export const ALL_ACTIONS_GRID_KEY = 'all-designated-actions-grid'
+import { ALL_ACTIONS_GRID_KEY } from './directorReview'
 
 // Every designated action across every agreement, newest activity first
 // (#5078). The agreement grid answers "what agreements exist"; this one

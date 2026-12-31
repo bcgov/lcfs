@@ -7,6 +7,7 @@ export interface DirectorReviewCounts {
   transfers?: number
   complianceReports?: number
   initiativeAgreements?: number
+  designatedActions?: number
   adminAdjustments?: number
   fuelCodes?: number
 }

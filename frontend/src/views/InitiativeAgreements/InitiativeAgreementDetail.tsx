@@ -36,6 +36,7 @@ import {
 } from '@/hooks/useInitiativeAgreements'
 import { useInitiativeAgreementPageStore } from '@/stores/useInitiativeAgreementPageStore'
 import { DesignatedActionsGrid } from './components/DesignatedActionsGrid'
+import { DirectorReviewList } from './components/DirectorReviewList'
 import { AddDesignatedAction } from './components/AddDesignatedAction'
 import { AgreementEditForm } from './components/AgreementEditForm'
 import { DeletedItems } from '@/components/Documents/DeletedItems'
@@ -474,6 +475,10 @@ const InitiativeAgreementDetailBase = () => {
           initiativeAgreementId={initiativeAgreementId}
           canEdit={canEditPackage}
         />
+      </Role>
+
+      <Role roles={[roles.director]}>
+        <DirectorReviewList initiativeAgreementId={initiativeAgreementId} />
       </Role>
 
       {/* The designated-action grid is the IDIR story (#4896); the

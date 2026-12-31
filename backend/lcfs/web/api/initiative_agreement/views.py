@@ -46,6 +46,7 @@ from lcfs.web.api.initiative_agreement.schema import (
     InitiativeAgreementsListSchema,
     InitiativeAgreementUpdateSchema,
     RecommendedCreditsSchema,
+    SubmissionReviewSchema,
     RecordVersionSchema,
 )
 from lcfs.web.api.initiative_agreement.eoc_information_request import (
@@ -241,6 +242,29 @@ async def perform_designated_action_workflow(
     action each role may take is enforced against the transition table.
     """
     return await service.perform_workflow_action(
+        designated_action_id, data, request.user
+    )
+
+
+@router.put(
+    "/designated-actions/{designated_action_id}/submission/review",
+    response_model=DesignatedActionProfileSchema,
+    status_code=status.HTTP_200_OK,
+)
+@view_handler(IA_IDIR_ROLES)
+async def perform_submission_review(
+    request: Request,
+    designated_action_id: int,
+    data: SubmissionReviewSchema = Body(...),
+    service: InitiativeAgreementServices = Depends(),
+):
+    """Move the latest DA/EOC submission one review step (#5755).
+
+    Gated to the Initiative Agreement roles at the door; which step each
+    role may take, from which status, is enforced against
+    SUBMISSION_TRANSITIONS.
+    """
+    return await service.perform_submission_review(
         designated_action_id, data, request.user
     )
 

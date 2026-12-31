@@ -413,7 +413,7 @@ export const EOCSubmissionPage = ({
               }}
             >
               <BCBox sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                <BCTypography variant="h6" color="primary">
+                <BCTypography variant="h6" component="h3" color="primary">
                   {t(
                     'initiativeAgreement:submission.applicantOrganizationInformation'
                   )}
@@ -580,7 +580,7 @@ export const EOCSubmissionPage = ({
                 mb: 2
               }}
             >
-              <BCTypography variant="h6" color="primary">
+              <BCTypography variant="h6" component="h3" color="primary">
                 {t('initiativeAgreement:submission.evidenceSectionTitle')}
               </BCTypography>
               <Stack direction="row" spacing={0.75}>
@@ -632,7 +632,12 @@ export const EOCSubmissionPage = ({
                 sx={{ mt: 3, p: 2, borderColor: 'grey.500' }}
                 data-test="eoc-signature-panel"
               >
-                <BCTypography variant="h6" color="primary" sx={{ mb: 1 }}>
+                <BCTypography
+                  variant="h6"
+                  component="h3"
+                  color="primary"
+                  sx={{ mb: 1 }}
+                >
                   {t('initiativeAgreement:submission.declarationTitle')}
                 </BCTypography>
                 <FormControlLabel
@@ -672,7 +677,7 @@ export const EOCSubmissionPage = ({
       />
 
       <BCBox mt={3} data-test="eoc-comments-section">
-        <BCTypography variant="h6" color="primary" mb={1.5}>
+        <BCTypography variant="h6" component="h3" color="primary" mb={1.5}>
           {t('initiativeAgreement:submission.commentsTitle')}
         </BCTypography>
         <Paper variant="outlined" sx={{ p: 2 }}>

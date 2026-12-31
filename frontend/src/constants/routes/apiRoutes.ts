@@ -108,6 +108,9 @@ export const apiRoutes = {
     '/initiative-agreements/evidence-requirements/:evidenceRequirementId',
   designatedActionWorkflow:
     '/initiative-agreements/designated-actions/:designatedActionId/workflow',
+  // A review step on the latest DA/EOC submission (#5755)
+  designatedActionSubmissionReview:
+    '/initiative-agreements/designated-actions/:designatedActionId/submission/review',
   designatedActionRecommendedCredits:
     '/initiative-agreements/designated-actions/:designatedActionId/recommended-credits',
   designatedActionHistory:

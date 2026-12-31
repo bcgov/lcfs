@@ -6,6 +6,8 @@ class DirectorReviewCountsSchema(BaseSchema):
     transfers: int
     compliance_reports: int
     initiative_agreements: int
+    # Designated actions a manager recommended to the Director (#5017).
+    designated_actions: int = 0
     admin_adjustments: int
     fuel_codes: int
 

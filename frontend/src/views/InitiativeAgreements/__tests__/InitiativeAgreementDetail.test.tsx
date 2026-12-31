@@ -122,6 +122,10 @@ vi.mock('../components/NotesAccordion', () => ({
 
 const daGridProps =
   vi.fn<(props: ComponentProps<typeof DesignatedActionsGrid>) => void>()
+vi.mock('../components/DirectorReviewList', () => ({
+  DirectorReviewList: () => <div data-test="director-review-list" />
+}))
+
 vi.mock('../components/DesignatedActionsGrid', () => ({
   DesignatedActionsGrid: (
     props: ComponentProps<typeof DesignatedActionsGrid>
@@ -282,6 +286,28 @@ describe('InitiativeAgreementDetail', () => {
     render(<InitiativeAgreementDetail />, app)
     expect(screen.queryByTestId('edit-agreement')).not.toBeInTheDocument()
   })
+
+  test.for([
+    [roles.director, true],
+    [roles.ia_manager, false],
+    [roles.ia_analyst, false],
+    [roles.ia_proponent, false]
+  ] as const)(
+    'actions for review show to the Director only: %s (#5017)',
+    ([role, shown], { render, app }) => {
+      mockRoles = [{ name: role }]
+      mockAgreement.mockReturnValue({
+        data: agreement,
+        isLoading: false,
+        isError: false,
+        error: null
+      })
+      render(<InitiativeAgreementDetail />, app)
+      expect(screen.queryAllByTestId('director-review-list')).toHaveLength(
+        shown ? 1 : 0
+      )
+    }
+  )
 
   test('offers Edit to a director while the agreement is a draft (#5552)', ({
     render,

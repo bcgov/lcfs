@@ -32,8 +32,23 @@ export interface EOCSubmissionDocument {
   folderPath?: string[]
 }
 
+// One review step on a submission (#5755, #5756), for IDIR only.
+export interface EOCSubmissionReviewEvent {
+  id: number
+  action?: string | null
+  fromStatus?: string | null
+  toStatus?: string | null
+  comment?: string | null
+  recommendation?: boolean | null
+  recommendedCredits?: number | null
+  actor?: string | null
+  createdAt?: string | null
+}
+
 export interface EOCSubmission {
   id?: number
+  status?: string | null
+  reviewEvents?: EOCSubmissionReviewEvent[]
   submittedAt?: string | null
   requirements?: EOCRequirement[]
   evidenceResponses?: EOCResponseMap

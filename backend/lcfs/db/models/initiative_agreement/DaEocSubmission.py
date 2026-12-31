@@ -77,6 +77,13 @@ class DaEocSubmission(BaseModel, Auditable):
 
 
 EVENT_SUB_STATUS_CHANGE = "SUB_STATUS_CHANGE"
+# The proponent's submit (status Submitted). Its snapshot is the submitted
+# content, so nothing else may write a STATUS_CHANGE.
+EVENT_STATUS_CHANGE = "STATUS_CHANGE"
+# A review step on the submission's status (#5755): recommend, return,
+# approve or reject. The snapshot holds from_status, to_status, action and
+# comment, with the actor and timestamp on the row, for audit and KPIs.
+EVENT_REVIEW_STATUS_CHANGE = "REVIEW_STATUS_CHANGE"
 SUB_STATUS_ASSIGNED = "Assigned"
 SUB_STATUS_UNDER_REVIEW = "Under Review"
 SUB_STATUS_INFORMATION_REQUESTED = "Information requested"

@@ -64,8 +64,8 @@
 
                             <p>
                                 Designated action {{ action_label }}
-                                {% if action_name %}({{ action_name }}){% endif %},
-                                evidence of completion item {{ requirement_number }}.
+                                {% if action_name %}({{ action_name }}){% endif %}{% if requirement_number %},
+                                evidence of completion item {{ requirement_number }}{% endif %}.
                             </p>
 
                             <p>
