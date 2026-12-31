@@ -1275,6 +1275,11 @@ class InitiativeAgreementServices:
         No history event: this is a working value until a recommendation is
         actually made, and that event records the figure that counted.
         """
+        if not user_has_roles(user, [RoleEnum.IA_ANALYST]):
+            raise HTTPException(
+                status_code=403,
+                detail="Only an IA analyst can change recommended credits.",
+            )
         action = await self._get_action_or_404(
             designated_action_id, user, for_update=True
         )
@@ -1391,6 +1396,26 @@ class InitiativeAgreementServices:
                     ),
                 )
 
+        if data.action == ACTION_RECOMMEND_TO_DIRECTOR:
+            if action.recommended_credits is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="A recommended credit amount is required.",
+                )
+            if action.recommended_credits < 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Recommended credits cannot be negative.",
+                )
+            if action.recommended_credits > action.credit_allocation:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "Recommended credits cannot exceed the "
+                        f"{action.credit_allocation} allocated to this action."
+                    ),
+                )
+
         if transition.requires_credits:
             credits = (
                 data.recommended_credits
@@ -1402,8 +1427,18 @@ class InitiativeAgreementServices:
                     status_code=400,
                     detail="A recommended credit amount is required.",
                 )
-            await self.set_recommended_credits(designated_action_id, credits, user)
-            action = await self.repo.get_designated_action_by_id(designated_action_id)
+            if user_has_roles(user, [RoleEnum.IA_ANALYST]):
+                await self.set_recommended_credits(
+                    designated_action_id, credits, user
+                )
+                action = await self.repo.get_designated_action_by_id(
+                    designated_action_id
+                )
+            elif credits != action.recommended_credits:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Only an IA analyst can change recommended credits.",
+                )
 
         snapshot = {}
         if comment:
@@ -1420,6 +1455,10 @@ class InitiativeAgreementServices:
                 for requirement in requested
             ]
         if transition.requires_credits:
+            snapshot["recommended_credits"] = action.recommended_credits
+        elif data.action == ACTION_RECOMMEND_TO_DIRECTOR:
+            # The manager's recommendation package retains the saved credit
+            # amount even though this transition does not author it.
             snapshot["recommended_credits"] = action.recommended_credits
 
         status_id = action.current_status_id

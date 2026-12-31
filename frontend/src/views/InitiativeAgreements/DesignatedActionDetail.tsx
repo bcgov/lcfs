@@ -109,8 +109,9 @@ const DesignatedActionDetailIDIR = () => {
   }, [designatedActionId, action, isLoading, markUnderReview])
   const canRecommend =
     hasRoles?.(roles.ia_analyst) || hasRoles?.(roles.ia_manager)
+  const isAnalyst = hasRoles?.(roles.ia_analyst) === true
   const canEditCredits =
-    canRecommend &&
+    isAnalyst &&
     action?.currentStatus?.status !== 'Approved' &&
     action?.transactionId == null
 
