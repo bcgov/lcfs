@@ -176,6 +176,19 @@ vi.mock('@/views/CarbonIntensity/components/GovernmentDecisionStep', () => ({
   GovernmentDecisionStep: () => <div data-test="step5-stub" />
 }))
 
+vi.mock('@/views/CarbonIntensity/components/ApprovalSummarySection', () => ({
+  ApprovalSummarySection: ({
+    ciApplicationId
+  }: {
+    ciApplicationId: number | string
+  }) => (
+    <div
+      data-test="approval-summary-stub"
+      data-ci-application-id={String(ciApplicationId)}
+    />
+  )
+}))
+
 vi.mock('@/views/CarbonIntensity/components/ProposedFuelPathwaysStep', () => ({
   ProposedFuelPathwaysStep: ({ readOnly }: { readOnly?: boolean }) => (
     <div data-test="step2-stub" data-read-only={String(readOnly)} />
@@ -679,6 +692,56 @@ describe('EditViewCIApplication', () => {
     expect(screen.getByTestId('ci-step-accordion-step3')).not.toHaveClass(
       'Mui-expanded'
     )
+  })
+
+  test('shows the approval summary on a Completed application', async ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    mockParams = { ciApplicationId: '10' }
+    mockGetCIApplication = {
+      data: {
+        ciApplicationId: 10,
+        organization: { name: 'Example Fuel Co' },
+        status: { status: 'Completed' },
+        pathways: []
+      },
+      isLoading: false
+    }
+
+    render(<EditViewCIApplication />, [query, theme, localization, router])
+
+    const summary = await screen.findByTestId('approval-summary-stub')
+    expect(summary).toHaveAttribute('data-ci-application-id', '10')
+  })
+
+  test('does not show an approval summary before completion', async ({
+    render,
+    query,
+    theme,
+    localization,
+    router
+  }) => {
+    mockParams = { ciApplicationId: '10' }
+    mockGetCIApplication = {
+      data: {
+        ciApplicationId: 10,
+        organization: { name: 'Example Fuel Co' },
+        status: { status: 'Recommended' },
+        pathways: []
+      },
+      isLoading: false
+    }
+
+    render(<EditViewCIApplication />, [query, theme, localization, router])
+
+    await screen.findByTestId('summary-stub')
+    expect(
+      screen.queryByTestId('approval-summary-stub')
+    ).not.toBeInTheDocument()
   })
 
   test('enables supplemental pathway editing for a requested Submitted application', async ({

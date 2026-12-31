@@ -6,6 +6,7 @@ import { idirRoleOptions } from '@/views/Users/AddEditUser/_schema'
 import { test } from '@/tests/utils/fixtures'
 import { CONFIG } from '@/constants/config'
 import type { CSSProperties, ReactNode, ElementType } from 'react'
+import { AxiosError, type AxiosResponse } from 'axios'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -81,6 +82,7 @@ let hookOptions: {
     data: unknown,
     variables: { meta: { admin: boolean; role: string } }
   ) => void
+  onError?: (error: Error) => void
 } | null
 const originalRoleSwitcherFlag = CONFIG.feature_flags.roleSwitcher
 
@@ -255,6 +257,131 @@ describe('RoleSwitcher', () => {
 
     anchor.remove()
   })
+
+  test('keeps roles the switcher does not manage', ({
+    render,
+    query,
+    theme,
+    router
+  }) => {
+    const anchor = createAnchor()
+
+    render(
+      <RoleSwitcher
+        currentUser={{
+          ...defaultUser,
+          roles: [
+            { name: 'Government' },
+            { name: 'Administrator' },
+            { name: 'System Admin' },
+            { name: 'Director' }
+          ]
+        }}
+        hasRoles={(role: string) => role === 'Administrator'}
+        open
+        anchorEl={anchor}
+        onClose={vi.fn()}
+      />,
+      [query, theme, router]
+    )
+
+    fireEvent.click(screen.getByText('roleSwitcher.title'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Analyst' }))
+
+    expect(mutateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          roles: ['administrator', 'system admin', 'analyst', 'government']
+        })
+      })
+    )
+
+    anchor.remove()
+  })
+
+  test('drops an IA role when switching to Director', ({
+    render,
+    query,
+    theme,
+    router
+  }) => {
+    const anchor = createAnchor()
+
+    render(
+      <RoleSwitcher
+        currentUser={{
+          ...defaultUser,
+          roles: [...defaultUser.roles, { name: 'IA Analyst' }]
+        }}
+        hasRoles={(role: string) => role === 'Administrator'}
+        open
+        anchorEl={anchor}
+        onClose={vi.fn()}
+      />,
+      [query, theme, router]
+    )
+
+    fireEvent.click(screen.getByText('roleSwitcher.title'))
+    fireEvent.click(screen.getByRole('radio', { name: 'Director' }))
+
+    expect(mutateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          roles: ['administrator', 'director', 'government']
+        })
+      })
+    )
+
+    anchor.remove()
+  })
+
+  for (const [statusCode, message] of [
+    [403, 'admin:ownRoleChangeBlocked'],
+    [500, 'common:submitError']
+  ] as const) {
+    test(`shows ${message} when the save fails with ${statusCode}`, async ({
+      render,
+      query,
+      theme,
+      router
+    }) => {
+      const anchor = createAnchor()
+
+      render(
+        <RoleSwitcher
+          currentUser={defaultUser}
+          hasRoles={(role: string) => role === 'Administrator'}
+          open
+          anchorEl={anchor}
+          onClose={vi.fn()}
+        />,
+        [query, theme, router]
+      )
+
+      fireEvent.click(screen.getByText('roleSwitcher.title'))
+      fireEvent.click(screen.getByRole('radio', { name: 'Director' }))
+
+      const onError = hookOptions?.onError
+      if (!onError) throw new Error('useUpdateUser onError option was missing')
+      act(() => {
+        onError(
+          new AxiosError(
+            'Request failed',
+            String(statusCode),
+            undefined,
+            null,
+            {
+              status: statusCode
+            } as AxiosResponse
+          )
+        )
+      })
+
+      expect(await screen.findByText(message)).toBeInTheDocument()
+
+      anchor.remove()
+    })
+  }
 
   test('invokes onClose after a successful role update', ({
     render,
