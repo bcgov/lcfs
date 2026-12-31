@@ -85,9 +85,10 @@ the second argument to all three commands (also needed across different worktree
 Existing captures are refused, not overwritten; use a new directory for another run.
 Full build/migration/capture/comparison logs are retained under its `logs` directory,
 even on failure. Uncommitted checkouts are explicitly marked dirty in provenance;
-the wrapper records revision and worktree status before its image build and aborts
-if either changes before capture. Use committed source revisions for reviewable
-reference evidence.
+the wrapper records revision and worktree status before its image build and again
+after it, aborting if the two values differ. A change made and restored during
+the build is not detected, so do not switch or edit the checkout while a capture
+build is running. Use committed source revisions for reviewable reference evidence.
 
 Do not commit the full `before`/`after` capture directories. Keep them in approved
 storage through comparison and cutover; updating `main` does not remove them.
@@ -95,8 +96,9 @@ The PR stack retains old/new source in Git history, not the captured database
 states. Reviewed frozen schema and migration-owned reference assets from #5773
 are separate from unrestricted captures and production data.
 
-`compare` needs no database server. It prints a match or fails with the paths to
-the complete diff/error logs. It does not reject a PR or roll back a database.
+`compare` needs no database server. It prints a database-state match (provenance
+metadata is not compared) or fails with the paths to the complete diff/error
+logs. It does not reject a PR or roll back a database.
 The wrapper does not switch branches, generate/activate a baseline, or deploy.
 The baseline is supplied by #5773/#5777, not this tooling PR.
 

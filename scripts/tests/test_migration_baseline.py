@@ -53,6 +53,11 @@ if 'build' in args and os.environ.get('TEST_CHANGE_GIT_STATUS'):
     Path(os.environ['TEST_GIT_STATUS_FILE']).write_text(
         os.environ['TEST_CHANGE_GIT_STATUS']
     )
+if 'build' in args and os.environ.get('TEST_CHANGE_AND_RESTORE_REVISION'):
+    revision_path = Path(os.environ['TEST_GIT_REVISION_FILE'])
+    original_revision = revision_path.read_text()
+    revision_path.write_text(os.environ['TEST_CHANGE_AND_RESTORE_REVISION'])
+    revision_path.write_text(original_revision)
 failure = os.environ.get('TEST_FAIL')
 if failure and failure in args:
     print('complete failure output: ' + failure, file=sys.stderr)
@@ -190,6 +195,31 @@ if 'compare' in args:
         self.assertFalse(any("capture" in call for call in calls))
         self.assertIn("down", calls[-1])
 
+    def test_build_change_and_restore_during_build_is_not_detected(self):
+        # Characterization test for the documented residual limitation: the
+        # wrapper compares revision/status endpoints around the build, so a
+        # change restored before the recheck escapes detection (see README).
+        revision_file = self.root / "revision"
+        revision_file.write_text("a" * 40)
+        result = self.run_wrapper(
+            "before",
+            TEST_GIT_REVISION_FILE=str(revision_file),
+            TEST_CHANGE_AND_RESTORE_REVISION="b" * 40,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.docker_calls()
+        capture = next(call for call in calls if "capture" in call)
+        self.assertIn("a" * 40, capture)
+
+    def test_readme_describes_endpoint_only_provenance_check(self):
+        readme = LAUNCHER.parents[1] / "backend" / "README.md"
+        normalized = " ".join(readme.read_text().split())
+        self.assertIn(
+            "change made and restored during the build is not detected",
+            normalized,
+        )
+        self.assertNotIn("aborts if either changes before capture", normalized)
+
     def test_database_healthcheck_requires_tcp_readiness(self):
         compose_file = LAUNCHER.parents[1] / "docker-compose.migration-inventory.yml"
         compose_source = compose_file.read_text()
@@ -230,6 +260,9 @@ if 'compare' in args:
         result = self.run_wrapper("compare")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Match:", result.stdout)
+        self.assertIn("database state matches", result.stdout)
+        self.assertIn("provenance metadata was not compared", result.stdout)
+        self.assertNotIn("evidence are identical", result.stdout)
         calls = self.docker_calls()
         self.assertTrue(any("compare" in call for call in calls))
         self.assertFalse(any("up" in call or "createdb" in call for call in calls))

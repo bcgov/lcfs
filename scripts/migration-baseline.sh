@@ -136,7 +136,7 @@ if [[ "${action}" == "compare" ]]; then
   if tools python -m lcfs.db.migrations.inventory compare \
       /evidence/before /evidence/after \
       > "${logs}/comparison.diff" 2> "${logs}/compare.log"; then
-    printf 'Match: before and after evidence are identical.\n'
+    printf 'Match: before and after database state matches (inventory, schema, rows, and sequence state); provenance metadata was not compared.\n'
   else
     result=$?
     printf 'Comparison failed. Full differences: %s/comparison.diff\nErrors: %s/compare.log\n' \
